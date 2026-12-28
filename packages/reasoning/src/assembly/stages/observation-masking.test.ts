@@ -51,7 +51,7 @@ const text = (m: { content: unknown }): string => (typeof m.content === "string"
 describe("observationMasking stage", () => {
   it("(a) keeps the newest k verbatim, masks older large ones to one line, leaves older small ones", () => {
     const calls: Call[] = [{ tool: "web-search", size: 1000 }, { tool: "web-search", size: 100 }, ...big(4)];
-    const r = results(calls, { enabled: true });
+    const r = results(calls, { enabled: true, cadence: "immediate" });
     expect(r).toHaveLength(6);
     expect(text(r[0]!)).toMatch(/^\[observation masked: web-search returned \d+ chars \/ 1 lines; ref _tool_result_0/);
     expect(text(r[0]!)).not.toContain("\n");
@@ -61,9 +61,9 @@ describe("observationMasking stage", () => {
 
   it("(a) honors keepRecentToolResults and minCharsToMask", () => {
     const calls = big(5);
-    const r = results(calls, { enabled: true, keepRecentToolResults: 1, minCharsToMask: 5000 });
+    const r = results(calls, { enabled: true, cadence: "immediate", keepRecentToolResults: 1, minCharsToMask: 5000 });
     expect(r.every((m) => !text(m).startsWith("[observation masked"))).toBe(true);
-    const r2 = results(calls, { enabled: true, keepRecentToolResults: 1 });
+    const r2 = results(calls, { enabled: true, cadence: "immediate", keepRecentToolResults: 1 });
     expect(r2.filter((m) => text(m).startsWith("[observation masked"))).toHaveLength(4);
   });
 
@@ -79,12 +79,12 @@ describe("observationMasking stage", () => {
       { tool: "web-search", size: 1000, notRun: true },
       ...big(4),
     ];
-    const r = results(calls, { enabled: true });
+    const r = results(calls, { enabled: true, cadence: "immediate" });
     for (const m of r.slice(0, 8)) expect(text(m).startsWith("[observation masked")).toBe(false);
   });
 
   it("(b) never masks a result carrying media parts", () => {
-    const base = input(big(6), { enabled: true });
+    const base = input(big(6), { enabled: true, cadence: "immediate" });
     const events: AgentEvent[] = base.log.events.map((e) =>
       e.kind === "tool_result" && e.callId === "c0"
         ? { ...e, parts: [{ type: "image" as const, source: { type: "url" as const, media_type: "image/png", data: "https://example.test/a.png" } }] }
@@ -96,8 +96,8 @@ describe("observationMasking stage", () => {
   });
 
   it("keeps pairing, ids, tool names and order; adds the recall hint only when offered", () => {
-    const withoutRecall = project(input(big(7), { enabled: true })).request.messages;
-    const withRecall = project(input(big(7), { enabled: true }, [RECALL_SCHEMA])).request.messages;
+    const withoutRecall = project(input(big(7), { enabled: true, cadence: "immediate" })).request.messages;
+    const withRecall = project(input(big(7), { enabled: true, cadence: "immediate" }, [RECALL_SCHEMA])).request.messages;
     for (const msgs of [withoutRecall, withRecall]) {
       const calls = msgs.flatMap((m) => (m.role === "assistant" ? (m.toolCalls as ReadonlyArray<{ readonly id: string }>).map((c) => c.id) : []));
       const answers = msgs.flatMap((m) => (m.role === "tool_result" ? [m.toolCallId] : []));
@@ -126,10 +126,10 @@ describe("observationMasking stage", () => {
     expect(1 - on / off).toBeGreaterThanOrEqual(0.35);
   });
 
-  it("(e) absent or disabled switch projects byte-identically to today", () => {
-    const calls = [...big(8), { tool: "recall", size: 900 }];
-    const today = JSON.stringify(project(input(calls)));
-    expect(JSON.stringify(project(input(calls, { enabled: false })))).toBe(today);
+  it("(e) disabled switch projects byte-identically to unconfigured assembly; enabled masks past stride boundary", () => {
+    const calls = [...big(10), { tool: "recall", size: 900 }];
+    const unmasked = JSON.stringify(project(input(calls)));
+    expect(JSON.stringify(project(input(calls, { enabled: false })))).toBe(unmasked);
     expect(project(input(calls, { enabled: true })).request.messages).not.toEqual(project(input(calls)).request.messages);
   });
 
@@ -142,12 +142,12 @@ describe("observationMasking stage", () => {
   });
 
   it("(f) is deterministic and records masked messages in the trace", () => {
-    const calls = big(8);
+    const calls = big(10);
     const a = project(input(calls, { enabled: true }));
     const b = project(input(calls, { enabled: true }));
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     const maskedTrace = a.trace.messages.filter((m) => m.projection === "masked");
-    expect(maskedTrace).toHaveLength(4);
+    expect(maskedTrace).toHaveLength(6);
     expect(maskedTrace[0]!.tool).toBe("web-search");
     expect(maskedTrace[0]!.rawChars).toBeGreaterThan(maskedTrace[0]!.chars);
     expect(a.trace.stages.map((s) => s.name)).toContain("observationMasking");

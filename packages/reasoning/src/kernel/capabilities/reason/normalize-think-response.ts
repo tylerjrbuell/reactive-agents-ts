@@ -66,6 +66,7 @@ export interface NormalizeThinkResponseParams {
   readonly accumulatedLogprobs: readonly { readonly token: string; readonly logprob: number; readonly topLogprobs?: readonly { readonly token: string; readonly logprob: number }[] }[]
   readonly accumulatedToolCalls: { id: string; name: string; input: string }[]
   readonly accumulatedStopReason: string
+  readonly toolsWithheld?: boolean
 }
 
 /**
@@ -92,6 +93,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
       accumulatedLogprobs,
       accumulatedToolCalls,
       accumulatedStopReason,
+      toolsWithheld,
     } = params;
     let { state } = params;
     const { input, hooks } = context;
@@ -325,8 +327,8 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
       stopReason: accumulatedStopReason,
       surface: resolvableSurface(toolSurface.universe, input.allToolSchemas ?? [], forbiddenTools(state.meta.runContract)),
       thought,
-      provedNative: provedNativeCalling(state.steps, context.toolCallingDriver.mode),
-      firstTurnExamples: state.iteration === 0 && context.toolCallingDriver.mode === "native-fc",
+      provedNative: !toolsWithheld && provedNativeCalling(state.steps, context.toolCallingDriver.mode),
+      firstTurnExamples: !toolsWithheld && state.iteration === 0 && context.toolCallingDriver.mode === "native-fc",
     });
     yield* emitAssistantTurn(state.taskId, state.iteration, assistantTurn.meta);
     const thoughtMeta = {

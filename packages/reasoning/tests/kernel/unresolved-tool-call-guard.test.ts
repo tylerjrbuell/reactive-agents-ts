@@ -127,8 +127,9 @@ describe("unresolved-tool-call strike guard (runner)", () => {
     await result
     expect(toolCounts[2]).toBe(0)
     const directive = "call the `web-search` tool"
-    // Sanity: with tools offered, the outstanding frame renders the directive.
-    expect(wireTexts[0]).toContain(directive)
+    // Turn 0 never mutates msg[0] with outstanding requirements; on Turn 1 (tools offered) the directive renders.
+    expect(wireTexts[0]).not.toContain("Outstanding requirements:")
+    expect(wireTexts[1]).toContain(directive)
     // Withheld turn: zero schemas, so no "call X" text anywhere on the wire...
     expect(wireTexts[2]).not.toContain(directive)
     // ...but the requirement is still stated as not yet satisfied.

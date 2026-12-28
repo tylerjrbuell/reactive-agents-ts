@@ -355,20 +355,24 @@ function sortByConfidenceAndScore(skills: readonly SkillRecord[]): SkillRecord[]
   });
 }
 
+const MAX_CATALOG_DESC_CHARS = 100;
+
+/** Normalize a skill description to a single line <= 100 chars for the compact catalog. */
+function compactSkillDescription(description: string): string {
+  const singleLine = description.replace(/\s+/g, " ").trim();
+  if (singleLine.length <= MAX_CATALOG_DESC_CHARS) return singleLine;
+  return `${singleLine.slice(0, MAX_CATALOG_DESC_CHARS - 3).trimEnd()}...`;
+}
+
 /**
- * Generate <available_skills> catalog XML per spec Section 4.4. Entries carry
- * no loading hint: the system-prompt header names `activate-skill`
- * (skills spec step 4).
+ * Generate compact <available_skills> catalog for system prompt injection.
+ * Uses 1-line terse Markdown bullets inside `<available_skills>...</available_skills>`
+ * so a 25-skill workspace stays well under 1,000 estimated tokens.
  */
 function generateCatalogXml(skills: readonly SkillRecord[]): string {
   const lines: string[] = ["<available_skills>"];
   for (const skill of skills) {
-    lines.push("  <skill>");
-    lines.push(`    <name>${skill.name}</name>`);
-    lines.push(`    <description>${skill.description}</description>`);
-    lines.push(`    <source>${skill.source}</source>`);
-    lines.push(`    <confidence>${skill.confidence}</confidence>`);
-    lines.push("  </skill>");
+    lines.push(`- \`${skill.name}\`: ${compactSkillDescription(skill.description)}`);
   }
   lines.push("</available_skills>");
   return lines.join("\n");

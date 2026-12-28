@@ -186,10 +186,14 @@ describe("(3) rule 3a: essential tools ship compact past the budget", () => {
 });
 
 describe("(4) F5: the allocation record lists what shipped", () => {
-  it("an offer-hidden recall is not in the record; entries sum to spent", () => {
-    const s = resolveToolSurface(base(UPDATE_TASK, { augmented: [...NOTION, ...OWN, RECALL] }));
-    expect(s.visible.map((t) => t.name)).not.toContain("recall");
-    expect(s.allocation?.entries.has("recall")).toBe(false);
+  it("an offer-hidden meta tool (discover-tools when all permitted visible) is not in the record; entries sum to spent", () => {
+    const DISCOVER = { name: "discover-tools", description: "Discover tools", parameters: [] } as const;
+    const s = resolveToolSurface(base(UPDATE_TASK, { augmented: [...OWN, DISCOVER, RECALL], catalog: [...OWN] }));
+    expect(s.visible.map((t) => t.name)).not.toContain("discover-tools");
+    expect(s.allocation?.entries.has("discover-tools")).toBe(false);
+    // recall ships stably from Turn 0 and IS accounted in spent.
+    expect(s.visible.map((t) => t.name)).toContain("recall");
+    expect(s.allocation?.entries.has("recall")).toBe(true);
     const sum = [...(s.allocation?.entries.values() ?? [])].reduce((n, e) => n + e.tokens, 0);
     expect(sum).toBe(s.allocation?.spent);
   });

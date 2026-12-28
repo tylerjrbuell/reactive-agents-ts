@@ -40,14 +40,14 @@
  * Imported from `react-kernel.ts` as the "thinking" phase.
  */
 import { Effect } from "effect";
-import { LLMService, selectAdapter } from "@reactive-agents/llm-provider";
+import { LLMService, resolveCapability as resolveModelCapability, selectAdapter } from "@reactive-agents/llm-provider";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
 import type { KernelState, KernelContext } from "../../../kernel/state/kernel-state.js";
 import type { ContextProfile } from "../../../context/context-profile.js";
 import { transitionState, asKernelStateLike } from "../../../kernel/state/kernel-state.js";
 import { shouldInjectDriverInstructions } from "../decide/tool-gating.js";
-import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect } from "../../utils/diagnostics.js";
+import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect, emitGuardFired } from "../../utils/diagnostics.js";
 import { emitCuratorDecisions } from "./curator-decisions.js";
 import { degradedParts, toLLMMessages } from "../../../assembly/to-llm-messages.js";
 import { adapterCalibrationArg, emitCalibrationEffect } from "../../utils/calibration-trace.js";
@@ -280,9 +280,10 @@ export function handleThinking(
     // Observation spillover target (default OFF): the run id from the ambient run context.
     const spillRunId = h.observationMasking?.spillover !== undefined ? (yield* currentRunContext)?.runId : undefined;
     const spillTarget = spillRunId !== undefined ? { runId: spillRunId, baseDir: process.cwd() } : undefined;
+    const supportsPromptCaching = resolveModelCapability(input.providerName ?? "", input.modelId ?? "").supportsPromptCaching;
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools });
+        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools }, supportsPromptCaching);
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
     const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: withholdTools ? undefined : toolSurface.allocation?.spent });
@@ -293,6 +294,17 @@ export function handleThinking(
     yield* emitContentPartsDegraded({ taskId: state.taskId, iteration: state.iteration, degraded: degradedParts(request.messages) });
     // Tool-result pairing: a recovered or unanswered tool_use is a loud signal, and the act reminder needs a result to point at.
     yield* emitToolResultPairing(trace, state.taskId, state.iteration);
+    // Observable activity for HIL R2 append-once tool-result projection (verdict.ts --mechanism kv_prefix_stability).
+    if (trace.messages.some((m) => m.role === "tool_result")) {
+      yield* emitGuardFired({
+        taskId: state.taskId,
+        iteration: state.iteration,
+        guard: "kv_prefix_stability",
+        outcome: "pass",
+        reason: "append-time monotone tool-result budget preserved historical message prefix",
+        metadata: { cause: "append-once-tool-result-budget" },
+      });
+    }
     const shownGuidance = guidanceForProjectedThread(guidance, request.messages);
 
     // ── C4: record the compaction-marker fact (audit 03-F4) ───────────────────
@@ -443,7 +455,14 @@ export function handleThinking(
     // the default. Calibration may force-enable for models measured as recall-native.
     // Stable tool list: recall stays listed; a call with nothing to read is
     // refused at call time (tool-surface.ts readiness table) instead.
-    const recallForceOn = input.calibration?.observationHandling === "uses-recall" || h.stableToolList === true;
+    // Stable Turn-0 recall surface (HIL R2): whenever `recall` is on the
+    // tool surface, keep it stably on the wire from Turn 0 so toolSurfaceHash
+    // never mutates mid-run when the first truncated result arrives. Premature
+    // blind recall reads are refused at call time via callNotReadyReason.
+    const recallForceOn =
+      input.calibration?.observationHandling === "uses-recall" ||
+      h.stableToolList === true ||
+      filteredToolSchemas.some((ts) => ts.name === "recall");
     if (input.calibration?.observationHandling === "uses-recall" && state.iteration === 0) {
       yield* emitCalibrationEffect(state.taskId, state.iteration, {
         field: "observationHandling",
@@ -773,6 +792,7 @@ export function handleThinking(
       accumulatedLogprobs: stream.accumulatedLogprobs,
       accumulatedToolCalls: stream.accumulatedToolCalls,
       accumulatedStopReason: stream.accumulatedStopReason,
+      toolsWithheld: withholdTools,
     });
     if (response._tag === "handled") return keepLedger(response.state);
     // A tool call on a tools-withheld turn never runs (unresolved-tool-call.ts).

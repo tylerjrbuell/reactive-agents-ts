@@ -53,6 +53,8 @@ export interface AssemblyInput {
   readonly ledger?: RunLedger;
   readonly assessment?: RunAssessment;
   readonly longHorizon?: boolean;
+  /** Current kernel iteration (0-indexed); Turn 0 suppresses standing-frame `msg[0]` mutation. */
+  readonly iteration?: number;
   /**
    * This call ships with zero tool schemas (think.ts `shouldWithholdTools`).
    * volatileTailStage then renders outstanding requirements as facts, never as

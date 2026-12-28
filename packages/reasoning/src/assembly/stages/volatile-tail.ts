@@ -38,6 +38,10 @@ import { ownRowsOpen } from "../../kernel/capabilities/reflect/checklist-reminde
  */
 export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   const remaining = c.log.byKind("goal_state").at(-1)?.remaining ?? [];
+  // Never mutate msg[0] with outstanding requirements on Turn 0: merging an
+  // ephemeral standing frame into the sole opening user turn causes msg[0] to
+  // change on Turn 1 once an assistant/tool_result follows, busting KV cache.
+  const isTurnZero = c.iteration === 0 && c.messages.length === 1 && c.messages[0]?.role === "user";
   const frame = renderStandingFrame({
     priorContext: c.priorContext,
     ledger: c.ledger,
@@ -46,6 +50,7 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
     longHorizon: c.longHorizon,
     ...(c.toolsWithheld ? { toolsWithheld: true } : {}),
     ...(ownRowsOpen(c.ledger) ? { holdAnswer: true } : {}),
+    ...(isTurnZero ? { suppressOutstanding: true } : {}),
   });
 
   const parts: string[] = [];

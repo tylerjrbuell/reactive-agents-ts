@@ -303,8 +303,9 @@ describe("CALL TIME: readiness is a refusal, not a hidden tool", () => {
     expect(g.refused.map((r) => r.kind)).toEqual(["not-ready"]);
   });
 
-  it("control (default): the same recall call is not refused by readiness", async () => {
-    const g = await Effect.runPromise(gateTurnToolCalls(pinnedState(["alpha", "recall"]), passInput(DEFAULT), [call("recall", { key: "x" })]));
+  it("control (default): discover-tools is not refused by readiness when stableToolList is off", async () => {
+    const all = ["alpha", "beta", "gamma", "web-search"];
+    const g = await Effect.runPromise(gateTurnToolCalls(pinnedState(all), passInput(DEFAULT), [call("discover-tools", { query: "x" })]));
     expect(g.refused.filter((r) => r.kind === "not-ready")).toHaveLength(0);
   });
 });

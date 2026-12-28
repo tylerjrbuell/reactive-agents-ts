@@ -138,17 +138,16 @@ describe("seam-harness-loop2-stall-deliverable", () => {
     expect(unresolvedStrikesOf(out)).toBe(0);
   });
 
-  it("Pin #3: 4 parallel spawn-agent tool results in one turn all get recency budget in projectResultsStage", () => {
+  it("Pin #3: 4 parallel spawn-agent tool results in one turn all get the same monotone preserve budget in projectResultsStage", () => {
     const cap = resolveCapability({
       window: 32768,
       outputBudget: 2000,
       dialect: "native-fc",
       tier: "local",
     });
-    // Each child result sits strictly between toolResultPreserveBudget and recencyBudgetChars.
-    const fillerSize = Math.floor((cap.toolResultPreserveBudget + cap.recencyBudgetChars) / 2);
-    expect(fillerSize).toBeGreaterThan(cap.toolResultPreserveBudget);
-    expect(fillerSize).toBeLessThan(cap.recencyBudgetChars);
+    // Each child result fits within toolResultPreserveBudget so all 4 render full consistently.
+    const fillerSize = Math.floor(cap.toolResultPreserveBudget * 0.7);
+    expect(fillerSize).toBeLessThan(cap.toolResultPreserveBudget);
 
     const assets = ["BTC", "ETH", "XRP", "XLM"] as const;
     const store = new ResultStore();

@@ -26,13 +26,12 @@ import {
   recallKeyVisibleInWindow,
 } from "../../src/kernel/capabilities/reason/think-guards.js";
 
-const cap = resolveCapability({ window: 1000, outputBudget: 2000, dialect: "native-fc", tier: "local" });
-
 /** One overflowing scratchpad-backed web-search result, projected with `schemas`. */
 function projectOverflow(schemas: readonly { name: string }[]) {
   const prev = process.env.RA_TOOL_RESULT_BUDGET_CHARS;
   process.env.RA_TOOL_RESULT_BUDGET_CHARS = "200";
   try {
+    const cap = resolveCapability({ window: 1000, outputBudget: 2000, dialect: "native-fc", tier: "local" });
     const store = new ResultStore();
     const big = Array.from({ length: 40 }, (_, j) => ({ n: j, note: `fact ${j} ${"y".repeat(40)}` }));
     store.putWithRef("_tool_result_1", "web-search", big);

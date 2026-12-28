@@ -250,6 +250,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.observationMasking.enabled` | `boolean` | **yes** |  |
 | `reasoning.harness.observationMasking.keepRecentToolResults` | `number` | no |  |
 | `reasoning.harness.observationMasking.minCharsToMask` | `number` | no |  |
+| `reasoning.harness.observationMasking.minPromptTokensToMask` | `number` | no |  |
 | `reasoning.harness.observationMasking.spillover.enabled` | `boolean` | **yes** |  |
 | `reasoning.harness.observationMasking.spillover.minChars` | `number` | no |  |
 | `reasoning.harness.observationMasking.spillover.previewChars` | `number` | no |  |

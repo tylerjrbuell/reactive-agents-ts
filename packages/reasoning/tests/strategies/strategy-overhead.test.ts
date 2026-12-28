@@ -46,12 +46,12 @@ const CEILINGS: Readonly<Record<string, { readonly llmCalls: number; readonly to
   // 2026-11-18 RAISED 1/278 -> 2/597 (owner ratified 2026-11-18): with tools registered Direct's
   // default budget is now 3 via the shared resolver. At 1 the tool turn hit the cap and the
   // run ended as failed max_iterations with the batch unexecuted; now it calls, observes, answers.
-  // 2026-12-05 owner: +15 for the harness-status label (qwen4 misattributed harness text to the user; traces 01M94N20KBZXPEPF9SWPAXRF0A, 01M944NA6E4K7SHCGR86P7MJV8)
-  direct: { llmCalls: 2, tokensUsed: 612 },
-  // 2026-12-05 owner: +16 for the harness-status label (qwen4 misattributed harness text to the user; traces 01M94N20KBZXPEPF9SWPAXRF0A, 01M944NA6E4K7SHCGR86P7MJV8)
-  reactive: { llmCalls: 2, tokensUsed: 623 },
-  // 2026-12-05 owner: +16 for the harness-status label (qwen4 misattributed harness text to the user; traces 01M94N20KBZXPEPF9SWPAXRF0A, 01M944NA6E4K7SHCGR86P7MJV8)
-  adaptive: { llmCalls: 2, tokensUsed: 623 },
+  // 2026-12-28 HIL R2: 612 -> 560 (-52 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
+  direct: { llmCalls: 2, tokensUsed: 560 },
+  // 2026-12-28 HIL R2: 623 -> 561 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
+  reactive: { llmCalls: 2, tokensUsed: 561 },
+  // 2026-12-28 HIL R2: 623 -> 561 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
+  adaptive: { llmCalls: 2, tokensUsed: 561 },
   // 2026-11-17 tokens 1001 -> 965: the planner's tool block is the shared dense catalog
   // (renderCatalog) and its role sentence is the shared plan-only posture
   // (kernel/policy/plan-producer-context.ts).
@@ -72,8 +72,8 @@ const CEILINGS: Readonly<Record<string, { readonly llmCalls: number; readonly to
   // and the deterministic delivery judgment verified the contract (the
   // scripted reflect said UNSATISFIED, so the old run also paid an augment).
   "plan-execute-reflect": { llmCalls: 2, tokensUsed: 1260 },
-  // 2026-12-05 owner: +16 for the harness-status label (qwen4 misattributed harness text to the user; traces 01M94N20KBZXPEPF9SWPAXRF0A, 01M944NA6E4K7SHCGR86P7MJV8)
-  "tree-of-thought": { llmCalls: 8, tokensUsed: 1585 },
+  // 2026-12-28 HIL R2: 1585 -> 1532 (-53 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
+  "tree-of-thought": { llmCalls: 8, tokensUsed: 1532 },
   // 2026-11-05 6/2305 -> 5/1830: one run-wide tool evidence (Plan 9 Phase 1
   // close) — the second pass no longer forgets pass 1's file-write and pays a
   // grounding-redirect turn.
@@ -81,8 +81,8 @@ const CEILINGS: Readonly<Record<string, { readonly llmCalls: number; readonly to
   // llmCalls unchanged at 5 (owner approved).
   // 2026-11-10: 1838 -> 1829: the budget answer turn is opt-in (ablation
   // 2026-11-10, +1.9pp within noise), so that +9 hint is gone by default.
-  // 2026-12-05 owner: +16 for the harness-status label (qwen4 misattributed harness text to the user; traces 01M94N20KBZXPEPF9SWPAXRF0A, 01M944NA6E4K7SHCGR86P7MJV8)
-  reflexion: { llmCalls: 5, tokensUsed: 1845 },
+  // 2026-12-28 HIL R2: 1845 -> 1783 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
+  reflexion: { llmCalls: 5, tokensUsed: 1783 },
 };
 
 /** Aliases resolve to the same implementation; measure each implementation once. */

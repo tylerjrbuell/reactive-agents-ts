@@ -126,6 +126,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
         minCharsToMask: 500,
         cadence: "batched",
         batchStride: 5,
+        minPromptTokensToMask: 8_000,
         spillover: { enabled: true, minChars: 3000, previewChars: 200 },
       },
       finalTurnThinking: "adaptive",

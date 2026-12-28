@@ -761,7 +761,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const notReady = new Map<string, string>();
   for (const [name, rule] of Object.entries(META_OFFER_PRECONDITIONS)) {
     if (flooredNames.has(name) && !inputs.requiredTools.includes(name) && !rule.offered(offerState)) {
-      const listed = stable || (name === "recall" && inputs.recallFromStart === true);
+      const listed = stable || name === "recall";
       (listed ? notReady : offerHidden).set(name, rule.hiddenReason);
     }
   }

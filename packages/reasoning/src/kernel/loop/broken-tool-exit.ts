@@ -36,7 +36,7 @@ export function proposeBrokenToolExit(args: {
 }): Effect.Effect<ExitDisposition | null, never, never> {
   return Effect.gen(function* () {
     const { state, input, options } = args;
-    if (state.status === "done" || state.status === "failed") return null;
+    if (state.status !== "thinking") return null;
     const unavailable = unavailableRequiredTools(state, input);
     const worst = unavailable[0];
     if (worst === undefined) return null;

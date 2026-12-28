@@ -192,6 +192,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "reasoning.harness.observationMasking.minCharsToMask": wired(`${RS}/assembly/stages/observation-masking.ts`),
   "reasoning.harness.observationMasking.cadence": wired(`${RS}/assembly/stages/observation-masking.ts`),
   "reasoning.harness.observationMasking.batchStride": wired(`${RS}/assembly/stages/observation-masking.ts`),
+  "reasoning.harness.observationMasking.minPromptTokensToMask": wired(`${RS}/assembly/stages/observation-masking.ts`),
   "reasoning.harness.observationMasking.spillover": wired(`${RS}/assembly/stages/observation-masking.ts`),
   "reasoning.harness.observationMasking.spillover.enabled": wired(`${RS}/harness-observation-masking.ts`),
   "reasoning.harness.observationMasking.spillover.minChars": wired(`${RS}/assembly/stages/observation-masking.ts`),

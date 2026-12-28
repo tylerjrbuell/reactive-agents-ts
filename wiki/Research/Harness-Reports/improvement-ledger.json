@@ -2079,6 +2079,77 @@
         ]
       },
       "status": "rejected"
+    },
+    {
+      "id": "19608a24-a94a-42f6-b765-1c83371357e7",
+      "createdAt": "2026-12-28T03:09:54.298Z",
+      "weakness": "HIL R2: harness:evidence-withheld (1 in R1), triple KV-cache prefix sabotage (historical tool-result shrinking, Turn-0 recall injection, dynamic system-prompt tail), and Turn-0 prompt bloat",
+      "weaknessRef": "harness:evidence-withheld",
+      "hypothesis": "Append-once monotone tool-result budget (kv_prefix_stability), stable Turn-0 recall surface, compact skills catalog, and Cortex MCP directory dedup eliminate harness:evidence-withheld and preserve KV-cache prefix stability",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "inert",
+      "liftPp": 27.999999999999996,
+      "tokenOverheadPct": -0.35929796025066835,
+      "rationale": "INERT · harness:evidence-withheld 1→0 · pass 6/30 → 24/50 (pooled +28pp; accuracy lift -2.8pp, within noise (cogito:8b +3.3pp ±17.7 McNemar +1/-0 p=1.000 | qwen3:4b -8.9pp ±15.9 McNemar +0/-2 p=0.500)); BTpS 114761→47645; timeouts 4→5 · mechanism kv_prefix_stability fired 0/30 → 0/50 (never ran: no delta is creditable to it); new harness reasons: harness:answer-turn-tool-call 0→2, harness:tool-call-dropped 0→1\n  overlap: reason dropped on [cogito:8b|rw-7b]; mechanism fired on [none]; shared [none]\n  activity changed: guard:input-prefetch:redirect 10/30→30/50; guard:tool_call_extracted:warn 7/30→4/50; signal:redirect@unresolved-tool-call-guard 7/30→4/50; guard:final_turn_thinking:redirect 7/30→18/50; guard:tool-gate:block 4/30→1/50; guard:exit_gate:block 1/30→7/50",
+      "attribution": {
+        "reason": "harness:evidence-withheld",
+        "before": 1,
+        "after": 0,
+        "newHarnessReasons": [
+          "harness:answer-turn-tool-call",
+          "harness:tool-call-dropped"
+        ],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|h3-continuation",
+          "cogito:8b|h3-exact-value",
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-7b",
+          "qwen3:4b|h3-continuation",
+          "qwen3:4b|h3-exact-value",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-7b"
+        ]
+      },
+      "status": "inert"
+    },
+    {
+      "id": "3f6749b0-8faf-4ef9-aa36-2a2df0574155",
+      "createdAt": "2026-12-28T04:39:25.134Z",
+      "weakness": "HIL R2b: false INERT on kv_prefix_stability (missing metadata.cause), cogito:8b token bloat (+78.7% vs Phase 0), harness:answer-turn-tool-call (2 in R2), and harness:tool-call-dropped (1 in R2)",
+      "weaknessRef": "harness:evidence-withheld",
+      "hypothesis": "Adding metadata.cause=append-once-tool-result-budget to kv_prefix_stability, default-on batched stride-6 observationMasking (12K cloud cache threshold), toolsWithheld provedNative gating, and broken-tool-exit thinking-only fix clear INERT, curb cogito:8b token growth, and drive harness reasons to 0",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "shifted",
+      "liftPp": 36.00000000000001,
+      "tokenOverheadPct": 0.6421761199015348,
+      "rationale": "SHIFTED · harness:evidence-withheld 1→0 · pass 6/30 → 28/50 (pooled +36pp; accuracy lift +2.2pp, within noise (cogito:8b +8.9pp ±22.6 McNemar +3/-0 p=0.250 | qwen3:4b -4.4pp ±15.3 McNemar +0/-1 p=1.000)); BTpS 114761→41249; timeouts 4→5 · mechanism kv_prefix_stability fired 0/30 → 50/50; new harness reasons: harness:answer-turn-tool-call 0→3\n  overlap: reason dropped on [cogito:8b|rw-7b]; mechanism fired on [cogito:8b|h3-continuation, cogito:8b|h3-exact-value, cogito:8b|h3-todo-heavy, cogito:8b|rw-2, cogito:8b|rw-7b, qwen3:4b|h3-continuation, qwen3:4b|h3-exact-value, qwen3:4b|h3-todo-heavy, qwen3:4b|rw-2, qwen3:4b|rw-7b]; shared [cogito:8b|rw-7b]\n  activity changed: guard:kv_prefix_stability:pass@append-once-tool-result-budget 0/30→50/50; guard:input-prefetch:redirect 10/30→30/50; guard:tool_call_extracted:warn 7/30→5/50; guard:exit_gate:block 1/30→8/50; guard:tool-gate:block 4/30→1/50; guard:final_turn_thinking:redirect 7/30→17/50",
+      "attribution": {
+        "reason": "harness:evidence-withheld",
+        "before": 1,
+        "after": 0,
+        "newHarnessReasons": [
+          "harness:answer-turn-tool-call"
+        ],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|h3-continuation",
+          "cogito:8b|h3-exact-value",
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-7b",
+          "qwen3:4b|h3-continuation",
+          "qwen3:4b|h3-exact-value",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-7b"
+        ]
+      },
+      "status": "rejected"
     }
   ]
 }

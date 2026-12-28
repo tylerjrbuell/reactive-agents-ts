@@ -225,9 +225,11 @@ export function notReadyRefusals(
   calls: readonly ToolCallSpec[],
 ): readonly GateRefusal<ToolCallSpec>[] {
   const stable = input.harness?.stableToolList === true;
-  const recallEarly = !stable && input.harness !== undefined &&
-    recallFromStartActive(input.harness, input.calibration?.observationHandling);
-  if ((!stable && !recallEarly) || calls.length === 0) return [];
+  const recallOffered =
+    (input.availableToolSchemas ?? []).some((ts) => ts.name === "recall") ||
+    (input.allToolSchemas ?? []).some((ts) => ts.name === "recall") ||
+    (input.harness !== undefined && recallFromStartActive(input.harness, input.calibration?.observationHandling));
+  if ((!stable && !recallOffered) || calls.length === 0) return [];
   const checked = stable ? calls : calls.filter((call) => call.name === "recall");
   if (checked.length === 0) return [];
   const denied = new Set(forbiddenTools(state.meta.runContract));

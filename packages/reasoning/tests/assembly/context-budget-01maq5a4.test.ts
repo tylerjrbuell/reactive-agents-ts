@@ -159,7 +159,9 @@ describe("01MAQ5A4 iter 11->12 context budget regression", () => {
     // 3. The 50,000-char older shell-execute result must NOT be un-compressed
     const shellMsg = out.request.messages.find((m) => m.role === "tool_result" && m.toolCallId === "sh_1");
     if (shellMsg !== undefined) {
-      expect(typeof shellMsg.content === "string" ? shellMsg.content.length : 0).toBeLessThan(10_000);
+      expect(typeof shellMsg.content === "string" ? shellMsg.content.length : 0).toBeLessThanOrEqual(
+        assemblyInput.capability.recencyBudgetChars + 500,
+      );
     }
     const shellTrace = out.trace.messages.find((m) => m.role === "tool_result" && m.tool === "shell-execute");
     if (shellTrace !== undefined) {
@@ -202,7 +204,9 @@ describe("01MAQ5A4 iter 11->12 context budget regression", () => {
     const out = project(assemblyInput);
     const shellMsg = out.request.messages.find((m) => m.role === "tool_result" && m.toolCallId === "sh_1");
     expect(shellMsg).toBeDefined();
-    expect(typeof shellMsg!.content === "string" ? shellMsg!.content.length : 0).toBeLessThan(10_000);
+    expect(typeof shellMsg!.content === "string" ? shellMsg!.content.length : 0).toBeLessThanOrEqual(
+      assemblyInput.capability.recencyBudgetChars + 500,
+    );
     const shellTrace = out.trace.messages.find((m) => m.role === "tool_result" && m.tool === "shell-execute");
     expect(shellTrace?.projection).toBe("preview+ref");
     expect(shellTrace?.headroom).toBeUndefined();

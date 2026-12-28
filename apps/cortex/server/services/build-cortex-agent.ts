@@ -41,6 +41,10 @@ import {
   isToolPermittedByPolicy,
   permittedBuiltinCortexSkillNames,
 } from "./cortex-builtin-skill-gating.js";
+import {
+  CORTEX_READ_ONLY_SYSTEM_LINE,
+  CORTEX_SYSTEM_LINE,
+} from "../ops/cortex-chat-tool.js";
 import { CORTEX_TOOL_NAME } from "../ops/types.js";
 import { withBuiltinCortexSkills } from "./workspace-skills.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
@@ -301,6 +305,56 @@ export {
 } from "./cortex-to-agent-config.js";
 
 /**
+ * Determine whether the host `cortex` tool is actually callable on the Turn-0
+ * tool surface: tools enabled, present in `extraTools`, permitted by non-empty
+ * `allowedTools`, and permitted by `toolPolicy`.
+ */
+export function isCortexToolCallableOnTurn0(opts: {
+  readonly extraTools?: readonly DefinedTool[] | undefined;
+  readonly allowedTools?: readonly string[] | undefined;
+  readonly toolPolicy?: PolicyOptions | undefined;
+  readonly toolsEnabled?: boolean | undefined;
+}): boolean {
+  if (opts.toolsEnabled === false) return false;
+  const cortexTool = opts.extraTools?.find((t) => t.definition.name === CORTEX_TOOL_NAME);
+  if (!cortexTool) return false;
+  if (
+    opts.allowedTools !== undefined &&
+    opts.allowedTools.length > 0 &&
+    !opts.allowedTools.includes(CORTEX_TOOL_NAME)
+  ) {
+    return false;
+  }
+  const def = cortexTool.definition;
+  const eff =
+    def.mutatesExternalState !== undefined ||
+    def.destructive !== undefined ||
+    def.requiresApproval !== undefined
+      ? toolEffect({
+          mutatesExternalState: def.mutatesExternalState,
+          requiresApproval: def.requiresApproval ?? false,
+          destructive: def.destructive,
+        })
+      : undefined;
+  return isToolPermittedByPolicy(CORTEX_TOOL_NAME, opts.toolPolicy, eff);
+}
+
+/**
+ * Strip `CORTEX_SYSTEM_LINE` and `CORTEX_READ_ONLY_SYSTEM_LINE` from a system
+ * prompt when the `cortex` tool is not callable on Turn 0, preserving any
+ * surrounding prompt paragraphs cleanly.
+ */
+export function stripCortexSystemLines(systemPrompt: string): string {
+  let out = systemPrompt;
+  for (const line of [CORTEX_SYSTEM_LINE, CORTEX_READ_ONLY_SYSTEM_LINE]) {
+    if (out.includes(line)) {
+      out = out.split(line).join("");
+    }
+  }
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
  * Build a configured ReactiveAgent from Cortex params.
  *
  * Step 1: cortexParamsToAgentConfig() → AgentConfig (every data-like setting)
@@ -371,8 +425,24 @@ export async function cortexAgentBuilder(
         })
       : filteredSkillsBase
     : undefined;
+  const extraTools = params.extraTools ?? [];
+  const toolsEnabled =
+    baseConfig.features?.tools !== false &&
+    (Boolean(baseConfig.features?.tools || baseConfig.tools) || extraTools.length > 0);
+  const cortexCallable = isCortexToolCallableOnTurn0({
+    extraTools,
+    allowedTools: baseConfig.tools?.allowedTools,
+    toolPolicy: params.toolPolicy,
+    toolsEnabled,
+  });
+  const sanitizedSystemPrompt =
+    !cortexCallable && baseConfig.systemPrompt !== undefined
+      ? stripCortexSystemLines(baseConfig.systemPrompt)
+      : baseConfig.systemPrompt;
+  const { systemPrompt: _baseSystemPrompt, ...baseConfigWithoutSystemPrompt } = baseConfig;
   const agentConfig = {
-    ...baseConfig,
+    ...baseConfigWithoutSystemPrompt,
+    ...(sanitizedSystemPrompt ? { systemPrompt: sanitizedSystemPrompt } : {}),
     ...(mcpServers !== undefined ? { mcpServers } : {}),
     ...(skills !== undefined
       ? {
@@ -405,7 +475,6 @@ export async function cortexAgentBuilder(
 
   // Host tool code (e.g. the chat `session-control` tool). Their names are already in
   // the AgentConfig allow-list (cortexParamsToAgentConfig); the functions are code-only.
-  const extraTools = params.extraTools ?? [];
   if (extraTools.length > 0) b = b.withTools({ tools: extraTools });
   if (params.availableLazyServers) {
     b = b.withTools({ availableLazyServers: params.availableLazyServers });

@@ -62,7 +62,7 @@ export function buildPreActOrientation(input: PreActOrientationInput): string {
   ];
   if (hasShellExecute) {
     lines.push(
-      "Shell-first: prefer 1-2 composed shell-execute commands (git, gh, rg, jq, curl GET, for/while loops, pipes) over repetitive file-read fan-outs (>=3 files) or multi-turn web-search loops whenever local inspection or a direct CLI/HTTP query answers the task.",
+      "Shell-first for batch/CLI work: use composed shell-execute commands (git, gh, rg, jq, curl, loops/pipes) for multi-file (>=3) or CLI/HTTP tasks; use file-read directly for 1-2 targeted files.",
     );
   }
   if (specialized.length > 0) {

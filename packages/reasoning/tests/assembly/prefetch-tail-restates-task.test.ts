@@ -21,6 +21,7 @@ const TASK = "Read config.json and report the version field.";
 
 const contract: RunContract = {
   requirements: [
+    { id: "tool:file-write", kind: "tool-coverage", spec: { description: "call the `file-write` tool", acceptance: "deterministic" } },
     { id: "answer", kind: "question-answered", spec: { description: "produce a substantive answer that addresses the task", acceptance: "checker" } },
   ],
   deliverables: [],
