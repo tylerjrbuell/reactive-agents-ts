@@ -1,12 +1,14 @@
-// Run: bun run --cwd apps/cortex/ui test src/lib/spawn-agent-pill.test.ts
+// Run: bun test --timeout 15000 apps/cortex/ui/src/lib/spawn-agent-pill.test.ts
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { render } from "svelte/server";
 import type { Component } from "svelte";
 import {
   spawnAgentPillsFromToolCall,
+  spawnAgentPillsFromToolCalls,
   syntheticSubAgentsFromToolCalls,
 } from "./spawn-agent-pill.js";
-import { registerSvelteLoader } from "./components/kit/test-render.js";
+import { registerSvelteLoader, renderComponent } from "./components/kit/test-render.js";
 
 registerSvelteLoader();
 const { default: SubAgentSessionSheet } = await import("./components/chat/SubAgentSessionSheet.svelte");
@@ -100,4 +102,268 @@ describe("spawn-agent-pill & steerable SubAgentSessionSheet (Item 344)", () => {
     expect(out).toContain("Paused — waiting on you");
     expect(out).toContain("12.4k tok");
   });
+});
+
+const WORST_CASE_BATCH_ERROR =
+  "[Tool error: spawn-agents: all 2 sub-agents failed. " +
+  "Docs Scout: MCP server 'linear' failed to connect (ECONNREFUSED 127.0.0.1:4199) while resolving tool linear/search_issues after 3 retries — " +
+  "check server credentials, transport URL, and ensure the local daemon is reachable before delegating sub-agent tasks. " +
+  "Stack detail: ToolExecutionError at spawn-handlers.ts:55 -> mcp-client.ts:214 | " +
+  "Code Scout: Sub-agent terminated before producing a final answer: MCP server 'github' returned HTTP 401 Unauthorized for token scope 'repo:read'. " +
+  "Additional diagnostics: " +
+  "x".repeat(650) +
+  "]";
+
+describe("spawn-agent-pill compact failed pills & deduplication", () => {
+  test("clamps worst-case long spawn-agents args.tasks failure into 1 compact pill and preserves full errorDetail", () => {
+    const call = {
+      id: "tc-batch-fail",
+      name: "spawn-agents",
+      args: {
+        tasks: [
+          { name: "Docs Scout", task: "Search Linear issues" },
+          { name: "Code Scout", task: "Inspect GitHub PRs" },
+        ],
+      },
+      status: "failed" as const,
+      error: WORST_CASE_BATCH_ERROR,
+      durationMs: 1820,
+    };
+
+    const pills = spawnAgentPillsFromToolCall(call, []);
+    expect(pills).toHaveLength(1);
+    const pill = pills[0]!;
+    expect(pill.name).toBe("Sub-agents");
+    expect(pill.status).toBe("failed");
+    expect(pill.summary).toBe("2 failed");
+    expect(pill.summary).not.toContain("[Tool error");
+    expect(pill.summary).not.toContain("\n");
+    expect(pill.summary.length).toBeLessThanOrEqual(48);
+    expect(pill.errorDetail).toBe(WORST_CASE_BATCH_ERROR);
+  }, 15000);
+
+  test("clamps failed spawn-agent call with raw [Tool error: ...] and preserves full errorDetail", () => {
+    const rawError =
+      "[Tool error: spawn-agent: Sub-agent 'Researcher' failed after 3 attempts\n" +
+      "Caused by: ECONNREFUSED 127.0.0.1:4199 — " +
+      "detail ".repeat(80) +
+      "]";
+    const call = {
+      id: "tc-single-fail",
+      name: "spawn-agent",
+      args: { name: "Researcher", task: "Check status" },
+      status: "failed" as const,
+      error: rawError,
+    };
+
+    const pills = spawnAgentPillsFromToolCall(call, []);
+    expect(pills).toHaveLength(1);
+    expect(pills[0]?.name).toBe("Researcher");
+    expect(pills[0]?.status).toBe("failed");
+    expect(pills[0]?.summary).toBe("Failed");
+    expect(pills[0]?.summary).not.toContain("[Tool error");
+    expect(pills[0]?.errorDetail).toBe(rawError);
+  }, 15000);
+
+  test("parses spawn-agents args.tasks (runtime schema) for running and completed batches", () => {
+    const call = {
+      id: "tc-batch-ok",
+      name: "spawn-agents",
+      args: {
+        background: true,
+        tasks: [
+          { name: "Docs Scout", task: "Read docs" },
+          { name: "Code Scout", task: "Read code" },
+        ],
+      },
+      result: JSON.stringify([
+        { childId: "c-1", name: "Docs Scout", status: "running" },
+        { childId: "c-2", name: "Code Scout", status: "running" },
+      ]),
+      status: "done" as const,
+    };
+
+    const pills = spawnAgentPillsFromToolCall(call, []);
+    expect(pills).toHaveLength(2);
+    expect(pills[0]?.name).toBe("Docs Scout");
+    expect(pills[0]?.status).toBe("running");
+    expect(pills[0]?.childId).toBe("c-1");
+    expect(pills[1]?.name).toBe("Code Scout");
+    expect(pills[1]?.status).toBe("running");
+    expect(pills[1]?.childId).toBe("c-2");
+  }, 15000);
+
+  test("collapses failed spawn-agents args.agents batch into 1 compact failed pill instead of N failed pills", () => {
+    const call = {
+      id: "tc-agents-fail",
+      name: "spawn-agents",
+      args: {
+        agents: [
+          { name: "Alpha", task: "T1" },
+          { name: "Beta", task: "T2" },
+        ],
+      },
+      status: "failed" as const,
+      error: WORST_CASE_BATCH_ERROR,
+    };
+
+    const pills = spawnAgentPillsFromToolCall(call, []);
+    expect(pills).toHaveLength(1);
+    expect(pills[0]?.name).toBe("Sub-agents");
+    expect(pills[0]?.summary).toBe("2 failed");
+    expect(pills[0]?.errorDetail).toBe(WORST_CASE_BATCH_ERROR);
+  }, 15000);
+
+  test("deduplicates twin/sibling failed pills (e.g. spawn-agents failure + duplicate generic Sub-agent Failed)", () => {
+    const calls = [
+      {
+        id: "tc-batch-1",
+        name: "spawn-agents",
+        args: { tasks: [{ task: "A" }, { task: "B" }] },
+        status: "failed" as const,
+        error: WORST_CASE_BATCH_ERROR,
+      },
+      {
+        id: "tc-batch-2",
+        name: "spawn-agent",
+        args: {},
+        status: "failed" as const,
+      },
+    ];
+
+    const pills = spawnAgentPillsFromToolCalls(calls, []);
+    expect(pills).toHaveLength(1);
+    expect(pills[0]?.name).toBe("Sub-agents");
+    expect(pills[0]?.summary).toBe("2 failed");
+    expect(pills[0]?.errorDetail).toBe(WORST_CASE_BATCH_ERROR);
+  }, 15000);
+
+  test("deduplicates repeated identical failed spawn-agents calls while keeping distinct named failed calls", () => {
+    const repeatedBatch = [
+      {
+        id: "tc-r1",
+        name: "spawn-agents",
+        args: { tasks: [{ task: "A" }, { task: "B" }] },
+        status: "failed" as const,
+        error: WORST_CASE_BATCH_ERROR,
+      },
+      {
+        id: "tc-r2",
+        name: "spawn-agents",
+        args: { tasks: [{ task: "A" }, { task: "B" }] },
+        status: "failed" as const,
+        error: WORST_CASE_BATCH_ERROR,
+      },
+    ];
+    expect(spawnAgentPillsFromToolCalls(repeatedBatch, [])).toHaveLength(1);
+
+    const distinctNamed = [
+      {
+        id: "tc-d1",
+        name: "spawn-agent",
+        args: { name: "Researcher", task: "A" },
+        status: "failed" as const,
+        error: "[Tool error: spawn-agent: timeout on Researcher]",
+      },
+      {
+        id: "tc-d2",
+        name: "spawn-agent",
+        args: { name: "Writer", task: "B" },
+        status: "failed" as const,
+        error: "[Tool error: spawn-agent: rate limit on Writer]",
+      },
+    ];
+    const distinctPills = spawnAgentPillsFromToolCalls(distinctNamed, []);
+    expect(distinctPills).toHaveLength(2);
+    expect(distinctPills.map((p) => p.name)).toEqual(["Researcher", "Writer"]);
+    expect(distinctPills.every((p) => p.summary === "Failed")).toBe(true);
+  }, 15000);
+
+  test("syntheticSubAgentsFromToolCalls preserves full errorDetail on reason and deduplicates twin failed calls", () => {
+    const calls = [
+      {
+        id: "tc-batch-1",
+        name: "spawn-agents",
+        args: { tasks: [{ task: "A" }, { task: "B" }] },
+        status: "failed" as const,
+        error: WORST_CASE_BATCH_ERROR,
+      },
+      {
+        id: "tc-batch-2",
+        name: "spawn-agents",
+        args: { tasks: [{ task: "A" }, { task: "B" }] },
+        status: "failed" as const,
+      },
+    ];
+
+    const synth = syntheticSubAgentsFromToolCalls(calls, []);
+    expect(synth).toHaveLength(1);
+    expect(synth[0]?.name).toBe("Sub-agents");
+    expect(synth[0]?.status).toBe("failed");
+    expect(synth[0]?.reason).toBe(WORST_CASE_BATCH_ERROR);
+  }, 15000);
+
+  test("ChatTranscript renders a single compact pill without raw [Tool error:] text inside the pill", async () => {
+    const html = await renderComponent(join(import.meta.dir, "components/ChatTranscript.svelte"), {
+      turn: {
+        id: 10,
+        role: "assistant",
+        content: "I could not reach the delegated sub-agents.",
+        tokensUsed: 120,
+        ts: Date.now(),
+        toolCalls: [
+          {
+            id: "tc-batch-1",
+            name: "spawn-agents",
+            args: { tasks: [{ name: "Docs Scout", task: "A" }, { name: "Code Scout", task: "B" }] },
+            status: "failed",
+            error: WORST_CASE_BATCH_ERROR,
+          },
+          {
+            id: "tc-batch-2",
+            name: "spawn-agent",
+            args: {},
+            status: "failed",
+          },
+        ],
+      },
+    });
+
+    const pillButtons = html.match(/data-testid="spawn-agent-pill-[^"]+"/g) ?? [];
+    expect(pillButtons).toHaveLength(1);
+    const pillsBlock = /data-testid="spawn-agent-pills"[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
+    expect(pillsBlock).toContain("Sub-agents");
+    expect(pillsBlock).toContain("2 failed");
+    expect(pillsBlock).not.toContain("[Tool error");
+    expect(pillsBlock).not.toContain("ECONNREFUSED");
+  }, 15000);
+
+  test("SubAgentSessionSheet renders full errorDetail cleanly for a failed sub-agent", () => {
+    const out = htmlOf(SubAgentSessionSheet, {
+      target: {
+        kind: "subagent",
+        agent: {
+          key: "tc-batch-1",
+          name: "Sub-agents",
+          depth: 1,
+          status: "failed",
+          reason: WORST_CASE_BATCH_ERROR,
+          startedAt: Date.now() - 2000,
+          endedAt: Date.now(),
+          turn: {
+            id: 0,
+            role: "assistant",
+            content: "",
+            tokensUsed: 0,
+            ts: Date.now(),
+          },
+        },
+      },
+      onClose: () => {},
+    });
+
+    expect(out).toContain('data-testid="subagent-error-detail"');
+    expect(out).toContain("all 2 sub-agents failed");
+    expect(out).toContain("ECONNREFUSED 127.0.0.1:4199");
+  }, 15000);
 });

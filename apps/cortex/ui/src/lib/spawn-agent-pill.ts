@@ -16,28 +16,95 @@ export interface SpawnAgentPillView {
   readonly elapsedMs?: number;
   readonly tokens?: number;
   readonly summary: string;
+  /** Full error detail preserved for drill-in (`SubAgentSessionSheet`) while the pill stays compact and single-line. */
+  readonly errorDetail?: string;
+  /** Count of failed children when a batch `spawn-agents` call failed as a whole. */
+  readonly failedCount?: number;
   readonly subAgentKey?: string;
 }
 
 const SPAWN_TOOLS = new Set(["spawn-agent", "spawn-agents"]);
+const MAX_PILL_SUMMARY_CHARS = 48;
 
 /** True when a tool call name is `spawn-agent` or `spawn-agents`. */
 export function isSpawnAgentToolCall(toolName: string): boolean {
   return SPAWN_TOOLS.has(toolName);
 }
 
-function parseJsonObject(raw: string | undefined): Record<string, unknown> | null {
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function nonEmpty(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const trimmed = v.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function parseJsonValue(raw: string | undefined): unknown {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null;
   try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
+    return JSON.parse(trimmed) as unknown;
   } catch {
     return null;
   }
+}
+
+function isRawToolError(text: string | undefined): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  return /^\[?\s*tool error\b/i.test(trimmed) || /^spawn-agents?\s*:/i.test(trimmed);
+}
+
+/**
+ * Clamp a failure reason for inline pill display: never leak raw `[Tool error: ...]`
+ * dumps, multi-line traces, or long paragraphs inside a rounded pill.
+ */
+export function compactFailedPillSummary(raw: string | undefined, fallback = "Failed"): string {
+  const trimmed = nonEmpty(raw);
+  if (!trimmed) return fallback;
+  if (
+    isRawToolError(trimmed) ||
+    /^error\s*:/i.test(trimmed) ||
+    trimmed.includes("\n") ||
+    trimmed.includes("\r") ||
+    trimmed.length > MAX_PILL_SUMMARY_CHARS
+  ) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+function extractFailedBatchCount(
+  rawBatch: readonly unknown[] | null,
+  rawError: string | undefined,
+): number | undefined {
+  if (rawBatch && rawBatch.length > 0) return rawBatch.length;
+  if (rawError) {
+    const match = /\ball\s+(\d+)\s+sub-agents?\s+failed\b/i.exec(rawError);
+    if (match?.[1]) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
+function extractCallErrorDetail(
+  call: ChatToolCall,
+  resultObj: Record<string, unknown> | null,
+  matchReason?: string,
+): string | undefined {
+  return (
+    nonEmpty(call.error) ??
+    (isRawToolError(call.result) ? nonEmpty(call.result) : undefined) ??
+    (call.status === "failed" ? nonEmpty(call.result) : undefined) ??
+    nonEmpty(resultObj?.error) ??
+    (call.status === "failed" || resultObj?.success === false ? nonEmpty(resultObj?.summary) : undefined) ??
+    nonEmpty(matchReason)
+  );
 }
 
 /** Extract clickable status pill descriptors from a `spawn-agent` / `spawn-agents` tool call. */
@@ -47,63 +114,140 @@ export function spawnAgentPillsFromToolCall(
   pendingSubAgentNames: ReadonlySet<string> = new Set(),
 ): readonly SpawnAgentPillView[] {
   if (!isSpawnAgentToolCall(call.name)) return [];
-  const args =
-    call.args && typeof call.args === "object" && !Array.isArray(call.args)
-      ? (call.args as Record<string, unknown>)
-      : {};
-  const resultObj = parseJsonObject(call.result);
+  const args = isRecord(call.args) ? call.args : {};
+  const parsedResult = parseJsonValue(call.result);
+  const resultObj = isRecord(parsedResult) ? parsedResult : null;
 
-  // Batch `spawn-agents` with `agents: [...]`
-  if (call.name === "spawn-agents" && Array.isArray(args.agents)) {
-    return args.agents.map((rawAgent, idx) => {
-      const a =
-        rawAgent && typeof rawAgent === "object" && !Array.isArray(rawAgent)
-          ? (rawAgent as Record<string, unknown>)
-          : {};
-      const name = typeof a.name === "string" && a.name.trim() ? a.name.trim() : `Agent ${idx + 1}`;
-      const match = subAgents.find((sa) => sa.name === name);
-      const needsApproval = pendingSubAgentNames.has(name);
-      const status: SpawnAgentPillView["status"] = needsApproval
-        ? "waiting"
-        : match
-          ? match.status === "running"
-            ? "running"
-            : match.status === "failed"
-              ? "failed"
-              : "done"
-          : call.status === "failed"
-            ? "failed"
-            : call.status === "running" || a.background === true
+  // Batch `spawn-agents` (runtime schema uses `args.tasks`; legacy callers may pass `args.agents`).
+  if (call.name === "spawn-agents") {
+    const rawBatch = Array.isArray(args.tasks)
+      ? args.tasks
+      : Array.isArray(args.agents)
+        ? args.agents
+        : null;
+    const resultArray = Array.isArray(parsedResult)
+      ? parsedResult
+      : resultObj && Array.isArray(resultObj.results)
+        ? resultObj.results
+        : null;
+    const allResultsFailed =
+      resultArray !== null &&
+      resultArray.length > 0 &&
+      resultArray.every(
+        (item) =>
+          isRecord(item) && (item.success === false || item.status === "failed" || item.status === "error"),
+      );
+    const wholeBatchFailed =
+      call.status === "failed" ||
+      isRawToolError(call.error) ||
+      isRawToolError(call.result) ||
+      allResultsFailed;
+
+    if (wholeBatchFailed) {
+      const joinedItemErrors =
+        resultArray
+          ?.map((item) => {
+            if (!isRecord(item)) return "";
+            const itemName = nonEmpty(item.subAgentName) ?? nonEmpty(item.name);
+            const itemMsg = nonEmpty(item.error) ?? nonEmpty(item.summary);
+            if (!itemMsg) return "";
+            return itemName ? `${itemName}: ${itemMsg}` : itemMsg;
+          })
+          .filter(Boolean)
+          .join(" | ") || undefined;
+      const errorDetail =
+        extractCallErrorDetail(call, resultObj) ?? nonEmpty(joinedItemErrors);
+      const failedCount = extractFailedBatchCount(rawBatch, errorDetail);
+      const singleEntry = rawBatch && rawBatch.length === 1 && isRecord(rawBatch[0]) ? rawBatch[0] : null;
+      const singleName = nonEmpty(singleEntry?.name);
+      const name =
+        failedCount !== undefined && failedCount > 1
+          ? "Sub-agents"
+          : singleName ?? (rawBatch === null ? "Sub-agents" : "Sub-agent");
+      const summary =
+        failedCount !== undefined && failedCount > 1
+          ? `${failedCount} failed`
+          : compactFailedPillSummary(errorDetail, "Failed");
+      return [
+        {
+          id: call.id,
+          name,
+          status: "failed",
+          background: args.background === true,
+          ...(call.durationMs !== undefined ? { elapsedMs: call.durationMs } : {}),
+          summary,
+          ...(errorDetail ? { errorDetail } : {}),
+          ...(failedCount !== undefined && failedCount > 1 ? { failedCount } : {}),
+        },
+      ];
+    }
+
+    if (rawBatch && rawBatch.length > 0) {
+      return rawBatch.map((rawAgent, idx) => {
+        const a = isRecord(rawAgent) ? rawAgent : {};
+        const resItem = resultArray && isRecord(resultArray[idx]) ? resultArray[idx] : null;
+        const name =
+          nonEmpty(a.name) ??
+          nonEmpty(resItem?.name) ??
+          nonEmpty(resItem?.subAgentName) ??
+          `Agent ${idx + 1}`;
+        const childId = nonEmpty(resItem?.childId) ?? nonEmpty(resItem?.id);
+        const background =
+          a.background === true ||
+          args.background === true ||
+          resItem?.background === true ||
+          resItem?.status === "running" ||
+          resItem?.status === "spawned";
+        const match = subAgents.find(
+          (sa) => sa.name === name || (childId !== undefined && sa.key.includes(childId)),
+        );
+        const needsApproval = pendingSubAgentNames.has(name);
+        const itemFailed =
+          resItem?.success === false || resItem?.status === "failed" || resItem?.status === "error";
+        const status: SpawnAgentPillView["status"] = needsApproval
+          ? "waiting"
+          : match
+            ? match.status === "running"
               ? "running"
-              : "done";
-      return {
-        id: `${call.id}:${idx}`,
-        name,
-        status,
-        background: a.background === true,
-        ...(match?.startedAt ? { elapsedMs: Math.max(0, (match.endedAt ?? Date.now()) - match.startedAt) } : {}),
-        ...(match?.tokens ? { tokens: match.tokens } : {}),
-        ...(match ? { subAgentKey: match.key } : {}),
-        summary: needsApproval
-          ? "Paused — waiting on you"
-          : status === "running"
-            ? "Running in background"
-            : status === "failed"
-              ? match?.reason || "Failed"
-              : "Completed",
-      };
-    });
+              : match.status === "failed"
+                ? "failed"
+                : "done"
+            : itemFailed
+              ? "failed"
+              : call.status === "running" || background
+                ? "running"
+                : "done";
+        const itemError =
+          status === "failed"
+            ? nonEmpty(resItem?.error) ?? nonEmpty(resItem?.summary) ?? nonEmpty(match?.reason)
+            : undefined;
+        return {
+          id: childId ?? `${call.id}:${idx}`,
+          ...(childId ? { childId } : {}),
+          name,
+          status,
+          background,
+          ...(match?.startedAt ? { elapsedMs: Math.max(0, (match.endedAt ?? Date.now()) - match.startedAt) } : {}),
+          ...(match?.tokens ? { tokens: match.tokens } : {}),
+          ...(match ? { subAgentKey: match.key } : {}),
+          summary: needsApproval
+            ? "Paused — waiting on you"
+            : status === "running"
+              ? background
+                ? "Running in background"
+                : "Running"
+              : status === "failed"
+                ? compactFailedPillSummary(itemError, "Failed")
+                : "Completed",
+          ...(itemError ? { errorDetail: itemError } : {}),
+        };
+      });
+    }
   }
 
-  const argName = typeof args.name === "string" && args.name.trim() ? args.name.trim() : undefined;
-  const resName =
-    typeof resultObj?.name === "string" && resultObj.name.trim() ? resultObj.name.trim() : undefined;
-  const childId =
-    typeof resultObj?.childId === "string" && resultObj.childId.trim()
-      ? resultObj.childId.trim()
-      : typeof resultObj?.id === "string" && resultObj.id.trim()
-        ? resultObj.id.trim()
-        : undefined;
+  const argName = nonEmpty(args.name);
+  const resName = nonEmpty(resultObj?.name) ?? nonEmpty(resultObj?.subAgentName);
+  const childId = nonEmpty(resultObj?.childId) ?? nonEmpty(resultObj?.id);
   const name = argName ?? resName ?? (childId ? `Sub-agent ${childId.slice(0, 8)}` : "Sub-agent");
   const background =
     args.background === true ||
@@ -114,19 +258,29 @@ export function spawnAgentPillsFromToolCall(
     (sa) => sa.name === name || (childId !== undefined && sa.key.includes(childId)),
   );
   const needsApproval = pendingSubAgentNames.has(name);
+  const rawFailure =
+    call.status === "failed" ||
+    isRawToolError(call.error) ||
+    isRawToolError(call.result) ||
+    resultObj?.success === false ||
+    resultObj?.status === "failed" ||
+    resultObj?.status === "error";
 
   let status: SpawnAgentPillView["status"];
   if (needsApproval) {
     status = "waiting";
   } else if (match) {
     status = match.status === "running" ? "running" : match.status === "failed" ? "failed" : "done";
-  } else if (call.status === "failed") {
+  } else if (rawFailure) {
     status = "failed";
   } else if (call.status === "running" || background) {
     status = "running";
   } else {
     status = "done";
   }
+
+  const errorDetail =
+    status === "failed" ? extractCallErrorDetail(call, resultObj, match?.reason) : undefined;
 
   return [
     {
@@ -149,10 +303,111 @@ export function spawnAgentPillsFromToolCall(
             ? "Running in background"
             : "Running"
           : status === "failed"
-            ? match?.reason || call.error || "Failed"
+            ? compactFailedPillSummary(errorDetail, "Failed")
             : "Completed",
+      ...(errorDetail ? { errorDetail } : {}),
     },
   ];
+}
+
+function isGenericSubAgentName(name: string): boolean {
+  return /^sub-agents?$/i.test(name.trim());
+}
+
+function normalizeErrorText(error: string | undefined): string {
+  return (error ?? "").trim().replace(/\s+/g, " ");
+}
+
+function mergeFailedPills(
+  existing: SpawnAgentPillView,
+  incoming: SpawnAgentPillView,
+): SpawnAgentPillView {
+  const failedCount = Math.max(existing.failedCount ?? 0, incoming.failedCount ?? 0);
+  const existingGeneric = isGenericSubAgentName(existing.name);
+  const incomingGeneric = isGenericSubAgentName(incoming.name);
+  let name = existing.name;
+  if (existingGeneric && !incomingGeneric) {
+    name = incoming.name;
+  } else if (existingGeneric && incomingGeneric && (failedCount > 1 || incoming.name === "Sub-agents")) {
+    name = "Sub-agents";
+  }
+  const errorDetail =
+    existing.errorDetail && incoming.errorDetail
+      ? incoming.errorDetail.length > existing.errorDetail.length
+        ? incoming.errorDetail
+        : existing.errorDetail
+      : existing.errorDetail ?? incoming.errorDetail;
+  const summary =
+    failedCount > 1
+      ? `${failedCount} failed`
+      : existing.summary !== "Failed"
+        ? existing.summary
+        : incoming.summary;
+  const elapsedMs = existing.elapsedMs ?? incoming.elapsedMs;
+  const tokens = existing.tokens ?? incoming.tokens;
+  const subAgentKey = existing.subAgentKey ?? incoming.subAgentKey;
+  const childId = existing.childId ?? incoming.childId;
+  return {
+    id: existing.id,
+    ...(childId ? { childId } : {}),
+    name,
+    status: "failed",
+    background: existing.background || incoming.background,
+    ...(elapsedMs !== undefined ? { elapsedMs } : {}),
+    ...(tokens !== undefined ? { tokens } : {}),
+    ...(subAgentKey ? { subAgentKey } : {}),
+    summary,
+    ...(errorDetail ? { errorDetail } : {}),
+    ...(failedCount > 1 ? { failedCount } : {}),
+  };
+}
+
+/**
+ * Extract deduplicated status pills across all `spawn-agent` / `spawn-agents` calls
+ * in a turn, collapsing twin/repeated failed pills so each failed call renders once.
+ */
+export function spawnAgentPillsFromToolCalls(
+  toolCalls: readonly ChatToolCall[] | undefined,
+  subAgents: readonly ChatSubAgent[] = [],
+  pendingSubAgentNames: ReadonlySet<string> = new Set(),
+): readonly SpawnAgentPillView[] {
+  if (!toolCalls || toolCalls.length === 0) return [];
+  const raw = toolCalls.flatMap((call) =>
+    spawnAgentPillsFromToolCall(call, subAgents, pendingSubAgentNames),
+  );
+  const out: SpawnAgentPillView[] = [];
+  for (const pill of raw) {
+    const byId = out.findIndex((p) => p.id === pill.id);
+    if (byId >= 0) {
+      const prev = out[byId]!;
+      out[byId] = prev.status === "failed" && pill.status === "failed" ? mergeFailedPills(prev, pill) : pill;
+      continue;
+    }
+    if (pill.status === "failed") {
+      const nextErr = normalizeErrorText(pill.errorDetail);
+      const dupIdx = out.findIndex((prev) => {
+        if (prev.status !== "failed") return false;
+        const sameOrGenericName =
+          prev.name.toLowerCase() === pill.name.toLowerCase() ||
+          (isGenericSubAgentName(prev.name) && isGenericSubAgentName(pill.name));
+        if (!sameOrGenericName) return false;
+        const prevErr = normalizeErrorText(prev.errorDetail);
+        return (
+          prevErr === nextErr ||
+          prevErr === "" ||
+          nextErr === "" ||
+          prevErr.includes(nextErr) ||
+          nextErr.includes(prevErr)
+        );
+      });
+      if (dupIdx >= 0) {
+        out[dupIdx] = mergeFailedPills(out[dupIdx]!, pill);
+        continue;
+      }
+    }
+    out.push(pill);
+  }
+  return out;
 }
 
 /**
@@ -230,38 +485,37 @@ export function formatSpawnLoopObservation(
   return null;
 }
 
-/** Synthesize `ChatSubAgent` records from `spawn-agent` tool calls not yet present in `turn.subAgents` so the unified `Agents` popover always lists background spawns in regular Chat. */
+/** Synthesize `ChatSubAgent` records from `spawn-agent` / `spawn-agents` tool calls not yet present in `turn.subAgents` so the unified `Agents` popover and pill drill-in sheet work cleanly. */
 export function syntheticSubAgentsFromToolCalls(
   toolCalls: readonly ChatToolCall[] | undefined,
   existingSubAgents: readonly ChatSubAgent[] | undefined,
 ): readonly ChatSubAgent[] {
   if (!toolCalls || toolCalls.length === 0) return [];
   const existing = existingSubAgents ?? [];
+  const pills = spawnAgentPillsFromToolCalls(toolCalls, existing);
   const out: ChatSubAgent[] = [];
-  for (const call of toolCalls) {
-    if (!isSpawnAgentToolCall(call.name)) continue;
-    const pills = spawnAgentPillsFromToolCall(call, existing);
-    for (const pill of pills) {
-      if (pill.subAgentKey !== undefined) continue;
-      if (existing.some((sa) => sa.name === pill.name)) continue;
-      if (out.some((sa) => sa.name === pill.name)) continue;
-      out.push({
-        key: pill.childId ?? pill.id,
-        name: pill.name,
-        depth: 1,
-        status: pill.status === "failed" ? "failed" : pill.status === "done" ? "done" : "running",
-        startedAt: Date.now() - (pill.elapsedMs ?? 0),
-        ...(pill.status === "done" || pill.status === "failed" ? { endedAt: Date.now() } : {}),
-        turn: {
-          id: 0,
-          role: "assistant",
-          content: pill.summary,
-          tokensUsed: pill.tokens ?? 0,
-          ts: Date.now(),
-          streaming: pill.status === "running",
-        },
-      });
-    }
+  for (const pill of pills) {
+    if (pill.subAgentKey !== undefined) continue;
+    const key = pill.childId ?? pill.id;
+    if (existing.some((sa) => sa.key === key || sa.name === pill.name)) continue;
+    if (out.some((sa) => sa.key === key || sa.name === pill.name)) continue;
+    out.push({
+      key,
+      name: pill.name,
+      depth: 1,
+      status: pill.status === "failed" ? "failed" : pill.status === "done" ? "done" : "running",
+      ...(pill.status === "failed" ? { reason: pill.errorDetail ?? pill.summary } : {}),
+      startedAt: Date.now() - (pill.elapsedMs ?? 0),
+      ...(pill.status === "done" || pill.status === "failed" ? { endedAt: Date.now() } : {}),
+      turn: {
+        id: 0,
+        role: "assistant",
+        content: pill.status === "failed" ? "" : pill.summary,
+        tokensUsed: pill.tokens ?? 0,
+        ts: Date.now(),
+        streaming: pill.status === "running",
+      },
+    });
   }
   return out;
 }

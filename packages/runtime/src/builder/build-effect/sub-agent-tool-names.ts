@@ -32,7 +32,139 @@ export interface SubAgentToolResolution {
   readonly corrected: ReadonlyArray<{ readonly from: string; readonly to: string }>;
   /** Names that matched no tool, or more than one (ambiguous: never guessed). */
   readonly unresolved: readonly string[];
+  /**
+   * Tools expanded from an MCP server prefix (`<server>` or `<server>/*`) rather
+   * than named individually. Used so server-scoped children get all permitted
+   * tools in `allowedTools` without being required to call every tool on the server.
+   */
+  readonly expandedFromPrefix?: readonly string[];
 }
+
+/** A requested entry matching a registered, not-yet-loaded lazy MCP server. */
+export interface LazyMCPServerMatch {
+  readonly serverName: string;
+  /** True when requested as a server scope (`<server>` / `<server>/*`) rather than one specific tool. */
+  readonly isServerScope: boolean;
+  /** Concrete `<server>/<tool>` names explicitly requested (empty for server scopes). */
+  readonly explicitToolNames: readonly string[];
+}
+
+const MAX_UNRESOLVED_SUMMARY_CHARS = 350;
+
+const normalizeSegment = (s: string): string => s.toLowerCase().replace(/[-_]+/g, "_");
+
+const groupMcpToolsByServer = (
+  available: ReadonlySet<string>,
+): ReadonlyMap<string, readonly string[]> => {
+  const map = new Map<string, string[]>();
+  for (const tool of available) {
+    const slash = tool.indexOf("/");
+    if (slash <= 0) continue;
+    const server = tool.slice(0, slash);
+    const list = map.get(server);
+    if (list) list.push(tool);
+    else map.set(server, [tool]);
+  }
+  for (const list of map.values()) list.sort();
+  return map;
+};
+
+const matchMcpServerPrefix = (
+  name: string,
+  byServer: ReadonlyMap<string, readonly string[]>,
+): readonly string[] | undefined => {
+  let candidate: string | undefined;
+  if (name.endsWith("/*")) candidate = name.slice(0, -2);
+  else if (name.endsWith("/")) candidate = name.slice(0, -1);
+  else if (!name.includes("/")) candidate = name;
+  if (!candidate) return undefined;
+
+  const exact = byServer.get(candidate);
+  if (exact !== undefined) return exact;
+
+  const normCandidate = normalizeSegment(candidate);
+  let matched: readonly string[] | undefined;
+  for (const [server, tools] of byServer) {
+    if (normalizeSegment(server) === normCandidate) {
+      if (matched !== undefined) return undefined;
+      matched = tools;
+    }
+  }
+  return matched;
+};
+
+/**
+ * Identify registered lazy MCP servers referenced by `requested` that are not
+ * yet loaded in `loadedMcpServers` and do not already resolve in `available`. Pure.
+ */
+export const matchLazyMCPServers = (
+  requested: readonly string[],
+  lazyServers: readonly string[],
+  loadedMcpServers: ReadonlySet<string>,
+  available: ReadonlySet<string>,
+): readonly LazyMCPServerMatch[] => {
+  const unloaded = lazyServers.filter((s) => !loadedMcpServers.has(s));
+  if (unloaded.length === 0) return [];
+  const byServer = new Map<string, { isServerScope: boolean; explicitToolNames: Set<string> }>();
+
+  const record = (serverName: string, isServerScope: boolean, explicitTool?: string): void => {
+    const existing = byServer.get(serverName);
+    if (existing) {
+      if (isServerScope) existing.isServerScope = true;
+      if (explicitTool !== undefined) existing.explicitToolNames.add(explicitTool);
+    } else {
+      byServer.set(serverName, {
+        isServerScope,
+        explicitToolNames: new Set(explicitTool !== undefined ? [explicitTool] : []),
+      });
+    }
+  };
+
+  const findUniqueServer = (candidate: string): string | undefined => {
+    if (unloaded.includes(candidate)) return candidate;
+    const norm = normalizeSegment(candidate);
+    const hits = unloaded.filter((s) => normalizeSegment(s) === norm);
+    return hits.length === 1 ? hits[0] : undefined;
+  };
+
+  for (const raw of requested) {
+    const name = raw.trim();
+    if (name.length === 0) continue;
+    if (resolveToolName(name, available) !== undefined) continue;
+
+    if (name.endsWith("/*") || name.endsWith("/")) {
+      const candidate = name.endsWith("/*") ? name.slice(0, -2) : name.slice(0, -1);
+      const srv = candidate.length > 0 ? findUniqueServer(candidate) : undefined;
+      if (srv !== undefined) record(srv, true);
+      continue;
+    }
+    const slash = name.indexOf("/");
+    if (slash > 0) {
+      const srv = findUniqueServer(name.slice(0, slash));
+      if (srv !== undefined) {
+        const sub = name.slice(slash + 1);
+        record(srv, false, sub.length > 0 ? `${srv}/${sub}` : undefined);
+      }
+      continue;
+    }
+    const direct = findUniqueServer(name);
+    if (direct !== undefined) {
+      record(direct, true);
+      continue;
+    }
+    const normName = normalizeSegment(name);
+    const prefixHits = unloaded.filter((s) => normName.startsWith(`${normalizeSegment(s)}_`));
+    if (prefixHits.length === 1) {
+      record(prefixHits[0]!, true);
+    }
+  }
+
+  return [...byServer.entries()].map(([serverName, entry]) => ({
+    serverName,
+    isServerScope: entry.isServerScope,
+    explicitToolNames: [...entry.explicitToolNames],
+  }));
+};
 
 /**
  * The tool names a light-runtime child can have: the built-ins, the framework
@@ -47,33 +179,56 @@ export const subAgentToolUniverse = (
 
 /**
  * Resolve each requested name against `available`: verbatim or the one
- * separator / case variant (`resolveToolName`), else a toolset alias expanded
- * like `builtins`, else unresolved. Pure.
+ * separator / case variant (`resolveToolName`), else an MCP server prefix
+ * (`<server>` or `<server>/*`), else a toolset alias expanded like `builtins`,
+ * else unresolved. Pure.
  */
 export const resolveSubAgentToolNames = (
   requested: readonly string[],
   available: ReadonlySet<string>,
 ): SubAgentToolResolution => {
   const tools = new Set<string>();
+  const explicit = new Set<string>();
+  const prefixExpanded = new Set<string>();
   const corrected: Array<{ from: string; to: string }> = [];
   const unresolved: string[] = [];
+  const mcpByServer = groupMcpToolsByServer(available);
+
   for (const raw of requested) {
     const name = raw.trim();
     if (name.length === 0) continue;
     const hit = resolveToolName(name, available);
     if (hit !== undefined) {
       tools.add(hit);
+      explicit.add(hit);
       if (hit !== name) corrected.push({ from: name, to: hit });
+      continue;
+    }
+    const mcpExpanded = matchMcpServerPrefix(name, mcpByServer);
+    if (mcpExpanded !== undefined && mcpExpanded.length > 0) {
+      for (const n of mcpExpanded) {
+        tools.add(n);
+        prefixExpanded.add(n);
+      }
       continue;
     }
     const expanded = [...resolveBuiltinSelection([name]).names].filter((n) => available.has(n));
     if (expanded.length > 0 && !(expanded.length === 1 && expanded[0] === name)) {
-      for (const n of expanded) tools.add(n);
+      for (const n of expanded) {
+        tools.add(n);
+        explicit.add(n);
+      }
       continue;
     }
     unresolved.push(name);
   }
-  return { tools: [...tools], corrected, unresolved };
+  const expandedOnly = [...prefixExpanded].filter((n) => !explicit.has(n));
+  return {
+    tools: [...tools],
+    corrected,
+    unresolved,
+    ...(expandedOnly.length > 0 ? { expandedFromPrefix: expandedOnly } : {}),
+  };
 };
 
 /**
@@ -106,10 +261,65 @@ export const withSubAgentToolNote = (
   return note === undefined ? result : { ...result, summary: `${result.summary}\n[${note}]` };
 };
 
+const tokenizeToolName = (name: string): readonly string[] =>
+  name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2);
+
+const closestAvailableTools = (
+  unresolved: readonly string[],
+  listed: readonly string[],
+  limit = 3,
+): readonly string[] => {
+  const queryTokens = new Set(unresolved.flatMap(tokenizeToolName));
+  const normQueries = unresolved.map(normalizeSegment);
+  if (queryTokens.size === 0 && normQueries.length === 0) return [];
+
+  const scored: Array<{ readonly name: string; readonly score: number }> = [];
+  for (const candidate of listed) {
+    const candTokens = tokenizeToolName(candidate);
+    const normCand = normalizeSegment(candidate);
+    let score = 0;
+    for (const qt of queryTokens) {
+      for (const ct of candTokens) {
+        if (ct === qt) score += 3;
+        else if (ct.includes(qt) || qt.includes(ct)) score += 1;
+      }
+    }
+    for (const nq of normQueries) {
+      if (nq.length >= 3 && (normCand.includes(nq) || nq.includes(normCand))) score += 2;
+    }
+    if (score > 0) scored.push({ name: candidate, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return scored.slice(0, limit).map((s) => s.name);
+};
+
+const formatBoundedList = (items: readonly string[], maxChars: number): string => {
+  const out: string[] = [];
+  let used = 0;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    const remaining = items.length - i - 1;
+    const reserve = remaining > 0 ? ` (+${remaining} more)`.length : 0;
+    const sep = out.length > 0 ? 2 : 0;
+    if (used + sep + item.length + reserve > maxChars) {
+      const left = items.length - out.length;
+      return out.length > 0 ? `${out.join(", ")} (+${left} more)` : `${left} items`;
+    }
+    out.push(item);
+    used += sep + item.length;
+  }
+  return out.join(", ");
+};
+
 /**
  * The spawn result when tools were requested and none resolved: the child is
- * not started (it would run with an empty toolbox and could only fail). Names
- * the unknown tools and lists the ones that exist, meta-tools excluded.
+ * not started (it would run with an empty toolbox and could only fail). Emits a
+ * concise, bounded summary (<= 350 chars): small lists show every available
+ * non-meta tool; larger catalogs show count, closest matches, and MCP server
+ * prefixes rather than dumping every tool.
  */
 export const unresolvedSubAgentToolsResult = (
   subAgentName: string,
@@ -118,12 +328,42 @@ export const unresolvedSubAgentToolsResult = (
 ): SubAgentResult => {
   const meta: ReadonlySet<string> = new Set<string>(META_TOOLS);
   const listed = [...available].filter((n) => !meta.has(n)).sort();
+  const missing = formatBoundedList(r.unresolved, 80);
+  const head = `Sub-agent not started: none of the requested tools exist (${missing}).`;
+
+  const flatCandidate = `${head} Available (${listed.length}): ${listed.join(", ")}.`;
+  let summary: string;
+  if (listed.length <= 12 && flatCandidate.length <= MAX_UNRESOLVED_SUMMARY_CHARS) {
+    summary = flatCandidate;
+  } else {
+    const parts: string[] = [head, `${listed.length} tools available.`];
+    const closest = closestAvailableTools(r.unresolved, listed, 3);
+    if (closest.length > 0) {
+      const room = MAX_UNRESOLVED_SUMMARY_CHARS - parts.join(" ").length - 12;
+      if (room > 20) parts.push(`Closest: ${formatBoundedList(closest, Math.min(room, 110))}.`);
+    }
+    const mcpServers = [...groupMcpToolsByServer(new Set(listed)).keys()].sort();
+    if (mcpServers.length > 0) {
+      const prefixLabel = "MCP servers (use name or name/*): ";
+      const room = MAX_UNRESOLVED_SUMMARY_CHARS - parts.join(" ").length - prefixLabel.length - 3;
+      if (room > 15) {
+        parts.push(`${prefixLabel}${formatBoundedList(mcpServers, room)}.`);
+      }
+    } else if (closest.length === 0 && listed.length > 0) {
+      const label = "Available: ";
+      const room = MAX_UNRESOLVED_SUMMARY_CHARS - parts.join(" ").length - label.length - 3;
+      if (room > 15) parts.push(`${label}${formatBoundedList(listed, room)}.`);
+    }
+    summary = parts.join(" ");
+    if (summary.length > MAX_UNRESOLVED_SUMMARY_CHARS) {
+      summary = `${summary.slice(0, MAX_UNRESOLVED_SUMMARY_CHARS - 1)}…`;
+    }
+  }
+
   return {
     subAgentName,
     success: false,
-    summary:
-      `Sub-agent not started: none of the requested tools exist (${r.unresolved.join(", ")}). ` +
-      `Available tools: ${listed.join(", ")}.`,
+    summary,
     tokensUsed: 0,
     stepsCompleted: 0,
     completionStatus: "failed",

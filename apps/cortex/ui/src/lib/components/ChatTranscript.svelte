@@ -13,7 +13,11 @@
   import { subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import { clock } from "$lib/stores/clock.js";
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
-  import { spawnAgentPillsFromToolCall, syntheticSubAgentsFromToolCalls } from "$lib/spawn-agent-pill.js";
+  import {
+    spawnAgentPillsFromToolCalls,
+    syntheticSubAgentsFromToolCalls,
+    type SpawnAgentPillView,
+  } from "$lib/spawn-agent-pill.js";
   import { mergeLiveTurnApprovals } from "$lib/floating-running-pill.js";
   import ChatPlanCard from "$lib/components/ChatPlanCard.svelte";
   import StrategyCard from "$lib/components/strategy/StrategyCard.svelte";
@@ -129,9 +133,7 @@
     new Set($pendingApprovals.map((a) => a.subAgent).filter((s): s is string => Boolean(s))),
   );
   const spawnPills = $derived(
-    (turn.toolCalls ?? []).flatMap((call) =>
-      spawnAgentPillsFromToolCall(call, allTurnSubAgents, pendingSubAgentNames),
-    ),
+    spawnAgentPillsFromToolCalls(turn.toolCalls, allTurnSubAgents, pendingSubAgentNames),
   );
   const subAgentChips = $derived.by(() => {
     const list = allTurnSubAgents;
@@ -145,14 +147,25 @@
     }));
   });
   let openSubAgentKey = $state<string | null>(null);
+  let openSubAgentErrorDetail = $state<string | null>(null);
   const openedSubAgent = $derived(subAgentChips.find((c) => c.agent.key === openSubAgentKey));
 
-  function openSubAgentChip(agent: ChatSubAgent, worker: BotWorkerRecord | null): void {
+  function openSubAgentChip(agent: ChatSubAgent, worker: BotWorkerRecord | null, errorDetail?: string): void {
     if (botNav && worker) {
       botNav.openWorker(worker.id);
       return;
     }
     openSubAgentKey = agent.key;
+    openSubAgentErrorDetail = errorDetail ?? null;
+  }
+
+  function openSpawnPill(pill: SpawnAgentPillView): void {
+    const chip =
+      (pill.subAgentKey ? subAgentChips.find((c) => c.agent.key === pill.subAgentKey) : undefined) ??
+      (pill.childId ? subAgentChips.find((c) => c.agent.key === pill.childId) : undefined) ??
+      subAgentChips.find((c) => c.agent.key === pill.id) ??
+      subAgentChips.find((c) => c.agent.name === pill.name);
+    if (chip) openSubAgentChip(chip.agent, chip.worker, pill.errorDetail);
   }
 
   function openSubAgentByName(name: string): void {
@@ -330,7 +343,8 @@
           class="spawn-pill"
           data-testid="spawn-agent-pill-{pill.id}"
           data-status={pill.status}
-          onclick={() => openSubAgentByName(pill.name)}
+          use:tooltip={pill.errorDetail ? `${pill.name} · ${pill.summary} — click for error details` : `${pill.name} · ${pill.summary}`}
+          onclick={() => openSpawnPill(pill)}
         >
           <Status
             tone={pill.status === "waiting" ? "attention" : pill.status === "running" ? "running" : pill.status === "failed" ? "failed" : "done"}
@@ -338,11 +352,12 @@
             dotOnly
           />
           <span class="spawn-pill-name">{pill.name}</span>
+          <span class="spawn-pill-sep" aria-hidden="true">·</span>
           <span class="spawn-pill-meta">{pill.summary}</span>
           {#if pill.tokens}
             <span class="spawn-pill-tok">{pill.tokens >= 1000 ? `${(pill.tokens / 1000).toFixed(1)}k tok` : `${pill.tokens} tok`}</span>
           {/if}
-          <Icon name="chevron" size="sm" />
+          <span class="spawn-pill-chev" aria-hidden="true"><Icon name="chevron" size="sm" /></span>
         </button>
       {/each}
     </div>
@@ -351,8 +366,12 @@
   {#if openedSubAgent}
     <SubAgentSessionSheet
       target={{ kind: "subagent", agent: openedSubAgent.agent }}
+      errorDetail={openSubAgentErrorDetail ?? undefined}
       pendingApprovals={mergeLiveTurnApprovals($pendingApprovals, [turn.liveApproval]).filter((a) => a.subAgent === openedSubAgent.agent.name)}
-      onClose={() => (openSubAgentKey = null)}
+      onClose={() => {
+        openSubAgentKey = null;
+        openSubAgentErrorDetail = null;
+      }}
     />
   {/if}
 
@@ -555,11 +574,14 @@
   .subagent-chip:hover { border-color: var(--cortex-line-strong); color: var(--cortex-text); }
   .subagent-chip-name { max-width: 14rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .spawn-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .spawn-pills { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
   .spawn-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
+    max-width: min(100%, 26rem);
+    max-height: 36px;
     padding: 4px 10px;
     border: 1px solid var(--cortex-line);
     border-radius: 999px;
@@ -567,15 +589,43 @@
     color: var(--cortex-text);
     font-family: var(--cortex-font-ui);
     font-size: var(--cortex-t-xs);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
     cursor: pointer;
     transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease;
   }
   .spawn-pill:hover { border-color: var(--cortex-accent); background: var(--cortex-surface-2); }
+  .spawn-pill:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
   .spawn-pill[data-status="waiting"] { border-color: color-mix(in srgb, var(--cortex-warn) 55%, var(--cortex-line)); }
   .spawn-pill[data-status="failed"] { border-color: color-mix(in srgb, var(--cortex-bad) 55%, var(--cortex-line)); }
-  .spawn-pill-name { font-weight: 600; }
-  .spawn-pill-meta { color: var(--cortex-text-2); }
-  .spawn-pill-tok { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); font-variant-numeric: tabular-nums; color: var(--cortex-text-3); }
+  .spawn-pill-name {
+    font-weight: 600;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 12rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .spawn-pill-sep { flex: 0 0 auto; color: var(--cortex-text-3); }
+  .spawn-pill-meta {
+    color: var(--cortex-text-2);
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .spawn-pill[data-status="failed"] .spawn-pill-meta { color: var(--cortex-bad); }
+  .spawn-pill-tok {
+    flex: 0 0 auto;
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--cortex-text-3);
+  }
+  .spawn-pill-chev { display: inline-flex; flex: 0 0 auto; color: var(--cortex-text-3); }
 
   .thinking { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .wait { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }

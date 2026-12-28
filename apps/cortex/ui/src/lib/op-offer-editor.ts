@@ -9,7 +9,7 @@
 import { humanizeFieldKey } from "$lib/stores/op-offers.js";
 
 /** Supported inline control types for Offer Card fields. */
-export type OfferFieldControl = "text" | "textarea" | "select" | "checkbox" | "number";
+export type OfferFieldControl = "text" | "textarea" | "select" | "segmented" | "checkbox" | "number";
 
 /** Option entry for `<select>` offer fields. */
 export interface OfferSelectOption {
@@ -81,6 +81,41 @@ const HTTP_METHOD_OPTIONS: readonly OfferSelectOption[] = [
   { value: "DELETE", label: "DELETE" },
 ];
 
+const THEME_OPTIONS: readonly OfferSelectOption[] = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "system", label: "System" },
+];
+
+const MOTION_OPTIONS: readonly OfferSelectOption[] = [
+  { value: "system", label: "System" },
+  { value: "reduce", label: "Reduce" },
+];
+
+const NOTIFICATION_LEVEL_OPTIONS: readonly OfferSelectOption[] = [
+  { value: "all", label: "All" },
+  { value: "completions", label: "Completions" },
+  { value: "failures", label: "Failures" },
+  { value: "none", label: "None" },
+];
+
+const VOICE_MIC_MODE_OPTIONS: readonly OfferSelectOption[] = [
+  { value: "toggle", label: "Toggle" },
+  { value: "push-to-talk", label: "Push to talk" },
+];
+
+const BUDGET_SCOPE_OPTIONS: readonly OfferSelectOption[] = [
+  { value: "global", label: "Global" },
+  { value: "agent", label: "Agent" },
+  { value: "model", label: "Model" },
+];
+
+const BUDGET_PERIOD_OPTIONS: readonly OfferSelectOption[] = [
+  { value: "run", label: "Run" },
+  { value: "day", label: "Day" },
+  { value: "month", label: "Month" },
+];
+
 const TEXTAREA_KEYS = new Set([
   "prompt",
   "soul",
@@ -102,10 +137,27 @@ const NUMBER_KEYS = new Set([
   "budgetUsd",
   "dailyBudgetUsd",
   "monthlyBudgetUsd",
+  "limitUsd",
+  "warnPct",
+  "runRetentionDays",
+  "voiceSilenceMs",
+  "voiceRate",
   "port",
 ]);
 
-const BOOLEAN_KEYS = new Set(["enabled", "paused", "active", "autoApprove"]);
+const BOOLEAN_KEYS = new Set([
+  "enabled",
+  "paused",
+  "active",
+  "autoApprove",
+  "notificationsEnabled",
+  "debugMode",
+  "tooltipsEnabled",
+  "seenOnboarding",
+  "voiceAutoSend",
+  "voiceAutoSpeak",
+  "voiceBargeIn",
+]);
 
 const MONO_KEYS = new Set([
   "id",
@@ -246,23 +298,43 @@ export function applyDraftFieldChange(
   return next;
 }
 
+function withCurrentOption(
+  base: readonly OfferSelectOption[],
+  currentValue: unknown,
+): readonly OfferSelectOption[] {
+  const strVal = typeof currentValue === "string" ? currentValue.trim() : "";
+  if (strVal !== "" && !base.some((opt) => opt.value === strVal)) {
+    return [{ value: strVal, label: strVal }, ...base];
+  }
+  return base;
+}
+
+function segmentedOptionsFor(
+  key: string,
+  currentValue: unknown,
+): readonly OfferSelectOption[] | undefined {
+  if (key === "theme") return withCurrentOption(THEME_OPTIONS, currentValue);
+  if (key === "motion") return withCurrentOption(MOTION_OPTIONS, currentValue);
+  return undefined;
+}
+
 function selectOptionsFor(
   key: string,
   opId: string,
   currentValue: unknown,
 ): readonly OfferSelectOption[] | undefined {
   let base: readonly OfferSelectOption[] | undefined;
-  if (key === "toolPosture") base = TOOL_POSTURE_OPTIONS;
+  if (key === "toolPosture" || key === "defaultToolPosture") base = TOOL_POSTURE_OPTIONS;
   else if (key === "kind" && opId.startsWith("reflex.")) base = REFLEX_KIND_OPTIONS;
-  else if (key === "provider") base = PROVIDER_OPTIONS;
+  else if (key === "provider" || key === "defaultProvider") base = PROVIDER_OPTIONS;
   else if (key === "method") base = HTTP_METHOD_OPTIONS;
+  else if (key === "notificationLevel") base = NOTIFICATION_LEVEL_OPTIONS;
+  else if (key === "voiceMicMode") base = VOICE_MIC_MODE_OPTIONS;
+  else if (key === "scope" && opId.startsWith("settings.")) base = BUDGET_SCOPE_OPTIONS;
+  else if (key === "period" && opId.startsWith("settings.")) base = BUDGET_PERIOD_OPTIONS;
   if (!base) return undefined;
 
-  const strVal = typeof currentValue === "string" ? currentValue.trim() : "";
-  if (strVal !== "" && !base.some((opt) => opt.value === strVal)) {
-    return [{ value: strVal, label: strVal }, ...base];
-  }
-  return base;
+  return withCurrentOption(base, currentValue);
 }
 
 function describeLeafField(
@@ -274,11 +346,15 @@ function describeLeafField(
   const leafKey = path[path.length - 1] ?? "";
   const id = path.join(".");
   const label = humanizeFieldKey(leafKey);
-  const options = selectOptionsFor(leafKey, opId, value);
+  const segmentedOptions = segmentedOptionsFor(leafKey, value);
+  const selectOptions = segmentedOptions ? undefined : selectOptionsFor(leafKey, opId, value);
+  const options = segmentedOptions ?? selectOptions;
 
   let control: OfferFieldControl = overrideControl ?? "text";
   if (!overrideControl) {
-    if (options) {
+    if (segmentedOptions) {
+      control = "segmented";
+    } else if (selectOptions) {
       control = "select";
     } else if (typeof value === "boolean" || BOOLEAN_KEYS.has(leafKey)) {
       control = "checkbox";
@@ -297,6 +373,7 @@ function describeLeafField(
   const mono =
     control !== "textarea" &&
     control !== "checkbox" &&
+    control !== "segmented" &&
     (MONO_KEYS.has(leafKey) || control === "number");
 
   const rows =
@@ -347,12 +424,22 @@ export function buildOfferEditorLayout(
   const groups: OfferFieldGroup[] = [];
 
   let configRecord: Record<string, unknown> | undefined;
+  const nonNullEntries = Object.entries(draft).filter(
+    ([, value]) => value !== undefined && value !== null,
+  );
+  const singlePatchWrapper =
+    nonNullEntries.length === 1 &&
+    nonNullEntries[0]?.[0] === "patch" &&
+    isPlainRecord(nonNullEntries[0][1]);
 
-  for (const [key, value] of Object.entries(draft)) {
-    if (value === undefined || value === null) continue;
+  for (const [key, value] of nonNullEntries) {
     if (isPlainRecord(value)) {
       if (key === "config") {
         configRecord = value;
+        continue;
+      }
+      if (key === "patch" && (opId === "settings.update" || singlePatchWrapper)) {
+        collectNestedFields(value, [key], opId, topFields);
         continue;
       }
       const nestedFields: OfferFieldDescriptor[] = [];

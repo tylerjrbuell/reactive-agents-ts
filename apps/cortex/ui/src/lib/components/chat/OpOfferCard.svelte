@@ -10,6 +10,7 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Select from "$lib/components/kit/Select.svelte";
+  import type { IconName } from "$lib/icons.js";
   import {
     applyDraftFieldChange,
     buildOfferEditorLayout,
@@ -51,6 +52,15 @@
 
   const layout = $derived(buildOfferEditorLayout(draft, offer.opId));
   const acceptLabel = $derived(offerAcceptLabel(offer.opId));
+  const acceptIcon = $derived<IconName>(
+    acceptLabel === "Create" ? "plus" : acceptLabel === "Run" ? "play" : "check",
+  );
+  const busyLabel = $derived(
+    acceptLabel === "Create" ? "Creating…" : acceptLabel === "Run" ? "Running…" : "Applying…",
+  );
+  const acceptedLabel = $derived(
+    acceptLabel === "Create" ? "Created" : acceptLabel === "Run" ? "Started" : "Applied",
+  );
   const isEditable = $derived(offer.status === "pending" && !busy);
   const statusTone = $derived<"accent" | "ok" | "neutral" | "bad">(
     offer.status === "accepted"
@@ -63,11 +73,11 @@
   );
   const statusLabel = $derived(
     offer.status === "accepted"
-      ? "Created"
+      ? acceptedLabel
       : offer.status === "dismissed"
         ? "Dismissed"
         : busy
-          ? "Creating…"
+          ? busyLabel
           : offer.error
             ? "Needs fix"
             : "Pending",
@@ -110,6 +120,31 @@
         />
         <span>{field.label}</span>
       </label>
+    {:else if field.control === "segmented" && field.options}
+      {@const currentVal = formatDraftControlValue(rawVal)}
+      <span id="{inputId}-label" class="oc-label">{field.label}</span>
+      <div
+        id={inputId}
+        class="oc-segmented"
+        role="radiogroup"
+        aria-labelledby="{inputId}-label"
+        data-testid="op-offer-input-{field.id}"
+      >
+        {#each field.options as opt (opt.value)}
+          {@const selected = currentVal === opt.value}
+          <button
+            type="button"
+            class="oc-pill"
+            class:is-selected={selected}
+            aria-pressed={selected}
+            disabled={!isEditable}
+            onclick={() => updateField(field, opt.value)}
+            data-testid="op-offer-option-{field.id}-{opt.value}"
+          >
+            {opt.label}
+          </button>
+        {/each}
+      </div>
     {:else}
       <label class="oc-label" for={inputId}>{field.label}</label>
       {#if field.control === "textarea"}
@@ -173,7 +208,7 @@
 >
   <header class="oc-head">
     <span class="oc-badge" data-testid="op-offer-badge">
-      <Icon name="plus" size="sm" />
+      <Icon name={acceptIcon} size="sm" />
       <span>Offer · <span class="oc-mono">{offer.opId}</span></span>
     </span>
     <span data-testid="op-offer-status">
@@ -198,14 +233,20 @@
     {/if}
 
     {#each layout.groups as group (group.key)}
-      <fieldset class="oc-group" data-testid="op-offer-group-{group.key}">
-        <legend class="oc-group-legend">{group.label}</legend>
+      {@const groupTitleId = `oc-${offer.offerId}-group-${group.key}`}
+      <div
+        class="oc-group"
+        role="group"
+        aria-labelledby={groupTitleId}
+        data-testid="op-offer-group-{group.key}"
+      >
+        <div id={groupTitleId} class="oc-group-title">{group.label}</div>
         <div class="oc-group-grid">
           {#each group.fields as field (field.id)}
             {@render renderField(field)}
           {/each}
         </div>
-      </fieldset>
+      </div>
     {/each}
 
     {#if offer.error && offer.status === "pending"}
@@ -221,16 +262,16 @@
           type="submit"
           size="sm"
           variant="primary"
-          icon="plus"
+          icon={acceptIcon}
           disabled={busy}
           data-testid="op-offer-accept-btn"
         >
-          {busy ? "Creating…" : offer.error ? "Retry" : acceptLabel}
+          {busy ? busyLabel : offer.error ? "Retry" : acceptLabel}
         </Button>
         <Button
           type="button"
           size="sm"
-          variant="ghost"
+          variant="default"
           disabled={busy}
           onclick={() => void onDismiss?.(offer.offerId)}
           data-testid="op-offer-dismiss-btn"
@@ -404,20 +445,77 @@
     outline-offset: 2px;
   }
 
+  .oc-segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    width: fit-content;
+    max-width: 100%;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-ctl);
+    background: var(--cortex-canvas);
+  }
+
+  .oc-pill {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: var(--cortex-r-chip);
+    background: transparent;
+    color: var(--cortex-text-2);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-xs);
+    font-weight: 500;
+    line-height: 1;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition:
+      background-color var(--cortex-d-fast) var(--cortex-ease-out),
+      color var(--cortex-d-fast) var(--cortex-ease-out),
+      border-color var(--cortex-d-fast) var(--cortex-ease-out);
+  }
+
+  .oc-pill:hover:not(:disabled):not(.is-selected) {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
+  }
+
+  .oc-pill.is-selected {
+    background: var(--cortex-accent-tint);
+    border-color: var(--cortex-accent);
+    color: var(--cortex-accent);
+    font-weight: 600;
+  }
+
+  .oc-pill:focus-visible {
+    outline: 2px solid var(--cortex-focus);
+    outline-offset: 1px;
+  }
+
+  .oc-pill:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
   .oc-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
     margin: 0;
-    padding: 8px 10px 10px;
+    padding: 10px 12px;
     border: 1px solid var(--cortex-line);
     border-radius: var(--cortex-r-ctl);
     background: var(--cortex-surface-2);
     min-width: 0;
   }
 
-  .oc-group-legend {
-    padding: 0 4px;
+  .oc-group-title {
     font-size: 11px;
     font-weight: 600;
     color: var(--cortex-text-2);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--cortex-line);
   }
 
   .oc-error {
@@ -446,7 +544,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .oc-control {
+    .oc-control,
+    .oc-pill {
       transition: none;
     }
   }

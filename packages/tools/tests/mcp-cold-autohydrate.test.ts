@@ -3,7 +3,10 @@ import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 
 import { EventBusLive } from "@reactive-agents/core";
 import { ToolService, ToolServiceLive } from "../src/tool-service.js";
-import { makeToolPolicyGateLayer } from "../src/governance/tool-policy-gate.js";
+import {
+  ToolPolicyGate,
+  makeToolPolicyGateLayer,
+} from "../src/governance/tool-policy-gate.js";
 import { ToolApprovalGate } from "../src/governance/tool-approval-gate.js";
 
 /** Mock streamable-http MCP server that counts `initialize` handshakes. */
@@ -278,4 +281,195 @@ describe("ToolService.execute — cold lazy MCP auto-hydrate", () => {
     await Effect.runPromise(program.pipe(Effect.provide(layer)));
     expect(asked).toBe(1);
   });
+});
+
+describe("ToolService.hydrateLazyMCPServer", () => {
+  let mock: ReturnType<typeof createCountingMcpServer>;
+  const lazyConfig = () => ({
+    name: "lazy",
+    transport: "streamable-http" as const,
+    endpoint: `http://localhost:${mock.server.port}/mcp`,
+  });
+
+  beforeEach(() => {
+    mock = createCountingMcpServer();
+  });
+  afterEach(() => {
+    mock.server.stop(true);
+  });
+
+  it("connects a registered lazy server once and registers its tools", async () => {
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+      expect(yield* tools.listMCPServers()).toHaveLength(0);
+
+      const server = yield* tools.hydrateLazyMCPServer!("lazy", {
+        agentId: "agent-1",
+        sessionId: "session-1",
+      });
+      expect(server.name).toBe("lazy");
+      expect(server.tools).toEqual(["echo", "get_page"]);
+      expect(mock.counts.initialize).toBe(1);
+
+      const mcpTools = yield* tools.listTools({ source: "mcp" });
+      expect(mcpTools.map((t) => t.name).sort()).toEqual(["lazy/echo", "lazy/get_page"]);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+  }, 15000);
+
+  it("returns an already-connected server without reconnecting", async () => {
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+
+      const first = yield* tools.hydrateLazyMCPServer!("lazy");
+      const second = yield* tools.hydrateLazyMCPServer!("lazy");
+      expect(first.name).toBe("lazy");
+      expect(second.name).toBe("lazy");
+      expect(second.tools).toEqual(first.tools);
+      expect(mock.counts.initialize).toBe(1);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+  }, 15000);
+
+  it("coalesces concurrent hydrateLazyMCPServer calls into one connect", async () => {
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+
+      const servers = yield* Effect.all(
+        [1, 2, 3, 4].map(() => tools.hydrateLazyMCPServer!("lazy")),
+        { concurrency: "unbounded" },
+      );
+      expect(servers).toHaveLength(4);
+      expect(servers.every((s) => s.name === "lazy")).toBe(true);
+      expect(mock.counts.initialize).toBe(1);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+  }, 15000);
+
+  it("fails with ToolNotFoundError for an unregistered server", async () => {
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+
+      const err = yield* Effect.flip(tools.hydrateLazyMCPServer!("unknown-server"));
+      expect(err._tag).toBe("ToolNotFoundError");
+      expect(mock.counts.initialize).toBe(0);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+  }, 15000);
+
+  it("fails with ToolAuthorizationError without connecting when ToolPolicyGate denies", async () => {
+    const layer = ToolServiceLive.pipe(
+      Layer.provideMerge(makeToolPolicyGateLayer({ rules: { "lazy/*": { action: "deny" } } })),
+      Layer.provide(EventBusLive),
+    );
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+
+      const err = yield* Effect.flip(
+        tools.hydrateLazyMCPServer!("lazy", { agentId: "agent-1", sessionId: "session-1" }),
+      );
+      expect(err._tag).toBe("ToolAuthorizationError");
+      expect(mock.counts.initialize).toBe(0);
+      expect(yield* tools.listMCPServers()).toHaveLength(0);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(layer)));
+  }, 15000);
+
+  it("allows hydration under posture: auto unless explicitly denied, and respects explicit deny", async () => {
+    const autoLayer = ToolServiceLive.pipe(
+      Layer.provideMerge(makeToolPolicyGateLayer({ posture: "auto" })),
+      Layer.provide(EventBusLive),
+    );
+    const allowedProgram = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+      const server = yield* tools.hydrateLazyMCPServer!("lazy", {
+        agentId: "agent-1",
+        sessionId: "session-1",
+      });
+      expect(server.name).toBe("lazy");
+      expect(mock.counts.initialize).toBe(1);
+    });
+    await Effect.runPromise(allowedProgram.pipe(Effect.provide(autoLayer)));
+
+    const deniedLayer = ToolServiceLive.pipe(
+      Layer.provideMerge(
+        makeToolPolicyGateLayer({
+          posture: "auto",
+          rules: { "lazy/*": { action: "deny" } },
+        }),
+      ),
+      Layer.provide(EventBusLive),
+    );
+    const deniedProgram = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+      const err = yield* Effect.flip(
+        tools.hydrateLazyMCPServer!("lazy", { agentId: "agent-1", sessionId: "session-1" }),
+      );
+      expect(err._tag).toBe("ToolAuthorizationError");
+      expect(mock.counts.initialize).toBe(1);
+    });
+    await Effect.runPromise(deniedProgram.pipe(Effect.provide(deniedLayer)));
+  }, 15000);
+
+  it("surfaces MCPConnectionError when connect fails and allows retry", async () => {
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      const dead = Bun.serve({ port: 0, fetch: () => new Response("x") });
+      const deadPort = dead.port;
+      dead.stop(true);
+
+      yield* tools.registerLazyMCPServer!({
+        name: "lazy",
+        transport: "streamable-http",
+        endpoint: `http://localhost:${deadPort}/mcp`,
+      });
+      const err = yield* Effect.flip(tools.hydrateLazyMCPServer!("lazy"));
+      expect(err._tag).toBe("MCPConnectionError");
+
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+      const server = yield* tools.hydrateLazyMCPServer!("lazy");
+      expect(server.name).toBe("lazy");
+      expect(mock.counts.initialize).toBe(1);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+  }, 15000);
+
+  it("performs a budget-neutral policy pre-check (rolls back when inspect is absent)", async () => {
+    let evaluated = 0;
+    let rolledBack = 0;
+    const gateLayer = Layer.succeed(ToolPolicyGate, {
+      evaluate: () => {
+        evaluated += 1;
+        return Effect.succeed({ decision: "allow" as const });
+      },
+      rollback: () => {
+        rolledBack += 1;
+        return Effect.void;
+      },
+    });
+    const layer = ToolServiceLive.pipe(
+      Layer.provideMerge(gateLayer),
+      Layer.provide(EventBusLive),
+    );
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+      const server = yield* tools.hydrateLazyMCPServer!("lazy", {
+        agentId: "agent-1",
+        sessionId: "session-1",
+      });
+      expect(server.name).toBe("lazy");
+      expect(mock.counts.initialize).toBe(1);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(layer)));
+    expect(evaluated).toBe(1);
+    expect(rolledBack).toBe(1);
+  }, 15000);
 });
