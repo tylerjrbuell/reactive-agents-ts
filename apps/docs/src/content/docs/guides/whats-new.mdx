@@ -20,9 +20,9 @@ Get release highlights as an RSS feed: [`/rss.xml`](/rss.xml). Works in any feed
 
 A quick-scan guide to what has landed in each release. Start here when returning after time away: this page carries the current minor, and older releases are archived by minor version below. Each bullet links to the relevant documentation.
 
-## v0.24.0 - Approval postures, a classified shell, and Cortex ops (December 2026)
+## v0.24.0 (unreleased on `dev`, through #688) - Approval postures, a classified shell, and Cortex ops
 
-Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0.23 release notes](/guides/whats-new/v0-23/).
+Full list: `CHANGELOG.md`. The latest tagged release, v0.23.0, is archived in the [v0.23 release notes](/guides/whats-new/v0-23/).
 
 ### Upgrade notes
 
@@ -31,7 +31,9 @@ Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0
 - **Allow-lists are stricter at three edges:** a forbidden tool is refused even when `allowedTools` names it, a misspelled name cannot reach a tool outside the list, and the first call to an unconnected MCP server runs only the tool it names.
 - **More answers end as partial instead of success:** an answer that claims a tool ran, credits a value to a tool that never succeeded, or states an identifier that no source of the run holds gets one correction turn, then a labelled partial result. These checks cover those cases only, not every made-up statement.
 - **`rax autonomic` is a deprecated alias** of `rax reflex` and prints a notice on stderr.
-- **Cortex webhook Reflexes are signed by default:** an unsigned or badly signed request now gets `401`.- **Cortex saved defaults apply at every start:** a chat created over the API no longer always uses Anthropic. New chats, Beacon runs, Lab runs and new Autonomics take the saved provider, model and tool posture when the request names none ([settings](/features/cortex/settings-and-keys/)).
+- **Cortex webhook Reflexes are signed by default:** an unsigned or badly signed request now gets `401`, and signed timestamps/dedupe block replays (`#650`).
+- **Cortex saved defaults apply at every start:** a chat created over the API no longer always uses Anthropic. New chats, Beacon runs, Lab runs and new Autonomics take the saved provider, model and tool posture when the request names none ([settings](/features/cortex/settings-and-keys/)).
+- **One-time workspace trust prompt:** `rax run`, `.rax/mcp.json`, and Cortex ask once before trusting a new workspace (`rax trust` manages workspace trust grants).
 
 ### Highlights
 
@@ -54,6 +56,8 @@ Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0
 - **`toolPosture` run option:** records which posture a run or chat turn used on `run-started`. It does not change what the approval policy decides.
 - **Automation scaffolds:** `rax reflex scaffold` and `rax reflex validate` build and check a bot and trigger from a standard blueprint.
 - **Cortex:** background commands work in chats, desk runs and gateway agents; approving a tool of an MCP server loaded in the same turn resumes the run; Settings defaults apply on first load; destructive actions ask first; Lab and desk carry the tool posture, and Edit and rerun restores the run's recorded agent settings. A chat answer or desk run answer shows a flag when the run's receipt does not back it, without saying which statement ([run view](/features/cortex/run-view-and-traces/#answer-and-trace)). The run inspector has a [Tool surface tab](/features/cortex/toolsets/#why-cant-the-agent-see-a-tool) that shows why the agent cannot see a tool. A continued or forked desk run that pauses can be answered.
+- **Scoped `TrustGrant`s, durable `ChatSession` & unified policy UI:** SQLite-backed `TrustGrant` rules, batch approval coalescing, compound shell trust suggestions, `rax policy check` and `rax trust` CLI parity, and a unified 5-tab Cortex policy/config modal (`#665`, `#667`–`#669`, `#681`); `RunStore`-backed durable `ChatSession` continuation replacing flattened history (`#677`, closes `#611`); bulk clear-all memory and honest Deny / Dismiss / Deny-and-stop in chat approvals (`#649`, `#652`).
+- **Fail-closed allow-lists, Turn-0 delegation & HIL R1–R4D harness fixes:** empty `allowedTools` fails closed, approval pauses preserve sibling batch calls, empty tool results are not treated as evidence, Turn-0 `spawn-agent`/`spawn-agents`/`manage-agents`/`cortex` surface in `auto` mode and `spawn-agents` auto-hydrates MCP servers (`#657`, `#658`, `#674`, `#679`, `#685`); monotone tier observation caps, tokenized `recall(key, query)` search, KV-cache prefix stability, mid-tier compact schemas, post-runaway cascade break, and dead `todoWrapUp` removal (`#680`, `#682`–`#686`, `#688`).
 
 ---
 
