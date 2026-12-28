@@ -172,10 +172,13 @@ export const HarnessConfigSchema = Schema.Struct({
    * `keepRecentToolResults` (default 4) and longer than `minCharsToMask`
    * (default 400) is replaced by a one-line pointer (tool, size, ref). Control
    * and meta tools, failed or refused calls and media results are never
-   * masked. `cadence: "batched"` grows the masked set every `batchStride`
-   * results so the message prefix stays cache-stable. `spillover` writes an
-   * aged result to `.rax/runs/<runId>/obs/<seq>.txt` and keeps a head+tail
-   * preview inline (restorable). All opt-in, default OFF pending an ablation.
+   * masked. Default ON with `cadence: "batched"` and `batchStride: 6` so the
+   * message prefix stays cache-stable between boundaries; pass `{ enabled: false }`
+   * to turn it off. `minPromptTokensToMask` sets the minimum estimated prompt
+   * tokens before masking activates (when omitted: 12,000 when the provider
+   * supports prompt caching, 0 otherwise). `spillover` (opt-in) writes an aged
+   * result to `.rax/runs/<runId>/obs/<seq>.txt` and keeps a head+tail preview
+   * inline (restorable).
    */
   observationMasking: Schema.optional(
     Schema.Struct({
@@ -184,6 +187,7 @@ export const HarnessConfigSchema = Schema.Struct({
       minCharsToMask: Schema.optional(Schema.Number),
       cadence: Schema.optional(Schema.Literal("immediate", "batched")),
       batchStride: Schema.optional(Schema.Number),
+      minPromptTokensToMask: Schema.optional(Schema.Number),
       spillover: Schema.optional(
         Schema.Struct({
           enabled: Schema.Boolean,
