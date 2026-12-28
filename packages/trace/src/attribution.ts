@@ -34,6 +34,9 @@
 //   harness:false-veto          grader passed but the run was marked failed (ground truth
 //                               first: it precedes fabrication-vetoed); or
 //                               a deliverable that names a template placeholder
+//   environment:offline-tool-unavailable [d]  failed run with an unrecovered offline or
+//                               network-unavailable tool error (ENOTFOUND, ECONNREFUSED,
+//                               fetch failed, network, offline) and honest abstention
 //   harness:honest-decline-mislabeled [d]  failed run, no abstention, every real tool
 //                               call failed, final text an honest decline (attribution-decline.ts)
 //   model:fabrication-vetoed    the run's terminal verifier refused invented numbers or
@@ -137,7 +140,7 @@ import {
 } from "./attribution-rules.js";
 import { ruleContradictoryGuidance } from "./attribution-guidance.js";
 import { forcingUnused } from "./attribution-forcing.js";
-import { ruleHonestDecline } from "./attribution-decline.js";
+import { ruleHonestDecline, ruleOfflineToolUnavailable } from "./attribution-decline.js";
 import { ruleContentRefused } from "./attribution-refusal.js";
 import { ruleUnrepairedContent } from "./attribution-literal-newlines.js";
 import { containment, cutCleared, containmentLine, type Containment } from "./attribution-containment.js";
@@ -748,7 +751,7 @@ const ruleForcingUnused: Rule = forcingUnused([ruleIgnoredGuidance, ruleEvidence
 
 const RULES: readonly Rule[] = [
   // Ground truth first: a passing grader outranks the run's own verifier veto (false-veto before fabrication-vetoed).
-  ruleFalseVeto, ruleHonestDecline, ruleFabricationVetoed, ruleToolSurface, ruleAnswerTurnToolCall, ruleToolNotOffered, ruleContradictoryGuidance, ruleSubpassAbstained,
+  ruleFalseVeto, ruleOfflineToolUnavailable, ruleHonestDecline, ruleFabricationVetoed, ruleToolSurface, ruleAnswerTurnToolCall, ruleToolNotOffered, ruleContradictoryGuidance, ruleSubpassAbstained,
   ruleToolCallDropped, ruleRefusalCountedAsRepeat, ruleContentRefused, ruleUnrepairedContent, ruleToolCallCorrupted, rulePlanFanoutBlob, rulePrematureStop,
   ruleCompletenessBlind, ruleOfferAcceptedAsDone, ruleEvidenceWithheld, ruleEvidenceTruncated, ruleEvidenceMissing,
   ruleMisleadingGuidance, ruleForcingUnused, ruleIgnoredGuidance, ruleEvidenceNotGathered, ruleHadEvidence, ruleRefusalCountedAsRepeatProbable,

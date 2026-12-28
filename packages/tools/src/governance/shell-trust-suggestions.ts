@@ -152,6 +152,27 @@ const INLINE_EVAL_FLAGS: ReadonlySet<string> = new Set([
   "--print",
 ]);
 
+/** Safe read-only informational flags that print version/help and exit without running code. */
+const SAFE_INFO_FLAGS: ReadonlySet<string> = new Set([
+  "--version",
+  "-v",
+  "-V",
+  "--help",
+  "-h",
+  "--revision",
+]);
+
+/** Interpreters where lowercase `-v` enables verbose interactive mode rather than printing version. */
+const LOWERCASE_V_UNSAFE_PROGRAMS: ReadonlySet<string> = new Set([
+  "python",
+  "python3",
+]);
+
+const isSafeInfoFlagForProgram = (base0: string, tok: string | undefined): boolean =>
+  tok !== undefined &&
+  SAFE_INFO_FLAGS.has(tok) &&
+  !(tok === "-v" && LOWERCASE_V_UNSAFE_PROGRAMS.has(base0));
+
 const MUTATING_MCP_VERB_RE =
   /(?:^|[_-])(delete|remove|drop|destroy|purge|truncate|send|post|publish|write|create|update|edit|put|patch|modify|exec|run|kill|stop|revoke|reset|clear|wipe|move|rename|install|deploy)(?:$|[_-])/i;
 
@@ -284,6 +305,7 @@ export function classifyShellCommandSegments(
 
 type SegmentPrefixResult =
   | { readonly kind: "prefix"; readonly prefix: string }
+  | { readonly kind: "exact" }
   | { readonly kind: "complex" }
   | { readonly kind: "ungrantable" };
 
@@ -395,6 +417,18 @@ function extractSegmentGrantPrefix(segment: string): SegmentPrefixResult {
   const base0 = prog0.toLowerCase().replace(/\.exe$/, "");
   if (base0.length === 0 || /[\s;&|`><$*()]/.test(prog0)) return { kind: "ungrantable" };
   if (FORBIDDEN_LAUNCHERS.has(base0)) return { kind: "ungrantable" };
+
+  const isRestrictedRunner =
+    THREE_TOKEN_CLIS.has(base0) ||
+    SCRIPT_RUNNERS.has(base0) ||
+    base0 === "bunx" ||
+    base0 === "npx" ||
+    TWO_TOKEN_RUNNERS.has(base0) ||
+    BARE_INTERPRETERS.has(base0);
+
+  if (isRestrictedRunner && words.length === 2 && isSafeInfoFlagForProgram(base0, words[1])) {
+    return { kind: "exact" };
+  }
 
   let candidate: string | undefined;
 
@@ -530,14 +564,18 @@ export function suggestTrustGrantsForRequest(
     }
 
     const pausing = segments.filter((s) => s.causedPause);
-    if (pausing.length === 0) return [];
+    const targetSegments = pausing.length > 0 ? pausing : segments;
+    if (targetSegments.length === 0) return [];
+
+    const effectCeiling: TrustEffectCeiling = overall.effect === "read" ? "read" : "write";
 
     const prefixes: string[] = [];
     const seen = new Set<string>();
     let hasComplex = false;
+    let hasExact = false;
     let hasUngrantable = false;
 
-    for (const seg of pausing) {
+    for (const seg of targetSegments) {
       if (segmentInvokesForbiddenLauncher(seg.segment)) return [];
       const extracted = extractSegmentGrantPrefix(seg.segment);
       if (extracted.kind === "prefix") {
@@ -547,6 +585,8 @@ export function suggestTrustGrantsForRequest(
         }
       } else if (extracted.kind === "complex") {
         hasComplex = true;
+      } else if (extracted.kind === "exact") {
+        hasExact = true;
       } else {
         hasUngrantable = true;
       }
@@ -556,6 +596,7 @@ export function suggestTrustGrantsForRequest(
       if (segments.some((s) => segmentInvokesForbiddenLauncher(s.segment))) return [];
       const exactTarget = `shell-exact:${trimmed}`;
       if (parseShellExactTarget(exactTarget) === undefined) return [];
+      if (!validateTrustTarget(exactTarget).ok) return [];
       return [
         {
           id: "shell-exact-session",
@@ -564,13 +605,34 @@ export function suggestTrustGrantsForRequest(
           target: exactTarget,
           targets: [exactTarget],
           defaultScope: "session",
-          effectCeiling: "write",
+          effectCeiling,
           exactCommandFallback: true,
         },
       ];
     }
 
-    if (hasUngrantable || prefixes.length === 0) return [];
+    if (hasUngrantable) return [];
+
+    if (hasExact) {
+      if (segments.some((s) => segmentInvokesForbiddenLauncher(s.segment))) return [];
+      const exactTarget = `shell-exact:${trimmed}`;
+      if (parseShellExactTarget(exactTarget) === undefined) return [];
+      if (!validateTrustTarget(exactTarget).ok) return [];
+      return [
+        {
+          id: "shell-exact-session",
+          label: `Allow "${trimmed}" in this session`,
+          detail: "Matches this exact command only for the current session",
+          target: exactTarget,
+          targets: [exactTarget],
+          defaultScope: "session",
+          effectCeiling,
+          exactCommandFallback: true,
+        },
+      ];
+    }
+
+    if (prefixes.length === 0) return [];
 
     const defaultScope: TrustScope = hasWorkspace ? "workspace" : "session";
     if (prefixes.length === 1) {
@@ -583,7 +645,7 @@ export function suggestTrustGrantsForRequest(
           target: `shell:${prefix}`,
           targets: [`shell:${prefix}`],
           defaultScope,
-          effectCeiling: "write",
+          effectCeiling,
         },
       ];
     }
@@ -598,7 +660,7 @@ export function suggestTrustGrantsForRequest(
         target: allTargets[0]!,
         targets: allTargets,
         defaultScope,
-        effectCeiling: "write",
+        effectCeiling,
       },
       ...prefixes.map((prefix, idx): SuggestedTrustGrantOption => ({
         id: `shell-prefix-${idx}`,
@@ -607,7 +669,7 @@ export function suggestTrustGrantsForRequest(
         target: `shell:${prefix}`,
         targets: [`shell:${prefix}`],
         defaultScope,
-        effectCeiling: "write",
+        effectCeiling,
       })),
     ];
   }

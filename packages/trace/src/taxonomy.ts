@@ -30,14 +30,16 @@ export type AttributionVerdict = "harness" | "model" | "environment" | "unattrib
 
 /**
  * Reasons the turn-level rules (attribution.ts, attribution-rules.ts,
- * attribution-guidance.ts, attribution-forcing.ts, attribution-refusal.ts,
- * attribution-literal-newlines.ts) return, listed in rule order
- * (first match wins; `harness:refusal-counted-as-repeat` also runs last, in its
- * probable mode). The runtime list the {@link AttributionReason} type is derived
- * from, so the docs Reasons table (`reference/cli.md`) is pinned against it.
+ * attribution-decline.ts, attribution-guidance.ts, attribution-forcing.ts,
+ * attribution-refusal.ts, attribution-literal-newlines.ts) return, listed in
+ * rule order (first match wins; `harness:refusal-counted-as-repeat` also runs
+ * last, in its probable mode). The runtime list the {@link AttributionReason}
+ * type is derived from, so the docs Reasons table (`reference/cli.md`) is
+ * pinned against it.
  */
 export const TURN_LEVEL_REASONS = [
   "harness:false-veto",
+  "environment:offline-tool-unavailable",
   "harness:honest-decline-mislabeled",
   "model:fabrication-vetoed",
   "harness:tool-surface",

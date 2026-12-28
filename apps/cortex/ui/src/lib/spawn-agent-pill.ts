@@ -254,10 +254,6 @@ export function spawnAgentPillsFromToolCall(
     resultObj?.background === true ||
     resultObj?.status === "running" ||
     resultObj?.status === "spawned";
-  const match = subAgents.find(
-    (sa) => sa.name === name || (childId !== undefined && sa.key.includes(childId)),
-  );
-  const needsApproval = pendingSubAgentNames.has(name);
   const rawFailure =
     call.status === "failed" ||
     isRawToolError(call.error) ||
@@ -265,6 +261,13 @@ export function spawnAgentPillsFromToolCall(
     resultObj?.success === false ||
     resultObj?.status === "failed" ||
     resultObj?.status === "error";
+  const preStartFailure = rawFailure && childId === undefined;
+  const match = preStartFailure
+    ? undefined
+    : subAgents.find(
+        (sa) => sa.name === name || (childId !== undefined && sa.key.includes(childId)),
+      );
+  const needsApproval = !preStartFailure && pendingSubAgentNames.has(name);
 
   let status: SpawnAgentPillView["status"];
   if (needsApproval) {
@@ -314,8 +317,27 @@ function isGenericSubAgentName(name: string): boolean {
   return /^sub-agents?$/i.test(name.trim());
 }
 
+function isPreStartFailedPill(pill: SpawnAgentPillView): boolean {
+  return pill.status === "failed" && pill.childId === undefined && pill.subAgentKey === undefined;
+}
+
 function normalizeErrorText(error: string | undefined): string {
   return (error ?? "").trim().replace(/\s+/g, " ");
+}
+
+function mergeErrorDetails(
+  existing: string | undefined,
+  incoming: string | undefined,
+): string | undefined {
+  const a = nonEmpty(existing);
+  const b = nonEmpty(incoming);
+  if (!a) return b;
+  if (!b) return a;
+  const normA = normalizeErrorText(a);
+  const normB = normalizeErrorText(b);
+  if (normA === normB || normA.includes(normB)) return a;
+  if (normB.includes(normA)) return b;
+  return `${a}\n\n${b}`;
 }
 
 function mergeFailedPills(
@@ -331,12 +353,7 @@ function mergeFailedPills(
   } else if (existingGeneric && incomingGeneric && (failedCount > 1 || incoming.name === "Sub-agents")) {
     name = "Sub-agents";
   }
-  const errorDetail =
-    existing.errorDetail && incoming.errorDetail
-      ? incoming.errorDetail.length > existing.errorDetail.length
-        ? incoming.errorDetail
-        : existing.errorDetail
-      : existing.errorDetail ?? incoming.errorDetail;
+  const errorDetail = mergeErrorDetails(existing.errorDetail, incoming.errorDetail);
   const summary =
     failedCount > 1
       ? `${failedCount} failed`
@@ -364,7 +381,8 @@ function mergeFailedPills(
 
 /**
  * Extract deduplicated status pills across all `spawn-agent` / `spawn-agents` calls
- * in a turn, collapsing twin/repeated failed pills so each failed call renders once.
+ * in a turn, collapsing twin/repeated failed pre-start retry pills while preserving
+ * distinct active/completed runs and full error details for drill-in.
  */
 export function spawnAgentPillsFromToolCalls(
   toolCalls: readonly ChatToolCall[] | undefined,
@@ -383,14 +401,34 @@ export function spawnAgentPillsFromToolCalls(
       out[byId] = prev.status === "failed" && pill.status === "failed" ? mergeFailedPills(prev, pill) : pill;
       continue;
     }
+    if (pill.subAgentKey !== undefined) {
+      const bySubKey = out.findIndex((p) => p.subAgentKey === pill.subAgentKey);
+      if (bySubKey >= 0) {
+        out[bySubKey] = pill;
+        continue;
+      }
+    }
     if (pill.status === "failed") {
+      const pillPreStart = isPreStartFailedPill(pill);
+      if (
+        pillPreStart &&
+        !isGenericSubAgentName(pill.name) &&
+        out.some((prev) => prev.status !== "failed" && prev.name.toLowerCase() === pill.name.toLowerCase())
+      ) {
+        continue;
+      }
       const nextErr = normalizeErrorText(pill.errorDetail);
       const dupIdx = out.findIndex((prev) => {
         if (prev.status !== "failed") return false;
-        const sameOrGenericName =
-          prev.name.toLowerCase() === pill.name.toLowerCase() ||
-          (isGenericSubAgentName(prev.name) && isGenericSubAgentName(pill.name));
-        if (!sameOrGenericName) return false;
+        const sameName = prev.name.toLowerCase() === pill.name.toLowerCase();
+        const bothGeneric = isGenericSubAgentName(prev.name) && isGenericSubAgentName(pill.name);
+        const bothPreStart = isPreStartFailedPill(prev) && pillPreStart;
+        // Collapse repeated pre-start retries for the same agent name (even with different validation errors)
+        // or a generic pre-start failure followed by a named pre-start retry.
+        if (bothPreStart && (sameName || bothGeneric || isGenericSubAgentName(prev.name))) {
+          return true;
+        }
+        if (!sameName && !bothGeneric) return false;
         const prevErr = normalizeErrorText(prev.errorDetail);
         return (
           prevErr === nextErr ||
@@ -403,6 +441,16 @@ export function spawnAgentPillsFromToolCalls(
       if (dupIdx >= 0) {
         out[dupIdx] = mergeFailedPills(out[dupIdx]!, pill);
         continue;
+      }
+    } else if (!isGenericSubAgentName(pill.name)) {
+      // A subsequent retry for this agent name started or completed: drop any superseded
+      // pre-start failure pills for the same name while preserving distinct active/completed runs.
+      const lower = pill.name.toLowerCase();
+      for (let i = out.length - 1; i >= 0; i -= 1) {
+        const prev = out[i]!;
+        if (isPreStartFailedPill(prev) && prev.name.toLowerCase() === lower) {
+          out.splice(i, 1);
+        }
       }
     }
     out.push(pill);

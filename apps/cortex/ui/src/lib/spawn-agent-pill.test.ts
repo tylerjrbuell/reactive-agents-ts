@@ -366,4 +366,136 @@ describe("spawn-agent-pill compact failed pills & deduplication", () => {
     expect(out).toContain("all 2 sub-agents failed");
     expect(out).toContain("ECONNREFUSED 127.0.0.1:4199");
   }, 15000);
+
+  test("collapses repeated failed pre-start retries for the same agent name with different errors and preserves all details for SubAgentSessionSheet", () => {
+    const calls = [
+      {
+        id: "tc-pre-1",
+        name: "spawn-agent",
+        args: { name: "Researcher" },
+        status: "failed" as const,
+        error: "[Tool error: spawn-agent: missing required parameter 'task']",
+      },
+      {
+        id: "tc-pre-2",
+        name: "spawn-agent",
+        args: { name: "Researcher", task: "Check docs", tools: ["nonexistent"] },
+        status: "failed" as const,
+        error: "[Tool error: spawn-agent: unknown tool 'nonexistent']",
+      },
+    ];
+
+    const pills = spawnAgentPillsFromToolCalls(calls, []);
+    expect(pills).toHaveLength(1);
+    expect(pills[0]?.name).toBe("Researcher");
+    expect(pills[0]?.status).toBe("failed");
+    expect(pills[0]?.summary).toBe("Failed");
+    expect(pills[0]?.errorDetail).toContain("missing required parameter 'task'");
+    expect(pills[0]?.errorDetail).toContain("unknown tool 'nonexistent'");
+
+    const sheet = htmlOf(SubAgentSessionSheet, {
+      target: {
+        kind: "subagent",
+        agent: syntheticSubAgentsFromToolCalls(calls, [])[0]!,
+      },
+      errorDetail: pills[0]?.errorDetail,
+      onClose: () => {},
+    });
+    expect(sheet).toContain("missing required parameter");
+    expect(sheet).toContain("unknown tool");
+  }, 15000);
+
+  test("collapses generic pre-start failure followed by named pre-start failure into the named pill with both error details", () => {
+    const calls = [
+      {
+        id: "tc-gen-1",
+        name: "spawn-agent",
+        args: {},
+        status: "failed" as const,
+        error: "[Tool error: spawn-agent: missing name and task]",
+      },
+      {
+        id: "tc-gen-2",
+        name: "spawn-agent",
+        args: { name: "Docs Scout" },
+        status: "failed" as const,
+        error: "[Tool error: spawn-agent: missing task]",
+      },
+    ];
+
+    const pills = spawnAgentPillsFromToolCalls(calls, []);
+    expect(pills).toHaveLength(1);
+    expect(pills[0]?.name).toBe("Docs Scout");
+    expect(pills[0]?.errorDetail).toContain("missing name and task");
+    expect(pills[0]?.errorDetail).toContain("missing task");
+  }, 15000);
+
+  test("supersedes failed pre-start retry pill when a subsequent retry for the same agent starts or completes", () => {
+    const calls = [
+      {
+        id: "tc-retry-fail",
+        name: "spawn-agent",
+        args: { name: "Researcher" },
+        status: "failed" as const,
+        error: "[Tool error: spawn-agent: missing required parameter 'task']",
+      },
+      {
+        id: "tc-retry-ok",
+        name: "spawn-agent",
+        args: { name: "Researcher", task: "Check PRs", background: true },
+        result: JSON.stringify({ childId: "child-ok-1", name: "Researcher", status: "running" }),
+        status: "done" as const,
+      },
+    ];
+    const subAgents = [
+      {
+        key: "child-ok-1",
+        name: "Researcher",
+        depth: 1,
+        status: "running" as const,
+        startedAt: Date.now() - 1000,
+        turn: { id: 0, role: "assistant" as const, content: "", tokensUsed: 0, ts: Date.now(), streaming: true },
+      },
+    ];
+
+    const pills = spawnAgentPillsFromToolCalls(calls, subAgents);
+    expect(pills).toHaveLength(1);
+    expect(pills[0]?.name).toBe("Researcher");
+    expect(pills[0]?.status).toBe("running");
+    expect(pills[0]?.childId).toBe("child-ok-1");
+  }, 15000);
+
+  test("preserves distinct active/completed runs and started-child failures", () => {
+    const calls = [
+      {
+        id: "tc-run-1",
+        name: "spawn-agent",
+        args: { name: "Researcher", task: "Pass 1" },
+        result: JSON.stringify({ childId: "child-1", name: "Researcher", status: "failed", error: "Upstream timeout" }),
+        status: "failed" as const,
+      },
+      {
+        id: "tc-run-2",
+        name: "spawn-agent",
+        args: { name: "Researcher", task: "Pass 2" },
+        result: JSON.stringify({ childId: "child-2", name: "Researcher", status: "completed" }),
+        status: "done" as const,
+      },
+      {
+        id: "tc-run-3",
+        name: "spawn-agent",
+        args: { name: "Writer", task: "Draft summary", background: true },
+        result: JSON.stringify({ childId: "child-3", name: "Writer", status: "running" }),
+        status: "done" as const,
+      },
+    ];
+
+    const pills = spawnAgentPillsFromToolCalls(calls, []);
+    expect(pills).toHaveLength(3);
+    expect(pills.map((p) => [p.name, p.childId, p.status])).toEqual([
+      ["Researcher", "child-1", "failed"],
+      ["Researcher", "child-2", "done"],
+      ["Writer", "child-3", "running"],
+    ]);
+  }, 15000);
 });
