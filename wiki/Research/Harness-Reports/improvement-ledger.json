@@ -2046,6 +2046,39 @@
       "tokenOverheadPct": -1.5302844460019753,
       "rationale": "UNDERPOWERED · 2 tier(s) · 4.4pp lift · -1.5% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
       "status": "inconclusive"
+    },
+    {
+      "id": "919f4ac0-a99b-49cf-99af-a1f9166ffed2",
+      "createdAt": "2026-12-28T00:27:19.258Z",
+      "weakness": "Observation blindfolding: file-read JSON envelope crushing, CLI --flag banner stripping, inverted tier caps, and literal full-phrase recall",
+      "weaknessRef": "model:evidence-not-gathered",
+      "hypothesis": "Unwrap structured file/search envelopes with bounded-read pass-through, remove --flag forward banner scan, raise plain-text line clip to 300 chars, restore monotone tier caps (3000/6000/12000/20000), and tokenize in-entry recall(key, query)",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "shifted",
+      "liftPp": 0,
+      "tokenOverheadPct": -0.0944211298674233,
+      "rationale": "SHIFTED · model:evidence-not-gathered 7→3 · pass 7/40 → 7/40 (pooled +0pp; accuracy lift -1.6pp, within noise (cogito:8b -4.6pp ±15.2 McNemar +0/-1 p=1.000 | qwen3:4b +1.4pp ±14.4 McNemar +3/-2 p=1.000)); BTpS 122854→122738; timeouts 4→4 · mechanism observation_fidelity fired 0/40 → 4/40; new harness reasons: harness:evidence-withheld 0→1\n  overlap: reason dropped on [cogito:8b|h3-todo-heavy, cogito:8b|rw-7b]; mechanism fired on [cogito:8b|h3-todo-heavy, qwen3:4b|rw-7b]; shared [cogito:8b|h3-todo-heavy]\n  activity changed: guard:deliverable_decision:block 3/40→8/40; guard:deliverable_decision:pass@tool-artifact 4/40→0/40; guard:observation_fidelity:pass@bounded-read-passthrough 0/40→4/40; guard:stall_deliverable:terminate 4/40→0/40; guard:terminal_status_override:warn 4/40→8/40; guard:final_turn_thinking:pass@not-suppressed 4/40→1/40",
+      "attribution": {
+        "reason": "model:evidence-not-gathered",
+        "before": 7,
+        "after": 3,
+        "newHarnessReasons": [
+          "harness:evidence-withheld"
+        ],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-6",
+          "cogito:8b|rw-7b",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-6",
+          "qwen3:4b|rw-7b"
+        ]
+      },
+      "status": "rejected"
     }
   ]
 }
