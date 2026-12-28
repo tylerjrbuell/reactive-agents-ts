@@ -60,8 +60,8 @@ export type RecallMode = "full" | "segment";
  */
 export const renderRecallHint = (ref: string, mode: RecallMode = "full", start = 0): string =>
   mode === "segment"
-    ? `recall("${ref}", start: ${start}, maxChars: 2000)`
-    : `recall("${ref}", full: true)`;
+    ? `recall({"key": "${ref}", "start": ${start}, "maxChars": 2000})`
+    : `recall({"key": "${ref}", "full": true})`;
 
 /**
  * THE ONE recall-instruction gate (truthfulness audit 2026-11-06, item 3).
@@ -94,7 +94,7 @@ export const COMPACTION_STUB_PREFIX = "[history compacted:";
  * recall pointer inside a tool_result, in any argument shape. Kept as a single
  * source so the gate and the minter can never drift (think-guards imports this).
  */
-export const SURFACED_RECALL_REF = /recall\("[^"]+"/;
+export const SURFACED_RECALL_REF = /recall\((?:\{"key"\s*:\s*)?"[^"]+"/;
 
 /**
  * Matches a recallable stored ref (`result_ref="_tool_result_..."`) rendered
@@ -106,7 +106,7 @@ export const STORED_RECALLABLE_REF = new RegExp(`result_ref="${SCRATCHPAD_REF_PR
 
 /** Extract every surfaced recall ref KEY from text (any namespace). */
 export const surfacedRecallRefs = (text: string): readonly string[] =>
-  [...text.matchAll(/recall\("([^"]+)"/g)].map((m) => m[1]!);
+  [...text.matchAll(/recall\((?:\{"key"\s*:\s*)?"([^"]+)"/g)].map((m) => m[1]!);
 
 /**
  * Scratchpad-scoped surfaced-ref matcher (global). Used by the resolver in
@@ -115,7 +115,7 @@ export const surfacedRecallRefs = (text: string): readonly string[] =>
  * tracks the grammar. Returns a FRESH RegExp (stateful `g` flag).
  */
 export const scratchpadRecallRefRe = (): RegExp =>
-  new RegExp(`recall\\("(${SCRATCHPAD_REF_PREFIX}\\d+)"`, "g");
+  new RegExp(`recall\\((?:\\{"key"\\s*:\\s*)?"(${SCRATCHPAD_REF_PREFIX}\\d+)"`, "g");
 
 // ─── from_step template grammar (plan-execute / blueprint chained args) ───────
 

@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import type { ToolDefinition, ToolParameter } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { healEnumArg } from "../skills/arg-healing.js";
+import { healRecallArgs } from "../skills/recall.js";
 import { jsonArrayArgMessage, readJsonArrayArg } from "../healing/json-array-arg.js";
 import { jsonSchemaSingleType } from "../mcp/json-schema-type.js";
 import { didYouMeanHint } from "./param-suggestion.js";
@@ -124,7 +125,8 @@ export const validateToolInput = (
   rawArgs: unknown,
 ): Effect.Effect<Record<string, unknown>, ToolValidationError> =>
   Effect.gen(function* () {
-    const args = yield* normalizeToolArguments(definition, rawArgs);
+    const normalizedArgs = yield* normalizeToolArguments(definition, rawArgs);
+    const args = definition.name === "recall" ? healRecallArgs(normalizedArgs) : normalizedArgs;
     const validated: Record<string, unknown> = {};
 
     // Pre-check: detect unknown parameters BEFORE the per-param loop.

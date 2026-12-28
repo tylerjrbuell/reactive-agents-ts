@@ -132,6 +132,7 @@ function renderThread(
       if (!stored) continue;
       answered.add(e.callId);
       const call = c.log.byKind("tool_called").find((x) => x.callId === e.callId);
+      const toolName = call?.tool ?? stored.tool ?? "tool";
       const fullText = c.store.materialize(e.ref, "bullets");
       const ESCALATION_FACTOR = 1.5;
       const baseBudget =
@@ -149,9 +150,12 @@ function renderThread(
         budget = baseBudget + grantedExtra;
         escalationCharsGranted += grantedExtra;
       }
+      // Bounded recall output is never re-spilled into preview+ref res_<hex>,
+      // which would create an un-recallable spillover loop on paged reads.
+      const RECALL_PASSTHROUGH_CAP_CHARS = 20_000;
       let content: string;
       let projection: "full" | "preview+ref";
-      if (fullText.length <= budget) {
+      if (fullText.length <= budget || (toolName === "recall" && fullText.length <= RECALL_PASSTHROUGH_CAP_CHARS)) {
         content = fullText;
         projection = "full";
         full++;
@@ -171,7 +175,7 @@ function renderThread(
         role: "tool_result",
         chars: contentChars(rendered),
         projection,
-        tool: call?.tool ?? stored.tool ?? "tool",
+        tool: toolName,
         rawChars: fullText.length,
         budget,
         ref: e.ref,

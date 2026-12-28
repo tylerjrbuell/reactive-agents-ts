@@ -474,8 +474,9 @@ export function truncateForDisplay(result: string, maxChars: number): string {
   return `${result.slice(0, half)}\n[...${omitted} chars omitted...]\n${result.slice(-half)}`;
 }
 
-/** A `recall` read of stored entry `key` with `args` (the gate-matched `recall("<key>"` shape). */
-const recallCall = (key: string, args: string): string => `recall("${key}", ${args})`;
+/** A strict-JSON `recall` read of stored entry `key` with `params` (gate-matched). */
+const recallCall = (key: string, params: Record<string, unknown>): string =>
+  `recall(${JSON.stringify({ key, ...params })})`;
 
 const TOOL_RESULT_KEY_RE = /^_tool_result_(\d+)$/;
 
@@ -692,7 +693,7 @@ export function compressToolResult(
             `Type: Array(${parsed.length}) | Schema: commit.message, commit.author.name, commit.author.date, sha (7-char short)\n` +
             `All ${parsed.length} commits:\n` +
             allItems +
-            `\n  ✓ Preview includes all commits with exact message/author/date values.`;
+            `\n  ✓ Preview is complete (all ${parsed.length} commits shown — only call recall if extra raw fields are needed).`;
           return { content, stored: { key, value: result } };
         }
 
@@ -704,7 +705,7 @@ export function compressToolResult(
         const remaining = parsed.length - shownCount;
         const moreStr = `\n  ...${remaining} more`;
         const coverageHint =
-          `\n  — full data is stored. Use recall("${key}", arrayStart: ${shownCount}, arrayCount: ${remaining}) for remaining commits.`;
+          `\n  — full data is stored. Use ${recallCall(key, { arrayStart: shownCount, arrayCount: remaining })} for remaining commits.`;
         const content =
           `[STORED: ${key} | ${toolName}]\n` +
           `Type: Array(${parsed.length}) | Schema: commit.message, commit.author.name, commit.author.date, sha (7-char short)\n` +
@@ -716,7 +717,7 @@ export function compressToolResult(
         return {
           content,
           stored: { key, value: result },
-          continuation: recallCall(key, `arrayStart: ${shownCount}, arrayCount: ${remaining}`),
+          continuation: recallCall(key, { arrayStart: shownCount, arrayCount: remaining }),
         };
       }
 
@@ -776,7 +777,7 @@ export function compressToolResult(
           `Type: Array(${parsed.length}) | Schema: ${schema}\n` +
           `All ${parsed.length} items:\n` +
           allItems +
-          `\n  ✓ Preview covers all items — you can use this data directly.`;
+          `\n  ✓ Preview is complete (all ${parsed.length} items shown — only call recall if extra raw fields are needed).`;
         return { content, stored: { key, value: result } };
       }
 
@@ -789,7 +790,7 @@ export function compressToolResult(
       const moreStr = `\n  ...${remaining} more`;
       const coverageHint = remaining <= 2
         ? `\n  ✓ Preview covers nearly all items — you can use this data directly.`
-        : `\n  — full data is stored. Use segmented recall if needed: recall("${key}", arrayStart: ${shownCount}, arrayCount: ${remaining}) or recall("${key}", start: 0, maxChars: 1200).`;
+        : `\n  — full data is stored. Use segmented recall if needed: ${recallCall(key, { arrayStart: shownCount, arrayCount: remaining })} or ${recallCall(key, { start: 0, maxChars: 1200 })}.`;
       const content =
         `[STORED: ${key} | ${toolName}]\n` +
         `Type: Array(${parsed.length}) | Schema: ${schema}\n` +
@@ -801,7 +802,7 @@ export function compressToolResult(
       return {
         content,
         stored: { key, value: result },
-        continuation: recallCall(key, `arrayStart: ${shownCount}, arrayCount: ${remaining}`),
+        continuation: recallCall(key, { arrayStart: shownCount, arrayCount: remaining }),
       };
     }
 
@@ -811,7 +812,12 @@ export function compressToolResult(
       // HTTP APIs) previews the records, not `Array(n)` — see envelope-preview.ts.
       const envelopePreview = renderRecordEnvelopePreview(parsed, key, toolName, budget, previewItems);
       if (envelopePreview !== undefined) {
-        return { content: envelopePreview, stored: { key, value: result }, continuation: recallCall(key, "full: true") };
+        const isComplete = envelopePreview.includes("✓ Preview is complete");
+        return {
+          content: envelopePreview,
+          stored: { key, value: result },
+          ...(isComplete ? {} : { continuation: recallCall(key, { full: true }) }),
+        };
       }
 
       // Budget-scaled key count + per-value slice length — previously a fixed
@@ -851,9 +857,9 @@ export function compressToolResult(
         `Type: Object(${totalKeys} keys)\n` +
         entries +
         (omitted > 0 ? `\n  (${omitted} url/id fields omitted)` : "") +
-        `\n  — full object is stored. Use recall("${key}", start: 0, maxChars: 1200), recall("${key}", query: "keyword"), or | transform: for focused extraction.`;
+        `\n  — full object is stored. Use ${recallCall(key, { start: 0, maxChars: 1200 })}, ${recallCall(key, { query: "keyword" })}, or | transform: for focused extraction.`;
 
-      return { content, stored: { key, value: result }, continuation: recallCall(key, "full: true") };
+      return { content, stored: { key, value: result }, continuation: recallCall(key, { full: true }) };
     }
   } catch {
     // Not JSON — plain text preview
@@ -891,14 +897,14 @@ export function previewPlainText(
     bannerNote +
     previewText +
     moreStr +
-    `\n  — full text is stored. For terminal/CLI output use recall("${key}", full: true) first; ` +
-    `or segmented recall("${key}", lineStart: ${previewStart + shownLineCount}, lineCount: 40) or recall("${key}", start: 0, maxChars: 1200).`;
+    `\n  — full text is stored. For terminal/CLI output use ${recallCall(key, { full: true })} first; ` +
+    `or segmented ${recallCall(key, { lineStart: previewStart + shownLineCount, lineCount: 40 })} or ${recallCall(key, { start: 0, maxChars: 1200 })}.`;
 
   // The next unseen line; a preview that skipped no line count (one long line) reads the whole entry.
   const continuation =
     remaining > 0
-      ? recallCall(key, `lineStart: ${previewStart + shownLineCount}, lineCount: 40`)
-      : recallCall(key, "full: true");
+      ? recallCall(key, { lineStart: previewStart + shownLineCount, lineCount: 40 })
+      : recallCall(key, { full: true });
   return { content, continuation };
 }
 

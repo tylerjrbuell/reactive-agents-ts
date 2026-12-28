@@ -135,4 +135,10 @@ export interface AssemblyCtx extends AssemblyInput {
 export interface Projection {
   readonly request: ProviderRequest;
   readonly trace: AssemblyTrace;
+  /**
+   * Content-hash `res_<hex>` entries that were spilled into `preview+ref` or
+   * `masked` projections during assembly, mapped to their serialized full text
+   * so the kernel can sync them into `currentScratchpadStore` for `recall`.
+   */
+  readonly spilledRefs?: ReadonlyMap<string, string>;
 }

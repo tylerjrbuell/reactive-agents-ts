@@ -214,11 +214,11 @@ export function renderRecordEnvelopePreview(
     `Type: Object(${Object.keys(parsed).length} keys) | ${listKey}: Array(${total})\n` +
     (envelope ? `  ${envelope}\n` : "");
   const recallHint =
-    `\n  — full object is stored. Use recall("${key}", query: "keyword"), ` +
-    `recall("${key}", start: 0, maxChars: 1200), or | transform: for focused extraction.`;
+    `\n  — full object is stored. Use recall(${JSON.stringify({ key, query: "keyword" })}), ` +
+    `recall(${JSON.stringify({ key, start: 0, maxChars: 1200 })}), or | transform: for focused extraction.`;
 
   if (envelope.length + allLines.length <= available) {
-    return `${header}All ${total} ${listKey}:\n${allLines}\n  ✓ Preview covers all ${listKey}.${recallHint}`;
+    return `${header}All ${total} ${listKey}:\n${allLines}\n  ✓ Preview is complete (all ${total} ${listKey} shown — only call recall if extra raw fields are needed).`;
   }
 
   const shown = Math.max(1, Math.min(previewItems, total));

@@ -44,11 +44,11 @@ describe("ref-grammar — recall pointer: mint ⇄ match round-trip (the C3 inva
   }
 
   it("full and segment modes render the documented vocabulary", () => {
-    expect(renderRecallHint("_tool_result_1", "full")).toBe('recall("_tool_result_1", full: true)');
+    expect(renderRecallHint("_tool_result_1", "full")).toBe('recall({"key": "_tool_result_1", "full": true})');
     expect(renderRecallHint("_tool_result_1", "segment")).toBe(
-      'recall("_tool_result_1", start: 0, maxChars: 2000)',
+      'recall({"key": "_tool_result_1", "start": 0, "maxChars": 2000})',
     );
-    expect(renderRecallHint("_tool_result_1")).toBe('recall("_tool_result_1", full: true)'); // default
+    expect(renderRecallHint("_tool_result_1")).toBe('recall({"key": "_tool_result_1", "full": true})'); // default
   });
 
   it("inline (non-recall) text carries no recall marker", () => {

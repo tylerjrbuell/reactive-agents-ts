@@ -105,7 +105,7 @@ describe("observationMasking stage", () => {
     }
     const masked = (msgs: typeof withRecall) => text(msgs.find((m) => m.role === "tool_result")!);
     expect(masked(withoutRecall)).not.toContain("recall(");
-    expect(masked(withRecall)).toContain('re-read with recall("_tool_result_0"');
+    expect(masked(withRecall)).toContain('re-read with recall({"key": "_tool_result_0"');
   });
 
   it("(c) system prompt is byte-identical across turns and equal to masking off", () => {

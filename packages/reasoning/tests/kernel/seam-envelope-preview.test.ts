@@ -69,7 +69,7 @@ describe("envelope preview — object wrapping a list of records", () => {
     // Not every item fits: the tail is announced with a recall path that works
     // on an object (recall's arrayStart only slices a top-level array).
     expect(out).toMatch(/\.\.\.\d+ more/);
-    expect(out).toContain('recall("_tool_result_1", query:');
+    expect(out).toContain('recall({"key":"_tool_result_1","query":');
     expect(out).not.toContain("arrayStart");
   });
 
@@ -86,7 +86,7 @@ describe("envelope preview — object wrapping a list of records", () => {
       "[STORED: _tool_result_1 | http-get]\nType: Object(5 keys)\n  status: ok\n  body: " +
         "B".repeat(70) +
         "\n  url: https://example.com/page\n  meta: {a, b, c}\n  count: 7\n" +
-        '  — full object is stored. Use recall("_tool_result_1", start: 0, maxChars: 1200), recall("_tool_result_1", query: "keyword"), or | transform: for focused extraction.',
+        '  — full object is stored. Use recall({"key":"_tool_result_1","start":0,"maxChars":1200}), recall({"key":"_tool_result_1","query":"keyword"}), or | transform: for focused extraction.',
     );
     // A scalar-only array is not a record list either: old path, unchanged.
     const tags = { name: "x".repeat(700), tags: ["a", "b", "c"] };

@@ -88,6 +88,7 @@ describe("R1 — a recall read returns stored evidence in full", () => {
     const turns = [
       { toolCall: { name: "get_metrics", args: { type: "path" } } },
       { toolCall: { name: "recall", args: { key: "_tool_result_1", full: true } } },
+      { toolCall: { name: "recall", args: { key: "_tool_result_1", start: 16_000, maxChars: 16_000 } } },
       { text: "The last-ranked page is /page-path-499." },
     ];
     const pass = await Effect.runPromise(
@@ -102,15 +103,17 @@ describe("R1 — a recall read returns stored evidence in full", () => {
     );
     expect(fetchObs?.content ?? "").not.toContain("/page-path-499");
 
-    const recallObs = pass.steps.find(
+    const recallObs = pass.steps.filter(
       (s) => s.type === "observation" && s.metadata?.observationResult?.toolName === "recall",
     );
-    expect(recallObs).toBeDefined();
-    const recalled = recallObs?.content ?? "";
-    expect(recalled).not.toContain("compressed preview");
-    expect(recalled).toContain("/page-path-499");
-    // Not re-stored as a new stored-result key.
-    expect(recallObs?.metadata?.storedKey).toBeUndefined();
+    expect(recallObs.length).toBe(2);
+    for (const obs of recallObs) {
+      expect(obs.content ?? "").not.toContain("compressed preview");
+      // Not re-stored as a new stored-result key.
+      expect(obs.metadata?.storedKey).toBeUndefined();
+    }
+    expect(recallObs[0]!.content ?? "").toContain("showing chars 0-16000");
+    expect(recallObs[1]!.content ?? "").toContain("/page-path-499");
 
     // And the provider thread carries it, not only the step record.
     const toolMessages = pass.messages.filter((m) => m.role === "tool_result");

@@ -35,12 +35,24 @@ import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import {
   conversationChars,
+  MAX_RECALL_CHUNK_CHARS,
   MIN_RECALL_SECTION_CHARS,
+  RECALL_HEADROOM_SHARE,
   recallReadRequest,
   remainingContextChars,
   shapeRecallRead,
 } from "../../src/kernel/capabilities/attend/recall-read.js";
-import type { KernelInput, KernelRunOptions } from "../../src/kernel/state/kernel-state.js";
+import { EventLog } from "../../src/assembly/event-log.js";
+import { ResultStore } from "../../src/assembly/result-store.js";
+import { project } from "../../src/assembly/project.js";
+import { resolveCapability } from "../../src/assembly/capability.js";
+import { compressToolResult } from "../../src/kernel/capabilities/attend/tool-formatting.js";
+import { executeNativeToolCall } from "../../src/kernel/capabilities/act/tool-execution.js";
+import { allocateToolSchemas } from "../../src/kernel/capabilities/reason/tool-schema-allocator.js";
+import { schemaCostFor } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
+import { currentScratchpadStore } from "@reactive-agents/tools";
+import { Ref } from "effect";
+import type { KernelInput, KernelRunOptions, ToolServiceInstance } from "../../src/kernel/state/kernel-state.js";
 
 /** 1,000 numbered 30-char lines (30,000 chars): any offset names its line. */
 const DOC = Array.from({ length: 1000 }, (_, i) => `L${String(i).padStart(5, "0")}: agents-report-filler-x`).join("\n");
@@ -67,30 +79,40 @@ describe("shapeRecallRead (pure)", () => {
     expect(conversationChars(undefined)).toBe(0);
   });
 
-  it("fits: the whole content, plain text under a one-line header", () => {
-    const out = shapeRecallRead({ toolArgs: { key: "k", full: true }, toolResult: "{}", scratchpad: store, windowTokens: 128_000 })!;
-    expect(out.startsWith(`[recall "k": full content, ${DOC.length} chars]\n`)).toBe(true);
-    expect(out.endsWith(DOC)).toBe(true);
+  it("fits: content <= 16KB returns full content under a one-line header; 30KB is capped at 16KB with JSON hints", () => {
+    const smallStore = new Map([["small", DOC.slice(0, 4000)]]);
+    const full = shapeRecallRead({ toolArgs: { key: "small", full: true }, toolResult: "{}", scratchpad: smallStore, windowTokens: 128_000 })!;
+    expect(full.startsWith(`[recall "small": full content, 4000 chars]\n`)).toBe(true);
+    expect(full.endsWith(DOC.slice(0, 4000))).toBe(true);
+
+    const paged = shapeRecallRead({ toolArgs: { key: "k", full: true }, toolResult: "{}", scratchpad: store, windowTokens: 128_000 })!;
+    expect(paged).toContain(`showing chars 0-${MAX_RECALL_CHUNK_CHARS} of ${DOC.length}`);
+    expect(paged).toContain(`capped at ${MAX_RECALL_CHUNK_CHARS} to preserve headroom`);
+    expect(paged).toContain(`recall({"key": "k", "start": ${MAX_RECALL_CHUNK_CHARS}, "maxChars": ${MAX_RECALL_CHUNK_CHARS}})`);
+    expect(paged).toContain(`recall({"key": "k", "query": "<keywords>"})`);
+    expect(paged.endsWith(DOC.slice(0, MAX_RECALL_CHUNK_CHARS))).toBe(true);
   });
 
-  it("2048-token window: says the size and how much fits, shows that section, names the next-section call", () => {
+  it("2048-token window: caps at 50% headroom share with strict JSON pagination + query hints", () => {
     const out = shapeRecallRead({ toolArgs: { key: "k", full: true }, toolResult: "{}", scratchpad: store, windowTokens: 2048, usedChars: 2144 })!;
-    expect(out).toContain(`${DOC.length} chars; about 4000 chars fit in the remaining context`);
-    expect(out).toContain(`recall("k", full: true, start: 4000)`);
-    expect(out.endsWith(DOC.slice(0, 4000))).toBe(true);
+    const expectedCap = Math.floor(4000 * RECALL_HEADROOM_SHARE);
+    expect(out).toContain(`${DOC.length} chars; showing chars 0-${expectedCap} of ${DOC.length}`);
+    expect(out).toContain(`(4000 chars fit in remaining context; capped at ${expectedCap} to preserve headroom)`);
+    expect(out).toContain(`recall({"key": "k", "start": ${expectedCap}, "maxChars": ${expectedCap}})`);
+    expect(out.endsWith(DOC.slice(0, expectedCap))).toBe(true);
     expect(out).not.toContain("compressed preview");
   });
 
   it("nothing fits: still a minimum section, with the true fit stated", () => {
     const out = shapeRecallRead({ toolArgs: { key: "k", full: true }, toolResult: "{}", scratchpad: store, windowTokens: 2048, usedChars: 50_000 })!;
-    expect(out).toContain("about 0 chars fit");
+    expect(out).toContain("0 chars fit in remaining context");
     expect(out.endsWith(DOC.slice(0, MIN_RECALL_SECTION_CHARS))).toBe(true);
   });
 
   it("start: reads that section; the tail that fits is labelled the rest; past the end says so", () => {
     const mid = shapeRecallRead({ toolArgs: { key: "k", full: true, start: 20_010 }, toolResult: "{}", scratchpad: store, windowTokens: 2048, usedChars: 2144 })!;
-    expect(mid.endsWith(DOC.slice(20_010, 24_010))).toBe(true);
-    expect(mid).toContain("start: 24010");
+    expect(mid.endsWith(DOC.slice(20_010, 22_010))).toBe(true);
+    expect(mid).toContain('"start": 22010');
     const tail = shapeRecallRead({ toolArgs: { key: "k", full: true, start: 29_500 }, toolResult: "{}", scratchpad: store, windowTokens: 2048 })!;
     expect(tail).toContain("(the rest of it)");
     expect(tail.endsWith(DOC.slice(29_500))).toBe(true);
@@ -187,8 +209,8 @@ describe("a 2048-token window run: recall(full: true) never comes back as a comp
     expect(recalls.length).toBe(2);
     const first = recalls[0]!.content ?? "";
     expect(first).not.toContain("compressed preview");
-    expect(first).toContain(`[recall "_tool_result_1": ${DOC.length} chars; about `);
-    expect(first).toContain(`recall("_tool_result_1", full: true, start: `);
+    expect(first).toContain(`[recall "_tool_result_1": ${DOC.length} chars; showing chars 0-`);
+    expect(first).toContain(`recall({"key": "_tool_result_1", "start": `);
     expect(first).toContain("L00000: agents-report-filler-x");
     expect(recalls[0]!.metadata?.storedKey).toBeUndefined();
 
@@ -196,7 +218,7 @@ describe("a 2048-token window run: recall(full: true) never comes back as a comp
     const repeat = recalls[1]!.content ?? "";
     expect(repeat).not.toContain("compressed preview");
     expect(repeat).toContain("Already fetched");
-    expect(repeat).toContain(`[recall "_tool_result_1": ${DOC.length} chars; about `);
+    expect(repeat).toContain(`[recall "_tool_result_1": ${DOC.length} chars; showing chars 0-`);
     expect(recalls[1]!.metadata?.storedKey).toBeUndefined();
   }, 20000);
 
@@ -226,9 +248,195 @@ describe("a 2048-token window run: recall(full: true) never comes back as a comp
     expect(recalls.length).toBe(1);
     const section = recalls[0]!.content ?? "";
     expect(section).not.toContain("compressed preview");
-    expect(section).toContain(`so this is chars 20010-`);
+    expect(section).toContain(`showing chars 20010-`);
     expect(section).toContain(DOC.slice(20_010, 20_010 + MIN_RECALL_SECTION_CHARS));
-    expect(section).toContain(`recall("_tool_result_1", full: true, start: `);
+    expect(section).toContain(`recall({"key": "_tool_result_1", "start": `);
     expect(recalls[0]!.metadata?.storedKey).toBeUndefined();
   }, 20000);
+});
+
+describe("recall-spillover unification (Phase 2 trace pins)", () => {
+  it("1. project() exposes spilled res_<hex> entries and synced store resolves direct read + tokenized query", async () => {
+    const store = new ResultStore();
+    const bigPayload = "Alpha sentinel token: quantum-flux-42.\n" + "filler line\n".repeat(400) + "Omega sentinel: nebula-99.";
+    const resRef = store.put("web-search", bigPayload);
+    expect(resRef.startsWith("res_")).toBe(true);
+
+    const log = new EventLog()
+      .append({ kind: "goal", text: "Find the sentinel tokens." })
+      .append({ kind: "tool_called", callId: "c1", tool: "web-search", args: { q: "sentinels" } })
+      .append({ kind: "tool_result", callId: "c1", ref: resRef });
+
+    const projection = project({
+      log,
+      store,
+      capability: resolveCapability("local", 4096, { toolResultBudgetChars: 600 }),
+      persona: { system: "You are helpful." },
+      tools: { schemas: [{ name: "web-search" }, { name: "recall" }] },
+    });
+
+    expect(projection.spilledRefs?.has(resRef)).toBe(true);
+    expect(projection.spilledRefs?.get(resRef)).toBe(bigPayload);
+
+    // Sync spilledRefs into currentScratchpadStore (as think.ts does) and verify recall resolves both direct read and query.
+    const { direct, queryRes } = await Effect.runPromise(
+      withRunScope(rootContext("res-hex-sync", "agent-res"))(
+        Effect.gen(function* () {
+          const spRef = yield* currentScratchpadStore;
+          yield* Ref.update(spRef, (m) => {
+            const next = new Map(m);
+            for (const [k, v] of projection.spilledRefs ?? []) next.set(k, v);
+            return next;
+          });
+          const handler = makeRecallHandler();
+          const direct = yield* handler({ result_ref: resRef, full: true });
+          const queryRes = yield* handler({ key: resRef, query: "nebula-99" });
+          return { direct, queryRes };
+        }),
+      ),
+    );
+    expect((direct as { key?: string; content?: string }).key).toBe(resRef);
+    expect((direct as { content?: string }).content).toContain("quantum-flux-42");
+    expect((queryRes as { key?: string; totalMatches?: number }).key).toBe(resRef);
+    expect((queryRes as { totalMatches?: number }).totalMatches).toBeGreaterThan(0);
+  });
+
+  it("2. projectResultsStage never re-spills bounded recall output into preview+ref res_<hex>", () => {
+    const store = new ResultStore();
+    const recallChunk = `[recall "_tool_result_1": 30000 chars; showing chars 0-16000]\n` + "r".repeat(16_000);
+    const ref = store.put("recall", recallChunk);
+    const log = new EventLog()
+      .append({ kind: "goal", text: "Read the stored document." })
+      .append({ kind: "tool_called", callId: "c1", tool: "recall", args: { key: "_tool_result_1", full: true } })
+      .append({ kind: "tool_result", callId: "c1", ref });
+
+    const projection = project({
+      log,
+      store,
+      capability: resolveCapability("local", 8192, { toolResultBudgetChars: 1200 }),
+      persona: { system: "You are helpful." },
+      tools: { schemas: [{ name: "recall" }] },
+    });
+
+    const trTrace = projection.trace.messages.find((m) => m.role === "tool_result");
+    expect(trTrace?.projection).toBe("full");
+    expect(projection.spilledRefs).toBeUndefined();
+    const trMsg = projection.request.messages.find((m) => m.role === "tool_result");
+    expect(typeof trMsg?.content === "string" && trMsg.content).toContain("r".repeat(100));
+    expect(typeof trMsg?.content === "string" && trMsg.content).not.toContain("content truncated");
+  });
+
+  it("3. heals content-as-key and key+stray-content+read-flags in recallReadRequest and shapeRecallRead", () => {
+    const scratchpad = new Map([
+      ["_tool_result_1", "alpha-data-12345"],
+      ["_tool_result_3", "x".repeat(1500) + "TAIL_MARKER"],
+    ]);
+
+    // Trace 01MAYJJGKN93J6SSVJCXB3ZDGH: content-as-key
+    expect(recallReadRequest({ content: "_tool_result_1", full: true }, scratchpad)).toEqual({
+      key: "_tool_result_1",
+      start: 0,
+    });
+    const contentAsKeyOut = shapeRecallRead({
+      toolArgs: { content: "_tool_result_1", full: true },
+      toolResult: "{}",
+      scratchpad,
+    });
+    expect(contentAsKeyOut).toBe(`[recall "_tool_result_1": full content, 16 chars]\nalpha-data-12345`);
+
+    // Trace 01MAYP8G2HXMCAJQFG87RHWMQT: key + stray content + read flags
+    expect(
+      recallReadRequest({ key: "_tool_result_3", content: "stray note", full: true, start: 1000 }, scratchpad),
+    ).toEqual({
+      key: "_tool_result_3",
+      start: 1000,
+    });
+    const strayContentOut = shapeRecallRead({
+      toolArgs: { key: "_tool_result_3", content: "stray note", full: true, start: 1000 },
+      toolResult: "{}",
+      scratchpad,
+    });
+    expect(strayContentOut).toContain("TAIL_MARKER");
+  });
+
+  it("4. heals key aliases (result_ref, ref, id, name, entry, entry_key) in recallReadRequest and shapeRecallRead", () => {
+    const scratchpad = new Map([["_tool_result_1", "aliased-value-ok"]]);
+    for (const alias of ["result_ref", "ref", "id", "name", "entry", "entry_key"] as const) {
+      expect(recallReadRequest({ [alias]: "_tool_result_1", full: true }, scratchpad)).toEqual({
+        key: "_tool_result_1",
+        start: 0,
+      });
+      const out = shapeRecallRead({
+        toolArgs: { [alias]: "_tool_result_1", full: true },
+        toolResult: "{}",
+        scratchpad,
+      });
+      expect(out).toBe(`[recall "_tool_result_1": full content, 16 chars]\naliased-value-ok`);
+    }
+  });
+
+  it("5. emits strict JSON pagination + query hints and bounds 92KB reads to <=16KB preserving headroom", () => {
+    const huge = "H".repeat(92_000);
+    const scratchpad = new Map([["_tool_result_1", huge]]);
+    const out = shapeRecallRead({
+      toolArgs: { key: "_tool_result_1", full: true },
+      toolResult: "{}",
+      scratchpad,
+      windowTokens: 64_000,
+      usedChars: 20_000,
+    })!;
+    expect(out.length).toBeLessThanOrEqual(MAX_RECALL_CHUNK_CHARS + 400);
+    const hints = [...out.matchAll(/recall\((\{[^)]+\})\)/g)];
+    expect(hints.length).toBe(2);
+    const nextChunk = JSON.parse(hints[0]![1]!) as { key: string; start: number; maxChars: number };
+    expect(nextChunk).toEqual({ key: "_tool_result_1", start: MAX_RECALL_CHUNK_CHARS, maxChars: MAX_RECALL_CHUNK_CHARS });
+    const searchHint = JSON.parse(hints[1]![1]!) as { key: string; query: string };
+    expect(searchHint).toEqual({ key: "_tool_result_1", query: "<keywords>" });
+  });
+
+  it("6. preserves complete-preview trailer without redundant recall bait, keeps Turn-0 schemaBudget overrun===0", async () => {
+    const items = Array.from({ length: 4 }, (_, i) => ({
+      id: i + 1,
+      title: `Item ${i + 1}`,
+      score: 100 - i,
+      extra_noise: "n".repeat(250),
+    }));
+    const raw = JSON.stringify(items);
+    const compressed = compressToolResult(raw, "list_items", 800, 3);
+    expect(compressed.continuation).toBeUndefined();
+    expect(compressed.content).toContain("✓ Preview is complete (all 4 items shown — only call recall if extra raw fields are needed).");
+    expect(compressed.content).not.toContain("full data is stored");
+
+    const mockService: ToolServiceInstance = {
+      execute: () => Effect.succeed({ success: true, result: raw }),
+      getTool: () => Effect.succeed({ parameters: [] }),
+      listTools: () => Effect.succeed([]),
+    };
+    const scratchpad = new Map<string, string>();
+    const native = await Effect.runPromise(
+      executeNativeToolCall(
+        mockService,
+        { id: "c1", name: "list_items", arguments: {} },
+        "agent",
+        "session",
+        { compression: { budget: 800, previewItems: 3 }, scratchpad, exposedToolNames: new Set(["list_items", "recall"]) },
+      ),
+    );
+    expect(native.content).toContain("[list_items result — complete preview]");
+    expect(native.content).toContain("✓ Preview is complete (all 4 items shown — only call recall if extra raw fields are needed).");
+    expect(native.content).not.toContain("preview only;");
+
+    // Turn-0 schemaBudget overrun === 0 with real recallTool schema
+    const allocation = allocateToolSchemas({
+      mode: "auto",
+      tools: SCHEMAS,
+      pinned: new Set(["get_doc"]),
+      promoted: new Set(["recall"]),
+      ranked: SCHEMAS,
+      budget: 2000,
+      tier: "local",
+      cost: schemaCostFor({ nativeFC: true }),
+    });
+    expect(allocation.overrun).toBe(0);
+  });
 });

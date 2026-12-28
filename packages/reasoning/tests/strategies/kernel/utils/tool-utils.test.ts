@@ -521,7 +521,7 @@ describe("compressToolResult", () => {
     const compressed = compressToolResult(text, "shell-execute", 90, 4);
     expect(compressed.stored).toBeDefined();
     expect(compressed.content).toContain("Usage: rax");
-    expect(compressed.content).toContain("full: true");
+    expect(compressed.content).toContain('"full":true');
     expect(compressed.content).not.toContain("╔══════════════════");
   });
 

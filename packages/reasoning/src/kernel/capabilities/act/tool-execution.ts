@@ -810,16 +810,19 @@ export function executeNativeToolCall(
           // stored content before an answer is accepted, so
           // this hint was never load-bearing for correctness — only for the
           // model's (measured-unreliable) choice to call recall() proactively.
+          const previewLabel = compressed.continuation === undefined ? "complete preview" : "compressed preview";
           content = content
-            .replace(/^\[STORED: [^\]]+\]\n?/m, `[${toolCall.name} result — compressed preview]\n`)
-            .replace(/— use recall\("[^"]+",? ?(?:full: ?true)?\)[^\n]*/g, "")
+            .replace(/^\[STORED: [^\]]+\]\n?/m, `[${toolCall.name} result — ${previewLabel}]\n`)
+            .replace(/— use recall\((?:\{"key"\s*:\s*)?"[^"]+"[^\n]*/g, "")
             .replace(/— call recall[^\n]*/g, "")
             .replace(/— full text is stored[^\n]*/g, "")
             .replace(/— full data is stored[^\n]*/g, "")
             .replace(/— full object is stored[^\n]*/g, "")
-            .replace(/✓ Preview (?:covers|includes)[^\n]*/g, "")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
+          if (compressed.continuation !== undefined) {
+            content = content.replace(/✓ Preview (?:covers|includes|is complete)[^\n]*/g, "").trim();
+          }
           // A cut preview keeps ONE way to the rest (`CompressResult.continuation`;
           // trace 01M94N20KBZXPEPF9SWPAXRF0A: with no key the model re-read files
           // through code-execute). `recall` is named only when it is in the toolbox.
