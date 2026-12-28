@@ -2185,6 +2185,31 @@
         ]
       },
       "status": "rejected"
+    },
+    {
+      "id": "27cb6eec-11c3-4cab-930c-f4c205e6282d",
+      "createdAt": "2026-12-28T08:36:04.648Z",
+      "weakness": "iter=1 post-thinking-runaway 3-call cascade (7200->7200->28800 tok, 141-171s) aborts qwen3:4b|rw-7b at 180s; R4A rw-7b|1 probable harness:stall-after-work",
+      "weaknessRef": "harness:stall-after-work",
+      "hypothesis": "Bound isThinkingRunawayRetry output budget without +6000 thinking headroom (2048 local) and suppress Stage-1 4x maxTokens escalation emitting guard:runaway_recovery:block",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "fixed",
+      "liftPp": -10,
+      "tokenOverheadPct": -3.002235593925158,
+      "rationale": "FIXED · harness:stall-after-work 1→0 · pass 1/10 → 0/10 (pooled -10pp; accuracy lift -6.7pp, within noise (qwen3:4b -6.7pp ±20.9 McNemar +0/-1 p=1.000)); BTpS 281357→n/a; timeouts 3→0 · mechanism guard:runaway_recovery:block fired 0/10 → 2/10\n  overlap: reason dropped on [qwen3:4b|rw-7b]; mechanism fired on [qwen3:4b|rw-7b]; shared [qwen3:4b|rw-7b]\n  activity changed: guard:terminal_decision:terminate 7/10→10/10; guard:final_turn_thinking:redirect 6/10→8/10; guard:runaway_recovery:block 0/10→2/10; guard:final_turn_thinking:pass@not-suppressed 3/10→1/10; decision:tool-failure-redirect:tool-recovery 1/10→0/10; guard:exit_gate:block 2/10→1/10",
+      "attribution": {
+        "reason": "harness:stall-after-work",
+        "before": 1,
+        "after": 0,
+        "newHarnessReasons": [],
+        "passRateResolvable": false,
+        "cells": [
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-7b"
+        ]
+      },
+      "status": "adopted"
     }
   ]
 }

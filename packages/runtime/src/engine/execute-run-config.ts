@@ -219,7 +219,6 @@ export function buildRunConfigSnapshot(args: {
     bookkeepingRefund: harness.bookkeepingRefund !== false,
     planRecon: harness.planRecon === true,
     wrapUpReserve: harness.wrapUpReserve === true,
-    todoWrapUp: harness.todoWrapUp === true,
     parallelToolHint: harness.parallelToolHint ?? false,
     leanFinalTurn: harness.leanFinalTurn === true,
     resourceMeter: harness.resourceMeter === true,

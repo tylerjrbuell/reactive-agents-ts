@@ -20,10 +20,13 @@ import { noopHooks, type KernelContext, type KernelState } from "../../../src/ke
 import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
 import { NO_TOOL_EVIDENCE } from "../../../src/kernel/capabilities/verify/requirement-state.js";
 import {
+  POST_RUNAWAY_TRUNCATION_MESSAGE,
   THINKING_ONLY_MESSAGE,
   THINKING_RUNAWAY_MESSAGE,
+  THINKING_RUNAWAY_RETRY_BUDGET_FLOOR,
   isThinkingRunaway,
   isThinkingRunawayRetry,
+  thinkingRunawayRetryBudget,
 } from "../../../src/kernel/capabilities/reason/thinking-runaway.js";
 
 const LONG_THINKING = "Let me think about this. ".repeat(400);
@@ -254,5 +257,192 @@ describe("isThinkingRunaway (seam pin)", () => {
     expect(isThinkingRunaway("", "thought", 1)).toBe(false);
     expect(isThinkingRunaway("answer", "thought", 0)).toBe(false);
     expect(isThinkingRunaway("", "", 0)).toBe(false);
+  });
+});
+
+// HIL R4D — Post-runaway 3-call cascade break (H3 R4A qwen3:4b|rw-7b runs
+// 01MAXKWH7KDQ1EZEQP49XQE39G, 01MAXMZC6JVGXDZ9RBPWC8XPKG, 01MAXNRNSGE6C8B9Z8WAR305Q7):
+// Call 1 thinking-runaway (7200 tok) -> Call 2 thinking:false content-runaway
+// hitting max_tokens -> previously triggered Stage-1 4x escalation (28800 tok)
+// and aborted at 180s.
+//
+// RED-ON-CUT: remove the `if (isThinkingRunawayRetry(state))` guard in
+// normalize-think-response.ts or the retry budget clamp in
+// prepare-think-gateway-call.ts and these tests fail.
+describe("post-runaway cascade break (HIL R4D)", () => {
+  const thinkingLocalContext: KernelContext = {
+    ...context,
+    input: { task: "Do a task", availableToolSchemas: [], providerName: "ollama", modelId: "qwen3:4b" },
+    profile: { ...CONTEXT_PROFILES["local"], thinkingModel: true },
+  } as KernelContext;
+
+  async function thinkScripted(
+    state: KernelState,
+    events: readonly StreamEvent[],
+    ctx: KernelContext = thinkingLocalContext,
+  ) {
+    const requests: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "" }]);
+    const layer = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...base,
+        stream: (req: CompletionRequest) => {
+          requests.push(req);
+          return Effect.succeed(Stream.fromIterable(events));
+        },
+        getModelConfig: () =>
+          Effect.map(base.getModelConfig(), (c) => ({ ...c, provider: "ollama" as const, model: "qwen3:4b" })),
+      }),
+    );
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        const captured = yield* Ref.make<AgentEvent[]>([]);
+        const bus = yield* EventBus;
+        yield* bus.subscribe((ev) => Ref.update(captured, (xs) => [...xs, ev]));
+        const result = yield* handleThinking(state, ctx);
+        const allEvents = yield* Ref.get(captured);
+        const guards = allEvents.flatMap((e) =>
+          e._tag === "GuardFiredEmitted" && e.guard === "runaway_recovery" ? [e] : [],
+        );
+        return { result, requests, guards };
+      }).pipe(Effect.provide(Layer.mergeAll(layer, EventBusLive))),
+    );
+  }
+
+  it("thinkingRunawayRetryBudget drops the +6000 thinking allowance with a 2048 floor, never raising smaller caps", () => {
+    expect(THINKING_RUNAWAY_RETRY_BUDGET_FLOOR).toBe(2048);
+    expect(thinkingRunawayRetryBudget(7200, 1200)).toBe(2048); // local thinking
+    expect(thinkingRunawayRetryBudget(8000, 2000)).toBe(2048); // mid thinking
+    expect(thinkingRunawayRetryBudget(9000, 3000)).toBe(3000); // large thinking
+    expect(thinkingRunawayRetryBudget(10000, 4000)).toBe(4000); // frontier thinking
+    expect(thinkingRunawayRetryBudget(1200, 1200)).toBe(1200); // non-thinking local (never raised)
+    expect(thinkingRunawayRetryBudget(undefined, undefined)).toBeUndefined(); // provider-default
+  });
+
+  it("3-call cascade (prose content-runaway): bounds retry budget, suppresses 4x escalation, emits runaway_recovery:block, and exhausts cleanly", async () => {
+    const runawayEvents: StreamEvent[] = [
+      { type: "thinking_delta", thinking: LONG_THINKING },
+      { type: "content_complete", content: "", stopReason: "max_tokens", thinking: LONG_THINKING },
+      { type: "usage", usage: { inputTokens: 10, outputTokens: 7200, totalTokens: 7210, estimatedCost: 0 } },
+    ];
+    const proseRunaway = "Step 1: let me analyze every detail at length... ".repeat(80);
+    const contentRunawayEvents: StreamEvent[] = [
+      { type: "text_delta", text: proseRunaway },
+      { type: "content_complete", content: proseRunaway, stopReason: "max_tokens" },
+      { type: "usage", usage: { inputTokens: 20, outputTokens: 2048, totalTokens: 2068, estimatedCost: 0 } },
+    ];
+
+    // Call 1: initial thinking runaway at full 7200 budget
+    const call1 = await thinkScripted(makeState(), runawayEvents);
+    expect(call1.requests[0]!.maxTokens).toBe(7200);
+    expect(call1.requests[0]!.thinking).toBeUndefined();
+    expect(call1.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call1.result.maxOutputTokensRecoveryCount).toBe(1);
+    expect(isThinkingRunawayRetry(call1.result)).toBe(true);
+
+    // Call 2: retry runs with thinking:false and bounded 2048 budget; hits max_tokens with prose
+    const call2 = await thinkScripted(call1.result, contentRunawayEvents);
+    expect(call2.requests[0]!.thinking).toBe(false);
+    expect(call2.requests[0]!.maxTokens).toBe(2048);
+    // Must NEVER escalate to 4x (28800 or 8192)
+    expect(call2.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call2.result.status).not.toBe("failed");
+    expect(call2.result.maxOutputTokensRecoveryCount).toBe(2);
+    expect(call2.result.messages[call2.result.messages.length - 1]).toMatchObject({
+      role: "user",
+      content: POST_RUNAWAY_TRUNCATION_MESSAGE,
+    });
+    expect(isThinkingRunawayRetry(call2.result)).toBe(true);
+    expect(call2.guards).toHaveLength(1);
+    expect(call2.guards[0]).toMatchObject({
+      guard: "runaway_recovery",
+      outcome: "block",
+      reason: "post-runaway-no-escalate",
+      metadata: {
+        cause: "post-runaway-no-escalate",
+        contentChars: proseRunaway.length,
+        toolCallCount: 0,
+        outputTokens: 2048,
+        recoveryCount: 1,
+        exhausted: false,
+      },
+    });
+
+    // Call 3 (recovery succeeds): keeps thinking:false and 2048 budget
+    const recoveredEvents: StreamEvent[] = [
+      { type: "text_delta", text: "FINAL ANSWER: done" },
+      { type: "content_complete", content: "FINAL ANSWER: done", stopReason: "end_turn" },
+      { type: "usage", usage: { inputTokens: 30, outputTokens: 12, totalTokens: 42, estimatedCost: 0 } },
+    ];
+    const call3Ok = await thinkScripted(call2.result, recoveredEvents);
+    expect(call3Ok.requests[0]!.thinking).toBe(false);
+    expect(call3Ok.requests[0]!.maxTokens).toBe(2048);
+    expect(call3Ok.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call3Ok.result.maxOutputTokensRecoveryCount).toBeUndefined();
+
+    // Call 3 (exhaustion): truncates again -> fails honestly, still no escalation
+    const call3Fail = await thinkScripted(call2.result, contentRunawayEvents);
+    expect(call3Fail.requests[0]!.thinking).toBe(false);
+    expect(call3Fail.requests[0]!.maxTokens).toBe(2048);
+    expect(call3Fail.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call3Fail.result.status).toBe("failed");
+    expect(call3Fail.result.error).toContain("thinking runaway");
+    expect(call3Fail.guards).toHaveLength(1);
+    expect(call3Fail.guards[0]).toMatchObject({
+      guard: "runaway_recovery",
+      outcome: "block",
+      reason: "post-runaway-no-escalate",
+      metadata: {
+        cause: "post-runaway-no-escalate",
+        toolCallCount: 0,
+        recoveryCount: 2,
+        exhausted: true,
+      },
+    });
+  });
+
+  it("cut-off tool call on post-runaway retry: suppresses 4x escalation and injects cut-off guidance", async () => {
+    const runawayEvents: StreamEvent[] = [
+      { type: "thinking_delta", thinking: LONG_THINKING },
+      { type: "content_complete", content: "", stopReason: "max_tokens", thinking: LONG_THINKING },
+      { type: "usage", usage: { inputTokens: 10, outputTokens: 7200, totalTokens: 7210, estimatedCost: 0 } },
+    ];
+    const cutOffToolEvents: StreamEvent[] = [
+      { type: "text_delta", text: "Writing the report now" },
+      { type: "tool_use_start", id: "call-1", name: "file-write" },
+      { type: "tool_use_delta", input: "{\"path\":\"out.md\",\"content\":\"partial..." },
+      { type: "content_complete", content: "Writing the report now", stopReason: "max_tokens" },
+      { type: "usage", usage: { inputTokens: 20, outputTokens: 2048, totalTokens: 2068, estimatedCost: 0 } },
+    ];
+
+    const call1 = await thinkScripted(makeState(), runawayEvents);
+    const call2 = await thinkScripted(call1.result, cutOffToolEvents);
+
+    expect(call2.requests[0]!.thinking).toBe(false);
+    expect(call2.requests[0]!.maxTokens).toBe(2048);
+    expect(call2.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call2.result.status).not.toBe("failed");
+    expect(call2.result.maxOutputTokensRecoveryCount).toBe(2);
+    expect(call2.result.pendingGuidance?.errorRecovery).toContain("file-write");
+    expect(call2.result.pendingGuidance?.errorRecovery).toContain("2048");
+    expect(call2.result.messages[call2.result.messages.length - 1]).toMatchObject({
+      role: "user",
+      content: POST_RUNAWAY_TRUNCATION_MESSAGE,
+    });
+    expect(isThinkingRunawayRetry(call2.result)).toBe(true);
+    expect(call2.guards).toHaveLength(1);
+    expect(call2.guards[0]).toMatchObject({
+      guard: "runaway_recovery",
+      outcome: "block",
+      reason: "post-runaway-no-escalate",
+      metadata: {
+        cause: "post-runaway-no-escalate",
+        toolCallCount: 1,
+        outputTokens: 2048,
+        recoveryCount: 1,
+        exhausted: false,
+      },
+    });
   });
 });

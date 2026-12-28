@@ -43,7 +43,6 @@ import {
   compactCallConstraintsEnabled,
   budgetAnswerTurnEnabled,
   wrapUpReserveEnabled,
-  todoWrapUpEnabled,
   leanThinkingEnabled,
   parallelToolHintMode,
   leanFinalTurnEnabled,
@@ -713,12 +712,6 @@ export interface ResolvedHarness {
   readonly budgetAnswerTurn?: true;
   /** @deprecated Wrap-up reserve (see `HarnessConfig.wrapUpReserve`). Present only when on. */
   readonly wrapUpReserve?: true;
-  /**
-   * @deprecated Default OFF; env-only (`RA_TODO_WRAPUP=1`).
-   * Todo wrap-up. Holds final answer for one bounded turn when model-opened
-   * todo rows remain open. Present only when on.
-   */
-  readonly todoWrapUp?: true;
   /** Lean thinking (see `HarnessConfig.leanThinking`). Present only when on. */
   readonly leanThinking?: true;
   /** Parallel tool hint (see `HarnessConfig.parallelToolHint`). Present only when on: `true` = calibration-gated, `"always"` = forced. */
@@ -886,7 +879,6 @@ export function resolveHarnessConfig(
       : {}),
     ...(pick(config.budgetAnswerTurn, budgetAnswerTurnEnabled()) ? { budgetAnswerTurn: true as const } : {}),
     ...(pick(config.wrapUpReserve, wrapUpReserveEnabled()) ? { wrapUpReserve: true as const } : {}),
-    ...(todoWrapUpEnabled() ? { todoWrapUp: true as const } : {}),
     ...(pick(config.leanThinking, leanThinkingEnabled()) ? { leanThinking: true as const } : {}),
     ...(parallelHint !== undefined ? { parallelToolHint: parallelHint } : {}),
     ...(pick(config.leanFinalTurn, leanFinalTurnEnabled()) ? { leanFinalTurn: true as const } : {}),

@@ -23,7 +23,7 @@ import { injectSignal } from "../reflect/signal-injection.js";
 import { emitWireRequest, type ToolProvenance } from "./wire-facts.js";
 import { resolveHarnessConfig } from "../../../harness-config.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
-import { isThinkingRunawayRetry } from "./thinking-runaway.js";
+import { isThinkingRunawayRetry, thinkingRunawayRetryBudget } from "./thinking-runaway.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
 import { buildContextAttribution, buildToolSchemaManifest, newLlmCallId, type ThinkAttribution } from "./context-attribution.js";
 import { applyStrictCallGate } from "./strict-call-gate.js";
@@ -108,7 +108,8 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     // only when a window ceiling is resolvable (profile.maxTokens, bound to
     // recommendedNumCtx by resolveProfileWithWindow/applyCapabilityMaxTokens);
     // identity-preserving no-op on fit. Pure arithmetic — no LLM call.
-    const baseThinkIntent: LlmCallIntent = {
+    const runawayRetry = isThinkingRunawayRetry(state);
+    const rawThinkIntent: LlmCallIntent = {
       purpose: "think",
       tier: profile.tier,
       thinkingModel: reservesThinkingHeadroom(profile.thinkingModel, input.providerName) && params.answerOnlyBudget !== true,
@@ -117,6 +118,19 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
         ? { budgetTokens: state.maxOutputTokensOverride }
         : {}),
     };
+    const normalBudget =
+      runawayRetry && state.maxOutputTokensOverride === undefined
+        ? resolveOutputBudget(rawThinkIntent)
+        : undefined;
+    const nonThinkingBase =
+      runawayRetry && state.maxOutputTokensOverride === undefined
+        ? resolveOutputBudget({ ...rawThinkIntent, thinkingModel: false })
+        : undefined;
+    const retryBudget = thinkingRunawayRetryBudget(normalBudget, nonThinkingBase);
+    const baseThinkIntent: LlmCallIntent =
+      retryBudget !== undefined && normalBudget !== undefined && retryBudget < normalBudget
+        ? { ...rawThinkIntent, budgetTokens: retryBudget }
+        : rawThinkIntent;
     const thinkIntent: LlmCallIntent =
       state.meta.harnessPlan !== undefined
         ? applyPlanBudgetClass(baseThinkIntent, toGatewayBudgetClass(state.meta.harnessPlan.budget.budgetClass))
@@ -364,7 +378,7 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
       ...(wantLogprobs ? { logprobs: true, topLogprobs: 5 } : {}),
       // Plan 9 #9: the one thinking-runaway retry runs with thinking off.
       // Lean thinking (default OFF) sends the same override on a tool-selection turn.
-      ...(isThinkingRunawayRetry(state) || params.thinking === false ? { thinking: false } : {}),
+      ...(runawayRetry || params.thinking === false ? { thinking: false } : {}),
       ...(params.toolChoice !== undefined ? { toolChoice: params.toolChoice } : {}),
     });
 

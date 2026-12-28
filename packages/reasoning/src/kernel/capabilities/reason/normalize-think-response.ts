@@ -25,7 +25,12 @@ import { transitionState } from "../../../kernel/state/kernel-state.js";
 import { authorityOf } from "../decide/authority.js";
 import { surfaceAssumptions } from "./assumption-surfacing.js";
 import { emitAssistantTurn, provedNativeCalling, resolveAssistantTurn } from "./assistant-turn.js";
-import { isThinkingRunaway, recoverThinkingRunaway } from "./thinking-runaway.js";
+import {
+  isThinkingRunaway,
+  isThinkingRunawayRetry,
+  recoverPostRunawayTruncation,
+  recoverThinkingRunaway,
+} from "./thinking-runaway.js";
 import { addCost } from "@reactive-agents/core";
 import { addKnown, contributedHalf } from "../../utils/known-count.js";
 import { escalatedOutputBudget, reservesThinkingHeadroom, resolveOutputBudget } from "../../llm-gateway.js";
@@ -178,6 +183,20 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
       // budget — one retry at the same budget, then an honest failure.
       if (isThinkingRunaway(accumulatedContent, accumulatedThinking, accumulatedToolCalls.length)) {
         return { _tag: "handled" as const, state: yield* recoverThinkingRunaway(state, accumulatedThinking.length, accumulatedUsage.outputTokens) };
+      }
+      // Post-runaway retry truncated at max_tokens (visible content or cut-off
+      // tool call): never escalate 4x — emit runaway_recovery block and take at
+      // most one bounded concise follow-up turn before failing honestly.
+      if (isThinkingRunawayRetry(state)) {
+        return {
+          _tag: "handled" as const,
+          state: yield* recoverPostRunawayTruncation({
+            state,
+            contentChars: accumulatedContent.length,
+            toolNames: accumulatedToolCalls.map((tc) => tc.name),
+            outputTokens: accumulatedUsage.outputTokens,
+          }),
+        };
       }
       if (!state.maxOutputTokensOverride) {
         // Stage 1: escalate token limit, re-run same request (no iteration bump).

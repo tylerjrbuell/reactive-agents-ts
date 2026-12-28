@@ -15,13 +15,21 @@
 import { Effect } from "effect";
 import { modelSynthesisDeliverable } from "@reactive-agents/core";
 import { extractThinking } from "../../utils/stream-parser.js";
-import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
+import { emitGuardFired, emitHarnessSignalInjected } from "../../utils/diagnostics.js";
 import { transitionState, type KernelState, type KernelMessage } from "../../../kernel/state/kernel-state.js";
 import { commitDeliverable } from "../../loop/runner-helpers/deliverable.js";
 import { salvagedEvidenceSummary } from "../../loop/exit-gate-answer.js";
+import { contributeGuidance } from "../../state/guidance-channel.js";
+import { cutOffToolCallGuidance } from "./cut-off-tool-call.js";
 
 /** Retries a runaway gets before the run fails (shares maxOutputTokensRecoveryCount). */
 export const THINKING_RUNAWAY_RETRIES = 1;
+
+/** Max post-runaway truncation recoveries (attempt 1 = initial runaway retry, attempt 2 = one concise follow-up). */
+export const POST_RUNAWAY_MAX_RECOVERIES = 2;
+
+/** Floor in tokens for a bounded thinking-runaway retry output budget. */
+export const THINKING_RUNAWAY_RETRY_BUDGET_FLOOR = 2048;
 
 /** The recovery turn appended before the single retry. */
 export const THINKING_RUNAWAY_MESSAGE =
@@ -30,6 +38,28 @@ export const THINKING_RUNAWAY_MESSAGE =
 /** The recovery turn for a thinking-only reply at a natural stop (no budget was hit). */
 export const THINKING_ONLY_MESSAGE =
   "[Harness] Your reply held only reasoning and no answer. Reply now with your next tool call or your final answer. Keep reasoning short.";
+
+/** The bounded follow-up turn when a thinking-runaway retry still truncates at max_tokens. */
+export const POST_RUNAWAY_TRUNCATION_MESSAGE =
+  "[Harness] Your reply hit the output limit again. Stop writing reasoning prose and immediately emit ONE tool call or your concise final answer.";
+
+/**
+ * Bounded output budget for a thinking-runaway retry, which runs with
+ * `thinking: false` and therefore does not need the +6000 thinking allowance.
+ * Uses at least {@link THINKING_RUNAWAY_RETRY_BUDGET_FLOOR} (or the tier's
+ * non-thinking base budget when larger), capped by `normalBudget` so a smaller
+ * configured budget is never raised.
+ */
+export function thinkingRunawayRetryBudget(
+  normalBudget: number | undefined,
+  nonThinkingBaseBudget: number | undefined,
+): number | undefined {
+  if (normalBudget === undefined) return undefined;
+  return Math.min(
+    normalBudget,
+    Math.max(nonThinkingBaseBudget ?? 1500, THINKING_RUNAWAY_RETRY_BUDGET_FLOOR),
+  );
+}
 
 /** Why a turn produced only thinking: the output budget ran out, or the model stopped without answering. */
 export type ThinkingRunawayCause = "max-tokens" | "thinking-only";
@@ -65,7 +95,9 @@ export function isThinkingRunawayRetry(state: KernelState): boolean {
   return (
     last !== undefined &&
     last.role === "user" &&
-    (last.content === THINKING_RUNAWAY_MESSAGE || last.content === THINKING_ONLY_MESSAGE)
+    (last.content === THINKING_RUNAWAY_MESSAGE ||
+      last.content === THINKING_ONLY_MESSAGE ||
+      last.content === POST_RUNAWAY_TRUNCATION_MESSAGE)
   );
 }
 
@@ -108,6 +140,78 @@ export function recoverThinkingRunaway(
         : failed;
     }
     const recovery: KernelMessage = { role: "user", content: RECOVERY_MESSAGE[cause] };
+    return transitionState(state, {
+      messages: [...state.messages, recovery],
+      maxOutputTokensRecoveryCount: attempt,
+    });
+  });
+}
+
+/** Arguments for {@link recoverPostRunawayTruncation}. */
+export interface PostRunawayTruncationArgs {
+  readonly state: KernelState;
+  readonly contentChars: number;
+  readonly toolNames: readonly string[];
+  readonly outputTokens: number | undefined;
+}
+
+/**
+ * Intercept a `max_tokens` stop on a thinking-runaway retry BEFORE Stage-1 4x
+ * escalation: never set `maxOutputTokensOverride`, emit `guard:runaway_recovery:block`,
+ * and either take one bounded concise recovery turn or fail honestly once
+ * post-runaway retries are exhausted.
+ */
+export function recoverPostRunawayTruncation(args: PostRunawayTruncationArgs) {
+  return Effect.gen(function* () {
+    const { state, contentChars, toolNames, outputTokens } = args;
+    const toolCallCount = toolNames.length;
+    const recoveryCount = state.maxOutputTokensRecoveryCount ?? 0;
+    const attempt = recoveryCount + 1;
+    const exhausted = attempt > POST_RUNAWAY_MAX_RECOVERIES;
+    yield* emitGuardFired({
+      taskId: state.taskId,
+      iteration: state.iteration,
+      guard: "runaway_recovery",
+      outcome: "block",
+      reason: "post-runaway-no-escalate",
+      metadata: {
+        cause: "post-runaway-no-escalate",
+        contentChars,
+        toolCallCount,
+        ...(outputTokens !== undefined ? { outputTokens } : {}),
+        recoveryCount,
+        exhausted,
+      },
+    });
+    if (exhausted) {
+      const failed = transitionState(state, {
+        status: "failed",
+        error:
+          "thinking runaway: post-runaway recovery truncated at output budget without completing a tool call or final answer",
+      });
+      const salvaged = salvagedEvidenceSummary(state);
+      return salvaged !== undefined
+        ? commitDeliverable(
+            failed,
+            modelSynthesisDeliverable({ type: "thought", content: salvaged, iteration: state.iteration }),
+            { terminatedBy: "thinking_runaway" },
+          )
+        : failed;
+    }
+    const recovery: KernelMessage = { role: "user", content: POST_RUNAWAY_TRUNCATION_MESSAGE };
+    if (toolCallCount > 0) {
+      const cutAt = outputTokens ?? 0;
+      return transitionState(state, {
+        messages: [...state.messages, recovery],
+        pendingGuidance: contributeGuidance(state.pendingGuidance, [
+          {
+            kind: "errorRecovery",
+            text: cutOffToolCallGuidance(toolNames, cutAt),
+          },
+        ]),
+        maxOutputTokensRecoveryCount: attempt,
+      });
+    }
     return transitionState(state, {
       messages: [...state.messages, recovery],
       maxOutputTokensRecoveryCount: attempt,
