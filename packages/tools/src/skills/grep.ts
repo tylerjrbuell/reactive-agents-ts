@@ -43,7 +43,7 @@ export const grepTool: ToolDefinition = {
     {
       name: "path",
       type: "string",
-      description: "Directory to search, relative to working root (default: '.').",
+      description: "Directory to search — prefer a relative path against the working root (default: '.').",
       required: false,
       default: ".",
     },

@@ -76,8 +76,9 @@ import {
   type PersistTurnFn,
 } from "./chat-turn-executor.js";
 import {
+  ensureSessionScratchDir,
   removeSessionScratchDir,
-  resolveScratchDataDir,
+  resolveScratchBaseDir,
   withSessionScratchWorkspace,
 } from "./session-scratch-dir.js";
 import {
@@ -114,7 +115,9 @@ function resolveMaxCachedSessions(): number {
 
 export class ChatSessionService {
   private readonly db: Database;
-  private readonly dataDir: string;
+  private readonly scratchBaseDir: string;
+  /** Tracks sessions that were assigned a per-session scratch workspace, for lazy re-creation on resumed turns. */
+  private readonly scratchSessions = new Set<string>();
   private readonly maxCachedSessions: number;
   /** In-process ingest sink; chat agents report here when the server wires an `ingestLayer`. */
   private readonly ingestLayer: Layer.Layer<CortexIngestService> | undefined;
@@ -169,8 +172,10 @@ export class ChatSessionService {
       readonly maxCachedSessions?: number;
       /** Same ingest layer Lab and gateway runs use; chat agents (and their sub-agents) feed it in-process. */
       readonly ingestLayer?: Layer.Layer<CortexIngestService>;
-      /** Optional Cortex data dir holding per-session scratch workspaces (`<dataDir>/scratch/<safeId>`). */
+      /** Deprecated: retained for caller compatibility (scratch workspaces default to `<realTmpdir>/rax-scratch`). */
       readonly dataDir?: string;
+      /** Optional override for the per-session scratch workspace root (defaults to `<realTmpdir>/rax-scratch`). */
+      readonly scratchBaseDir?: string;
       /** Document fetch seam for tests; defaults to the runtime's SSRF-guarded fetch. */
       readonly fetchDocument?: DocumentFetcher;
       readonly title?: (userMessage: string, reply: string, cfg: Record<string, unknown>) => Promise<string>;
@@ -179,7 +184,7 @@ export class ChatSessionService {
   ) {
     this.db = db;
     this.durable = new CortexDurableChatStore(db);
-    this.dataDir = resolveScratchDataDir(db, opts?.dataDir);
+    this.scratchBaseDir = resolveScratchBaseDir(opts?.scratchBaseDir);
     this.ingestLayer = opts?.ingestLayer;
     this.documents = new SessionDocumentCache(opts?.fetchDocument);
     this.titler = opts?.title ?? runUtilityTitleAgent;
@@ -321,6 +326,9 @@ export class ChatSessionService {
     if (cached) {
       this.sessions.delete(sessionId);
       this.sessions.set(sessionId, cached);
+      if (this.scratchSessions.has(sessionId)) {
+        ensureSessionScratchDir(this.scratchBaseDir, sessionId);
+      }
       return cached;
     }
     let pending = this.building.get(sessionId);
@@ -534,8 +542,9 @@ export class ChatSessionService {
     this.mcpLru.forget(sessionId);
     this.mcpLazy.forget(sessionId);
     this.durable.delete(sessionId);
+    this.scratchSessions.delete(sessionId);
     const deleted = deleteChatSession(this.db, sessionId);
-    removeSessionScratchDir(this.dataDir, sessionId);
+    removeSessionScratchDir(this.scratchBaseDir, sessionId);
     return deleted;
   }
 
@@ -629,7 +638,9 @@ export class ChatSessionService {
     const baseParams = resolved && resolved.length > 0 ? { ...rest, documents: resolved } : rest;
     // Unattached tool sessions share one isolated scratch root across file-*, code-execute, and shell-execute.
     // Never persisted into chat_sessions.agent_config so the UI stays honest.
-    const { params } = withSessionScratchWorkspace(baseParams, this.dataDir, sessionId);
+    const { params, scratchDir } = withSessionScratchWorkspace(baseParams, this.scratchBaseDir, sessionId);
+    if (scratchDir !== undefined) this.scratchSessions.add(sessionId);
+    else this.scratchSessions.delete(sessionId);
     // The shell's run token: minted per turn (chat-turn-executor), revoked when the turn ends or the session is disposed.
     const shellLease = shellLeaseForBuild(this.shellCredentials, params, {
       runKey: `chat:${sessionId}`,

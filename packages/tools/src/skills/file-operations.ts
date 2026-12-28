@@ -65,13 +65,16 @@ export async function confinePath(
   if (decision.ok) return decision.path;
   const { reason, path: resolved, homeExpanded } = decision;
   const lexicallyInside = reason !== "outside";
+  const isOutOfScopeAbsolute = !lexicallyInside && path.isAbsolute(filePath) && !filePath.includes("..");
   const suggestion = lexicallyInside ? undefined : await existingSuffixUnder(allowedBase, filePath);
   const basename = path.basename(filePath) || "output.txt";
   const correction = lexicallyInside
     ? "Use a path that does not cross a symbolic link leaving the root."
     : suggestion !== undefined
       ? `"${suggestion}" exists under the root — retry with that exact path.`
-      : `Use a relative path instead, e.g. "./${basename}".`;
+      : isOutOfScopeAbsolute
+        ? `Out-of-scope absolute path. Use a relative path instead — pass "${basename}" (or "./${basename}") to ${intent === "write" ? "write" : "access"} inside your scoped workspace/scratch directory.`
+        : `Use a relative path instead, e.g. "./${basename}".`;
   const where = lexicallyInside ? "through a symbolic link to a location" : `to ${resolved}${homeExpanded ? " (~ is the user's home directory)" : ""},`;
   throw new Error(reason === "read-only"
     ? readOnlyRefusal(filePath, resolved, decision.root ?? roots[0]!, roots)
@@ -93,7 +96,7 @@ export async function confinePath(
  * `tests/builtin-description-truth.test.ts`.
  */
 const PATH_RULE =
-  "Relative paths resolve against the working root. " +
+  'Prefer a relative path (e.g. "report.md"); relative paths resolve against the working root. ' +
   // With additional roots, ./root-advertisement.ts rewrites this sentence to name them.
   ROOT_ONLY_ABSOLUTE_RULE +
   "Do not strip the leading '/' from an absolute path: that turns it into a path relative to the root. ";
@@ -270,7 +273,7 @@ export const listDirectoryTool: ToolDefinition = {
       name: "path",
       type: "string",
       description:
-        "Directory to list, relative to the working root. Default: '.' (the root itself). " +
+        "Directory to list — prefer a relative path against the working root (default: '.'). " +
         "Examples: '.', './data', './src/config'.",
       required: false,
       default: ".",
@@ -337,7 +340,7 @@ export const fileWriteTool: ToolDefinition = {
   name: "file-write",
   description:
     "Write text to a file (overwrites existing; creates parent dirs). " +
-    "Returns { written: true, path } with the resolved absolute path. Required params: path, content.",
+    "Returns { written: true, path, resolvedPath } with the resolved absolute path. Required params: path, content.",
   parameters: [
     {
       name: "path",
@@ -361,7 +364,7 @@ export const fileWriteTool: ToolDefinition = {
       default: "utf-8",
     },
   ],
-  returnType: "{ written: true, path: string } — confirms the file was saved successfully; `path` is the RESOLVED ABSOLUTE path under the working root or an additional root (not the relative path you sent)",
+  returnType: "{ written: true, path: string, resolvedPath: string } — confirms the file was saved successfully; `path` and `resolvedPath` are the RESOLVED ABSOLUTE path under the working root or an additional root (not the relative path you sent)",
   category: "file",
   riskLevel: "high",
   timeoutMs: 5_000,
@@ -529,7 +532,7 @@ export const fileWriteHandler = (
       await fs.mkdir(parent, { recursive: true });
 
       await fs.writeFile(resolved, content, { encoding });
-      return { written: true, path: resolved };
+      return { written: true, path: resolved, resolvedPath: resolved };
     },
     catch: toToolError("file-write", "File write"),
   }));
