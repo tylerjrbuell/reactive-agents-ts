@@ -22,26 +22,35 @@
  * thread as their own exchange, so history alternation holds and the next turn sees
  * them. Pauses chain: an approval can resume into a question and back.
  */
-import { Effect } from "effect";
 import type { Database } from "bun:sqlite";
 import type { AgentResult, ReactiveAgent } from "@reactive-agents/runtime";
 import type {
   InteractionQuestion,
   PauseReasonKind,
   PendingApprovalBatch,
-  TrustGrantApprovalPayload,
 } from "@reactive-agents/core";
+import type { SuggestedTrustGrantOption } from "@reactive-agents/tools";
 import { closeHeldChatRun } from "../db/held-run-close.js";
 import { runEventStream } from "./chat-resume-stream.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
 import { decodePausedLeg, encodePausedLeg, projectPausedLeg } from "./chat-paused-leg.js";
 import { TurnTraceRecorder, turnOutcomeOf, withTurnOutcome, type StoredTurnTrace } from "./chat-turn-trace.js";
-import { durableApprovals, type ApprovalDecision, type DecideOptions, type DecideResult, type PendingGate } from "./durable-approvals.js";
+import {
+  durableApprovals,
+  type ApprovalDecision,
+  type DecideOptions,
+  type DecideResult,
+  type PendingGate,
+} from "./durable-approvals.js";
 import { cortexLog } from "../cortex-log.js";
 import { emitResourceChanged } from "./resource-events.js";
 import { checkInteractionAnswer, questionsOfPending } from "./interaction-answers.js";
-import { makeSqliteTrustGrantStore } from "./sqlite-trust-grant-store.js";
+import {
+  normalizeChatApprovalGrants,
+  persistChatApprovalGrants,
+  suggestChatApprovalGrants,
+} from "./chat-approval-grants.js";
 
 /** A paused chat turn, as the REST API returns it. */
 export interface ChatPendingApproval {
@@ -60,6 +69,8 @@ export interface ChatPendingApproval {
   readonly callsUsed?: number;
   readonly maxCalls?: number;
   readonly judgeRationale?: string;
+  /** Server-computed TrustGrant suggestions (single source of truth matching policy engine). */
+  readonly suggestedGrants?: readonly SuggestedTrustGrantOption[];
   /** Folded pre-pause trace projected from `leg_events_json` so pre-pause tool calls and thinking stay visible while paused and after reload. */
   readonly pausedTurnTrace?: StoredTurnTrace;
   /** Bounded pre-pause narration streamed before the approval pause (absent when none). */
@@ -151,7 +162,7 @@ type PendingMeta = Pick<
   "pauseReasonKind" | "effect" | "reason" | "batch" | "expiredGrantId" | "callsUsed" | "maxCalls" | "judgeRationale"
 >;
 
-const rowToPending = (r: Row): ChatPendingApproval => {
+const rowToPending = (r: Row, db?: Database): ChatPendingApproval => {
   let args: unknown = null;
   try {
     args = JSON.parse(r.args_json) as unknown;
@@ -168,6 +179,13 @@ const rowToPending = (r: Row): ChatPendingApproval => {
     }
   }
   const projected = projectPausedLeg(r.leg_events_json);
+  const suggestedGrants = suggestChatApprovalGrants(db, r.session_id, {
+    toolName: r.tool_name,
+    args,
+    ...(meta.effect !== undefined ? { effect: meta.effect } : {}),
+    ...(meta.pauseReasonKind !== undefined ? { pauseReasonKind: meta.pauseReasonKind } : {}),
+    ...(meta.reason !== undefined ? { reason: meta.reason } : {}),
+  });
   return {
     runId: r.run_id,
     sessionId: r.session_id,
@@ -184,6 +202,7 @@ const rowToPending = (r: Row): ChatPendingApproval => {
     ...(meta.callsUsed !== undefined ? { callsUsed: meta.callsUsed } : {}),
     ...(meta.maxCalls !== undefined ? { maxCalls: meta.maxCalls } : {}),
     ...(meta.judgeRationale !== undefined ? { judgeRationale: meta.judgeRationale } : {}),
+    suggestedGrants,
     ...(projected.pausedTurnTrace !== undefined ? { pausedTurnTrace: projected.pausedTurnTrace } : {}),
     ...(projected.pausedNarration !== undefined ? { pausedNarration: projected.pausedNarration } : {}),
   };
@@ -292,7 +311,7 @@ export class ChatApprovals {
     const rows = this.db
       .prepare(`SELECT * FROM chat_pending_approvals WHERE session_id = ? ORDER BY created_at ASC, run_id ASC`)
       .all(sessionId) as Row[];
-    return rows.map(rowToPending).filter((p) => !this.resolving.has(p.runId));
+    return rows.map((r) => rowToPending(r, this.db)).filter((p) => !this.resolving.has(p.runId));
   }
 
   /** Turns of a session paused on `request_user_input`, oldest first. */
@@ -315,7 +334,7 @@ export class ChatApprovals {
     const row = this.db
       .prepare(`SELECT * FROM chat_pending_approvals WHERE session_id = ? AND run_id = ?`)
       .get(sessionId, runId) as Row | null;
-    return row ? rowToPending(row) : undefined;
+    return row ? rowToPending(row, this.db) : undefined;
   }
 
   private getInteraction(sessionId: string, runId: string): ChatPendingInteraction | undefined {
@@ -391,7 +410,7 @@ export class ChatApprovals {
   /** Re-register every stored paused turn (server boot). Returns how many. */
   restore(): number {
     const rows = this.db.prepare(`SELECT * FROM chat_pending_approvals ORDER BY created_at ASC`).all() as Row[];
-    for (const r of rows) this.register(rowToPending(r));
+    for (const r of rows) this.register(rowToPending(r, this.db));
     return rows.length;
   }
 
@@ -415,6 +434,7 @@ export class ChatApprovals {
           ...(p.callsUsed !== undefined ? { callsUsed: p.callsUsed } : {}),
           ...(p.maxCalls !== undefined ? { maxCalls: p.maxCalls } : {}),
           ...(p.judgeRationale !== undefined ? { judgeRationale: p.judgeRationale } : {}),
+          ...(p.suggestedGrants !== undefined ? { suggestedGrants: p.suggestedGrants } : {}),
         },
         decide: (decision, reason, opts) =>
           decision === "denied" && opts?.stop === true
@@ -430,58 +450,6 @@ export class ChatApprovals {
    * The request never waits for the run: a run can work for minutes after it is told no.
    * `busy` when the chat has a turn in flight; the turn stays paused where it was.
    */
-  private normalizeGrant(
-    sessionId: string,
-    grant: TrustGrantApprovalPayload | undefined,
-  ): TrustGrantApprovalPayload | undefined {
-    if (!grant) return undefined;
-    const ownerFallback =
-      grant.scope === "bot"
-        ? (this.host.agentIdFor(sessionId) ?? sessionId)
-        : grant.scope === "global"
-          ? "global"
-          : sessionId;
-    const { workspaceRoot, ...rest } = grant;
-    // Never stamp a per-session scratch workspaceRoot onto a global grant (matches across all sessions).
-    const keepWorkspace =
-      grant.scope !== "global" || grant.target.startsWith("path:");
-    return {
-      ...rest,
-      scopeOwnerId: grant.scopeOwnerId ?? ownerFallback,
-      ...(keepWorkspace && workspaceRoot !== undefined && workspaceRoot.trim().length > 0
-        ? { workspaceRoot }
-        : {}),
-    };
-  }
-
-  private async persistGrant(sessionId: string, grant: TrustGrantApprovalPayload | undefined): Promise<void> {
-    const normalized = this.normalizeGrant(sessionId, grant);
-    if (!normalized) return;
-    const store = makeSqliteTrustGrantStore(this.db);
-    const id = await Effect.runPromise(
-      store
-        .upsert({
-          scope: normalized.scope,
-          scopeOwnerId: normalized.scopeOwnerId ?? (normalized.scope === "global" ? "global" : sessionId),
-          ...(normalized.workspaceRoot !== undefined ? { workspaceRoot: normalized.workspaceRoot } : {}),
-          target: normalized.target,
-          ...(normalized.effectCeiling !== undefined ? { effectCeiling: normalized.effectCeiling } : {}),
-          ...(normalized.annotationsHash !== undefined ? { annotationsHash: normalized.annotationsHash } : {}),
-          ...(normalized.mcpTrustMode !== undefined ? { mcpTrustMode: normalized.mcpTrustMode } : {}),
-          ...(normalized.expiresAt !== undefined ? { expiresAt: normalized.expiresAt } : {}),
-          ...(normalized.ttlMs !== undefined ? { ttlMs: normalized.ttlMs } : {}),
-          ...(normalized.maxCalls !== undefined ? { maxCalls: normalized.maxCalls } : {}),
-          ...(normalized.maxCost !== undefined ? { maxCost: normalized.maxCost } : {}),
-          ...(normalized.reason !== undefined ? { reason: normalized.reason } : {}),
-        })
-        .pipe(
-          Effect.map((g) => g.id),
-          Effect.catchAll(() => Effect.succeed(undefined)),
-        ),
-    );
-    if (id) emitResourceChanged("trust", "grant", id);
-  }
-
   private async decideInBackground(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: DecideOptions): Promise<DecideResult> {
     const pending = this.get(sessionId, runId);
     if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
@@ -554,7 +522,7 @@ export class ChatApprovals {
    * Approve or deny a paused turn. The run resumes from its checkpoint; a re-pause on
    * another gate updates the row, completion lands the reply in the thread.
    */
-  async resolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "batchItemDecisions">): Promise<ChatApprovalOutcome> {
+  async resolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "grants" | "batchItemDecisions">): Promise<ChatApprovalOutcome> {
     const pending = this.get(sessionId, runId);
     if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
     let release: () => void;
@@ -571,19 +539,25 @@ export class ChatApprovals {
   }
 
   /** Resume the paused run with `decision` and land its end (the caller holds the session's turn). */
-  private async carryOut(pending: ChatPendingApproval, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "batchItemDecisions">): Promise<ChatApprovalOutcome> {
+  private async carryOut(pending: ChatPendingApproval, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "grants" | "batchItemDecisions">): Promise<ChatApprovalOutcome> {
     const { sessionId, runId } = pending;
     let result: AgentResult;
-    const normalizedGrant = this.normalizeGrant(sessionId, opts?.grant);
+    const normalizedGrants = normalizeChatApprovalGrants(
+      this.db,
+      sessionId,
+      this.host.agentIdFor(sessionId),
+      opts,
+    );
+    const primaryGrant = normalizedGrants[0];
     try {
-      if (decision === "approved" && normalizedGrant) {
-        await this.persistGrant(sessionId, normalizedGrant);
+      if (decision === "approved" && normalizedGrants.length > 0) {
+        await persistChatApprovalGrants(this.db, sessionId, normalizedGrants);
       }
       const agent = await this.host.agentFor(sessionId);
       const approveOpts = {
         sessionId,
         ...(reason ? { reason } : {}),
-        ...(normalizedGrant ? { grant: normalizedGrant } : {}),
+        ...(primaryGrant ? { grant: primaryGrant } : {}),
         ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
       };
       result =
@@ -606,7 +580,7 @@ export class ChatApprovals {
    * turn is no longer listed as paused (one card, the live thread) and the desk list does
    * not offer it a second time; a run that cannot start is held again as it was.
    */
-  async startResolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "batchItemDecisions">): Promise<ChatApprovalStart> {
+  async startResolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "grants" | "batchItemDecisions">): Promise<ChatApprovalStart> {
     const pending = this.get(sessionId, runId);
     if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
     if (this.resolving.has(runId)) return { ok: false, code: "busy", message: "This approval is already being carried out." };
@@ -617,10 +591,16 @@ export class ChatApprovals {
       return { ok: false, code: "busy", message: errorMessage(e) };
     }
     let agent: ApprovableAgent;
-    const normalizedGrant = this.normalizeGrant(sessionId, opts?.grant);
+    const normalizedGrants = normalizeChatApprovalGrants(
+      this.db,
+      sessionId,
+      this.host.agentIdFor(sessionId),
+      opts,
+    );
+    const primaryGrant = normalizedGrants[0];
     try {
-      if (decision === "approved" && normalizedGrant) {
-        await this.persistGrant(sessionId, normalizedGrant);
+      if (decision === "approved" && normalizedGrants.length > 0) {
+        await persistChatApprovalGrants(this.db, sessionId, normalizedGrants);
       }
       agent = await this.host.agentFor(sessionId);
     } catch (e) {
@@ -632,7 +612,7 @@ export class ChatApprovals {
     const approveOpts = {
       sessionId,
       ...(reason ? { reason } : {}),
-      ...(normalizedGrant ? { grant: normalizedGrant } : {}),
+      ...(primaryGrant ? { grant: primaryGrant } : {}),
       ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
     };
     const start = (): Promise<AgentResult> =>

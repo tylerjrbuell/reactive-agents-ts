@@ -133,6 +133,63 @@ describe("CortexApprovalCard (Wave B)", () => {
     expect(out).toContain('data-testid="batch-item-toggle-g1"');
     expect(out).toContain('data-testid="batch-item-toggle-g5"');
   });
+
+  test("renders split caret for compound non-lethal shell commands and hides it for Safe Floor chains", () => {
+    const screenshotCmd =
+      'bun run repo outline packages/reasoning/src/kernel/loop/run-pass.ts && bun run repo find "iteration budget exhaustion abstention" --code && git status --short';
+    const compoundOut = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r-compound",
+        gateId: "g-compound",
+        toolName: "shell-execute",
+        args: { command: screenshotCmd },
+        effect: "unknown",
+        pauseReasonKind: "shell-unknown-runner",
+      },
+      scopeContext: { sessionId: "s1", workspaceRoot: "/repo" },
+      onApprove: noop,
+      onDeny: noop,
+      onStopTurn: noop,
+    });
+    expect(compoundOut).toContain('data-testid="approval-split-toggle"');
+    expect(compoundOut).toContain("Approve once");
+
+    // Server-provided suggestedGrants: [] keeps Approve-once only
+    const serverEmpty = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r-sf-server",
+        gateId: "g-sf-server",
+        toolName: "shell-execute",
+        args: { command: "bun run repo status" },
+        effect: "unknown",
+        suggestedGrants: [],
+      },
+      onApprove: noop,
+      onDeny: noop,
+    });
+    expect(serverEmpty).not.toContain('data-testid="approval-split-toggle"');
+
+    // Safe Floor compound chains hide split toggle (Approve once only)
+    for (const cmd of [
+      "bun run repo status && rm -rf /",
+      'git status && bash -c "echo hi"',
+      "bun run repo status && cat .env",
+    ]) {
+      const safeFloorOut = htmlOf(CortexApprovalCard, {
+        approval: {
+          runId: "r-sf",
+          gateId: "g-sf",
+          toolName: "shell-execute",
+          args: { command: cmd },
+          effect: "unknown",
+        },
+        scopeContext: { sessionId: "s1", workspaceRoot: "/repo" },
+        onApprove: noop,
+        onDeny: noop,
+      });
+      expect(safeFloorOut).not.toContain('data-testid="approval-split-toggle"');
+    }
+  });
 });
 
 describe("TrustRulesPanel (Settings > Trust Rules)", () => {

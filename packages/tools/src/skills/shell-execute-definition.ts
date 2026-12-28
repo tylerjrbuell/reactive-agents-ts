@@ -103,13 +103,9 @@ export function shellExecuteToolFor(
   const classifierMode = inputPolicy.allowlistMode === "classifier";
   const description = [
     `Execute a shell command. ${describeShellLocation(config, surface, docker)}`,
+    "Paths must stay inside the working directory (fresh shell per call; cd does not persist).",
     classifierMode
-      ? "Invoke shell-execute as a tool function call (it is not a shell binary — never write $(shell-execute ...) inside prose or commands)."
-      : "",
-    "Paths must stay inside the working directory: absolute paths elsewhere, `..` escapes and ~ are refused. " +
-      "Each call is a fresh shell starting there (cd does not persist).",
-    classifierMode
-      ? "Supports standard CLI tools (git, gh, rg, jq, awk, sed, find, curl GET, etc.), pipes (|), && / ; chaining, for/while loops, local variables ($v, \"$v\", ${v} bound in the same command), and $(...) read chains."
+      ? "Invoke as a tool function call. Supports standard CLIs (git, gh, rg, jq, awk, sed, find, curl GET), pipes, &&/;, loops, local variables, and $(...) reads."
       : `Allowed commands: ${allowed.join(", ")}.`,
     !classifierMode && notEnabled.length > 0 ? `Not enabled (developer opt-in required): ${notEnabled.join(", ")}.` : "",
     escalated.length > 0
@@ -117,12 +113,10 @@ export function shellExecuteToolFor(
       : "",
     config?.blockedPatterns
       ? "Commands matching the configured block-list are refused."
-      : "Always blocked: rm, sudo, chmod 7xx, chown, kill, mkfs, dd, eval, piping into a shell, " +
-        "find -exec/-delete, git -c, trailing &.",
+      : "Always blocked: rm, sudo, chmod 7xx, chown, kill, mkfs, dd, eval, pipe-to-shell, find -exec/-delete, git -c, trailing &.",
     classifierMode
-      ? "Unbound environment variables ($SECRET), backticks, process substitution, and writes outside the workspace remain blocked."
+      ? "Unbound env vars, backticks, process substitution, and outside-workspace writes are blocked."
       : "No shell expansion ($VAR, ${...}, $(...), backticks) or process substitution.",
-    "Returns { executed, output, exitCode, stderr, truncated }.",
   ]
     .filter((s) => s !== "")
     .join(" ");
@@ -135,33 +129,27 @@ export function shellExecuteToolFor(
         name: "command",
         type: "string",
         description: classifierMode
-          ? "The shell command to execute. Compose multi-step inspection with pipes (|), &&/;, for/while loops, local variables, and $(...) read chains. " +
-            "Use paths relative to the working directory. " +
-            "Examples: 'git log --oneline -5', 'for d in packages/*; do echo \"$d: $(git log -1 --oneline -- \"$d\")\"; done'."
-          : "The shell command to execute. Every piped or chained segment must start with an allowed command. " +
-            "Use paths relative to the working directory. " +
-            "Examples: 'git log --oneline -5', 'ls -la', 'cat README.md'.",
+          ? "Shell command (pipes, &&/;, loops, local variables, $(...) reads; relative paths). Example: 'git log --oneline -5'."
+          : "Shell command using allowed commands and relative paths. Example: 'git log --oneline -5'.",
         required: true,
       },
       {
         name: "background",
         type: "boolean",
         description:
-          "When true, start the command in the background and return immediately with { processId, status: 'running', message }. " +
-          "You are not notified when it finishes: use manage-processes to see its output or stop it. " +
-          "Fails without running the command when this shell cannot run background processes. Defaults to false.",
+          "Run in background and return { processId, status: 'running', message }. You are not notified on exit; use manage-processes for output/stop. Default: false.",
         required: false,
       },
       {
         name: "label",
         type: "string",
-        description: "Optional human-readable label for a background command.",
+        description: "Optional background label.",
         required: false,
       },
       {
         name: "isDaemon",
         type: "boolean",
-        description: "Optional flag marking a background command as a long-running daemon.",
+        description: "Mark background command as a daemon.",
         required: false,
       },
     ],

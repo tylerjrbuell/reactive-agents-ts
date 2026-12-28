@@ -132,6 +132,33 @@ describe("Cortex auto mode Turn-0 tool surface (spawn-agent, spawn-agents, corte
     expect(report.toolsShipped).toContain("manage-agents");
     expect(report.toolsShipped).toContain("cortex");
     expect(report.allocation).toBeDefined();
+    expect(report.visible.length).toBeGreaterThanOrEqual(16);
+    expect(report.allocation!.overrun).toBe(0);
+    expect(report.allocation!.budget).toBe(6000);
+    expect(report.allocation!.spent).toBeLessThanOrEqual(report.allocation!.budget);
+  }, 15000);
+
+  it("calibrates local-tier Turn-0 schemaBudget to 5200 with zero overrun and respects explicit rawConfig.tools.schemaBudget", async () => {
+    const localReport = await runTurn0Surface({
+      agentConfig: { toolPosture: "auto", enableTools: true, tierProfile: "local" },
+      attachCortexOps: true,
+    });
+    expect(localReport.visible.length).toBeGreaterThanOrEqual(16);
+    expect(localReport.allocation).toBeDefined();
+    expect(localReport.allocation!.budget).toBe(5200);
+    expect(localReport.allocation!.overrun).toBe(0);
+
+    const explicitReport = await runTurn0Surface({
+      agentConfig: {
+        toolPosture: "auto",
+        enableTools: true,
+        rawConfig: { tools: { schemaBudget: 8192 } },
+      },
+      attachCortexOps: true,
+    });
+    expect(explicitReport.allocation).toBeDefined();
+    expect(explicitReport.allocation!.budget).toBe(8192);
+    expect(explicitReport.allocation!.overrun).toBe(0);
   }, 15000);
 
   it("omits spawn-agent and spawn-agents under read-only posture while keeping cortex for read-only/offer ops", async () => {

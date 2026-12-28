@@ -108,8 +108,13 @@
     };
   });
 
+  const allOptionsSessionOnly = $derived(
+    grantOptions.length > 0 && grantOptions.every((opt) => opt.exactCommandFallback === true),
+  );
+
   const availableScopes = $derived(
     TRUST_SCOPE_OPTIONS.filter((s) => {
+      if (allOptionsSessionOnly) return s.value === "session";
       if (s.value === "workspace" && !hasWorkspace) return false;
       if (s.value === "bot" && !hasBot) return false;
       return true;

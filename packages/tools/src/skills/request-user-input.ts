@@ -15,40 +15,34 @@ export const REQUEST_USER_INPUT_TOOL_NAME = "request_user_input";
 export const requestUserInputTool: ToolDefinition = {
   name: REQUEST_USER_INPUT_TOOL_NAME,
   description:
-    "Pause this run and ask the human user for input. Use ONLY when you cannot proceed without " +
-    "information or a decision that the user must provide. The run waits until the user responds; their response " +
-    "arrives as this tool's result. Do not use it for information you can obtain with other tools. " +
-    "Prefer `questions`: several typed questions in one call. Use single-choice/multi-choice when the answers are " +
-    "a known set, boolean for yes/no, number for amounts, text only for open answers. " +
-    "Each question: { id, prompt, type: text|single-choice|multi-choice|boolean|number, options?: [{label, value}], " +
-    "required?, default?, min?, max?, maxLength?, allowOther? }. The result maps each id to its answer.",
+    "Ask the human user for input or a decision you cannot obtain with other tools. " +
+    "The run waits until the user responds; their response arrives as this tool's result. " +
+    "Prefer `questions` (typed array: id, prompt, type, options?); result maps id -> answer.",
   parameters: [
     {
       name: "questions",
       type: "array",
-      description:
-        "Typed questions to ask in one call. Every item needs id, prompt and type; choice types also need options. Preferred over kind/schema.",
+      description: "Typed questions (id, prompt, type; options for choice). Preferred over kind/schema.",
       required: false,
       items: questionItemJsonSchema(),
     },
     {
       name: "prompt",
       type: "string",
-      description: "Heading or instruction shown to the user. Required when not using `questions`.",
+      description: "Prompt shown to user (required without `questions`).",
       required: false,
     },
     {
       name: "kind",
       type: "string",
-      description: "Legacy single-question shape: 'form', 'choice' or 'confirmation'. Omit when using `questions`.",
+      description: "Legacy single-question kind: form, choice, or confirmation.",
       required: false,
       enum: ["form", "choice", "confirmation"],
     },
     {
       name: "schema",
       type: "object",
-      description:
-        "Legacy payload for `kind`: form { fields: [{ name, label, type, required? }] }, choice { options: string[] }.",
+      description: "Legacy payload for `kind` (form fields or choice options).",
       required: false,
     },
   ],

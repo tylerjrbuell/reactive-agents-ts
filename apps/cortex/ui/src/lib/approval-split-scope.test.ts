@@ -46,6 +46,23 @@ describe("P1-1: resolveApprovalGrantScope (ApprovalSplitActions opt.defaultScope
       ),
     ).toBe("session");
   });
+
+  test("locks exactCommandFallback options strictly to 'session' regardless of override", () => {
+    expect(
+      resolveApprovalGrantScope(
+        { defaultScope: "session", exactCommandFallback: true },
+        "workspace",
+        ["session", "workspace", "global"],
+      ),
+    ).toBe("session");
+    expect(
+      resolveApprovalGrantScope(
+        { defaultScope: "workspace", exactCommandFallback: true },
+        "global",
+        ["session", "workspace", "global"],
+      ),
+    ).toBe("session");
+  });
 });
 
 describe("formatGrantOptionDetail", () => {

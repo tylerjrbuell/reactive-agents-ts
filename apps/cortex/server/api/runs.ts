@@ -333,6 +333,7 @@ export const runsRouter = (
             reason: t.Optional(t.String()),
             gateId: t.Optional(t.String()),
             grant: t.Optional(ApprovalGrantBodySchema),
+            grants: t.Optional(t.Array(ApprovalGrantBodySchema)),
             batchItemDecisions: t.Optional(BatchItemDecisionsSchema),
           }),
         ),

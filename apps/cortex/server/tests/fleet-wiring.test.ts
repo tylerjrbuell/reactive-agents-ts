@@ -297,9 +297,12 @@ describe("fleet ops live wiring", () => {
     it("filters the tool by posture: read-only advertises read ops only", () => {
       const auto = buildGatewayFleetTool(fixture.deps, { role: "orchestrator" }, "auto");
       const readOnly = buildGatewayFleetTool(fixture.deps, { role: "orchestrator" }, "read-only");
-      expect(auto?.tool.definition.description).toContain("peer.send");
+      const autoOps = auto?.tool.definition.parameters.find((p) => p.name === "op")?.enum ?? [];
+      const readOnlyOps = readOnly?.tool.definition.parameters.find((p) => p.name === "op")?.enum ?? [];
+      expect(autoOps).toContain("peer.send");
+      expect(readOnlyOps).not.toContain("peer.send");
+      expect(readOnlyOps).toContain("team.list");
       expect(readOnly?.tool.definition.description).not.toContain("peer.send");
-      expect(readOnly?.tool.definition.description).toContain("team.list");
     });
 
     it("reaches the build params: extraTools, hasWorkerTools prompt and the tool allowlist; a plain Bot is unchanged", () => {

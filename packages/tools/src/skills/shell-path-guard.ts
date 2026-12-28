@@ -28,6 +28,28 @@ export const SHELL_READ_PROGRAMS: ReadonlySet<string> = new Set([
   "cat", "ls", "head", "tail", "wc", "grep", "diff", "stat", "file", "du",
 ]);
 
+const TMP_SECRET_PATTERNS: readonly RegExp[] = [
+  /(^|\/)\.(ssh|aws|gnupg|kube|docker|azure|git)(\/|$)/,
+  /(^|\/)\.config\/(gh|gws)(\/|$)/,
+  /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/,
+  /(^|\/)\.(netrc|npmrc|pgpass|git-credentials|pypirc|bash_history|zsh_history)$/,
+  /(^|\/)\.env(\.[\w.-]+)?$/,
+  /(^|\/)(credentials|secrets?)\.(json|ya?ml|toml)$/,
+];
+
+/**
+ * True when `raw` names a safe scratch file or directory strictly beneath `/tmp/`
+ * after normalization (never `/tmp` itself, never `..` escaping `/tmp/`, never `.git`,
+ * and never credential/secret paths). Shared with `shell-command-effect.ts`.
+ */
+export function isTmpScratchPath(raw: string): boolean {
+  if (!raw.startsWith("/") || /[$`]/.test(raw)) return false;
+  const normalized = resolve(raw);
+  if (!normalized.startsWith("/tmp/") || normalized.length <= "/tmp/".length) return false;
+  if (isCortexTokenPath(normalized) || isCliCredentialStorePath(normalized)) return false;
+  return !TMP_SECRET_PATTERNS.some((re) => re.test(raw) || re.test(normalized));
+}
+
 /** Outcome of {@link checkShellPaths}: the command to run, or the refusal. */
 export type ShellPathVerdict = { readonly ok: true; readonly command: string } | { readonly ok: false; readonly error: string };
 
@@ -211,6 +233,101 @@ function collectSedScripts(command: string): Map<string, number> {
 }
 
 /**
+ * Collect safe `/tmp/...` scratch tokens from output redirects (`> /tmp/x`),
+ * `mkdir` positional targets, and scoped read-program (`SHELL_READ_PROGRAMS`)
+ * positional operands — counted per occurrence so unrelated write options (e.g.
+ * `sort --output=/tmp/x`, `sort -o/tmp/x`, `mv a /tmp/b`) and standalone reads
+ * of unrelated `/tmp/...` files remain strictly confined.
+ *
+ * A `SHELL_READ_PROGRAMS` operand under `/tmp/` is exempted only when that path
+ * (or an ancestor directory) was already written/created by a redirect or `mkdir`
+ * earlier in the same command, or when its normalized path starts with `/tmp/rax-`.
+ */
+function collectTmpScratchTokens(command: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  const createdPaths = new Set<string>();
+  const bump = (tok: string | undefined, recordCreated = false): void => {
+    if (tok !== undefined && isTmpScratchPath(tok)) {
+      counts.set(tok, (counts.get(tok) ?? 0) + 1);
+      if (recordCreated) createdPaths.add(resolve(tok));
+    }
+  };
+  const isReadableTmpScratch = (tok: string): boolean => {
+    if (!isTmpScratchPath(tok)) return false;
+    const norm = resolve(tok);
+    if (norm.startsWith("/tmp/rax-")) return true;
+    if (createdPaths.has(norm)) return true;
+    for (const dir of createdPaths) {
+      if (norm.startsWith(`${dir}/`)) return true;
+    }
+    return false;
+  };
+  for (const seg of splitCommandSegments(command)) {
+    // 1. Scan unquoted output redirect targets (`>`, `>>`, `>|`, `&>`, `\d+>`).
+    let q: "'" | '"' | null = null;
+    for (let i = 0; i < seg.length; i++) {
+      const ch = seg[i]!;
+      if (q !== null) {
+        if (ch === q) q = null;
+        else if (q === '"' && ch === "\\") i++;
+        continue;
+      }
+      if (ch === "\\") {
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        q = ch;
+        continue;
+      }
+      if (ch !== ">") continue;
+      let end = i + 1;
+      const next = seg[end];
+      if (next === ">" || next === "|") end++;
+      else if (next === "&") {
+        if (/^(\d+|-)/.test(seg.slice(end + 1))) continue;
+        end++;
+      }
+      let w = end;
+      while (seg[w] === " " || seg[w] === "\t") w++;
+      let we = w;
+      let tq: "'" | '"' | null = null;
+      while (we < seg.length) {
+        const c = seg[we]!;
+        if (tq !== null) {
+          if (c === tq) tq = null;
+          else if (tq === '"' && c === "\\") we++;
+        } else if (c === "\\") we++;
+        else if (c === "'" || c === '"') tq = c;
+        else if (/[\s<>&|;()]/.test(c)) break;
+        we++;
+      }
+      bump(shellWords(seg.slice(w, Math.min(we, seg.length)))[0], true);
+      i = we - 1;
+    }
+
+    // 2. Positional `/tmp/...` operands for `mkdir` and scoped `SHELL_READ_PROGRAMS`.
+    const words = shellWords(seg);
+    let idx = 0;
+    while (idx < words.length && ["if", "then", "else", "elif", "do", "while", "until", "!", "{"].includes(words[idx]!)) idx++;
+    const prog = words[idx]?.split("/").pop();
+    if (prog !== "mkdir" && (prog === undefined || !SHELL_READ_PROGRAMS.has(prog))) continue;
+    for (let i = idx + 1; i < words.length; i++) {
+      const w = words[i]!;
+      if (w === "--") continue;
+      if (w.startsWith("-")) continue;
+      if (w.startsWith(">") || w.startsWith("<")) continue;
+      if (prog === "mkdir") {
+        bump(w, true);
+      } else if (isReadableTmpScratch(w)) {
+        bump(w, false);
+      }
+    }
+  }
+  return counts;
+}
+
+/**
  * Check every path `command` names against the allowed roots and return the
  * command to run (with `~` expanded) or a refusal naming the roots and the fix.
  *
@@ -263,6 +380,7 @@ export function checkShellPaths(
   }
   const ghApiEndpoints = collectGhApiEndpoints(tilde.command);
   const sedScripts = collectSedScripts(tilde.command);
+  const tmpScratchTokens = collectTmpScratchTokens(tilde.command);
   for (const raw of pathCandidateTokens(tilde.command)) {
     const token = unwrapToken(raw);
     if (!token) continue;
@@ -276,6 +394,11 @@ export function checkShellPaths(
       const remainingSed = sedScripts.get(token) ?? 0;
       if (remainingSed > 0) {
         sedScripts.set(token, remainingSed - 1);
+        continue;
+      }
+      const remainingTmp = tmpScratchTokens.get(token) ?? 0;
+      if (remainingTmp > 0 && containingRoot(roots, resolve(token)) === undefined) {
+        tmpScratchTokens.set(token, remainingTmp - 1);
         continue;
       }
     }

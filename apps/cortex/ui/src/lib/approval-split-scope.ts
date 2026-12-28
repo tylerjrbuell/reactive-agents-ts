@@ -16,10 +16,13 @@ import type { ApprovalGrantOption, TrustScopeWire } from "@reactive-agents/ui-co
  * 3. `"session"` fallback (or the first available scope).
  */
 export function resolveApprovalGrantScope(
-  opt: Pick<ApprovalGrantOption, "defaultScope">,
+  opt: Pick<ApprovalGrantOption, "defaultScope" | "exactCommandFallback">,
   scopeOverride: TrustScopeWire | null,
   availableScopes: readonly TrustScopeWire[],
 ): TrustScopeWire {
+  if (opt.exactCommandFallback === true) {
+    return "session";
+  }
   if (scopeOverride !== null && availableScopes.includes(scopeOverride)) {
     return scopeOverride;
   }

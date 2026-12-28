@@ -599,18 +599,14 @@ const deriveInputSchemaFromCapabilities = (
 const spawnModelParameter = (allowedModels: readonly string[]): ToolParameter => ({
   name: "model",
   type: "string" as const,
-  description:
-    `Optional model for this sub-agent. One of: ${allowedModels.join(", ")}. ` +
-    "Omit to run it on your own model.",
+  description: `Optional model (${allowedModels.join(", ")}); omit for parent model.`,
   required: false,
   enum: [...allowedModels],
 });
 
 /** Text shared by the `access` parameter and the per-task `access` entry. */
 const SPAWN_ACCESS_TEXT =
-  "'read-only' limits the sub-agent to tools declared read-only (use it for pure research or " +
-  "inspection). 'inherit' (default) keeps the tools it was offered. You can only tighten access: " +
-  "if the developer's policy is already read-only, 'inherit' does not loosen it.";
+  "'read-only' limits to read-only tools; 'inherit' (default) keeps offered tools (can only tighten).";
 
 /** Text shared by the `background` parameter and the per-task `background` entry. */
 const SPAWN_BACKGROUND_TEXT =
@@ -620,7 +616,7 @@ const SPAWN_BACKGROUND_TEXT =
 const spawnBackgroundParameter: ToolParameter = {
   name: "background",
   type: "boolean" as const,
-  description: `Optional: ${SPAWN_BACKGROUND_TEXT}`,
+  description: "Start in background and return id at once; children report back automatically when done (do not poll/await).",
   required: false,
   default: false,
 };
@@ -629,7 +625,7 @@ const spawnBackgroundParameter: ToolParameter = {
 const spawnAccessParameter: ToolParameter = {
   name: "access",
   type: "string" as const,
-  description: `Optional tool access level for this sub-agent. ${SPAWN_ACCESS_TEXT}`,
+  description: `Tool access level. ${SPAWN_ACCESS_TEXT}`,
   required: false,
   enum: ["inherit", "read-only"],
 };
@@ -681,63 +677,46 @@ export const createSpawnAgentTool = (
 ): ToolDefinition => ({
   name: SPAWN_AGENT_TOOL_NAME,
   description:
-    "Spawn a sub-agent to handle a self-contained subtask. The sub-agent automatically " +
-    "inherits all parent capabilities (tools, MCP servers, model, reasoning, guardrails) " +
-    "and runs with a fresh context window. Just describe the task — the framework handles " +
-    "all infrastructure. Optionally steer the sub-agent's approach with role/instructions. " +
-    "Use 'tools' to restrict which tools the sub-agent can access. " +
-    "With background: true it returns its id at once; background sub-agents report back automatically when done (do not poll or await them)." +
-    (allowedModels !== undefined && allowedModels.length > 0 ? " Use 'model' to pick which model it runs on." : ""),
+    "Spawn a sub-agent with a fresh context window (inherits parent tools, MCP servers, model, config). " +
+    "Use 'tools' to whitelist tools. With background: true returns its id at once; background sub-agents report back automatically when done (do not poll/await)." +
+    (allowedModels !== undefined && allowedModels.length > 0 ? " Use 'model' to pick model." : ""),
   parameters: [
     {
       name: "task",
       type: "string" as const,
       description:
-        "Complete, self-contained task description. The sub-agent has ZERO knowledge of " +
-        "your conversation — you MUST include ALL specific values it needs: phone numbers, " +
-        "email addresses, URLs, repository names, file paths, IDs, usernames, dates, etc. " +
-        "Never say 'send to the user' — say 'send to +1234567890'. Never say 'the repo' — " +
-        "say 'github.com/owner/repo'. The sub-agent cannot ask you for clarification. " +
-        "Example: 'Fetch the 5 latest commits from github.com/owner/repo, summarize them " +
-        "in 3 bullet points, then send the summary via Signal to +1234567890'",
+        "Self-contained task with all concrete values (URLs, paths, IDs, recipients) — sub-agent has no conversation history.",
       required: true,
     },
     {
       name: "name",
       type: "string" as const,
-      description:
-        "Descriptive kebab-case name for this sub-agent (e.g., 'commit-summarizer', " +
-        "'signal-notifier', 'code-reviewer'). Appears in logs and metrics. " +
-        "MUST reflect the sub-agent's specific purpose — never use generic names.",
+      description: "Descriptive kebab-case name (e.g. 'code-reviewer').",
       required: true,
     },
     {
       name: "role",
       type: "string" as const,
-      description: "Optional role to steer approach (e.g., 'researcher', 'code reviewer').",
+      description: "Optional role (e.g. 'researcher').",
       required: false,
     },
     {
       name: "instructions",
       type: "string" as const,
-      description: "Optional behavioral guidance (e.g., 'Be concise', 'Focus on security issues').",
+      description: "Optional behavioral guidance.",
       required: false,
     },
     {
       name: "tone",
       type: "string" as const,
-      description: "Optional tone (e.g., 'professional', 'casual', 'detailed').",
+      description: "Optional tone.",
       required: false,
     },
     {
       name: "tools",
       type: "array" as const,
       items: { type: "string" as const },
-      description:
-        "Optional whitelist of tool names the sub-agent can use. " +
-        "When set, only these tools are available — all others are filtered out. " +
-        "Example: ['web-search', 'file-read']. Default: all parent tools. " +
-        "A name the sub-agent cannot have is reported back in the result, not silently dropped.",
+      description: "Optional tool whitelist (default: all parent tools; unavailable names are reported).",
       required: false,
     },
     spawnAccessParameter,
@@ -766,20 +745,10 @@ export const createSpawnAgentsTool = (
 ): ToolDefinition => ({
   name: SPAWN_AGENTS_TOOL_NAME,
   description:
-    "Dispatch multiple sub-agents in parallel with a single tool call. Each sub-agent " +
-    "runs independently and simultaneously — use this when tasks have NO dependencies " +
-    "on each other's results. " +
-    "\n\nUse `spawn-agent` (singular) instead when: " +
-    "(1) spawning exactly one sub-agent, or " +
-    "(2) tasks are sequential — task B needs task A's output as input. " +
-    "\n\nEach task description must be fully self-contained. Sub-agents start with a " +
-    "fresh context window and zero knowledge of your conversation. Include all specific " +
-    "values: URLs, IDs, file paths, usernames, dates, phone numbers. Never say 'the repo' " +
-    "— say 'github.com/owner/repo'. Never say 'the user' — say 'user@example.com'. " +
-    "\n\nSet `failFast: true` for all-or-nothing workflows (e.g., deployment steps). " +
-    "Set `maxConcurrency` when tasks call rate-limited APIs (e.g., 3 for GitHub API). " +
-    "Set top-level `background: true` to start every task in the background (a task's own " +
-    "`background` wins): each returns its id at once and will report back automatically when done (do not poll or await).",
+    "Dispatch independent sub-agents in parallel (use spawn-agent for one task or sequential work). " +
+    "Each task must be self-contained with all concrete values. " +
+    "Use failFast for all-or-nothing, maxConcurrency for rate-limited APIs, or top-level `background: true` " +
+    "so children return ids at once and report back automatically when done (do not poll/await).",
   parameters: [
     {
       name: "tasks",
@@ -795,45 +764,32 @@ export const createSpawnAgentsTool = (
         },
       },
       description:
-        "Array of sub-agent task descriptors to run in parallel. Each element: " +
-        "{ task: string (required, fully self-contained), " +
-        "name: string (required, kebab-case, e.g. 'commit-summarizer'), " +
-        "role?: string (e.g. 'researcher'), " +
-        "instructions?: string (behavioral guidance), " +
-        "tone?: string (e.g. 'concise'), " +
+        "Parallel tasks: { task (self-contained), name (kebab-case), role?, instructions?, tone?, " +
         (allowedModels !== undefined && allowedModels.length > 0
-          ? `model?: string (one of: ${allowedModels.join(", ")} — omit to use your own model), `
+          ? `model? (${allowedModels.join("|")}), `
           : "") +
-        "tools?: string[] (whitelist of tool names — omit for all parent tools; " +
-        "a name the sub-agent cannot have is reported back, not silently dropped), " +
-        `access?: 'inherit' | 'read-only' (${SPAWN_ACCESS_TEXT}), ` +
-        `background?: boolean (${SPAWN_BACKGROUND_TEXT}) }`,
+        `tools? (whitelist), access?: 'inherit' | 'read-only' (${SPAWN_ACCESS_TEXT}), ` +
+        `background?: boolean (${SPAWN_BACKGROUND_TEXT}) }.`,
       required: true,
     },
     {
       name: "failFast",
       type: "boolean" as const,
-      description:
-        "When true: abort all remaining agents on first failure (all-or-nothing). " +
-        "When false (default): run all agents to completion and return partial results " +
-        "— succeeded agents return output, failed agents return error message.",
+      description: "Abort remaining agents on first failure (default: false).",
       required: false,
       default: false,
     },
     {
       name: "maxConcurrency",
       type: "number" as const,
-      description:
-        "Maximum number of agents running simultaneously. Default: all tasks run at once. " +
-        "Cap this when tasks call rate-limited APIs — e.g., set to 3 for GitHub API tasks.",
+      description: "Max simultaneous agents (default: all).",
       required: false,
     },
     {
       name: "background",
       type: "boolean" as const,
       description:
-        "Default for every task that sets no `background` of its own: true starts each child " +
-        "in the background (id returned at once; it reports back automatically when finished).",
+        "Default background flag for tasks without one: true returns ids at once and each child reports back automatically.",
       required: false,
       default: false,
     },

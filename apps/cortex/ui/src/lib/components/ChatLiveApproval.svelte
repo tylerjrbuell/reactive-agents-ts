@@ -45,6 +45,7 @@
     stop = false,
     opts?: {
       readonly grant?: TrustGrantApprovalPayloadWire;
+      readonly grants?: readonly TrustGrantApprovalPayloadWire[];
       readonly batchItemDecisions?: BatchItemDecisionsWire;
     },
   ) {

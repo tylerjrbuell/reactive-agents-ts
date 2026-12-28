@@ -30,6 +30,11 @@ export type ParsedTrustTarget =
       readonly canonical: string;
     }
   | {
+      readonly kind: "shell-exact";
+      readonly command: string;
+      readonly canonical: string;
+    }
+  | {
       readonly kind: "path";
       readonly tool: string;
       readonly glob: string;
@@ -102,6 +107,7 @@ const UNANCHORED_TARGETS: ReadonlySet<string> = new Set([
   "mcp:*",
   "mcp:*:*",
   "shell:*",
+  "shell-exact:*",
   "path:*:**",
   "path:*",
   "tool:*",
@@ -293,6 +299,81 @@ const validateShellTarget = (rest: string): TrustTargetValidationResult => {
   };
 };
 
+/**
+ * Validate a session-only exact-command shell target (`shell-exact:<command>`).
+ *
+ * Allows non-lethal complex shell syntax (loops, `$(...)`, subshells, env
+ * assignments) while rejecting empty/blank commands, bare unanchored wildcards,
+ * bare single-token shell launchers or interpreters (e.g. `shell-exact:bash`),
+ * and inline code-evaluation flags (`-e`, `-c`, `--eval`, `-p`, `--print`).
+ * Preserves the exact trimmed command verbatim in `canonical`.
+ */
+const validateShellExactTarget = (rest: string): TrustTargetValidationResult => {
+  const command = rest.trim();
+  if (command.length === 0) {
+    return {
+      ok: false,
+      reason: 'Exact shell target must specify a command ("shell-exact:<command>")',
+    };
+  }
+  if (command === "*" || command === "**") {
+    return {
+      ok: false,
+      reason: `Unanchored wildcard target "shell-exact:${command}" is forbidden`,
+    };
+  }
+
+  const tokens = command.split(/[\s;&|()]+/).filter((t) => t.length > 0);
+  if (tokens.length === 0) {
+    return {
+      ok: false,
+      reason: "Exact shell target must contain at least one command token",
+    };
+  }
+
+  for (const tok of tokens) {
+    const lower = tok.toLowerCase();
+    if (
+      FORBIDDEN_INLINE_EVAL_FLAGS.has(lower) ||
+      lower.startsWith("--eval=") ||
+      lower.startsWith("--print=")
+    ) {
+      return {
+        ok: false,
+        reason: `Inline evaluation flag "${tok}" is forbidden in shell trust targets`,
+      };
+    }
+  }
+
+  if (tokens.length === 1) {
+    const rawProgram = tokens[0]!;
+    const baseName = (rawProgram.replace(/\\/g, "/").split("/").pop() ?? "")
+      .toLowerCase()
+      .replace(/\.exe$/, "");
+    if (FORBIDDEN_SHELL_LAUNCHERS.has(baseName)) {
+      return {
+        ok: false,
+        reason: `Shell launcher or privilege-escalation program "${baseName}" cannot be granted`,
+      };
+    }
+    if (INTERPRETER_PROGRAMS.has(baseName)) {
+      return {
+        ok: false,
+        reason: `Bare interpreter "${baseName}" cannot be granted; specify a full command`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    parsed: {
+      kind: "shell-exact",
+      command,
+      canonical: `shell-exact:${command}`,
+    },
+  };
+};
+
 const validatePathTarget = (rest: string): TrustTargetValidationResult => {
   const colonIdx = rest.indexOf(":");
   if (colonIdx === -1) {
@@ -358,10 +439,10 @@ const validateToolTarget = (name: string): TrustTargetValidationResult => {
 
 /**
  * Strictly validate a raw TrustTarget string (`mcp:<server>:<tool>`,
- * `shell:<cmd-prefix>`, `path:<tool>:<glob>`, or `tool:<name>`).
+ * `shell:<cmd-prefix>`, `shell-exact:<command>`, `path:<tool>:<glob>`, or `tool:<name>`).
  *
  * Rejects unanchored wildcards, shell/launcher/privilege-escalation binaries,
- * bare interpreter prefixes, inline eval flags, shell control operators,
+ * bare interpreter prefixes, inline eval flags, shell control operators (on `shell:`),
  * `..` path traversal, raw absolute paths, `.git/**`, and secret file patterns.
  */
 export function validateTrustTarget(raw: string): TrustTargetValidationResult {
@@ -380,6 +461,9 @@ export function validateTrustTarget(raw: string): TrustTargetValidationResult {
   }
 
   if (trimmed.startsWith("mcp:")) return validateMcpTarget(trimmed.slice("mcp:".length));
+  if (trimmed.startsWith("shell-exact:")) {
+    return validateShellExactTarget(trimmed.slice("shell-exact:".length));
+  }
   if (trimmed.startsWith("shell:")) {
     return validateShellTarget(raw.slice(raw.indexOf("shell:") + "shell:".length));
   }
@@ -388,7 +472,7 @@ export function validateTrustTarget(raw: string): TrustTargetValidationResult {
 
   return {
     ok: false,
-    reason: 'Trust target must start with "mcp:", "shell:", "path:", or "tool:"',
+    reason: 'Trust target must start with "mcp:", "shell:", "shell-exact:", "path:", or "tool:"',
   };
 }
 
@@ -411,7 +495,7 @@ export const TrustTargetSchema = Schema.String.pipe(
     {
       identifier: "TrustTarget",
       description:
-        "Validated scoped trust target (mcp:<server>:<tool>, shell:<cmd-prefix>, path:<tool>:<glob>, or tool:<name>)",
+        "Validated scoped trust target (mcp:<server>:<tool>, shell:<cmd-prefix>, shell-exact:<command>, path:<tool>:<glob>, or tool:<name>)",
     },
   ),
 );

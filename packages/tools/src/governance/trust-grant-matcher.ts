@@ -614,14 +614,36 @@ function resolveEffectiveMcpEffect(
   return req.effect;
 }
 
+/** Parsed session-only exact-command shell grant target (`shell-exact:<cmd>`). */
+export interface ParsedShellExactTarget {
+  readonly kind: "shell-exact";
+  readonly command: string;
+  readonly canonical: string;
+}
+
+/**
+ * Parse a `shell-exact:<trimmed-command>` trust target (session-only exact
+ * command fallback for complex non-lethal shell syntax). Pure; never throws.
+ */
+export function parseShellExactTarget(raw: string): ParsedShellExactTarget | undefined {
+  if (!raw.startsWith("shell-exact:")) return undefined;
+  const command = raw.slice("shell-exact:".length).trim();
+  if (command.length === 0 || command.includes("\0")) return undefined;
+  return { kind: "shell-exact", command, canonical: `shell-exact:${command}` };
+}
+
+type MatcherParsedTarget = ParsedTrustTarget | ParsedShellExactTarget;
+
 interface ParsedEntry {
   readonly grant: TrustGrant;
-  readonly parsed: ParsedTrustTarget;
+  readonly parsed: MatcherParsedTarget;
   readonly expired: boolean;
 }
 
-function specificityScore(parsed: ParsedTrustTarget): number {
+function specificityScore(parsed: MatcherParsedTarget): number {
   switch (parsed.kind) {
+    case "shell-exact":
+      return 350;
     case "tool":
       return 300;
     case "mcp":
@@ -765,7 +787,8 @@ export function matchTrustGrant(
       for (const grant of grants) {
         if (grant.revokedAt !== undefined) continue;
         if (!grantMatchesScope(grant, req)) continue;
-        const parsed = parseTrustTarget(grant.target);
+        const parsed: MatcherParsedTarget | undefined =
+          parseShellExactTarget(grant.target) ?? parseTrustTarget(grant.target);
         if (parsed === undefined) continue;
         scoped.push({
           grant,
@@ -835,11 +858,29 @@ export function matchTrustGrant(
             if (shellInlineEval) return false;
             return effectSatisfiesCeiling(req.effect, grant.effectCeiling);
           case "shell":
+          case "shell-exact":
             return false;
         }
       };
 
+      let safeFloorChecked: SafeFloorResult | undefined;
+      const isSafeFloorHit = (): boolean => {
+        if (safeFloorChecked === undefined) safeFloorChecked = checkSafeFloor(req);
+        return safeFloorChecked.hit;
+      };
+
+      const matchesExactShellTarget = (entry: ParsedEntry): boolean => {
+        if (entry.parsed.kind !== "shell-exact") return false;
+        if (entry.grant.scope !== "session") return false;
+        if (shellCommand === undefined || shellInlineEval) return false;
+        if (shellCommand.trim() !== entry.parsed.command) return false;
+        if (isSafeFloorHit()) return false;
+        const eff: ToolEffect = req.effect === "read" ? "read" : "write";
+        return effectSatisfiesCeiling(eff, entry.grant.effectCeiling);
+      };
+
       const matchesActiveShellTarget = (entry: ParsedEntry): boolean => {
+        if (entry.parsed.kind === "shell-exact") return matchesExactShellTarget(entry);
         if (entry.parsed.kind !== "shell") return false;
         if (shellCommand === undefined || shellInlineEval) return false;
         if (shellLiftedEffect === undefined) return false;
@@ -849,6 +890,14 @@ export function matchTrustGrant(
       };
 
       const matchesExpiredShellTarget = (entry: ParsedEntry): boolean => {
+        if (entry.parsed.kind === "shell-exact") {
+          return (
+            entry.grant.scope === "session" &&
+            shellCommand !== undefined &&
+            !shellInlineEval &&
+            shellCommand.trim() === entry.parsed.command
+          );
+        }
         if (entry.parsed.kind !== "shell") return false;
         if (shellCommand === undefined || shellInlineEval) return false;
         const { tokens } = entry.parsed;
@@ -862,7 +911,12 @@ export function matchTrustGrant(
           return {
             kind: "matched",
             grant: entry.grant,
-            effectiveEffect: shellLiftedEffect,
+            effectiveEffect:
+              entry.parsed.kind === "shell-exact"
+                ? req.effect === "read"
+                  ? "read"
+                  : "write"
+                : shellLiftedEffect,
           };
         }
         if (matchesNonShellTarget(entry)) {

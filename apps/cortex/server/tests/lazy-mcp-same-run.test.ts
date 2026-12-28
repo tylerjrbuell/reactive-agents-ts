@@ -71,7 +71,11 @@ const REPLY = "The matrix server replied.";
  * A chat session on its own desk with the `matrix` server registered but not connected, and a model
  * scripted to load the server, call `matrix/echo`, then answer.
  */
-async function matrixSession(toolPosture: ToolPosture, durableRuns: (dir: string) => Record<string, unknown>) {
+async function matrixSession(
+  toolPosture: ToolPosture,
+  durableRuns: (dir: string) => Record<string, unknown>,
+  extraConfig?: Record<string, unknown>,
+) {
   const dir = mkdtempSync(join(root, `${toolPosture}-`));
   const logFile = join(dir, "server.log");
   const serverLog = (): string[] => (existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n").filter(Boolean) : []);
@@ -89,6 +93,7 @@ async function matrixSession(toolPosture: ToolPosture, durableRuns: (dir: string
       strategy: "reactive",
       maxIterations: 6,
       durableRuns: durableRuns(dir),
+      ...(extraConfig ?? {}),
       testScenario: [
         // An agent rebuilt for the approval starts this script over: with the server's output in hand it answers.
         // The answer never repeats that output, so `echo:hello` in an event can only come from the server.
@@ -107,8 +112,8 @@ async function matrixSession(toolPosture: ToolPosture, durableRuns: (dir: string
  * trace. The approval is given from the desk registry, as the approve route does; `callsWhenAsked` is
  * what the server had received then.
  */
-async function loadThenEcho(toolPosture: ToolPosture) {
-  const { db, svc, id, serverLog } = await matrixSession(toolPosture, () => ({ enabled: false }));
+async function loadThenEcho(toolPosture: ToolPosture, extraConfig?: Record<string, unknown>) {
+  const { db, svc, id, serverLog } = await matrixSession(toolPosture, () => ({ enabled: false }), extraConfig);
   const events: ChatStreamEvent[] = [];
   const asked: { readonly toolName: string; readonly args: unknown; readonly callsWhenAsked: readonly string[] }[] = [];
   for await (const e of svc.chatStream(id, MESSAGE)) {
@@ -179,7 +184,8 @@ describe("a server loaded with load_mcp_server, in the same Cortex chat run", ()
   }, 60_000);
 
   it("auto posture: its tools are on the next model call's tool list, though the pinned tools already pass the budget", async () => {
-    const trace = await traceOf((await loadThenEcho("auto")).runId);
+    // Explicit tight schemaBudget so pinned tools (~4.9k tokens) exceed the budget and exercise the overrun disclosure path.
+    const trace = await traceOf((await loadThenEcho("auto", { rawConfig: { tools: { schemaBudget: 4000 } } })).runId);
     const loadedTools = ["matrix/echo", "matrix/run_funnel"];
     const loadedAt = trace.findIndex((e) => e.kind === "tool-call-end" && e.toolName === "load_mcp_server");
     expect(loadedAt).toBeGreaterThan(-1);

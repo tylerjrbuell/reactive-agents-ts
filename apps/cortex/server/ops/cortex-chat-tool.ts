@@ -43,18 +43,16 @@ export interface CortexChatToolOptions {
 
 const CortexToolInput = Schema.Struct({
   op: Schema.String.annotations({
-    description:
-      "Cortex operation ID in noun.verb form (for example: autonomic.list, runs.get, settings.get).",
+    description: "Cortex op ID (noun.verb, e.g. autonomic.list, runs.get, settings.get).",
   }),
   input: Schema.optional(
     Schema.Record({ key: Schema.String, value: Schema.Unknown }).annotations({
-      description: "Optional operation parameters as key-value fields.",
+      description: "Op parameters as key-value fields.",
     }),
   ),
   offer: Schema.optional(
     Schema.Boolean.annotations({
-      description:
-        "When true on an offerable creation or config op, validate input and emit a 1-click Offer Card in Cortex UI without mutating state.",
+      description: "Validate and emit a UI Offer Card without mutating state (offerable ops only).",
     }),
   ),
 });
@@ -183,12 +181,11 @@ export function foldCortexToolArgs(
   };
 }
 
-/** Build a concise, brace-free description listing the permitted `op` IDs for this posture. */
-function buildToolDescription(isReadOnly: boolean, opIds: readonly string[]): string {
-  const header = isReadOnly
-    ? "Inspect Cortex control-plane state (read-only posture). Pass op and optional input."
-    : "Inspect and manage Cortex control-plane resources. Pass op and optional input. Destructive ops require user approval.";
-  return `${header} Valid ops: ${opIds.join(", ")}.`;
+/** Build a concise, brace-free description (op IDs live on the `op` enum parameter). */
+function buildToolDescription(isReadOnly: boolean): string {
+  return isReadOnly
+    ? "Inspect Cortex control-plane state (read-only). Pass op from enum and optional input."
+    : "Inspect and manage Cortex control-plane resources. Pass op from enum and optional input; destructive ops require approval.";
 }
 
 /**
@@ -210,7 +207,7 @@ export function makeCortexChatTool(
 
   const tool = defineTool({
     name: CORTEX_TOOL_NAME,
-    description: buildToolDescription(isReadOnly, advertisedIds),
+    description: buildToolDescription(isReadOnly),
     input: CortexToolInput,
     riskLevel: isReadOnly ? "low" : "medium",
     mutatesExternalState: !isReadOnly,

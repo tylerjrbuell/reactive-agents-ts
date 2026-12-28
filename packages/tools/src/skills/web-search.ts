@@ -519,27 +519,19 @@ function formatWebSearchFailure(
 export const webSearchTool: ToolDefinition = {
   name: "web-search",
   description:
-    "Search the web and return a list of relevant results. " +
-    "Tries each configured search provider in order (Tavily, Brave Search, Serper/Google, Keenable), then DuckDuckGo instant answers, which need no setup. " +
-    "If a provider fails or returns no usable rows, the next one runs automatically until one succeeds or all are exhausted. " +
-    "Use for current information, facts, prices, news, documentation, or anything requiring up-to-date knowledge. " +
-    "Returns an array of results, each with { title, url, content } fields. " +
-    "Read the 'content' field of results to extract the information you need.",
+    "Search the web via configured providers (Tavily, Brave, Serper, Keenable, DuckDuckGo fallback). " +
+    "Returns { query, provider, results: [{ title, url, content }] }.",
   parameters: [
     {
       name: "query",
       type: "string",
-      description:
-        "The search query. Be specific for better results. " +
-        "Examples: 'Bitcoin price today USD', 'TypeScript async await tutorial 2024', 'Node.js fs.readFile docs'.",
+      description: "Search query. Example: 'Bitcoin price today USD'.",
       required: true,
     },
     {
       name: "maxResults",
       type: "number",
-      description:
-        "Maximum number of results to return (1–10). Default: 5. " +
-        "Use 3 for quick single-fact lookups, 5 for general research, up to 10 for broad topics.",
+      description: "Max results, 1–10 (default: 5).",
       required: false,
       default: 5,
     },

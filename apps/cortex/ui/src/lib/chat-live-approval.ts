@@ -54,6 +54,7 @@ export function liveApprovalAfter(current: LiveApproval | undefined, event: UiSt
       ...(event.callsUsed !== undefined ? { callsUsed: event.callsUsed } : {}),
       ...(event.maxCalls !== undefined ? { maxCalls: event.maxCalls } : {}),
       ...(event.judgeRationale !== undefined ? { judgeRationale: event.judgeRationale } : {}),
+      ...(event.suggestedGrants !== undefined ? { suggestedGrants: event.suggestedGrants } : {}),
     };
   }
   return current !== undefined && MOVED_ON.has(event._tag) ? undefined : current;
@@ -109,6 +110,7 @@ export function orphanChatApprovals(
       ...(p.callsUsed !== undefined ? { callsUsed: p.callsUsed } : {}),
       ...(p.maxCalls !== undefined ? { maxCalls: p.maxCalls } : {}),
       ...(p.judgeRationale !== undefined ? { judgeRationale: p.judgeRationale } : {}),
+      ...(p.suggestedGrants !== undefined ? { suggestedGrants: p.suggestedGrants } : {}),
     }));
 }
 
@@ -127,6 +129,7 @@ export async function decideLiveApproval(
   stop?: boolean,
   opts?: {
     readonly grant?: TrustGrantApprovalPayloadWire;
+    readonly grants?: readonly TrustGrantApprovalPayloadWire[];
     readonly batchItemDecisions?: BatchItemDecisionsWire;
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -139,6 +142,7 @@ export async function decideLiveApproval(
         ...(gateId !== undefined ? { gateId } : {}),
         ...(verb === "deny" && stop === true ? { stop: true } : {}),
         ...(verb === "approve" && opts?.grant ? { grant: opts.grant } : {}),
+        ...(verb === "approve" && opts?.grants && opts.grants.length > 0 ? { grants: opts.grants } : {}),
         ...(verb === "approve" && opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
       }),
     });

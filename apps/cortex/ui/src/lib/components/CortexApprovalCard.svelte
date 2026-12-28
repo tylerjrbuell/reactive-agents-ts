@@ -45,6 +45,7 @@
     };
     onApprove: (opts?: {
       readonly grant?: TrustGrantApprovalPayloadWire;
+      readonly grants?: readonly TrustGrantApprovalPayloadWire[];
       readonly batchItemDecisions?: BatchItemDecisionsWire;
     }) => void;
     onDeny: (reason?: string) => void;
@@ -138,30 +139,39 @@
     scope: TrustScopeWire,
     ttlId: "30m" | "24h" | "always",
   ): void {
+    const effectiveScope: TrustScopeWire = opt.exactCommandFallback === true ? "session" : scope;
     const ttl = TRUST_TTL_PRESETS.find((t) => t.id === ttlId)?.ttlMs;
     const scopeOwnerId =
-      scope === "bot"
+      effectiveScope === "bot"
         ? (scopeContext?.botId ?? "bot")
-        : scope === "workspace"
+        : effectiveScope === "workspace"
           ? (scopeContext?.workspaceRoot ?? "workspace")
-          : scope === "global"
+          : effectiveScope === "global"
             ? "global"
             : (scopeContext?.sessionId ?? approval.runId);
-    const grant: TrustGrantApprovalPayloadWire = {
-      scope,
+    const targets = opt.targets && opt.targets.length > 0 ? opt.targets : [opt.target];
+    const builtGrants: TrustGrantApprovalPayloadWire[] = targets.map((target) => ({
+      scope: effectiveScope,
       scopeOwnerId,
-      ...(scope === "workspace" && scopeContext?.workspaceRoot
+      ...(effectiveScope === "workspace" && scopeContext?.workspaceRoot
         ? { workspaceRoot: scopeContext.workspaceRoot }
         : {}),
-      target: opt.target,
+      target,
       ...(opt.effectCeiling !== undefined ? { effectCeiling: opt.effectCeiling } : {}),
       ...(opt.mcpTrustMode !== undefined ? { mcpTrustMode: opt.mcpTrustMode } : {}),
       ...(ttl !== undefined ? { ttlMs: ttl } : {}),
       reason: `Approved via Cortex: ${opt.label}`,
-    };
+    }));
     const batchItemDecisions = buildBatchDecisions();
+    if (builtGrants.length > 1) {
+      onApprove({
+        grants: builtGrants,
+        ...(batchItemDecisions ? { batchItemDecisions } : {}),
+      });
+      return;
+    }
     onApprove({
-      grant,
+      grant: builtGrants[0]!,
       ...(batchItemDecisions ? { batchItemDecisions } : {}),
     });
   }

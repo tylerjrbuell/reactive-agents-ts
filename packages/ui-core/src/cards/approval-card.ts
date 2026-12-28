@@ -11,6 +11,7 @@
  */
 
 import type {
+  ApprovalGrantOption,
   PauseReasonKindWire,
   PendingApprovalBatchWire,
 } from "./trust-approval.js";
@@ -42,6 +43,8 @@ export interface ApprovalRequest {
   readonly matchedGrantSummary?: string;
   /** Optional `answer-for-me` judge escalation rationale. */
   readonly judgeRationale?: string;
+  /** Optional server-computed TrustGrant suggestions (takes precedence over offline UI heuristics). */
+  readonly suggestedGrants?: readonly ApprovalGrantOption[];
 }
 
 /** What a person can decide on an approval gate. */
