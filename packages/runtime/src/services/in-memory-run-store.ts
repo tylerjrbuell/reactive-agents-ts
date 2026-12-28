@@ -14,6 +14,9 @@
  * settles only from `executing`; prune touches `completed` runs only.
  */
 import { Effect, Layer } from "effect";
+import { isRunOrigin, type RunOrigin } from "@reactive-agents/core";
+import { parseToolPosture } from "../engine/execute-run-config.js";
+import type { ToolPosture } from "../chat/todo-seed.js";
 import { parseLoopStopSummary, stopKindOf } from "../loop-stop-summary.js";
 import { makeInMemoryRunLedgerFactsStore } from "./in-memory-run-ledger-facts.js";
 import { makeInMemoryWaitStore } from "./in-memory-wait-store.js";
@@ -48,6 +51,8 @@ interface RunRow {
   readonly continuedFrom?: string;
   readonly workspace?: string;
   readonly modelOverride?: string;
+  readonly toolPosture?: ToolPosture;
+  readonly origin?: RunOrigin;
   /** JSON of the stop summary, parsed on read exactly like the SQLite column. */
   readonly loopStopJson?: string;
 }
@@ -122,6 +127,8 @@ export function makeInMemoryRunStore(options: InMemoryRunStoreOptions = {}): Run
       ...(row.continuedFrom !== undefined ? { continuedFrom: row.continuedFrom } : {}),
       workspace: row.workspace,
       ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
+      ...(row.toolPosture !== undefined ? { toolPosture: row.toolPosture } : {}),
+      ...(row.origin !== undefined ? { origin: row.origin } : {}),
       ...(loopStop !== undefined ? { loopStop } : {}),
       ...(stop !== undefined ? { stop } : {}),
       ...(resumable ? { resumable: true } : {}),
@@ -225,8 +232,10 @@ export function makeInMemoryRunStore(options: InMemoryRunStoreOptions = {}): Run
         return { runsDeleted: doomed.length, runsCompacted: compacted };
       }),
 
-    createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace, modelOverride }) =>
+    createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace, modelOverride, toolPosture, origin }) =>
       Effect.sync(() => {
+        const parsedPosture = parseToolPosture(toolPosture);
+        const parsedOrigin = isRunOrigin(origin) ? origin : undefined;
         upsert(runs, runId, {
           runId,
           agentId,
@@ -241,6 +250,8 @@ export function makeInMemoryRunStore(options: InMemoryRunStoreOptions = {}): Run
           ...(continuedFrom !== undefined ? { continuedFrom } : {}),
           ...(workspace !== undefined ? { workspace } : {}),
           ...(modelOverride !== undefined ? { modelOverride } : {}),
+          ...(parsedPosture !== undefined ? { toolPosture: parsedPosture } : {}),
+          ...(parsedOrigin !== undefined ? { origin: parsedOrigin } : {}),
         });
       }),
 

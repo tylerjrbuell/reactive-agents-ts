@@ -44,6 +44,7 @@ import {
 import { chatToolsRequireNoReasoning, chatToolsRequireResponses } from "./capability-chat-tools.js";
 import { capabilityFromReported, reportedModelMetadataFor } from "./capability-reported.js";
 import { geminiFamilyCapability, isGemmaId } from "./capability-gemini-family.js";
+import { openaiGpt6VariantCapability } from "./capability-hosted.js";
 import { resolveOllamaEndpoint } from "./ollama-endpoint.js";
 import { applyUserNumCtx } from "./user-capability.js";
 
@@ -282,6 +283,28 @@ function withChatToolRules(provider: string, model: string, cap: Capability): Ca
   };
 }
 
+const BEDROCK_REGION_PREFIX = /^(?:us-gov|us|eu|ap|apac|global|in|jp|au|ca)\./i;
+
+/**
+ * Resolve Bedrock cross-region / vendor-prefixed Anthropic ids (e.g.
+ * `us.anthropic.claude-sonnet-4-6`, `eu.anthropic.claude-haiku-4-5-20251001-v1:0`)
+ * against `STATIC_CAPABILITIES` (which spreads `ANTHROPIC_STATIC_CAPABILITIES`).
+ */
+function resolveBedrockAnthropicAlias(provider: string, model: string): Capability | undefined {
+  if (provider !== "bedrock") return undefined;
+  const bare = model.replace(BEDROCK_REGION_PREFIX, "");
+  if (!bare.toLowerCase().startsWith("anthropic.")) return undefined;
+  const stripped = bare
+    .slice("anthropic.".length)
+    .replace(/-v\d+(?::\d+)?$/i, "")
+    .replace("@", "-");
+  const matched =
+    STATIC_CAPABILITIES[`anthropic/${stripped}`] ??
+    STATIC_CAPABILITIES[`anthropic/${stripped.replace(/-\d{8}$/, "")}`];
+  if (matched === undefined) return undefined;
+  return { ...matched, provider, model };
+}
+
 function resolveCapabilityTiers(
   provider: string,
   model: string,
@@ -298,9 +321,9 @@ function resolveCapabilityTiers(
   const probed = probedRegistry.get(`${provider}/${model}`);
   if (probed !== undefined) return probed;
 
-  // Tier 2 — static table
+  // Tier 2 — static table (including Bedrock cross-region Anthropic aliases)
   const key = `${provider}/${model}`;
-  const fromTable = STATIC_CAPABILITIES[key];
+  const fromTable = STATIC_CAPABILITIES[key] ?? resolveBedrockAnthropicAlias(provider, model);
   if (fromTable !== undefined) return fromTable;
 
   // Tier 2.5 - provider-reported metadata (already fetched by model
@@ -311,12 +334,15 @@ function resolveCapabilityTiers(
     if (fromReported !== null) return fromReported;
   }
 
-  // Tier 2.75 - Gemini family rule: an unlisted Gemini text-model id
-  // (`gemini-flash-latest`, `-preview`, new versions) borrows the nearest
-  // static row of its variant. `source: "inferred"`.
+  // Tier 2.75 - family rules: unlisted Gemini text-model ids and dated/suffixed
+  // OpenAI GPT-6 variants borrow their nearest static row (`source: "inferred"`).
   if (provider === "gemini") {
     const fromFamily = geminiFamilyCapability(model);
     if (fromFamily !== undefined) return fromFamily;
+  }
+  if (provider === "openai") {
+    const fromGpt6Variant = openaiGpt6VariantCapability(model);
+    if (fromGpt6Variant !== undefined) return fromGpt6Variant;
   }
 
   // Tier 3 — conservative fallback. Fires the user-supplied onProbeFailed

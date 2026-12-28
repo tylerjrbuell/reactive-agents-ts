@@ -71,6 +71,16 @@ const TOKENIZER: Readonly<Record<string, TokenizerFamily>> = {
   groq: "llama",
 };
 
+function provisionalTokenizerFamily(provider: string, model: string): TokenizerFamily {
+  if (provider === "bedrock") {
+    const lower = model.toLowerCase();
+    if (lower.includes("anthropic") || lower.includes("claude")) return "claude";
+    if (lower.includes("meta") || lower.includes("llama")) return "llama";
+    return "unknown";
+  }
+  return TOKENIZER[provider] ?? "unknown";
+}
+
 /**
  * The provisional capability for an unknown model on a hosted provider.
  *
@@ -90,7 +100,7 @@ export function hostedProvisionalCapability(provider: string, model: string): Ca
     maxContextTokens: window,
     recommendedNumCtx: window,
     maxOutputTokens: HOSTED_PROVISIONAL_OUTPUT_TOKENS,
-    tokenizerFamily: TOKENIZER[provider] ?? "unknown",
+    tokenizerFamily: provisionalTokenizerFamily(provider, model),
     supportsPromptCaching: false,
     supportsVision: false,
     supportsThinkingMode: false,

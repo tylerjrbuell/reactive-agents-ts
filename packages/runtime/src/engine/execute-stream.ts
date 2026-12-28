@@ -54,6 +54,7 @@ import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, failureOut
 import { resolveReceiptSigningKey, signReceipt } from "../receipt-signing.js";
 import type { TrustReceipt } from "@reactive-agents/core";
 import { readPosture } from "../chat/todo-seed.js";
+import { readToolPosture, resolveRunOrigin } from "./execute-run-config.js";
 import { resolveWorkspaceDir, startRun, type RunStateSpec } from "./start-run.js";
 import { reportCarriedTools, type DiscoveredToolsOption } from "../chat/discovered-tools-carry.js";
 import { writeApprovalPause, writeInteractionPause } from "./durable-resume.js";
@@ -484,6 +485,8 @@ export const makeExecuteStream =
         });
         streamConfigHash = configHash;
 
+        const toolPosture = readToolPosture(task);
+        const origin = resolveRunOrigin(task);
         yield* Effect.gen(function* () {
           const store = yield* RunStoreService;
           yield* store.createRun({
@@ -495,6 +498,8 @@ export const makeExecuteStream =
             ...(options.identity?.orgId !== undefined ? { orgId: options.identity.orgId } : {}),
             // approveRun/denyRun/resumeRun run in this directory again.
             ...(workspaceDir !== undefined ? { workspace: workspaceDir } : {}),
+            ...(toolPosture !== undefined ? { toolPosture } : {}),
+            origin,
           });
           // Bound the store: prune finished runs (fail-soft; resumable runs untouched).
           yield* store.prune(config.durableRuns?.retention);

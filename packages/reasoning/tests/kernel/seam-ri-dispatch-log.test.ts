@@ -179,6 +179,34 @@ describe("(R1) pending batch and failed calls as (name, canonical args) identiti
     expect((await capture(undefined, 'Parameter "path" expected string, got number'))["failingArgumentsRejected"]).toBe(true);
     expect((await capture(undefined))["failingArgumentsRejected"]).toBeUndefined();
   });
+
+  it("(RS) observer passes recoverySteeringActive when toolRecovery guidance or redirectsIssued is active and suppresses duplicate append-system-nudge", async () => {
+    let captured: Record<string, unknown> = {};
+    const toolRecovery = {
+      branch: "retry" as const,
+      facts: { tool: "file-read", failedTools: ["file-read"], repeats: 1 },
+      sources: ["kernel-steer" as const],
+      trigger: "stall" as const,
+      text: "Recovery required: prior tool path failed (file-read). Retry file-read with corrected arguments/evidence. Do not finalize yet.",
+    };
+    const seenLogs: string[][] = [];
+    const services = makeStrategyServices({
+      entropySensor: Option.some(entropySensor),
+      reactiveController: Option.some({
+        evaluate: (params) => {
+          captured = params;
+          return Effect.succeed([REDIRECT]);
+        },
+      }),
+      dispatcher: Option.some(scriptedDispatcher([true], seenLogs)),
+    });
+    const withRecovery = stateWith({ pendingGuidance: { toolRecovery } });
+    const out = await Effect.runPromise(runReactiveObserver(withRecovery, services, Option.none(), 0, options));
+    expect(captured["recoverySteeringActive"]).toBe(true);
+    // Duplicate append-system-nudge from tool-failure-redirect must not overwrite/contradict active toolRecovery.
+    expect(out.state.pendingGuidance?.errorRecovery).toBeUndefined();
+    expect(out.state.pendingGuidance?.toolRecovery).toEqual(toolRecovery);
+  });
 });
 
 describe("(W) the withheld early-stop notice is a guard event, not a decision", () => {

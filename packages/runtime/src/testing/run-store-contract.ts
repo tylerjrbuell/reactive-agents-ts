@@ -15,6 +15,8 @@
 import { describe, expect, it } from "bun:test";
 import { Effect, type Layer } from "effect";
 import { RunStoreService, type RunStore } from "../services/run-store.js";
+import type { RunOrigin } from "@reactive-agents/core";
+import type { ToolPosture } from "../chat/todo-seed.js";
 import { makeWaitService } from "../services/wait-service.js";
 
 const STOP = { reason: "loop_detected:web-search", toolsDone: [{ tool: "web-search", calls: 3 }], unfinished: ["Summarize"], iteration: 4 };
@@ -22,7 +24,7 @@ const STOP = { reason: "loop_detected:web-search", toolsDone: [{ tool: "web-sear
 /** Let the clock advance so rows written after this sort strictly later. */
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 
-const newRun = (runId: string, extra: { userId?: string; forkedFrom?: string; forkedAtIteration?: number; continuedFrom?: string; workspace?: string } = {}) => ({
+const newRun = (runId: string, extra: { userId?: string; forkedFrom?: string; forkedAtIteration?: number; continuedFrom?: string; workspace?: string; toolPosture?: ToolPosture; origin?: RunOrigin } = {}) => ({
   runId,
   agentId: "agent-1",
   task: `task of ${runId}`,
@@ -55,9 +57,9 @@ export function runRunStoreContract(name: string, makeLayer: () => Layer.Layer<R
       it("round-trips a created run and reads a missing id as undefined", () =>
         withStore((s) =>
           Effect.gen(function* () {
-            yield* s.createRun(newRun("r1", { userId: "u1", workspace: "/tmp/ws" }));
+            yield* s.createRun(newRun("r1", { userId: "u1", workspace: "/tmp/ws", toolPosture: "edits-only", origin: "gateway" }));
             const run = yield* s.getRun("r1");
-            expect(run).toMatchObject({ runId: "r1", agentId: "agent-1", task: "task of r1", status: "running", configHash: "hash-1", userId: "u1", workspace: "/tmp/ws" });
+            expect(run).toMatchObject({ runId: "r1", agentId: "agent-1", task: "task of r1", status: "running", configHash: "hash-1", userId: "u1", workspace: "/tmp/ws", toolPosture: "edits-only", origin: "gateway" });
             expect(run?.updatedAt).toBeGreaterThan(0);
             expect(run?.resumable).toBeUndefined();
             expect(yield* s.getRun("missing")).toBeUndefined();

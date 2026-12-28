@@ -42,6 +42,7 @@ const INFRA_FAULT_TERMINALS: ReadonlySet<string> = new Set([
  */
 export function shouldSynthesizeAbstention(terminatedBy: string | undefined): boolean {
   if (terminatedBy === undefined) return true;
+  if (isUserStopReason(terminatedBy)) return false;
   return !INFRA_FAULT_TERMINALS.has(terminatedBy);
 }
 

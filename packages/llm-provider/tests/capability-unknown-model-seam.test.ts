@@ -34,7 +34,10 @@ import {
   reportedModelMetadataFor,
   _resetReportedMetadataForTesting,
 } from "../src/capability-reported.js";
-import { HOSTED_PROVISIONAL_CONTEXT_TOKENS } from "../src/capability-provisional.js";
+import {
+  HOSTED_PROVISIONAL_CONTEXT_TOKENS,
+  hostedProvisionalCapability,
+} from "../src/capability-provisional.js";
 import { makeAnthropicCapabilityDiscoverer } from "../src/providers/anthropic-discovery.js";
 import { makeLiteLLMCapabilityDiscoverer, parseLiteLLMModelInfo } from "../src/providers/litellm-discovery.js";
 import type { DiscoveryFetch } from "../src/providers/discovery-common.js";
@@ -81,6 +84,22 @@ describe("provisional hosted window", () => {
   it("groq/xai keep their 131,072 window and are flagged provisional", () => {
     expect(resolveCapability("groq", "zz-unknown").recommendedNumCtx).toBe(131_072);
     expect(resolveCapability("xai", "zz-unknown").provisional).toBe(true);
+  });
+
+  it.each([
+    ["us.anthropic.claude-future-9", "claude"],
+    ["anthropic.claude-custom", "claude"],
+    ["claude-custom-v1:0", "claude"],
+    ["us.meta.llama3-3-70b-instruct-v1:0", "llama"],
+    ["meta.llama4-scout-v1:0", "llama"],
+    ["llama-custom", "llama"],
+    ["amazon.nova-pro-v1:0", "unknown"],
+  ] as const)("hostedProvisionalCapability('bedrock', %s) infers tokenizer '%s'", (model, expectedTokenizer) => {
+    const cap = hostedProvisionalCapability("bedrock", model);
+    expect(cap).toBeDefined();
+    expect(cap?.tokenizerFamily).toBe(expectedTokenizer);
+    expect(cap?.provisional).toBe(true);
+    expect(cap?.source).toBe("fallback");
   });
 
   it("a local provider keeps the 2048 local fallback, not provisional", () => {

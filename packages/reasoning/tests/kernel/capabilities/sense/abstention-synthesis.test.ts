@@ -50,6 +50,11 @@ describe("shouldSynthesizeAbstention: which terminals get an abstention", () => 
     expect(shouldSynthesizeAbstention("llm_error")).toBe(false);
     expect(shouldSynthesizeAbstention("kernel_error")).toBe(false);
   });
+
+  it("never fires for user-stop terminals (stop_requested / terminate_requested)", () => {
+    expect(shouldSynthesizeAbstention("stop_requested")).toBe(false);
+    expect(shouldSynthesizeAbstention("terminate_requested")).toBe(false);
+  });
 });
 
 describe("summarizeAttempts: deterministic what-was-attempted summary", () => {

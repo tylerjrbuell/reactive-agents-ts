@@ -110,13 +110,15 @@ describe("a user stop or pause leaves the run continuable", () => {
       expect(await stopped).toBe(true);
       const runId = first.runId!;
       expect(agent.activeRunIds()).toEqual([]);
-      // A user stop before the model wrote any text (owner decision 2026-12-01):
-      // failed with the stop named, and no raw tool result shipped as the output.
+      // A user stop before the model wrote any text (HIL Round 4B Slice 3b):
+      // clean partial stop with "Stopped by user.", runtime failure cause naming
+      // stopped_by_request (no abstention synthesis), and no raw tool result shipped.
       expect(first.success).toBe(false);
-      expect(first.outcome).toBe("failed");
+      expect(first.outcome).toBe("partial");
       expect(first.metadata?.outstandingCriteria).toContain("stopped_by_request");
-      expect(first.output).toBe("");
-      expect(first.error).toContain("stop_requested");
+      expect(first.output).toBe("Stopped by user.");
+      expect(first.error).toContain("stopped_by_request");
+      expect(first.error).not.toContain("Could not complete the task");
 
       const row = await rowOf(agent, runId);
       expect(row?.status).toBe("stopped");

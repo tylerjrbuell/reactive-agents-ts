@@ -316,6 +316,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         ...(payload.run.modelOverride !== undefined ? { modelOverride: payload.run.modelOverride } : {}),
                         ...(payload.run.userId !== undefined ? { userId: payload.run.userId } : {}),
                         ...(payload.run.orgId !== undefined ? { orgId: payload.run.orgId } : {}),
+                        ...(payload.run.toolPosture !== undefined ? { toolPosture: payload.run.toolPosture } : {}),
+                        ...(payload.run.origin !== undefined ? { origin: payload.run.origin } : {}),
                         resume: { stateJson: next.stateJson, recovered },
                     }),
                 )
@@ -444,6 +446,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         ...(opts?.model !== undefined ? { modelOverride: opts.model } : {}),
                         ...(payload.run.userId !== undefined ? { userId: payload.run.userId } : {}),
                         ...(payload.run.orgId !== undefined ? { orgId: payload.run.orgId } : {}),
+                        ...(payload.run.toolPosture !== undefined ? { toolPosture: payload.run.toolPosture } : {}),
+                        ...(payload.run.origin !== undefined ? { origin: payload.run.origin } : {}),
                         forkedFrom: runId,
                         forkedAtIteration: payload.iteration,
                     }),
@@ -601,6 +605,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         taskId: payload.taskId ?? runId,
                         runId,
                         task: payload.run.task,
+                        ...(payload.run.toolPosture !== undefined ? { toolPosture: payload.run.toolPosture } : {}),
+                        ...(payload.run.origin !== undefined ? { origin: payload.run.origin } : {}),
                         resume: {
                             stateJson: payload.stateJson,
                             decision: {
@@ -838,6 +844,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         taskId: payload.taskId ?? runId,
                         runId,
                         task: payload.run.task,
+                        ...(payload.run.toolPosture !== undefined ? { toolPosture: payload.run.toolPosture } : {}),
+                        ...(payload.run.origin !== undefined ? { origin: payload.run.origin } : {}),
                         resume: {
                             stateJson: payload.stateJson,
                             interaction: { interactionId, valueJson: JSON.stringify(value) },

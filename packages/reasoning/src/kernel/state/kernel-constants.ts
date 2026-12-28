@@ -25,13 +25,14 @@ export { META_TOOLS, HARNESS_PSEUDO_TOOLS } from "@reactive-agents/core";
 
 /**
  * META tools that MUTATE tracked run state (a plan checklist, a checkpoint
- * note). A successful call whose result differs from the tool's previous result
- * changed that state, and the progress arbiter credits it as progress (design
- * law #5): bookkeeping that moves the plan forward is not thrash. Read-only
- * META tools (brief, pulse, find, recall, ...) are NOT here. Data, not logic:
- * add a state-mutating meta tool here and the arbiter follows.
+ * note, loaded skill set). A successful call whose result differs from the
+ * tool's previous result changed that state, and the progress arbiter credits
+ * it as progress (design law #5): bookkeeping or loading distinct skills that
+ * moves the run forward is not thrash. Read-only META tools (brief, pulse,
+ * find, recall, ...) are NOT here. Data, not logic: add a state-mutating meta
+ * tool here and the arbiter follows.
  */
-export const STATE_TRACKING_META_TOOLS = new Set(["todo", "checkpoint"]) as ReadonlySet<string>;
+export const STATE_TRACKING_META_TOOLS = new Set(["todo", "checkpoint", "activate-skill"]) as ReadonlySet<string>;
 
 /**
  * `frameworkInstrumentation` tag act.ts stamps on the observation step of a

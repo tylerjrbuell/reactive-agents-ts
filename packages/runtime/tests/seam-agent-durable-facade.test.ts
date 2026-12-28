@@ -23,8 +23,10 @@ import { Context, Effect, Layer, ManagedRuntime } from "effect";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeDurableFacade } from "../src/agent/durable-facade.js";
+import { makeDurableFacade, type RunDurableParams } from "../src/agent/durable-facade.js";
 import { runFacadeEffect } from "../src/agent/run-facade-effect.js";
+import { makeInMemoryRunStore } from "../src/services/in-memory-run-store.js";
+import type { AgentResult } from "../src/builder/agent-result.js";
 
 // Unrelated dummy service: a REAL ManagedRuntime whose requirements line up
 // with the `ManagedRuntime<any, never>` deps field without casts (the skills
@@ -130,6 +132,68 @@ describe("agent-family seam - makeDurableFacade through the shell bridge (Task 1
             expect(info?.agentId).toBe("seam-durable-agent");
         } finally {
             rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("resumeRun, fork, decideAndResumeRun, and respondToInteraction forward persisted toolPosture and origin to runDurable (seam carry pin)", async () => {
+        const store = makeInMemoryRunStore();
+        const stubResult: AgentResult = {
+            output: "ok",
+            success: true,
+            taskId: "t1",
+            agentId: "seam-durable-agent",
+            metadata: { duration: 1, cost: 0, tokensUsed: 0, stepsCount: 0 },
+            goalAchieved: true,
+        };
+        const captured: RunDurableParams[] = [];
+        const runtime = ManagedRuntime.make(Layer.succeed(SeamDummyTag, { unused: true }));
+        const facade = makeDurableFacade({
+            durableResume: { dir: "/unused", store, configHash: "seam-hash" },
+            agentId: "seam-durable-agent",
+            runtime,
+            buildRunTaskEffect: () => Effect.die("unreachable-in-this-pin"),
+            runDurable: async (params) => {
+                captured.push(params);
+                return stubResult;
+            },
+        });
+
+        await Effect.runPromise(
+            Effect.gen(function* () {
+                yield* store.createRun({
+                    runId: "r-seam",
+                    agentId: "seam-durable-agent",
+                    task: "do work",
+                    configHash: "seam-hash",
+                    toolPosture: "require-approval",
+                    origin: "gateway",
+                });
+                yield* store.putCheckpoint("r-seam", 1, "{}");
+                yield* store.putApproval({
+                    runId: "r-seam",
+                    gateId: "g-1",
+                    toolName: "shell",
+                    argsJson: "{}",
+                });
+                yield* store.putInteraction({
+                    runId: "r-seam",
+                    interactionId: "i-1",
+                    kind: "choice",
+                    schemaJson: "{}",
+                    prompt: "Pick?",
+                });
+            }),
+        );
+
+        await runFacadeEffect(runtime, facade.resumeRun("r-seam"));
+        await runFacadeEffect(runtime, facade.fork("r-seam"));
+        await runFacadeEffect(runtime, facade.decideAndResumeRun("r-seam", { status: "approved" }));
+        await runFacadeEffect(runtime, facade.respondToInteraction("r-seam", "i-1", "yes"));
+
+        expect(captured).toHaveLength(4);
+        for (const call of captured) {
+            expect(call.toolPosture).toBe("require-approval");
+            expect(call.origin).toBe("gateway");
         }
     });
 });

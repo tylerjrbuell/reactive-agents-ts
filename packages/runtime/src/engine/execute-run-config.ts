@@ -356,12 +356,20 @@ export type { ToolPosture };
 const TOOL_POSTURES: readonly string[] = [...APPROVAL_POSTURES, "explicit"];
 
 /**
+ * Narrow an unknown value (task carrier or persisted store cell) to one of the
+ * six {@link ToolPosture} values; anything else reads as unset.
+ */
+export function parseToolPosture(value: unknown): ToolPosture | undefined {
+  return typeof value === "string" && TOOL_POSTURES.includes(value) ? (value as ToolPosture) : undefined;
+}
+
+/**
  * The run's tool posture from the task carrier. Anything but the six postures
  * (invalid string, non-string, absent) reads as unset.
  */
 export function readToolPosture(task: Pick<Task, "metadata">): ToolPosture | undefined {
   const v = (task.metadata?.context as Record<string, unknown> | undefined)?.[TOOL_POSTURE_CONTEXT_KEY];
-  return typeof v === "string" && TOOL_POSTURES.includes(v) ? (v as ToolPosture) : undefined;
+  return parseToolPosture(v);
 }
 
 export function resolveRunOrigin(task: Pick<Task, "metadata">): RunOrigin {

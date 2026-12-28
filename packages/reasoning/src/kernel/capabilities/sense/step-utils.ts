@@ -11,6 +11,7 @@ import type { StepId } from "../../../types/step.js";
 import type { ReasoningStatus, ReasoningStrategy } from "../../../types/index.js";
 import type { KernelState } from "../../state/kernel-state.js";
 import { sanitizeAgentOutput } from "../verify/quality-utils.js";
+import { isUserStopReason } from "../../loop/terminate-reason.js";
 
 /** Terminal kernel meta a strategy harvests — the pause rails live here. */
 type KernelMeta = KernelState["meta"];
@@ -250,10 +251,18 @@ export function buildStrategyResult(params: {
   // A plan-only run (`planOnly`, strategies/planning/plan-only.ts) ships the plan, not
   // output: it keeps its own `partial` rather than reading as a failure. Never `completed`.
   const planOnly = params.extraMetadata?.["planOnly"] === true && params.status === "partial";
+  // A user-requested stop keeps `partial` even when stopped before output was written.
+  const userStop =
+    params.status === "partial" &&
+    isUserStopReason(
+      params.kernelMeta?.terminatedBy ??
+        params.extraMetadata?.["rawTerminatedBy"] ??
+        params.extraMetadata?.["terminatedBy"],
+    );
   const effectiveStatus: ReasoningStatus =
     abstained && params.status !== "failed"
       ? "abstained"
-      : hasSubstantiveOutput || abstained || planOnly
+      : hasSubstantiveOutput || abstained || planOnly || userStop
         ? params.status
         : "failed";
 

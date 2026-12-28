@@ -22,7 +22,7 @@ export const toolFailureRedirectHandler: InterventionHandler<"tool-failure-redir
     // is never logged, so it cannot turn the next one into an early stop.
     const decisionLog = asHandlerState(state).controllerDecisionLog ?? [];
     const redirects = decisionLog.filter((e) => e.startsWith("tool-failure-redirect"));
-    const isEscalation = redirects.length >= 1;
+    const isEscalation = redirects.length >= 1 || decision.priorSteeringApplied === true;
     // A route the model named and never tried (kernel `untried-route.ts`) is
     // offered once before any early stop: the stop waits until a redirect that
     // named this route was ignored. One more nudge, never an unbounded one.

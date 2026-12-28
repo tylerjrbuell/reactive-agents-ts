@@ -91,6 +91,8 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
             ...(params.modelOverride !== undefined ? { modelOverride: params.modelOverride } : {}),
             ...(params.userId !== undefined ? { userId: params.userId } : {}),
             ...(params.orgId !== undefined ? { orgId: params.orgId } : {}),
+            ...(params.toolPosture !== undefined ? { toolPosture: params.toolPosture } : {}),
+            ...(params.origin !== undefined ? { origin: params.origin } : {}),
         }),
     )
     const taskId = params.taskId ?? String(generateTaskId())
@@ -141,7 +143,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         durableRunId: params.runId,
         ...(row.forkedFrom !== undefined ? { forkedFrom: row.forkedFrom } : {}),
         ...(row.continuedFrom !== undefined ? { continuedFrom: row.continuedFrom } : {}),
-        ...(params.fileRoot !== undefined ? { fileRoot: params.fileRoot } : {}), ...originCarry(params.origin), ...toolPostureCarry(params.toolPosture), ...sessionIdCarry(params.sessionId), ...workspaceCarry(params.workspace), ...skillsCarry(params.skills), ...seedCarry(params), ...planPosture(params.posture), ...maxIterationsCarry(cap),
+        ...(params.fileRoot !== undefined ? { fileRoot: params.fileRoot } : {}), ...originCarry(params.origin ?? row.origin), ...toolPostureCarry(params.toolPosture ?? row.toolPosture), ...sessionIdCarry(params.sessionId), ...workspaceCarry(params.workspace), ...skillsCarry(params.skills), ...seedCarry(params), ...planPosture(params.posture), ...maxIterationsCarry(cap),
         ...(params.sessionMessages?.length ? { sessionMessages: params.sessionMessages } : {}),
         ...(recovered !== undefined && recovered.receiptEffects.length > 0 ? { recoveredToolEffects: recovered.receiptEffects } : {}),
         runState: {
