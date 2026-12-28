@@ -379,7 +379,7 @@ describe("snapshot generator (pure)", () => {
   });
 
   it("the committed snapshot is dated and sourced from LiteLLM", () => {
-    expect(PRICE_SNAPSHOT.asOf).toBe("2026-12-17");
+    expect(PRICE_SNAPSHOT.asOf).toBe("2026-12-28");
     expect(PRICE_SNAPSHOT.sourceUrl).toContain("model_prices_and_context_window.json");
     expect(Object.keys(PRICE_SNAPSHOT.rows).length).toBeGreaterThan(100);
   });
