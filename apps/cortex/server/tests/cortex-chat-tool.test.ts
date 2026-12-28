@@ -153,14 +153,18 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
         op: "autonomic.create",
         input: { id: "daily-brief", name: "Daily Brief", prompt: "Summarize updates", provider: "test" },
       }),
-    )) as { bot: { id: string; name: string } };
+    )) as { applied: boolean; status: string; bot: { id: string; name: string } };
+    expect(created.applied).toBe(true);
+    expect(created.status).toBe("applied");
     expect(created.bot.id).toBe("daily-brief");
     expect(hookEvents.some((e) => e.resource === "autonomics" && e.id === "daily-brief")).toBe(true);
     expect(busEvents.some((e) => e.resource === "autonomics" && e.id === "daily-brief")).toBe(true);
 
     const listed = (await Effect.runPromise(tool.handler({ op: "autonomic.list" }))) as {
+      applied?: boolean;
       bots: Array<{ id: string }>;
     };
+    expect(listed.applied).toBeUndefined();
     expect(listed.bots.some((a) => a.id === "daily-brief")).toBe(true);
 
     const status = (await Effect.runPromise(tool.handler({ op: "status.get" }))) as {
@@ -172,7 +176,9 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
 
     const deleted = (await Effect.runPromise(
       tool.handler({ op: "autonomic.delete", input: { botId: "daily-brief" } }),
-    )) as { deleted: boolean; botId: string };
+    )) as { applied: boolean; status: string; deleted: boolean; botId: string };
+    expect(deleted.applied).toBe(true);
+    expect(deleted.status).toBe("applied");
     expect(deleted.deleted).toBe(true);
     expect(deleted.botId).toBe("daily-brief");
   });
@@ -223,9 +229,10 @@ describe("Wave 2.4 — brace-free cortex SKILL.md & truthful read-only gating", 
       expect(raw).toContain(op.id);
     }
 
-    // System prompt lines and tool descriptions are also brace-free.
+    // System prompt lines and tool descriptions are also brace-free and warn against false claims on offers.
     expect(CORTEX_SYSTEM_LINE).not.toContain("{");
     expect(CORTEX_SYSTEM_LINE).not.toContain("}");
+    expect(CORTEX_SYSTEM_LINE).toContain("pending_user_confirmation");
     expect(CORTEX_READ_ONLY_SYSTEM_LINE).not.toContain("{");
     expect(CORTEX_READ_ONLY_SYSTEM_LINE).not.toContain("}");
 

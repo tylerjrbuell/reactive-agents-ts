@@ -156,9 +156,13 @@ export const resolveChildToolSurface = (
       }
     }
 
-    // subRequiredTools must exclude ALWAYS_INCLUDE_TOOLS (e.g. recall).
+    // subRequiredTools must exclude ALWAYS_INCLUDE_TOOLS (e.g. recall) and
+    // tools expanded from an MCP server prefix (`<server>` / `<server>/*`),
+    // which scope allowedTools without requiring every tool on the server.
     const alwaysIncluded = new Set<string>(toolsMod.ALWAYS_INCLUDE_TOOLS);
-    const subRequiredToolNames = subAllowed?.filter((tn) => !alwaysIncluded.has(tn)) ?? [];
+    const prefixExpanded = new Set<string>(toolResolution?.expandedFromPrefix ?? []);
+    const subRequiredToolNames =
+      subAllowed?.filter((tn) => !alwaysIncluded.has(tn) && !prefixExpanded.has(tn)) ?? [];
 
     // No `tools` on the spawn call ⇒ the child inherits the parent's tool
     // surface (allowed, never required). An explicit list narrows instead.

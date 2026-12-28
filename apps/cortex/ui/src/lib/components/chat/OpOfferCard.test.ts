@@ -157,4 +157,106 @@ describe("OpOfferCard", () => {
     expect(idInput).not.toBe("");
     expect(idInput).not.toContain("disabled");
   });
+
+  test("flattens single-level patch wrapper for settings.update, renders theme as segmented pills, avoids fieldset/legend strike-through, and styles Dismiss as secondary button", async () => {
+    const settingsOffer: CortexOpOfferWire = {
+      offerId: "offer_settings_theme_1",
+      opId: "settings.update",
+      kind: "settings",
+      title: "Update Cortex Settings",
+      summary: "Update Cortex preference: theme",
+      effect: "write",
+      input: {
+        patch: {
+          theme: "dark",
+        },
+      },
+      createdAt: 1700000000000,
+      status: "pending",
+    };
+
+    // Pure layout flattens patch into topFields while preserving submit path ["patch", "theme"]
+    const layout = buildOfferEditorLayout(cloneOfferDraft(settingsOffer.input), "settings.update");
+    expect(layout.groups.length).toBe(0);
+    expect(layout.topFields.length).toBe(1);
+    expect(layout.topFields[0]?.path).toEqual(["patch", "theme"]);
+    expect(layout.topFields[0]?.control).toBe("segmented");
+    expect(layout.topFields[0]?.options?.map((o) => o.value)).toEqual(["dark", "light", "system"]);
+
+    // Updating the flattened field preserves nested patch payload on submit
+    const updated = applyDraftFieldChange(
+      cloneOfferDraft(settingsOffer.input),
+      "settings.update",
+      ["patch", "theme"],
+      "light",
+    );
+    expect(buildOfferSubmitInput(updated)).toEqual({ patch: { theme: "light" } });
+
+    const html = markup(await renderComponent(file, { offer: settingsOffer }));
+    expect(html).not.toContain("<fieldset");
+    expect(html).not.toContain("<legend");
+    expect(html).not.toContain('data-testid="op-offer-group-patch"');
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain('data-testid="op-offer-input-patch.theme"');
+    expect(html).toContain('data-testid="op-offer-option-patch.theme-dark"');
+    expect(html).toContain('data-testid="op-offer-option-patch.theme-light"');
+    expect(html).toContain('data-testid="op-offer-option-patch.theme-system"');
+    expect(html).toContain('aria-pressed="true"');
+
+    // Primary button uses check icon and Apply label; Dismiss uses default (secondary bordered) variant
+    expect(html).toContain('data-icon="check"');
+    expect(html).toContain("Apply");
+    const dismissBtn = /<button[^>]*data-testid="op-offer-dismiss-btn"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(dismissBtn).toContain('data-variant="default"');
+
+    // Settled and busy states for Apply use Applied / Applying…
+    const appliedHtml = markup(
+      await renderComponent(file, { offer: { ...settingsOffer, status: "accepted" } }),
+    );
+    expect(appliedHtml).toContain("Applied");
+    const applyingHtml = markup(
+      await renderComponent(file, { offer: settingsOffer, busy: true }),
+    );
+    expect(applyingHtml).toContain("Applying…");
+
+    // Nested groups (e.g. reflex.create Trigger config) also avoid <fieldset>/<legend> strike-through
+    const reflexHtml = markup(await renderComponent(file, { offer: sampleReflexOffer }));
+    expect(reflexHtml).not.toContain("<fieldset");
+    expect(reflexHtml).not.toContain("<legend");
+    expect(reflexHtml).toContain('role="group"');
+    expect(reflexHtml).toContain('data-testid="op-offer-group-config"');
+  });
+
+  test("maps known preference and budget enum fields to segmented pills or kit Select dropdowns", () => {
+    const prefsLayout = buildOfferEditorLayout(
+      {
+        patch: {
+          theme: "dark",
+          motion: "reduce",
+          notificationLevel: "failures",
+          voiceMicMode: "push-to-talk",
+          defaultToolPosture: "auto",
+          defaultProvider: "ollama",
+        },
+      },
+      "settings.update",
+    );
+    expect(prefsLayout.groups.length).toBe(0);
+    const byId = new Map(prefsLayout.topFields.map((f) => [f.id, f]));
+    expect(byId.get("patch.theme")?.control).toBe("segmented");
+    expect(byId.get("patch.motion")?.control).toBe("segmented");
+    expect(byId.get("patch.notificationLevel")?.control).toBe("select");
+    expect(byId.get("patch.voiceMicMode")?.control).toBe("select");
+    expect(byId.get("patch.defaultToolPosture")?.control).toBe("select");
+    expect(byId.get("patch.defaultProvider")?.control).toBe("select");
+
+    const budgetLayout = buildOfferEditorLayout(
+      { scope: "global", period: "day", limitUsd: 10 },
+      "settings.setBudget",
+    );
+    const budgetById = new Map(budgetLayout.topFields.map((f) => [f.id, f]));
+    expect(budgetById.get("scope")?.control).toBe("select");
+    expect(budgetById.get("period")?.control).toBe("select");
+    expect(budgetById.get("limitUsd")?.control).toBe("number");
+  });
 });

@@ -39,6 +39,8 @@
   interface Props {
     target: DrilledAgentTarget;
     parentLabel?: string;
+    /** Optional fallback full error detail from the originating spawn pill when `agent.reason` is absent. */
+    errorDetail?: string;
     pendingApprovals?: readonly LiveApproval[];
     onClose: () => void;
     onOpenInspector?: () => void;
@@ -49,6 +51,7 @@
   const {
     target,
     parentLabel = "Back to parent",
+    errorDetail,
     pendingApprovals = [],
     onClose,
     onOpenInspector,
@@ -101,6 +104,12 @@
   );
 
   const isLive = $derived(statusTone === "running" || statusTone === "attention");
+
+  const resolvedErrorDetail = $derived.by(() => {
+    const fromAgent = target.kind === "subagent" ? target.agent.reason?.trim() : undefined;
+    const fromProp = errorDetail?.trim();
+    return fromAgent || fromProp || null;
+  });
 
   const tokensLabel = $derived.by(() => {
     const t = target.kind === "subagent" ? target.agent.tokens : target.run.tokensUsed;
@@ -212,6 +221,16 @@
           {#each pendingApprovals as appr (`${appr.runId}|${appr.gateId}`)}
             <ChatLiveApproval approval={appr} />
           {/each}
+        </section>
+      {/if}
+
+      {#if resolvedErrorDetail && statusTone === "failed"}
+        <section class="sheet-error" role="alert" data-testid="subagent-error-detail">
+          <header class="sheet-error-head">
+            <Icon name="alert" size="sm" />
+            <span>Error details</span>
+          </header>
+          <pre class="sheet-error-body">{resolvedErrorDetail}</pre>
         </section>
       {/if}
 
@@ -366,6 +385,35 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+  .sheet-error {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border: 1px solid color-mix(in srgb, var(--cortex-bad) 40%, var(--cortex-line));
+    border-radius: var(--cortex-r-panel);
+    background: var(--cortex-bad-tint);
+    min-width: 0;
+  }
+  .sheet-error-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--cortex-t-xs);
+    font-weight: 600;
+    color: var(--cortex-bad);
+  }
+  .sheet-error-body {
+    margin: 0;
+    max-height: 320px;
+    overflow-y: auto;
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-xs);
+    line-height: 1.5;
+    color: var(--cortex-text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .run-summary-card {
     display: flex;

@@ -32,9 +32,8 @@ import {
 import {
   ToolPolicyGate,
   evaluateToolPolicyGate,
-  inspectToolPolicyGate,
 } from "./governance/tool-policy-gate.js";
-import { annotateToolNameCorrection, resolveToolName } from "./registry/resolve-tool-name.js";
+import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
 import { classifyMCPToolMutation, mcpToolAnnotationsHash, mcpToolDefinitionsHash } from "./mcp/read-only-classification.js";
@@ -43,9 +42,12 @@ import { jsonSchemaToTypeString } from "./mcp/output-schema-type.js";
 import { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
 import {
   makeLazyMCPHydrator,
-  splitMCPToolName,
   type MCPServerConnectConfig,
 } from "./mcp/lazy-hydration.js";
+import {
+  hydrateColdMCPTool,
+  hydrateLazyMCPServerWithPolicy,
+} from "./mcp/lazy-hydration-policy.js";
 
 // ─── Service Tag ───
 
@@ -360,6 +362,29 @@ export class ToolService extends Context.Tag("ToolService")<
      * provide it.
      */
     readonly listLazyMCPServers?: () => Effect.Effect<readonly string[], never>;
+
+    /**
+     * Connect a registered lazy MCP server on demand, registering its tools in
+     * the tool registry.
+     *
+     * Idempotent when already connected and deduplicated across concurrent
+     * callers via {@link LazyMCPHydrator}. Runs a budget-neutral
+     * {@link ToolPolicyGate} pre-check before connecting so explicit deny rules
+     * block with {@link ToolAuthorizationError} without opening a connection.
+     *
+     * Optional so other `ToolService` implementers (mocks, replay) need not
+     * provide it.
+     *
+     * @param serverName - Registered lazy MCP server name
+     * @param opts - Optional caller context (`agentId`, `sessionId`) for policy evaluation
+     */
+    readonly hydrateLazyMCPServer?: (
+      serverName: string,
+      opts?: { readonly agentId?: string; readonly sessionId?: string },
+    ) => Effect.Effect<
+      MCPServer,
+      MCPConnectionError | ToolNotFoundError | ToolAuthorizationError
+    >;
   }
 >() {}
 
@@ -418,101 +443,20 @@ export const ToolServiceLive = Layer.effect(
     const sandbox = makeSandbox();
     const lazyMCP = yield* makeLazyMCPHydrator;
 
-    /**
-     * Cold-call recovery for a `ToolNotFoundError`: when the name is
-     * `<server>/<tool>` for a registered, not-yet-connected lazy server, run a
-     * budget-neutral policy pre-check (so deny rules stop before any connect),
-     * connect once, then re-look the tool up. Only the requested name or its
-     * separator / case variant is accepted. The normal policy and approval
-     * gates still run afterwards on the hydrated tool.
-     */
     const hydrateColdTool = (
       input: ToolInput,
       notFound: ToolNotFoundError,
     ) =>
-      Effect.gen(function* () {
-        const parts = splitMCPToolName(input.toolName);
-        if (parts === undefined) return yield* Effect.fail(notFound);
-        const config = yield* lazyMCP.get(parts.server);
-        if (config === undefined) return yield* Effect.fail(notFound);
-
-        const missingAfterHydration = new ToolNotFoundError({
-          message: `Tool "${parts.tool}" not found on MCP server "${parts.server}" (${input.toolName}).`,
-          toolName: input.toolName,
-        });
-        const connected = yield* mcpClient.listServers();
-        if (connected.some((s) => s.name === parts.server)) {
-          return yield* Effect.fail(missingAfterHydration);
-        }
-
-        const policyGateOpt = yield* Effect.serviceOption(ToolPolicyGate);
-        if (Option.isSome(policyGateOpt)) {
-          const gate = policyGateOpt.value;
-          const preRequest = {
-            toolName: input.toolName,
-            riskLevel: config.defaultRiskLevel ?? "medium",
-            requiresApproval: false,
-            arguments:
-              typeof input.arguments === "object" &&
-              input.arguments !== null &&
-              !Array.isArray(input.arguments)
-                ? (input.arguments as Record<string, unknown>)
-                : {},
-            agentId: input.agentId,
-            sessionId: input.sessionId,
-          };
-          const inspected = yield* inspectToolPolicyGate(gate, preRequest);
-          // No `inspect`: a real evaluation reserves budget, so release it again.
-          const decision =
-            inspected ??
-            (yield* evaluateToolPolicyGate(gate, preRequest).pipe(
-              Effect.tap((d) =>
-                d.decision === "deny" || gate.rollback === undefined
-                  ? Effect.void
-                  : Effect.suspend(() => gate.rollback!(preRequest)).pipe(
-                      Effect.catchAllCause((cause) =>
-                        Cause.isInterruptedOnly(cause) ? Effect.failCause(cause) : Effect.void,
-                      ),
-                    ),
-              ),
-            ));
-          if (decision.decision === "deny") {
-            const denialKind = decision.kind ?? "policy-denied";
-            return yield* Effect.fail(
-              new ToolAuthorizationError({
-                message:
-                  decision.reason ??
-                  `Tool "${input.toolName}" was denied by tool policy (${denialKind}).`,
-                toolName: input.toolName,
-                agentId: input.agentId,
-                reason: denialKind,
-              }),
-            );
-          }
-        }
-
-        yield* lazyMCP
-          .hydrate(parts.server, connectMCPServer(config))
-          .pipe(
-            Effect.mapError(
-              (e) =>
-                new ToolExecutionError({
-                  message: `Failed to connect lazy MCP server "${parts.server}" for ${input.toolName}: ${errorMessage(e)}`,
-                  toolName: input.toolName,
-                  cause: e,
-                }),
-            ),
-          );
-        const tool = yield* registry
-          .get(input.toolName)
-          .pipe(Effect.mapError(() => missingAfterHydration));
-        // registry.get also heals typos. Callers checked the requested name
-        // before this server's real names were known, so a typo must not run
-        // a tool they never got to check (it may be forbidden).
-        return resolveToolName(input.toolName, [tool.definition.name]) === undefined
-          ? yield* Effect.fail(missingAfterHydration)
-          : tool;
-      });
+      hydrateColdMCPTool(
+        {
+          lazyMCP,
+          listConnectedServers: () => mcpClient.listServers(),
+          connectMCPServer,
+          getRegisteredTool: (name) => registry.get(name),
+        },
+        input,
+        notFound,
+      );
 
     const execute = (
       input: ToolInput,
@@ -943,6 +887,23 @@ export const ToolServiceLive = Layer.effect(
     const listLazyMCPServers = (): Effect.Effect<readonly string[], never> =>
       lazyMCP.listNames();
 
+    const hydrateLazyMCPServer = (
+      serverName: string,
+      opts?: { readonly agentId?: string; readonly sessionId?: string },
+    ): Effect.Effect<
+      MCPServer,
+      MCPConnectionError | ToolNotFoundError | ToolAuthorizationError
+    > =>
+      hydrateLazyMCPServerWithPolicy(
+        {
+          lazyMCP,
+          listConnectedServers: () => mcpClient.listServers(),
+          connectMCPServer,
+        },
+        serverName,
+        opts,
+      );
+
     // Register built-in tools automatically
     for (const tool of builtinTools) {
       yield* registry.register(tool.definition, tool.handler);
@@ -960,6 +921,7 @@ export const ToolServiceLive = Layer.effect(
       unregisterTool,
       registerLazyMCPServer,
       listLazyMCPServers,
+      hydrateLazyMCPServer,
     };
   }),
 );

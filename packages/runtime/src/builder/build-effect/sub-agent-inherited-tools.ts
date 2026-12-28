@@ -20,11 +20,13 @@ import { META_TOOLS } from "@reactive-agents/core";
 import {
   BUILTIN_TOOL_NAMES,
   REQUEST_USER_INPUT_TOOL_NAME,
+  matchesAllowedTool,
   resolveBuiltinSelection,
 } from "@reactive-agents/tools";
 import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 import { builtinsAsList } from "../builtins-option.js";
 import type { ToolsOptions } from "../types.js";
+import type { SubAgentToolPolicy, ToolGate } from "./sub-agent-delegation-policy.js";
 
 /** The parent's tool configuration a spawned child inherits from. */
 export interface ParentToolSurface {
@@ -101,4 +103,83 @@ export const inheritedChildAllowedTools = (args: {
   if (args.inherited.length === 0) return args.scoped;
   const base = args.scoped !== undefined && args.scoped.length > 0 ? args.scoped : args.mcpNames;
   return [...new Set([...base, ...args.inherited])];
+};
+
+/**
+ * Whether the parent's `allowedTools` ceiling permits a concrete MCP tool (`<server>/<tool>`).
+ * Absent `allowedTools` means no restriction. Pure.
+ */
+export const parentAllowsMcpTool = (
+  toolName: string,
+  surface: ParentToolSurface | undefined,
+): boolean => {
+  const allowed = surface?.allowedTools;
+  if (allowed === undefined) return true;
+  return matchesAllowedTool(toolName, allowed);
+};
+
+/**
+ * Whether the parent's `allowedTools` ceiling permits at least one tool on `serverName`.
+ * Used before hydrating a lazy MCP server so disallowed servers are never connected. Pure.
+ */
+export const parentAllowsMcpServer = (
+  serverName: string,
+  surface: ParentToolSurface | undefined,
+): boolean => {
+  const allowed = surface?.allowedTools;
+  if (allowed === undefined) return true;
+  const prefix = `${serverName}/`;
+  return allowed.some((entry) => entry === `${serverName}/*` || entry.startsWith(prefix));
+};
+
+const matchesPolicyMcpEntry = (toolName: string, entries: readonly string[]): boolean => {
+  if (matchesAllowedTool(toolName, entries)) return true;
+  const slash = toolName.indexOf("/");
+  if (slash > 0) {
+    const server = toolName.slice(0, slash);
+    if (entries.includes(server)) return true;
+  }
+  return false;
+};
+
+/**
+ * Extend `toolPolicyGate(policy)` so MCP server patterns (`<server>` and `<server>/*`)
+ * apply to `policy.allow` and `policy.deny` while keeping all non-MCP checks identical
+ * to `baseGate`. Deny always wins over allow. Pure.
+ */
+export const mcpAwarePolicyGate = (
+  baseGate: ToolGate | undefined,
+  policy: SubAgentToolPolicy | undefined,
+): ToolGate | undefined => {
+  if (baseGate === undefined || policy === undefined) return baseGate;
+  const allowEntries = policy.allow;
+  const denyEntries = policy.deny ?? [];
+  return (name) => {
+    if (META_TOOLS.has(name)) return true;
+    if (!name.includes("/")) return baseGate(name);
+    if (denyEntries.length > 0 && matchesPolicyMcpEntry(name, denyEntries)) return false;
+    if (allowEntries === undefined) return baseGate(name);
+    return baseGate(name) || matchesPolicyMcpEntry(name, allowEntries);
+  };
+};
+
+/**
+ * Whether `subAgentToolPolicy` allows at least one tool on `serverName`.
+ * Used before hydrating a lazy MCP server so denied servers are never connected. Pure.
+ */
+export const policyAllowsMcpServer = (
+  serverName: string,
+  policy: SubAgentToolPolicy | undefined,
+): boolean => {
+  if (policy === undefined) return true;
+  const deny = policy.deny ?? [];
+  if (deny.includes(serverName) || deny.includes(`${serverName}/*`)) return false;
+  if (policy.allow === undefined) return true;
+  const prefix = `${serverName}/`;
+  return policy.allow.some(
+    (entry) =>
+      entry === serverName ||
+      entry === `${serverName}/*` ||
+      (entry.startsWith(prefix) && !deny.includes(entry)),
+  );
 };

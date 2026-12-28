@@ -29,7 +29,8 @@ export { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME };
 export const CORTEX_SYSTEM_LINE =
   "You can inspect and control Cortex (bots/autonomics, triggers/reflexes, runs, inbox gates, fleet teams, workers, memory, MCP servers, skills, Lab agents, evals, and settings) with the cortex tool by passing op and optional input. " +
   "Activate the cortex skill when you need op names or input field lists. " +
-  "Destructive ops (delete/clear) require explicit user approval.";
+  "Destructive ops (delete/clear) require explicit user approval. " +
+  "When a cortex tool result has applied: false or status pending_user_confirmation, the change has NOT been applied yet — tell the user you prepared an Offer card and ask them to click Apply.";
 
 /** Plain-prose, brace-free system prompt line added under `read-only` posture. */
 export const CORTEX_READ_ONLY_SYSTEM_LINE =
@@ -52,7 +53,8 @@ const CortexToolInput = Schema.Struct({
   ),
   offer: Schema.optional(
     Schema.Boolean.annotations({
-      description: "Validate and emit a UI Offer Card without mutating state (offerable ops only).",
+      description:
+        "Validate and emit an interactive Offer card awaiting user confirmation without mutating state yet (offerable ops only).",
     }),
   ),
 });
@@ -181,6 +183,19 @@ export function foldCortexToolArgs(
   };
 }
 
+/** Enrich direct mutating op results so models can distinguish applied writes from pending offers. */
+function enrichDirectMutationResult(result: unknown): unknown {
+  if (typeof result === "object" && result !== null && !Array.isArray(result)) {
+    const rec = result as Record<string, unknown>;
+    return {
+      ...rec,
+      applied: true,
+      ...(Object.hasOwn(rec, "status") ? {} : { status: "applied" }),
+    };
+  }
+  return { applied: true, status: "applied", result };
+}
+
 /** Build a concise, brace-free description (op IDs live on the `op` enum parameter). */
 function buildToolDescription(isReadOnly: boolean): string {
   return isReadOnly
@@ -278,11 +293,14 @@ export function makeCortexChatTool(
               ...(opts?.sessionId ? { sessionId: opts.sessionId } : {}),
             });
         return Effect.succeed({
+          applied: false,
           offered: true,
+          status: "pending_user_confirmation",
           offerId: offer.offerId,
           opId: offer.opId,
           summary: offer.summary,
-          message: "Offered creation card in Cortex UI for user confirmation.",
+          message:
+            "NOT YET APPLIED — presented an interactive Offer card awaiting user confirmation. Tell the user you prepared this change and ask them to click Apply; do NOT claim it has already been applied.",
         });
       }
 
@@ -316,6 +334,7 @@ export function makeCortexChatTool(
       }
 
       return op.run(deps, decoded.right).pipe(
+        Effect.map((result) => (op.effect === "read" ? result : enrichDirectMutationResult(result))),
         Effect.mapError(
           (err) =>
             new ToolExecutionError({

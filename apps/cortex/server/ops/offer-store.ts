@@ -112,7 +112,27 @@ function humanizeOpId(opId: string): string {
   return `${cap(verb)} ${cap(noun)}`;
 }
 
+function humanizePreferenceKey(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[._-]+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 function buildOfferSummary(op: AnyCortexOp, input: Readonly<Record<string, unknown>>): string {
+  if (op.id === "settings.update") {
+    const patch = isPlainRecord(input.patch) ? input.patch : undefined;
+    const keys = patch
+      ? Object.entries(patch)
+          .filter(([, value]) => value !== undefined)
+          .map(([key]) => humanizePreferenceKey(key))
+      : [];
+    if (keys.length === 1) return `Update Cortex preference: ${keys[0]}`;
+    if (keys.length > 1 && keys.length <= 3) return `Update Cortex preferences: ${keys.join(", ")}`;
+    if (keys.length > 3) return `Update ${keys.length} Cortex preferences`;
+    return "Update Cortex preferences";
+  }
   const label =
     (typeof input.name === "string" && input.name.trim()) ||
     (typeof input.id === "string" && input.id.trim()) ||

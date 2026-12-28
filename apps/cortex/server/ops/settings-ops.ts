@@ -94,7 +94,7 @@ export const SETTINGS_OPS: readonly AnyCortexOp[] = [
     id: "settings.update",
     mcpName: "cortex_update_settings",
     mcpTitle: "Update Cortex Settings",
-    summary: "Update non-secret Cortex preferences while rejecting any secret or key fields.",
+    summary: "Update Cortex preferences (appearance, defaults, notifications, and voice).",
     effect: "write",
     offerable: true,
     input: UpdateSettingsInput,

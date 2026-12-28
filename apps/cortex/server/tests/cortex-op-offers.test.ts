@@ -198,17 +198,28 @@ describe("Wave 3.4c — CortexOp Offer Cards", () => {
     expect(resolveToolEffect(tool.definition, { op: "autonomic.create" })).toBe("write");
     expect(resolveToolEffect(tool.definition, { op: "autonomic.delete", offer: true })).toBe("destructive");
 
-    // Calling with offer: true succeeds even under read-only posture
+    // Calling with offer: true succeeds even under read-only posture and returns the truthfulness contract
     const result = (await Effect.runPromise(
       tool.handler({
         op: "autonomic.create",
         offer: true,
         input: { id: "triage-bot", name: "Triage Bot" },
       }),
-    )) as { offered: boolean; offerId: string; opId: string; message: string };
+    )) as {
+      applied: boolean;
+      offered: boolean;
+      status: string;
+      offerId: string;
+      opId: string;
+      summary: string;
+      message: string;
+    };
+    expect(result.applied).toBe(false);
     expect(result.offered).toBe(true);
+    expect(result.status).toBe("pending_user_confirmation");
     expect(result.opId).toBe("autonomic.create");
-    expect(result.message).toContain("Offered creation card");
+    expect(result.message).toContain("NOT YET APPLIED");
+    expect(result.message).toContain("Offer card");
 
     expect(events.length).toBe(1);
     expect(events[0]?.type).toBe(CORTEX_OFFER_PROPOSED_TYPE);
@@ -350,5 +361,40 @@ describe("Wave 3.4c — CortexOp Offer Cards", () => {
     expect(listTriggersRes.triggers[0]?.name).toBe("Run Completed Hook");
     expect(listTriggersRes.triggers[0]?.kind).toBe("event");
     expect(listTriggersRes.triggers[0]?.config.eventName).toBe("run.completed");
+  });
+
+  it("settings.update offer returns clean user-facing summary (no leaked internal schema prose) and truthfulness contract", async () => {
+    const offerStore = createCortexOpOfferStore();
+    const fixture = makeTestCortexOpDeps({ offerStore });
+    cleanups.push(fixture.close);
+
+    const tool = makeCortexChatTool(fixture.deps, { posture: "auto", sessionId: "chat-theme-1" });
+    const offered = (await Effect.runPromise(
+      tool.handler({
+        op: "settings.update",
+        offer: true,
+        input: { patch: { theme: "dark" } },
+      }),
+    )) as {
+      applied: boolean;
+      offered: boolean;
+      status: string;
+      offerId: string;
+      opId: string;
+      summary: string;
+      message: string;
+    };
+
+    expect(offered.applied).toBe(false);
+    expect(offered.offered).toBe(true);
+    expect(offered.status).toBe("pending_user_confirmation");
+    expect(offered.opId).toBe("settings.update");
+    expect(offered.message).toContain("NOT YET APPLIED");
+    expect(offered.summary).not.toContain("non-secret");
+    expect(offered.summary).not.toContain("rejecting any secret");
+
+    const stored = offerStore.get(offered.offerId);
+    expect(stored?.summary).not.toContain("non-secret");
+    expect(stored?.summary).not.toContain("rejecting any secret");
   });
 });

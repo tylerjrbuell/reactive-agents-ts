@@ -50,8 +50,13 @@ import { makeChildSpendProbe, failedChildSpend } from "./child-spend-probe.js";
 import { subAgentCorrelationId, subAgentMemoryId } from "./sub-agent-memory-id.js";
 import {
   inheritableParentTools,
+  mcpAwarePolicyGate,
+  parentAllowsMcpServer,
+  parentAllowsMcpTool,
+  policyAllowsMcpServer,
   type ParentToolSurface,
 } from "./sub-agent-inherited-tools.js";
+import { matchLazyMCPServers, subAgentToolUniverse } from "./sub-agent-tool-names.js";
 import { resolveChildToolSurface, type ParentMcpToolDef } from "./sub-agent-tool-surface.js";
 import { settleChild } from "./sub-agent-settle.js";
 import { adaptToolHandler } from "./tool-handler.js";
@@ -124,9 +129,13 @@ export interface SubAgentTaskArgs {
 
 /**
  * The parent's ToolService as a sub-agent reads it: it lists the parent's tools
- * (to proxy MCP and own tools into the child) and executes proxied calls.
+ * (to proxy MCP and own tools into the child), optionally hydrates registered
+ * lazy MCP servers on demand, and executes proxied calls.
  */
-export type ParentToolService = Pick<Context.Tag.Service<typeof ToolService>, "listTools" | "execute">;
+export type ParentToolService = Pick<
+  Context.Tag.Service<typeof ToolService>,
+  "listTools" | "execute" | "listLazyMCPServers" | "hydrateLazyMCPServer"
+>;
 
 /**
  * Cross-cutting inheritance (2026-07-23): the parent's judgment + safety rails a
@@ -392,6 +401,11 @@ export const startSubAgentTask = (
         ? { role: t.role, instructions: t.instructions, tone: t.tone }
         : undefined;
 
+    // Developer tool policy (`withDynamicSubAgents({ tools })`), extended for
+    // MCP server patterns (`<server>` / `<server>/*`). Computed ahead of lazy
+    // hydration so denied MCP servers are never connected.
+    const policyGate = mcpAwarePolicyGate(toolPolicyGate(subAgentToolPolicy), subAgentToolPolicy);
+
     // ── Collect parent's MCP tool definitions for proxy ──
     // List the parent's already-connected tools and register proxy handlers
     // that route calls through the parent's ToolService (no duplicate Docker).
@@ -404,28 +418,86 @@ export const startSubAgentTask = (
     let childToolNamesKnown = mcpServers.length === 0;
     let parentListedDefs: ReadonlyArray<ParentMcpToolDef> = [];
     const parentToolService = getParentToolService();
-    if (parentToolService && (mcpServers.length > 0 || parentToolSurface !== undefined)) {
+    const applyListedTools = (defs: ReadonlyArray<ParentMcpToolDef>): void => {
+      parentListedDefs = defs;
+      parentMcpToolDefs = defs.filter(
+        (m) =>
+          (m.source === "mcp" || m.name?.includes("/")) &&
+          parentAllowsMcpTool(m.name, parentToolSurface),
+      );
+      if (parentToolSurface !== undefined) {
+        parentOwnToolDefs = inheritableParentTools(defs, parentToolSurface);
+      }
+    };
+    if (
+      parentToolService &&
+      (mcpServers.length > 0 ||
+        parentToolSurface !== undefined ||
+        parentToolService.listLazyMCPServers !== undefined)
+    ) {
       const listed = yield* Effect.either(parentToolService.listTools());
       if (listed._tag === "Right") {
-        parentListedDefs = listed.right;
-        parentMcpToolDefs = listed.right.filter(
-          (m) => m.source === "mcp" || m.name?.includes("/"),
-        );
-        if (parentToolSurface !== undefined) {
-          parentOwnToolDefs = inheritableParentTools(listed.right, parentToolSurface);
-        }
+        applyListedTools(listed.right);
         childToolNamesKnown = true;
+
+        // Auto-hydrate registered lazy MCP servers referenced in `t.tools`,
+        // strictly within parent allowedTools and subAgentToolPolicy ceilings.
+        if (
+          t.tools !== undefined &&
+          t.tools.length > 0 &&
+          parentToolService.listLazyMCPServers !== undefined &&
+          parentToolService.hydrateLazyMCPServer !== undefined
+        ) {
+          const lazyListed = yield* Effect.either(parentToolService.listLazyMCPServers());
+          if (lazyListed._tag === "Right" && lazyListed.right.length > 0) {
+            const loadedServers = new Set<string>();
+            for (const def of parentMcpToolDefs) {
+              const slash = def.name.indexOf("/");
+              if (slash > 0) loadedServers.add(def.name.slice(0, slash));
+            }
+            const currentUniverse = subAgentToolUniverse([
+              ...parentMcpToolDefs.map((m) => m.name),
+              ...parentOwnToolDefs.map((m) => m.name),
+            ]);
+            const toHydrate = matchLazyMCPServers(
+              t.tools,
+              lazyListed.right,
+              loadedServers,
+              currentUniverse,
+            ).filter((m) =>
+              m.isServerScope
+                ? parentAllowsMcpServer(m.serverName, parentToolSurface) &&
+                  policyAllowsMcpServer(m.serverName, subAgentToolPolicy)
+                : m.explicitToolNames.some(
+                    (tn) =>
+                      parentAllowsMcpTool(tn, parentToolSurface) &&
+                      (policyGate === undefined || policyGate(tn)),
+                  ),
+            );
+            let hydratedAny = false;
+            for (const match of toHydrate) {
+              const res = yield* Effect.either(
+                parentToolService.hydrateLazyMCPServer(match.serverName, {
+                  agentId,
+                  sessionId: `sub-${t.name}`,
+                }),
+              );
+              if (res._tag === "Right") hydratedAny = true;
+            }
+            if (hydratedAny) {
+              const refreshed = yield* Effect.either(parentToolService.listTools());
+              if (refreshed._tag === "Right") applyListedTools(refreshed.right);
+            }
+          }
+        }
       }
       // Left ⇒ parent tools unavailable — sub-agent gets built-ins only.
     }
     const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
 
-    // Developer tool policy (`withDynamicSubAgents({ tools })`) plus tool
-    // access (`tools.access`, tightened by the spawn call): `undefined`
-    // when neither is set, and then every `permits` call below is true, so the
-    // default path is unchanged. A denied tool is not registered in the child
-    // at all (a proxied MCP tool would otherwise join its allowlist).
-    const policyGate = toolPolicyGate(subAgentToolPolicy);
+    // Tool access (`tools.access`, tightened by the spawn call) combined with
+    // `policyGate`: `undefined` when neither restricts. A denied tool is not
+    // registered in the child at all.
     const access = tightenAccess(subAgentToolPolicy?.access, t.access);
     const readOnlyGate = accessGate(access, parentListedDefs);
     const gate = allOf(policyGate, readOnlyGate);
