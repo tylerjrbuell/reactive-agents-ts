@@ -33,7 +33,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { getFileRoot, isSecretPathReal, isWithinRoot, realpathOfNearestAncestor } from "./file-root.js";
+import { getFileRoot, isSecretPath, isSecretPathReal, isWithinRoot, realpathOfNearestAncestor } from "./file-root.js";
 
 /** Access a root grants: `read` (read-only) or `read-write`. */
 export type RootAccess = "read" | "read-write";
@@ -185,16 +185,32 @@ export async function checkPathAccess(
   const resolved = home ?? (path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(primary, raw));
 
   const lexical = containingRoot(roots, resolved);
-  if (lexical === undefined) return { ok: false, reason: "outside", path: resolved, homeExpanded };
+  const realTarget = await realpathOfNearestAncestor(resolved);
+  const realRoots = await Promise.all(
+    roots.map(async (r) => ({ path: await realpathOfNearestAncestor(r.path), access: r.access })),
+  );
+
+  if (lexical === undefined) {
+    // Symlinked root alias (e.g. `/tmp` -> `/private/tmp`, `/var/folders` ->
+    // `/private/var/folders`): canonicalize both sides before refusing.
+    const real = containingRoot(realRoots, realTarget);
+    if (real === undefined) {
+      return { ok: false, reason: "outside", path: resolved, homeExpanded };
+    }
+    if (isSecretPath(real.path, resolved) || (await isSecretPathReal(real.path, realTarget))) {
+      return { ok: false, reason: "secret", path: realTarget, homeExpanded, root: real };
+    }
+    if (intent === "write" && real.access !== "read-write") {
+      return { ok: false, reason: "read-only", path: realTarget, homeExpanded, root: real };
+    }
+    return { ok: true, path: realTarget, root: real };
+  }
+
   // Same order as before additional roots existed: credential refusal first.
   if (await isSecretPathReal(lexical.path, resolved)) {
     return { ok: false, reason: "secret", path: resolved, homeExpanded, root: lexical };
   }
 
-  const realTarget = await realpathOfNearestAncestor(resolved);
-  const realRoots = await Promise.all(
-    roots.map(async (r) => ({ path: await realpathOfNearestAncestor(r.path), access: r.access })),
-  );
   const real = containingRoot(realRoots, realTarget);
   if (real === undefined) return { ok: false, reason: "symlink-escape", path: resolved, homeExpanded, root: lexical };
 

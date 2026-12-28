@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { Effect, Layer } from "effect";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openDatabase } from "../db/schema.js";
@@ -9,7 +9,14 @@ import { ChatSessionService } from "../services/chat-session-service.js";
 import { CortexIngestService } from "../services/ingest-service.js";
 import { CortexStoreServiceLive } from "../services/store-service.js";
 import { CortexRunnerService, makeCortexRunnerServiceLive } from "../services/runner-service.js";
-import { SCRATCH_DIR_NAME, resolveSessionScratchDir } from "../services/session-scratch-dir.js";
+import {
+  RAX_SCRATCH_DIR_NAME,
+  SCRATCH_DIR_NAME,
+  defaultScratchBaseDir,
+  resolveSessionScratchDir,
+} from "../services/session-scratch-dir.js";
+import { trustRouter } from "../api/trust.js";
+import type { CortexOpDeps } from "../ops/types.js";
 
 const tempRoots: string[] = [];
 
@@ -27,8 +34,8 @@ afterEach(() => {
 });
 
 describe("ChatSessionService scratch workspace wiring", () => {
-  it("injects one scratch root for unattached tool sessions, keeps agent_config clean, and deletes on deleteSession", async () => {
-    const dataDir = makeTempDir();
+  it("defaults to <realTmpdir>/rax-scratch/<safeId> (leaving <dataDir>/scratch untouched), keeps agent_config clean, and deletes idempotently", async () => {
+    const dataDir = makeTempDir("cortex-data-dir-");
     const db = openDatabase(":memory:");
     const svc = new ChatSessionService(db, { dataDir });
 
@@ -44,11 +51,15 @@ describe("ChatSessionService scratch workspace wiring", () => {
     // Build agent session via a single test turn.
     await svc.chat(sessionId, "ping");
 
-    const scratch = resolveSessionScratchDir(dataDir, sessionId);
+    const defaultBase = defaultScratchBaseDir();
+    expect(defaultBase).toBe(join(realpathSync(tmpdir()), RAX_SCRATCH_DIR_NAME));
+    const scratch = resolveSessionScratchDir(defaultBase, sessionId);
     expect(scratch.ok).toBe(true);
     if (!scratch.ok) return;
 
     expect(existsSync(scratch.dir)).toBe(true);
+    // Legacy <dataDir>/scratch must remain completely untouched.
+    expect(existsSync(join(dataDir, SCRATCH_DIR_NAME))).toBe(false);
     if (process.platform !== "win32") {
       expect(statSync(scratch.dir).mode & 0o777).toBe(0o700);
     }
@@ -59,7 +70,7 @@ describe("ChatSessionService scratch workspace wiring", () => {
     expect(row!.agentConfig.workspace).toBeUndefined();
     const serialized = JSON.stringify(row!.agentConfig);
     expect(serialized).not.toContain(scratch.dir);
-    expect(serialized).not.toContain(SCRATCH_DIR_NAME);
+    expect(serialized).not.toContain(RAX_SCRATCH_DIR_NAME);
 
     // UI/session config stays honest (no scratch path injected into stored config).
     expect(svc.sessionConfig(sessionId)?.workspace).toBeUndefined();
@@ -77,23 +88,114 @@ describe("ChatSessionService scratch workspace wiring", () => {
     db.close();
   });
 
+  it("routes relative file-write and file-read into <scratchBaseDir>/<safeId> with <dataDir>/scratch untouched", async () => {
+    const dataDir = makeTempDir("cortex-data-dir-");
+    const scratchBaseDir = join(makeTempDir("cortex-scratch-base-"), RAX_SCRATCH_DIR_NAME);
+    const db = openDatabase(":memory:");
+    const svc = new ChatSessionService(db, { dataDir, scratchBaseDir });
+
+    const sessionId = await svc.createSession({
+      name: "relative-io",
+      agentConfig: {
+        provider: "test",
+        toolPosture: "auto",
+        tools: ["file-write", "file-read"],
+        durableRuns: { enabled: false },
+        testScenario: [
+          { toolCall: { name: "file-write", args: { path: "note.txt", content: "scratch-roundtrip-ok" } } },
+          { toolCall: { name: "file-read", args: { path: "note.txt" } } },
+          { text: "Wrote and read note.txt successfully." },
+        ],
+      },
+    });
+
+    const result = await svc.chat(sessionId, "Write note.txt and read it back");
+    expect(result.reply).toContain("note.txt");
+
+    const scratch = resolveSessionScratchDir(scratchBaseDir, sessionId);
+    expect(scratch.ok).toBe(true);
+    if (!scratch.ok) return;
+
+    expect(existsSync(join(scratch.dir, "note.txt"))).toBe(true);
+    expect(readFileSync(join(scratch.dir, "note.txt"), "utf8")).toBe("scratch-roundtrip-ok");
+    expect(existsSync(join(dataDir, SCRATCH_DIR_NAME))).toBe(false);
+
+    await svc.deleteSession(sessionId);
+    await svc.disposeAll();
+    db.close();
+  });
+
+  it("lazily re-creates the session scratch dir on a resumed turn if OS pruned /tmp between turns", async () => {
+    const scratchBaseDir = join(makeTempDir("cortex-lazy-resume-"), RAX_SCRATCH_DIR_NAME);
+    const db = openDatabase(":memory:");
+    const svc = new ChatSessionService(db, { scratchBaseDir });
+
+    const sessionId = await svc.createSession({
+      name: "lazy-resume",
+      agentConfig: {
+        provider: "test",
+        toolPosture: "auto",
+        tools: ["file-write", "file-read"],
+        durableRuns: { enabled: false },
+        testScenario: [
+          { text: "Turn 1 complete." },
+          { toolCall: { name: "file-write", args: { path: "resumed.txt", content: "recreated" } } },
+          { text: "Turn 2 wrote resumed.txt." },
+        ],
+      },
+    });
+
+    // Turn 1 builds and caches the session and creates its scratch dir.
+    await svc.chat(sessionId, "hello turn 1");
+    const scratch = resolveSessionScratchDir(scratchBaseDir, sessionId);
+    expect(scratch.ok).toBe(true);
+    if (!scratch.ok) return;
+    expect(existsSync(scratch.dir)).toBe(true);
+
+    // Simulate OS /tmp pruning removing the directory while the session stays cached.
+    rmSync(scratch.dir, { recursive: true, force: true });
+    expect(existsSync(scratch.dir)).toBe(false);
+
+    // Turn 2 lazily re-creates the scratch dir with 0o700 and executes file-write inside it.
+    await svc.chat(sessionId, "write resumed.txt on turn 2");
+    expect(existsSync(scratch.dir)).toBe(true);
+    if (process.platform !== "win32") {
+      expect(statSync(scratch.dir).mode & 0o777).toBe(0o700);
+    }
+    expect(readFileSync(join(scratch.dir, "resumed.txt"), "utf8")).toBe("recreated");
+
+    await svc.deleteSession(sessionId);
+    await svc.disposeAll();
+    db.close();
+  });
+
   it("preserves explicit workspace and explicit terminalShellOptions.cwd without creating a scratch dir", async () => {
     const dataDir = makeTempDir();
+    const scratchBaseDir = join(makeTempDir("cortex-scratch-base-"), RAX_SCRATCH_DIR_NAME);
     const explicitWs = makeTempDir("cortex-explicit-ws-");
     const explicitCwd = makeTempDir("cortex-explicit-cwd-");
     const db = openDatabase(":memory:");
-    const svc = new ChatSessionService(db, { dataDir });
+    const svc = new ChatSessionService(db, { dataDir, scratchBaseDir });
 
     const wsSession = await svc.createSession({
       name: "with-ws",
       agentConfig: {
         provider: "test",
-        tools: ["file-read"],
+        toolPosture: "auto",
+        tools: ["file-write", "file-read"],
         workspace: explicitWs,
+        durableRuns: { enabled: false },
+        testScenario: [
+          { toolCall: { name: "file-write", args: { path: "attached.txt", content: "in-workspace" } } },
+          { text: "Wrote attached.txt." },
+        ],
       },
     });
-    await svc.chat(wsSession, "ping");
-    expect(existsSync(join(dataDir, SCRATCH_DIR_NAME, wsSession))).toBe(false);
+    await svc.chat(wsSession, "write attached.txt");
+    expect(existsSync(join(explicitWs, "attached.txt"))).toBe(true);
+    expect(readFileSync(join(explicitWs, "attached.txt"), "utf8")).toBe("in-workspace");
+    expect(existsSync(join(scratchBaseDir, wsSession))).toBe(false);
+    expect(existsSync(join(dataDir, SCRATCH_DIR_NAME))).toBe(false);
     expect(getChatSession(db, wsSession)!.agentConfig.workspace).toBe(explicitWs);
 
     const cwdSession = await svc.createSession({
@@ -106,17 +208,82 @@ describe("ChatSessionService scratch workspace wiring", () => {
       },
     });
     await svc.chat(cwdSession, "ping");
-    expect(existsSync(join(dataDir, SCRATCH_DIR_NAME, cwdSession))).toBe(false);
+    expect(existsSync(join(scratchBaseDir, cwdSession))).toBe(false);
+    expect(existsSync(join(dataDir, SCRATCH_DIR_NAME))).toBe(false);
     expect(getChatSession(db, cwdSession)!.agentConfig.workspace).toBeUndefined();
 
+    await svc.disposeAll();
+    db.close();
+  });
+
+  it("isolates workspace trust grants across per-session scratch dirs and keeps unattached sessions free of workspace trust prompts", async () => {
+    const scratchBaseDir = join(makeTempDir("cortex-trust-iso-"), RAX_SCRATCH_DIR_NAME);
+    const db = openDatabase(":memory:");
+    const svc = new ChatSessionService(db, { scratchBaseDir });
+    const app = trustRouter({ db } as unknown as CortexOpDeps);
+
+    const sessionA = await svc.createSession({
+      name: "session-a",
+      agentConfig: { provider: "test", tools: ["file-read"] },
+    });
+    const sessionB = await svc.createSession({
+      name: "session-b",
+      agentConfig: { provider: "test", tools: ["file-read"] },
+    });
+
+    await svc.chat(sessionA, "ping A");
+    await svc.chat(sessionB, "ping B");
+
+    // Neither unattached session persists a workspace path, so workspace-trust UI never prompts for scratch dirs.
+    expect(getChatSession(db, sessionA)!.agentConfig.workspace).toBeUndefined();
+    expect(getChatSession(db, sessionB)!.agentConfig.workspace).toBeUndefined();
+
+    const scratchA = resolveSessionScratchDir(scratchBaseDir, sessionA);
+    const scratchB = resolveSessionScratchDir(scratchBaseDir, sessionB);
+    expect(scratchA.ok && scratchB.ok).toBe(true);
+    if (!scratchA.ok || !scratchB.ok) return;
+
+    // Granting workspace trust on session A's scratch dir must NOT authorize session B's scratch dir.
+    const grantRes = (await app
+      .handle(
+        new Request("http://localhost/api/trust/workspaces", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: scratchA.dir }),
+        }),
+      )
+      .then((r) => r.json())) as { status: { trusted: boolean } };
+    expect(grantRes.status.trusted).toBe(true);
+
+    const checkA = (await app
+      .handle(
+        new Request(
+          `http://localhost/api/trust/workspaces/check?path=${encodeURIComponent(scratchA.dir)}`,
+        ),
+      )
+      .then((r) => r.json())) as { trusted: boolean };
+    const checkB = (await app
+      .handle(
+        new Request(
+          `http://localhost/api/trust/workspaces/check?path=${encodeURIComponent(scratchB.dir)}`,
+        ),
+      )
+      .then((r) => r.json())) as { trusted: boolean };
+
+    expect(checkA.trusted).toBe(true);
+    expect(checkB.trusted).toBe(false);
+
+    await svc.deleteSession(sessionA);
+    await svc.deleteSession(sessionB);
     await svc.disposeAll();
     db.close();
   });
 });
 
 describe("CortexRunnerService desk run scratch workspace wiring", () => {
-  it("injects a per-run scratch root for unattached desk runs without persisting it into launchParamsJson", async () => {
-    const dataDir = makeTempDir();
+  it("injects a per-run scratch root for unattached desk runs without persisting it into launchParamsJson or touching <dataDir>/scratch", async () => {
+    const dataDir = makeTempDir("cortex-runner-data-");
+    const scratchBaseDir = join(makeTempDir("cortex-runner-scratch-"), RAX_SCRATCH_DIR_NAME);
     const db = openDatabase(":memory:");
     const storeLayer = CortexStoreServiceLive(db);
     const ingestLayer = Layer.succeed(CortexIngestService, {
@@ -125,7 +292,7 @@ describe("CortexRunnerService desk run scratch workspace wiring", () => {
       getRunEvents: () => Effect.succeed([]),
     } as unknown as CortexIngestService["Type"]);
 
-    const runnerLayer = makeCortexRunnerServiceLive({ db, dataDir }).pipe(
+    const runnerLayer = makeCortexRunnerServiceLive({ db, dataDir, scratchBaseDir }).pipe(
       Layer.provide(Layer.merge(storeLayer, ingestLayer)),
     );
 
@@ -141,12 +308,11 @@ describe("CortexRunnerService desk run scratch workspace wiring", () => {
       ).pipe(Effect.provide(runnerLayer)),
     );
 
-    const scratch = resolveSessionScratchDir(dataDir, runId);
+    const scratch = resolveSessionScratchDir(scratchBaseDir, runId);
     expect(scratch.ok).toBe(true);
     if (!scratch.ok) return;
 
-    // The run is short-lived: its scratch directory is created at start and removed when it settles,
-    // so only the settled state is deterministic (`desk run scratch cleanup` below pins the removal).
+    expect(existsSync(join(dataDir, SCRATCH_DIR_NAME))).toBe(false);
 
     const row = db
       .query<{ launch_params_json: string | null }, [string]>(

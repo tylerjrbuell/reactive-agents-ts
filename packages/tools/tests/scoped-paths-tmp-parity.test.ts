@@ -1,0 +1,209 @@
+// Run: bun run repo test packages/tools/tests/scoped-paths-tmp-parity.test.ts
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { Effect } from "effect";
+import { existsSync, realpathSync } from "node:fs";
+import * as fs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import * as path from "node:path";
+
+import {
+  confinePath,
+  fileEditTool,
+  fileReadHandler,
+  fileReadTool,
+  fileWriteHandler,
+  fileWriteTool,
+  listDirectoryTool,
+  withFileRoot,
+} from "../src/skills/file-operations.js";
+import { grepTool } from "../src/skills/grep.js";
+import { checkPathAccess } from "../src/skills/path-policy.js";
+import { checkShellPaths, isTmpScratchPath } from "../src/skills/shell-path-guard.js";
+
+let base: string;
+let realRoot: string;
+let aliasRoot: string;
+let outsideDir: string;
+
+beforeAll(async () => {
+  base = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), "scoped-paths-parity-")));
+  realRoot = path.join(base, "real-root");
+  aliasRoot = path.join(base, "alias-root");
+  outsideDir = path.join(base, "outside");
+  await fs.mkdir(realRoot, { recursive: true });
+  await fs.mkdir(outsideDir, { recursive: true });
+  await fs.writeFile(path.join(outsideDir, "secret.txt"), "outside\n");
+  await fs.symlink(realRoot, aliasRoot);
+  await fs.symlink(outsideDir, path.join(realRoot, "escape-link"));
+});
+
+afterAll(() => fs.rm(base, { recursive: true, force: true }).catch(() => {}));
+
+describe("out-of-scope absolute path rejection + repair hint", () => {
+  it("refuses /home/user/crypto_price_report_2026-12-28.md with actionable relative retry hint", async () => {
+    const target = "/home/user/crypto_price_report_2026-12-28.md";
+    const err = await withFileRoot(realRoot, () =>
+      Effect.runPromise(
+        Effect.flip(fileWriteHandler({ path: target, content: "# Crypto Report\n" })),
+      ),
+    );
+
+    expect(err.message).toContain("Path traversal");
+    expect(err.message).toContain("Out-of-scope absolute path");
+    expect(err.message).toContain(realRoot);
+    expect(err.message).toContain("Use a relative path");
+    expect(err.message).toContain('"crypto_price_report_2026-12-28.md"');
+    expect(err.message).toContain('"./crypto_price_report_2026-12-28.md"');
+    expect(existsSync(path.join(realRoot, "crypto_price_report_2026-12-28.md"))).toBe(false);
+  }, 15000);
+
+  it("still denies .. traversal, symlink escape, and /etc/passwd", async () => {
+    const dotDot = await withFileRoot(realRoot, () =>
+      Effect.runPromise(Effect.flip(fileReadHandler({ path: "../../etc/passwd" }))),
+    );
+    expect(dotDot.message).toContain("Path traversal");
+    expect(dotDot.message).not.toContain("Out-of-scope absolute path");
+
+    const symEscape = await withFileRoot(realRoot, () =>
+      Effect.runPromise(Effect.flip(fileReadHandler({ path: "escape-link/secret.txt" }))),
+    );
+    expect(symEscape.message).toContain("Path traversal");
+    expect(symEscape.message).toContain("symbolic link");
+
+    const etcPasswd = await withFileRoot(realRoot, () =>
+      Effect.runPromise(Effect.flip(fileReadHandler({ path: "/etc/passwd" }))),
+    );
+    expect(etcPasswd.message).toContain("Path traversal");
+    expect(etcPasswd.message).toContain(realRoot);
+  }, 15000);
+});
+
+describe("symlink-safe root and ancestor canonicalization", () => {
+  it("allows an alias-root path when the configured root is canonical (even for non-existent nested writes)", async () => {
+    const aliasFile = path.join(aliasRoot, "nested", "report.md");
+    const canonicalFile = path.join(realRoot, "nested", "report.md");
+
+    const decision = await checkPathAccess(aliasFile, "write", [
+      { path: realRoot, access: "read-write" },
+    ]);
+    expect(decision.ok).toBe(true);
+    if (decision.ok) {
+      expect(decision.path).toBe(canonicalFile);
+    }
+
+    const written = await withFileRoot(realRoot, () =>
+      Effect.runPromise(fileWriteHandler({ path: aliasFile, content: "canonicalized\n" })),
+    );
+    expect(written).toEqual({
+      written: true,
+      path: canonicalFile,
+      resolvedPath: canonicalFile,
+    });
+    expect(await fs.readFile(canonicalFile, "utf-8")).toBe("canonicalized\n");
+  }, 15000);
+
+  it("allows a canonical path when the configured root is a symlink alias", async () => {
+    const canonicalFile = path.join(realRoot, "from-alias-root.md");
+    const decision = await checkPathAccess(canonicalFile, "write", [
+      { path: aliasRoot, access: "read-write" },
+    ]);
+    expect(decision.ok).toBe(true);
+    if (decision.ok) {
+      expect(decision.path).toBe(canonicalFile);
+    }
+  }, 15000);
+
+  it("still blocks read-only writes, secrets, and symlink escapes accessed via a root alias", async () => {
+    const ro = await checkPathAccess(path.join(aliasRoot, "blocked.md"), "write", [
+      { path: realRoot, access: "read" },
+    ]);
+    expect(ro.ok).toBe(false);
+    if (!ro.ok) expect(ro.reason).toBe("read-only");
+
+    const secret = await checkPathAccess(path.join(aliasRoot, ".env"), "read", [
+      { path: realRoot, access: "read-write" },
+    ]);
+    expect(secret.ok).toBe(false);
+    if (!secret.ok) expect(secret.reason).toBe("secret");
+
+    const escape = await checkPathAccess(path.join(aliasRoot, "escape-link", "secret.txt"), "read", [
+      { path: realRoot, access: "read-write" },
+    ]);
+    expect(escape.ok).toBe(false);
+  }, 15000);
+});
+
+describe("file-write additive resolvedPath and relative-first descriptions", () => {
+  it("returns additive resolvedPath alongside path on relative file-write", async () => {
+    const result = await withFileRoot(realRoot, () =>
+      Effect.runPromise(
+        fileWriteHandler({
+          path: "crypto_price_report_2026-12-28.md",
+          content: "# BTC & ETH\n",
+        }),
+      ),
+    );
+    const expected = path.join(realRoot, "crypto_price_report_2026-12-28.md");
+    expect(result).toEqual({
+      written: true,
+      path: expected,
+      resolvedPath: expected,
+    });
+    expect(await fs.readFile(expected, "utf-8")).toBe("# BTC & ETH\n");
+  }, 15000);
+
+  it("all five workspace file tools advertise a compact relative-first path preference", () => {
+    for (const def of [fileWriteTool, fileReadTool, fileEditTool, listDirectoryTool, grepTool]) {
+      const desc = def.parameters.find((p) => p.name === "path")?.description ?? "";
+      expect(desc).toMatch(/prefer a relative path/i);
+    }
+  });
+});
+
+describe("shell-path-guard tmpdir and rax-scratch parity", () => {
+  const realTmp = realpathSync(tmpdir());
+
+  it("accepts /private/tmp and realpath(os.tmpdir()) rax-scratch paths while blocking escapes and secrets", () => {
+    expect(isTmpScratchPath("/tmp/rax-scratch/session-1/report.md")).toBe(true);
+    expect(isTmpScratchPath("/private/tmp/rax-scratch/session-1/report.md")).toBe(true);
+    expect(isTmpScratchPath(path.join(realTmp, "rax-scratch", "session-1", "report.md"))).toBe(true);
+
+    expect(isTmpScratchPath("/private/tmp")).toBe(false);
+    expect(isTmpScratchPath("/private/tmp/../etc/passwd")).toBe(false);
+    expect(isTmpScratchPath("/private/tmp/rax-scratch/session-1/.env")).toBe(false);
+    expect(isTmpScratchPath(path.join(realTmp, "rax-scratch", "session-1", ".ssh", "id_rsa"))).toBe(false);
+  });
+
+  it("allows reading and redirecting into /private/tmp/rax-scratch and realpath(tmpdir)/rax-scratch", () => {
+    const privPath = "/private/tmp/rax-scratch/s1/report.md";
+    const realTmpPath = path.join(realTmp, "rax-scratch", "s1", "report.md");
+
+    const v1 = checkShellPaths(`cat ${privPath}`, `cat ${privPath}`, realRoot);
+    expect(v1.ok).toBe(true);
+
+    const v2 = checkShellPaths(`cat ${realTmpPath}`, `cat ${realTmpPath}`, realRoot);
+    expect(v2.ok).toBe(true);
+
+    const v3 = checkShellPaths(`echo hi > ${privPath}`, `echo hi > ${privPath}`, realRoot);
+    expect(v3.ok).toBe(true);
+
+    // Unrelated /private/tmp files not created earlier in the command stay confined.
+    const denied = checkShellPaths(
+      "cat /private/tmp/unrelated-secret.txt",
+      "cat /private/tmp/unrelated-secret.txt",
+      realRoot,
+    );
+    expect(denied.ok).toBe(false);
+  });
+
+  it("confinePath still refuses /home/user/report.md with out-of-scope absolute path hint", async () => {
+    const err = await withFileRoot(realRoot, () =>
+      confinePath("/home/user/report.md", "write").then(
+        () => "",
+        (e: unknown) => (typeof e === "object" && e !== null && "message" in e ? String(e.message) : String(e)),
+      ),
+    );
+    expect(err).toContain("Out-of-scope absolute path");
+    expect(err).toContain('"report.md"');
+  }, 15000);
+});
