@@ -288,7 +288,7 @@ export function runStallDeliverableStep(
       const nudgeSignal = yield* injectSignal(state, {
         taskId: currentOptions.taskId ?? state.taskId,
         signalKind: "nudge",
-        origin: "runner.ts:875",
+        origin: "loop/runner-helpers/stall-deliverable.ts:required-tool-nudge",
         content: guidance,
         target: requiredToolTarget(missingRequiredByCount),
         field: "errorRecovery",
@@ -334,7 +334,7 @@ export function runStallDeliverableStep(
       const recoverySignal = yield* injectSignal(state, {
         taskId: currentOptions.taskId ?? state.taskId,
         signalKind: "redirect",
-        origin: "runner.ts:897",
+        origin: "loop/runner-helpers/stall-deliverable.ts:recovery-steering",
         content: guidance,
         target: toolRecoveryTarget(decision),
         field: "toolRecovery",

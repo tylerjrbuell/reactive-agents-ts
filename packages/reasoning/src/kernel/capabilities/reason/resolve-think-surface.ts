@@ -26,6 +26,7 @@ import { liveToolCatalog } from "../act/live-tool-catalog.js";
 import { dynamicAllowedFromLoadedMcp, loadedMcpPatterns } from "../act/allowed-tools-match.js";
 import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
+import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
@@ -294,6 +295,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       allocator: {
         budget: resolveToolSchemaBudget(h, profile),
         tier: profile.tier,
+        ...(resolveEffectiveNumCtx(profile) !== undefined ? { maxContextTokens: resolveEffectiveNumCtx(profile) } : {}),
         cost: schemaCostFor({
           tokenizerFamily: resolveModelCapability(input.providerName ?? "", input.modelId ?? "").tokenizerFamily,
           nativeFC: context.toolCallingDriver.mode === "native-fc",

@@ -25,6 +25,16 @@ import type { RunAssessment } from "./assess.js";
 import { isMetaTool } from "./progress-arbiter.js";
 import { transitionState, type KernelInput, type KernelState } from "../state/kernel-state.js";
 
+declare module "../state/kernel-state.js" {
+  interface KernelMeta {
+    /** Consecutive refused-only act passes whose stall hold was granted (capped at MAX_CONSECUTIVE_REFUSED_STALL_HOLDS). */
+    readonly consecutiveRefusedStallHolds?: number;
+  }
+}
+
+/** Maximum consecutive refused-only act passes that may hold the stall counter. */
+export const MAX_CONSECUTIVE_REFUSED_STALL_HOLDS = 2;
+
 /**
  * ABLATION SEAM (2026-07-26). The evidence-delta reset is opt-in behind the
  * long-horizon profile by design (see LIFT-GATE DISCIPLINE above) — promoting it
@@ -113,7 +123,12 @@ export function resetResumedStreaks(state: KernelState, input: Pick<KernelInput,
  */
 export function restartDistressStreaks(scope: { state: KernelState; consecutiveStalled: number }): void {
   scope.consecutiveStalled = 0;
-  scope.state = transitionState(scope.state, { consecutiveLowDeltaCount: 0 });
+  scope.state = transitionState(scope.state, {
+    consecutiveLowDeltaCount: 0,
+    ...(scope.state.meta.consecutiveRefusedStallHolds !== undefined
+      ? { meta: { ...scope.state.meta, consecutiveRefusedStallHolds: 0 } }
+      : {}),
+  });
 }
 
 /**
@@ -196,11 +211,34 @@ export function nextStalledCount(
   assessment: RunAssessment | undefined,
   metaOnly = false,
   refusedOnly = false,
+  refusedHoldStreak = 0,
 ): number {
   const evidenceProgress = assessmentShowsEvidenceProgress(horizonActive, assessment);
   if (artifactDelta > 0 || evidenceProgress) return 0;
-  if (refusedOnly) return Math.max(0, prev - 1);
+  if (refusedOnly && refusedHoldStreak < MAX_CONSECUTIVE_REFUSED_STALL_HOLDS) return Math.max(0, prev - 1);
   return metaOnly ? prev : prev + 1;
+}
+
+/**
+ * Advance the consecutive refused-only stall-hold streak. Resets on new
+ * artifacts/evidence or a non-exempt executed tool; holds across the think
+ * sub-pass (`actingPending`) and meta-only passes so alternating
+ * refused/meta passes cannot bypass {@link MAX_CONSECUTIVE_REFUSED_STALL_HOLDS}.
+ */
+export function nextRefusedStallHoldStreak(args: {
+  readonly prev: number;
+  readonly artifactDelta: number;
+  readonly horizonActive: boolean;
+  readonly assessment: RunAssessment | undefined;
+  readonly metaOnly: boolean;
+  readonly refusedOnly: boolean;
+  readonly actingPending: boolean;
+  readonly executedToolsCount: number;
+}): number {
+  if (args.artifactDelta > 0 || assessmentShowsEvidenceProgress(args.horizonActive, args.assessment)) return 0;
+  if (args.refusedOnly) return args.prev + 1;
+  if (args.actingPending || args.metaOnly) return args.prev;
+  return args.executedToolsCount > 0 ? 0 : args.prev;
 }
 
 /**

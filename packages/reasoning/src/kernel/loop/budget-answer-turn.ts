@@ -151,7 +151,11 @@ export function toolWorkSettled(state: KernelState, input: KernelInput): Deliver
   if (collectValidatedObservations(state).length === 0) return undefined; // no evidence to answer from
   const judged = assembleDeliverable(state);
   // Work left: the call keeps its tools.
-  if (openWork(state, input, deliverableToContent(judged)).length > 0) return undefined;
+  const items = openWork(state, input, deliverableToContent(judged));
+  const blocking = answerTurnReaskDue(state.steps)
+    ? items.filter((w) => w.source !== "refused-answer-turn")
+    : items;
+  if (blocking.length > 0) return undefined;
   return judged;
 }
 

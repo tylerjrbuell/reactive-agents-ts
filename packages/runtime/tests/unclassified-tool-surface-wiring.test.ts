@@ -113,13 +113,14 @@ describe("the runtime feeds the kernel enough to resolve an unclassified surface
     expect(visible).toContain("file-write");
 
     // Still a surface: no prune here, but every candidate carries an
-    // allocator decision, the task-named tool and the builtin floor ship full,
+    // allocator decision, the task-named tool and the builtin floor ship
+    // compact on mid tier (<=32_768 ctx, which provider="test" resolves to),
     // and the spend is billed against the default budget.
     expect(allocation?.mode).toBe("auto");
     expect(allocation?.budget).toBe(4000);
     const presentation = new Map((allocation?.entries ?? []).map((e) => [e.tool, e.presentation]));
-    expect(presentation.get("sql-query")).toBe("full");
-    expect(presentation.get("file-write")).toBe("full");
+    expect(presentation.get("sql-query")).toBe("compact");
+    expect(presentation.get("file-write")).toBe("compact");
     expect(presentation.has("geocode")).toBe(true);
     expect(allocation?.spent ?? 0).toBeGreaterThan(0);
   }, 20000);

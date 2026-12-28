@@ -29,6 +29,7 @@ import { isThinkGuardId, repetitionBackstopCalls, type GuardId, type IterationGu
 import { toolResultBudget } from "../attend/tool-formatting.js";
 import { FILE_WRITE_TOOLS, WORKSPACE_MUTATING_TOOLS, declaresWrite, isExecutionTool, isWorkspaceWrite } from "./workspace-writes.js";
 import { isRegisteredLazyMcpTool } from "./live-tool-catalog.js";
+import { compactRepeatDuplicateReplay, compactRepeatRefusal, countNonFailedTargetCalls, findRepeatedTarget, hasPriorGuardRefusal } from "./guard-repeat-helpers.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -432,7 +433,17 @@ function failedCallsOf(tc: ToolCallSpec, state: KernelState): FailedCalls {
  * identical call that ran; "every one failed" is said only when that is true,
  * else the failure count is named (some identical calls succeeded).
  */
-function failedResendRefusal(tc: ToolCallSpec, sends: number, failedSends: number, error: string | undefined, detail: Readonly<Record<string, unknown>>): GuardOutcome {
+function failedResendRefusal(
+  tc: ToolCallSpec,
+  state: KernelState,
+  sends: number,
+  failedSends: number,
+  error: string | undefined,
+  detail: Readonly<Record<string, unknown>>,
+): GuardOutcome {
+  if (hasPriorGuardRefusal(state.steps, tc, callSignature)) {
+    return compactRepeatRefusal(tc, "repetition_guard", { ...detail, failedResend: true });
+  }
   const outcome = failedSends >= sends ? "every one failed" : `${failedSends} of them failed`;
   const excerpt = (error ?? "").trim().replace(/\s+/g, " ");
   const quoted = excerpt === ""
@@ -566,6 +577,9 @@ function replayOutcome(
   prior: { readonly obs: ReasoningStep; readonly index: number },
   guard: string,
 ): GuardOutcome {
+  if (hasPriorGuardRefusal(state.steps, tc, callSignature)) {
+    return compactRepeatDuplicateReplay(tc, guard, DUPLICATE_REFUSAL_TAG);
+  }
   const priorObs = prior.obs;
   const priorIdx = prior.index;
   // Surface prior result with advisory — don't re-execute
@@ -689,7 +703,7 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   const actionCounts = buildActionToolCallCounts(state);
   const priorCallsOfSameTool = (actionCounts[tc.name] ?? 0) - failures.failed;
   if (failures.identicalFailed >= FAILED_RESEND_LIMIT) {
-    return failedResendRefusal(tc, failures.identicalRan, failures.identicalFailed, failures.lastIdenticalError, {
+    return failedResendRefusal(tc, state, failures.identicalRan, failures.identicalFailed, failures.lastIdenticalError, {
       priorCalls: priorCallsOfSameTool,
       identicalFailed: failures.identicalFailed,
     });
@@ -712,11 +726,20 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   const maxBatchSize = input.nextMovesPlanning?.maxBatchSize ?? 4;
   const defaultCeiling = isParallelBatchSafeTool(tc.name) ? maxBatchSize : 2;
   const threshold = Math.max(quantityLimit, defaultCeiling);
-  if (priorCallsOfSameTool < threshold) return { pass: true };
-
+  const target = targetSignature(tc.name, tc.arguments as Record<string, unknown> | undefined);
+  const priorTargetCalls =
+    target !== undefined
+      ? countNonFailedTargetCalls(ranActions(state.steps), state.steps, tc, target, targetSignature, isFailedObservation)
+      : undefined;
   // Distinct-target carve-out: a call to a new file/URL/resource is a new
   // unit of work, not repetition of the ceiling-triggering pattern.
-  if (hasDistinctTarget(tc, state)) return { pass: true };
+  if (priorTargetCalls === 0) return { pass: true };
+  const perTargetRead =
+    priorTargetCalls !== undefined &&
+    distinctArgumentsEligible(tc, input) &&
+    hasDistinctArguments(tc, state);
+  const priorCallsForThreshold = perTargetRead ? priorTargetCalls : priorCallsOfSameTool;
+  if (priorCallsForThreshold < threshold) return { pass: true };
 
   // FM-16 layer D-guard: don't force a stop while escalation (FM-17 layer 3)
   // hasn't exhausted its widened budget yet — the model may not have actually
@@ -757,8 +780,9 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   // The fraction counts iterations: a parallel-safe tool may batch maxBatchSize calls in each.
   const callsPerIteration = isParallelBatchSafeTool(tc.name) ? maxBatchSize : 1;
   const backstop = Math.max(threshold, repetitionBackstopCalls(input.harness, maxIterations, callsPerIteration));
+  const priorCallsForBackstop = perTargetRead ? priorTargetCalls : priorCallsOfSameTool;
   if (
-    priorCallsOfSameTool < backstop &&
+    priorCallsForBackstop < backstop &&
     !noNewInformation &&
     distinctArgumentsEligible(tc, input) &&
     hasDistinctArguments(tc, state)
@@ -825,7 +849,7 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   // Blocked while an identical call earlier FAILED (the tool also succeeded
   // enough times to hit the ceiling): say the call failed and quote its error.
   if (failures.identicalFailed > 0) {
-    return failedResendRefusal(tc, failures.identicalRan, failures.identicalFailed, failures.lastIdenticalError, {
+    return failedResendRefusal(tc, state, failures.identicalRan, failures.identicalFailed, failures.lastIdenticalError, {
       priorCalls: priorCallsOfSameTool,
       threshold,
       backstop,
@@ -867,57 +891,25 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   // target, how many of the tool's calls hit it, and the step where these
   // exact arguments ran; the leading count sentence keeps its shape (trace
   // attribution parses it).
-  const repeat = repeatedTarget(tc, state);
+  const repeat = findRepeatedTarget(ranActions(state.steps), tc, targetSignature, callSignature);
+  const detail = {
+    priorCalls: priorCallsOfSameTool,
+    threshold,
+    backstop,
+    noNewInformation,
+    ...(repeat === undefined ? {} : { target: repeat.label, targetCalls: repeat.targetCalls }),
+    ...(repeat?.identicalStep === undefined ? {} : { identicalStep: repeat.identicalStep }),
+  };
+  if (hasPriorGuardRefusal(state.steps, tc, callSignature)) {
+    return compactRepeatRefusal(tc, "repetition_guard", detail);
+  }
   const repeatNote = repeat === undefined
     ? " Stop repeating this tool."
     : ` ${repeat.targetCalls} of them were on ${repeat.label}${repeat.identicalStep === undefined ? "" : `, with these exact arguments at step ${repeat.identicalStep}`}. Stop repeating this call; a ${tc.name} call on a target it has not used yet still runs.`;
   const nudge = `⚠️ You have already called ${tc.name} ${priorCallsOfSameTool} times.${repeatNote}${yieldNote}${missingHint}${stallSuffix}`;
 
-  return {
-    pass: false,
-    guard: "repetition_guard",
-    observation: nudge,
-    // Trace data for the `guard-fired` event: what the count rule saw.
-    detail: {
-      priorCalls: priorCallsOfSameTool,
-      threshold,
-      backstop,
-      noNewInformation,
-      ...(repeat === undefined ? {} : { target: repeat.label, targetCalls: repeat.targetCalls }),
-      ...(repeat?.identicalStep === undefined ? {} : { identicalStep: repeat.identicalStep }),
-    },
-  };
+  return { pass: false, guard: "repetition_guard", observation: nudge, detail };
 };
-
-/** Longest target label a repetition refusal quotes. */
-const TARGET_LABEL_MAX = 80;
-
-/**
- * The target a refused repeat hit: its label (the `path` for `file-edit`, else
- * the target signature), how many ran calls of the tool hit it, and the
- * 1-based step of the latest ran call with identical canonical arguments.
- * Undefined for a call with no recognised target.
- */
-function repeatedTarget(
-  tc: ToolCallSpec,
-  state: KernelState,
-): { readonly label: string; readonly targetCalls: number; readonly identicalStep?: number } | undefined {
-  const args = tc.arguments as Record<string, unknown> | undefined;
-  const target = targetSignature(tc.name, args);
-  if (target === undefined) return undefined;
-  const sig = callSignature(tc.name, tc.arguments);
-  let targetCalls = 0;
-  let identicalStep: number | undefined;
-  for (const { step, index } of ranActions(state.steps)) {
-    const stepTc = step.metadata?.toolCall as { name?: string; arguments?: Record<string, unknown> } | undefined;
-    if (stepTc?.name !== tc.name || targetSignature(tc.name, stepTc.arguments) !== target) continue;
-    targetCalls++;
-    if (callSignature(stepTc.name, stepTc.arguments) === sig) identicalStep = index + 1;
-  }
-  const raw = tc.name === "file-edit" && typeof args?.path === "string" ? args.path : target;
-  const label = raw.length > TARGET_LABEL_MAX ? `${raw.slice(0, TARGET_LABEL_MAX)}…` : raw;
-  return identicalStep === undefined ? { label, targetCalls } : { label, targetCalls, identicalStep };
-}
 
 // ─── Default Pipeline ─────────────────────────────────────────────────────────
 

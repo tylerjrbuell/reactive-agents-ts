@@ -2150,6 +2150,41 @@
         ]
       },
       "status": "rejected"
+    },
+    {
+      "id": "48d8fd98-bd92-403f-bea1-b09850e6bd5b",
+      "createdAt": "2026-12-28T06:42:00.413Z",
+      "weakness": "HIL R4A: harness:answer-turn-tool-call (3 in R2b on cogito:8b|rw-7b), cogito:8b Turn-0 schema bloat + Turn-0 redundant file-read, and unmasked duplicate-guard retry loops inflating BTpS (+27.2% vs Phase 0)",
+      "weaknessRef": "harness:answer-turn-tool-call",
+      "hypothesis": "Mid-tier compact pinned schemas (WS1), input-prefetch contract sync + 1-line tail marker (WS2), refused-only stall hold cap + distinct-target repetition_guard + compact repeat refusals + answer-turn-tool-call re-ask (WS3), and dead-knob cleanup (WS4) drive harness:answer-turn-tool-call to 0 and cut cogito:8b tokens, SpS, and BTpS",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "shifted",
+      "liftPp": -4.0000000000000036,
+      "tokenOverheadPct": -40.11331817575747,
+      "rationale": "SHIFTED · harness:answer-turn-tool-call 3→0 · pass 28/50 → 26/50 (pooled -4pp; accuracy lift +0.3pp, within noise (cogito:8b -3.3pp ±13.4 McNemar +0/-3 p=0.250 | qwen3:4b +4.0pp ±11.2 McNemar +1/-0 p=1.000)); BTpS 41249→26603; timeouts 5→3 · mechanism compact_pinned_schemas fired 0/50 → 25/50; new harness reasons: harness:stall-after-work 0→1\n  overlap: reason dropped on [cogito:8b|rw-7b]; mechanism fired on [cogito:8b|h3-continuation, cogito:8b|h3-exact-value, cogito:8b|h3-todo-heavy, cogito:8b|rw-2, cogito:8b|rw-7b]; shared [cogito:8b|rw-7b]\n  activity changed: guard:compact_pinned_schemas:pass@mid-tier-compact-pinned 0/50→25/50; signal:redirect@capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate 8/50→0/50; signal:redirect@loop/turn-guard-operations.ts:grounding-redirect-trace 0/50→8/50; guard:duplicate_guard:redirect 15/50→7/50; guard:observation_fidelity:pass@bounded-read-passthrough 5/50→2/50; guard:exit_gate:terminate 4/50→1/50",
+      "attribution": {
+        "reason": "harness:answer-turn-tool-call",
+        "before": 3,
+        "after": 0,
+        "newHarnessReasons": [
+          "harness:stall-after-work"
+        ],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|h3-continuation",
+          "cogito:8b|h3-exact-value",
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-7b",
+          "qwen3:4b|h3-continuation",
+          "qwen3:4b|h3-exact-value",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-7b"
+        ]
+      },
+      "status": "rejected"
     }
   ]
 }

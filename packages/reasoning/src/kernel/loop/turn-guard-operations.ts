@@ -36,6 +36,7 @@ import {
   isMetaOnlyPass,
   isRefusedOnlyPass,
   nextLowDeltaCount,
+  nextRefusedStallHoldStreak,
   nextStalledCount,
 } from "../assessment/guard-adapters.js";
 import { resolveDetectedLoop } from "./runner-helpers/loop-resolution.js";
@@ -202,7 +203,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         // ref so the render/effect chain can track this steer.
         const opened = openSignal(t.state.signalLedger ?? [], {
           signalKind: "redirect",
-          origin: "capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate",
+          origin: "loop/turn-guard-operations.ts:grounding-redirect-trace",
           target: groundingTarget,
           iter: t.state.iteration,
           content: signalContent,
@@ -222,7 +223,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           taskId: t.currentOptions.taskId ?? t.state.taskId,
           iteration: t.state.iteration,
           signalKind: "redirect",
-          origin: "capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate",
+          origin: "loop/turn-guard-operations.ts:grounding-redirect-trace",
           content: signalContent,
           signalId,
           ...(groundingTarget.tool !== undefined ? { targetTool: groundingTarget.tool } : {}),
@@ -415,7 +416,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             const { tool: recoveryTargetTool, policy: recoveryTargetPolicy } = toolRecoveryTarget(decision);
             const openedRecovery = openSignal(t.state.signalLedger ?? [], {
               signalKind: "redirect",
-              origin: "loop/iterate-pass.ts:710:repeated-identical-failure",
+              origin: "loop/turn-guard-operations.ts:repeated-identical-failure",
               target: { tool: recoveryTargetTool, policy: recoveryTargetPolicy },
               iter: t.state.iteration,
               content: guidance,
@@ -432,7 +433,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
               taskId: t.currentOptions.taskId ?? t.state.taskId,
               iteration: t.state.iteration,
               signalKind: "redirect",
-              origin: "loop/iterate-pass.ts:710:repeated-identical-failure",
+              origin: "loop/turn-guard-operations.ts:repeated-identical-failure",
               content: guidance,
               signalId: openedRecovery.signalId,
               targetTool: recoveryTargetTool,
@@ -488,14 +489,33 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
       // An act pass whose non-meta calls a guard all refused takes back its
       // think pass's charge, so the iteration holds: the harness's refusal is
       // not the model stalling (guard no-harm audit 2026-12-02).
+      const metaOnly = isMetaOnlyPass(toolsThisStep, t.state.status === "acting" ? t.state.meta.pendingNativeToolCalls : undefined);
+      const refusedOnly = isRefusedOnlyPass(toolsThisStep, refusedThisStep);
+      const prevHoldStreak = t.state.meta.consecutiveRefusedStallHolds ?? 0;
       t.consecutiveStalled = nextStalledCount(
         t.consecutiveStalled,
         artifactDelta,
         horizon !== undefined,
         t.state.meta.assessment,
-        isMetaOnlyPass(toolsThisStep, t.state.status === "acting" ? t.state.meta.pendingNativeToolCalls : undefined),
-        isRefusedOnlyPass(toolsThisStep, refusedThisStep),
+        metaOnly,
+        refusedOnly,
+        prevHoldStreak,
       );
+      const nextHoldStreak = nextRefusedStallHoldStreak({
+        prev: prevHoldStreak,
+        artifactDelta,
+        horizonActive: horizon !== undefined,
+        assessment: t.state.meta.assessment,
+        metaOnly,
+        refusedOnly,
+        actingPending: t.state.status === "acting",
+        executedToolsCount: toolsThisStep.length,
+      });
+      if (nextHoldStreak !== prevHoldStreak) {
+        t.state = transitionState(t.state, {
+          meta: { ...t.state.meta, consecutiveRefusedStallHolds: nextHoldStreak },
+        });
+      }
       t.prevArtifactCount = totalArtifacts;
 
       // An explicit `stallPolicy.stallThreshold` is used as is. Unset: when reactive

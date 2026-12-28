@@ -184,8 +184,8 @@ describe("a server loaded with load_mcp_server, in the same Cortex chat run", ()
   }, 60_000);
 
   it("auto posture: its tools are on the next model call's tool list, though the pinned tools already pass the budget", async () => {
-    // Explicit tight schemaBudget so pinned tools (~4.9k tokens) exceed the budget and exercise the overrun disclosure path.
-    const trace = await traceOf((await loadThenEcho("auto", { rawConfig: { tools: { schemaBudget: 4000 } } })).runId);
+    // Explicit tight schemaBudget so compact pinned tools (~1.6k tokens) exceed the budget and exercise the Rule 3c overrun disclosure path.
+    const trace = await traceOf((await loadThenEcho("auto", { rawConfig: { tools: { schemaBudget: 1200 } } })).runId);
     const loadedTools = ["matrix/echo", "matrix/run_funnel"];
     const loadedAt = trace.findIndex((e) => e.kind === "tool-call-end" && e.toolName === "load_mcp_server");
     expect(loadedAt).toBeGreaterThan(-1);

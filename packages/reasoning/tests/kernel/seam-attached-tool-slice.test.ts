@@ -87,7 +87,7 @@ const surfaceOf = async (s: Setup) => {
         toolSchemaBudget: s.budget ?? 4000, ...(s.stable === true ? { stableToolList: true } : {}),
       },
     },
-    profile: CONTEXT_PROFILES["mid"],
+    profile: CONTEXT_PROFILES["frontier"],
     compression: { enabled: false, maxResultChars: 4000, previewLines: 10, arrayPreviewItems: 5 },
     toolService: { _tag: "None" }, hooks: noopHooks, toolCallingDriver: new NativeFCDriver(), memoryService: { _tag: "None" },
   };
@@ -266,7 +266,7 @@ describe("unchanged: literals from before the slice", () => {
 describe("allocateToolSchemas: the slice rule", () => {
   const tool = (name: string): ToolSchema => ({ name, description: name, parameters: [] });
   const input = (over: Partial<AllocatorInput>): AllocatorInput => ({
-    mode: "auto", tools: [], pinned: new Set(["own"]), promoted: new Set(), ranked: [], budget: 4000, tier: "mid",
+    mode: "auto", tools: [], pinned: new Set(["own"]), promoted: new Set(), ranked: [], budget: 4000, tier: "frontier",
     cost: { full: (ts) => (ts.name === "own" ? 4353 : 600), compact: () => 400, index: () => 100 },
     ...over,
   });

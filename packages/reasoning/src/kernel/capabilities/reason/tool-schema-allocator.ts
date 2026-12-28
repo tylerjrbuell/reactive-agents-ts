@@ -150,8 +150,10 @@ export interface AllocatorInput {
   readonly attached?: AttachedTools;
   /** Token budget for the tools array. Ignored by "all". */
   readonly budget: number;
-  /** Model tier: `local` pins compact (rule 1). */
+  /** Model tier: `local` and `mid` (and `maxContextTokens <= 32_768`) pin compact (rule 1). */
   readonly tier: string;
+  /** Effective context window tokens; when `<= 32_768`, pinned domain tools ship compact. */
+  readonly maxContextTokens?: number;
   readonly cost: SchemaCost;
   /**
    * Rule 3b (harness switch `fullToolSchemaFill`, off by default): upgrade the
@@ -243,6 +245,13 @@ export function compactSuccessTools(steps: readonly ReasoningStep[]): ReadonlySe
 /** True for a harness affordance (always pinned, never budgeted). */
 const isHarness = (ts: ToolSchema): boolean => ts.scope === "harness" || (ts.scope !== "domain" && META_TOOL_SET.has(ts.name));
 
+/** Context window ceiling (tokens) at or below which pinned domain tools ship compact. */
+export const COMPACT_PINNED_MAX_CONTEXT_TOKENS = 32_768;
+
+/** True when rule 1 ships pinned domain tools compact (`local`, `mid`, or `<= 32,768` ctx). */
+export const compactsPinnedSchemas = (tier: string, maxContextTokens?: number): boolean =>
+  tier === "local" || tier === "mid" || (maxContextTokens !== undefined && maxContextTokens <= COMPACT_PINNED_MAX_CONTEXT_TOKENS);
+
 /**
  * Allocate this turn's tools array. Pure and deterministic: the same input
  * always gives the same allocation, in the order of `input.tools`.
@@ -263,12 +272,13 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
 
   // Rules 1-2: pinned and promoted tools ship whatever the budget says.
   const local = input.tier === "local";
+  const compactPinned = compactsPinnedSchemas(input.tier, input.maxContextTokens);
   let spent = 0;
   const rest: ToolSchema[] = [];
   for (const ts of tools) {
     if (isHarness(ts)) spent += set(ts, "full", "pinned");
     else if (input.promoted.has(ts.name)) spent += set(ts, "full", "promoted");
-    else if (input.pinned.has(ts.name)) spent += set(ts, local ? "compact" : "full", "pinned");
+    else if (input.pinned.has(ts.name)) spent += set(ts, compactPinned ? "compact" : "full", "pinned");
     else if (input.succeeded?.has(ts.name) === true) spent += set(ts, "compact", "pinned");
     else if (input.mode === "disclosed") spent += set(ts, local || input.essential?.has(ts.name) === true ? "compact" : "full", "disclosed");
     else rest.push(ts);

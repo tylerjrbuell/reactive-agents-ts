@@ -70,10 +70,11 @@ function lastTurn(state: KernelState): { role: string; text: string; count: numb
 }
 
 describe("the request tail after input prefetch", () => {
-  it("restates the task in the final user turn, ahead of the labelled harness status", () => {
+  it("places the concise prefetched marker in the final user turn ahead of the labelled harness status without duplicating the task", () => {
     const { role, text } = lastTurn(stateWith("harness"));
     expect(role).toBe("user");
-    expect(text.startsWith(`${TASK}\n\n${HARNESS_STATUS_LABEL}\nOutstanding requirements:`)).toBe(true);
+    expect(text.startsWith(`[Prefetched inputs above; answer the user's request]\n\n${HARNESS_STATUS_LABEL}\nOutstanding requirements:`)).toBe(true);
+    expect(text).not.toContain(TASK);
     expect(text.split(HARNESS_STATUS_LABEL).length - 1).toBe(1);
   });
 

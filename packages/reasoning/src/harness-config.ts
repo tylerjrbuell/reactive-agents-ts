@@ -243,11 +243,11 @@ export interface HarnessConfig {
    */
   readonly budgetAnswerTurn?: boolean;
   /**
+   * @deprecated Default OFF; superseded by `budgetAnswerTurn`.
    * Wrap-up reserve. On a seeded (checklist) run with validated tool evidence,
    * the last think call the iteration budget allows ships with no tools, so
    * the model answers and names the unchecked steps instead of making a call
-   * nobody answers. Default OFF until an ablation measures it.
-   * (`RA_WRAPUP_RESERVE=1`)
+   * nobody answers. (`RA_WRAPUP_RESERVE=1`)
    */
   readonly wrapUpReserve?: boolean;
   /**
@@ -275,13 +275,11 @@ export interface HarnessConfig {
    */
   readonly parallelToolHint?: boolean | "always";
   /**
-   * Lean final turn. When the run contract declared tool work (a required
-   * tool, a file, an action), all of it is done and only the answer is left,
-   * the next think call ships with no tools, `thinking: false`, and the think
-   * output budget without the thinking allowance. If that reply is not the
-   * final answer, the following call has its tools again; the lean turn
-   * applies again only after another tool call. Native function calling only.
-   * Default OFF pending an ablation. (`RA_LEAN_FINAL_TURN=1`)
+   * @deprecated Default OFF; superseded by `finalTurnThinking` + `budgetAnswerTurn`.
+   * Lean final turn. When the run contract declared tool work, all of it is done
+   * and only the answer is left, the next think call ships with no tools,
+   * `thinking: false`, and the think output budget without the thinking allowance.
+   * Native function calling only. (`RA_LEAN_FINAL_TURN=1`)
    */
   readonly leanFinalTurn?: boolean;
   /**
@@ -397,14 +395,10 @@ export interface HarnessConfig {
    */
   readonly bookkeepingRefund?: boolean;
   /**
+   * @deprecated Default OFF pending ablation.
    * Plan recon. Under plan posture the model may call tools whose schema
    * `effect` is `read` (a `write`, `unknown` or absent effect never is) to look
-   * facts up, such as an id the plan needs. Bounded by a harness budget: 6
-   * calls per run, 2 per tool. Each successful result is recorded as a
-   * `plan-finding` ledger fact and seeds the execute run's context; once the
-   * budget is spent (or on the last iteration) only `todo` / `final-answer`
-   * remain so the plan reply is produced. Execute posture never reads it.
-   * Default OFF pending an ablation; `true` or `RA_PLAN_RECON=1` turns it on.
+   * facts up, bounded by 6 calls per run, 2 per tool. (`RA_PLAN_RECON=1`)
    */
   readonly planRecon?: boolean;
   /**
@@ -717,22 +711,19 @@ export interface ResolvedHarness {
   readonly compactCallConstraints?: true;
   /** Budget answer turn (see `HarnessConfig.budgetAnswerTurn`). Present only when on (the default). */
   readonly budgetAnswerTurn?: true;
-  /** Wrap-up reserve (see `HarnessConfig.wrapUpReserve`). Present only when on. */
+  /** @deprecated Wrap-up reserve (see `HarnessConfig.wrapUpReserve`). Present only when on. */
   readonly wrapUpReserve?: true;
   /**
-   * Todo wrap-up. When the model's final answer would be accepted while todo
-   * rows it opened are still open, the harness holds the answer for one
-   * bounded turn and names the open rows, so the model can close or explain
-   * them. Never checks a row for the model. Costs one model call. Default OFF
-   * until an ablation measures it; env-only for now (`RA_TODO_WRAPUP=1`), no
-   * `HarnessConfig` field yet. Present only when on.
+   * @deprecated Default OFF; env-only (`RA_TODO_WRAPUP=1`).
+   * Todo wrap-up. Holds final answer for one bounded turn when model-opened
+   * todo rows remain open. Present only when on.
    */
   readonly todoWrapUp?: true;
   /** Lean thinking (see `HarnessConfig.leanThinking`). Present only when on. */
   readonly leanThinking?: true;
   /** Parallel tool hint (see `HarnessConfig.parallelToolHint`). Present only when on: `true` = calibration-gated, `"always"` = forced. */
   readonly parallelToolHint?: true | "always";
-  /** Lean final turn (see `HarnessConfig.leanFinalTurn`). Present only when on. */
+  /** @deprecated Lean final turn (see `HarnessConfig.leanFinalTurn`). Present only when on. */
   readonly leanFinalTurn?: true;
   /** Resource meter (see `HarnessConfig.resourceMeter`). Present only when on. */
   readonly resourceMeter?: true;
@@ -756,7 +747,7 @@ export interface ResolvedHarness {
   readonly autoTick?: false;
   /** Bookkeeping refund (see `HarnessConfig.bookkeepingRefund`). Present only when OFF (`false`); absent = on (the default). */
   readonly bookkeepingRefund?: false;
-  /** Plan recon (see `HarnessConfig.planRecon`). Present only when on. */
+  /** @deprecated Plan recon (see `HarnessConfig.planRecon`). Present only when on. */
   readonly planRecon?: true;
   /**
    * LLM recovery budget (see `HarnessConfig.llmRecoveryBudget`), a whole number

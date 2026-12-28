@@ -1,4 +1,3 @@
-import type { ContentPart } from "@reactive-agents/core";
 import type { AssemblyCtx } from "../assembly-ctx.js";
 import { pushStage, recordContextParts } from "../trace.js";
 import { renderStandingFrame, type StandingFrameSection } from "../standing-frame.js";
@@ -81,8 +80,7 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   // The tail is harness-written: it opens with the harness-status label so a
   // model does not read it as the user speaking (guidance-channel.ts).
   const text = asHarnessStatus(parts.join("\n").replace(/^\n+/, ""));
-  const goal = c.restateTask === true ? c.log.byKind("goal")[0] : undefined;
-  const messages = appendToTail(c.messages, text, goal);
+  const messages = appendToTail(c.messages, text, c.restateTask === true);
 
   return {
     ...c,
@@ -108,10 +106,12 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
  * shape the provider adapters expect after a tool round-trip. With `goal`
  * (prefetch, no model turn yet) that fresh user turn restates the task first.
  */
+const PREFETCHED_TAIL_MARKER = "[Prefetched inputs above; answer the user's request]";
+
 function appendToTail(
   messages: AssemblyCtx["messages"],
   text: string,
-  goal?: { readonly text: string; readonly parts?: readonly ContentPart[] },
+  restateTask = false,
 ): AssemblyCtx["messages"] {
   const list = [...messages];
   const last = list[list.length - 1];
@@ -127,11 +127,8 @@ function appendToTail(
     return list;
   }
 
-  if (goal !== undefined && goal.text.length > 0) {
-    const content = goal.parts !== undefined
-      ? [...goal.parts, { type: "text" as const, text: `\n\n${text}` }]
-      : `${goal.text}\n\n${text}`;
-    list.push({ role: "user", content });
+  if (restateTask) {
+    list.push({ role: "user", content: `${PREFETCHED_TAIL_MARKER}\n\n${text}` });
     return list;
   }
 

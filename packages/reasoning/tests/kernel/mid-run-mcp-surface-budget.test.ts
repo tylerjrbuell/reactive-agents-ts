@@ -44,7 +44,7 @@ const ctx = (extra: Partial<KernelContext["input"]> = {}): KernelContext => ({
     harness: { lazyDisclosure: true, toolDiscovery: false, toolIndex: true, disclosureMode: "auto" },
     ...extra,
   },
-  profile: CONTEXT_PROFILES["mid"],
+  profile: CONTEXT_PROFILES["frontier"],
   compression: { enabled: false, maxResultChars: 4000, previewLines: 10, arrayPreviewItems: 5 },
   toolService: { _tag: "None" }, hooks: noopHooks, toolCallingDriver: new TextParseDriver(), memoryService: { _tag: "None" },
 });

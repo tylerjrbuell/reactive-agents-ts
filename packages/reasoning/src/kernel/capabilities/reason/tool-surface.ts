@@ -438,6 +438,7 @@ export interface ToolSurfaceInputs {
 export interface AllocatorSettings {
   readonly budget: number;
   readonly tier: string;
+  readonly maxContextTokens?: number;
   readonly cost: SchemaCost;
   /** `withTools({ focusedTools })`: always pinned. */
   readonly focused?: readonly string[];
@@ -679,6 +680,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     ...(settings.attached !== undefined ? { attached: settings.attached } : {}),
     budget: settings.budget,
     tier: settings.tier,
+    ...(settings.maxContextTokens !== undefined ? { maxContextTokens: settings.maxContextTokens } : {}),
     cost: settings.cost,
     ...(inputs.harness.fullToolSchemaFill === "adaptive" ? { fullFill: true } : {}),
   }) : undefined;
@@ -813,6 +815,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       ...(owedSet.size > 0 ? { essential: owedSet } : {}),
       budget: settings.budget,
       tier: settings.tier,
+      ...(settings.maxContextTokens !== undefined ? { maxContextTokens: settings.maxContextTokens } : {}),
       cost: settings.cost,
     }),
     visible,

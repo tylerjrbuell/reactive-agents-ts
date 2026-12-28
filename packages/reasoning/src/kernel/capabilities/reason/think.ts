@@ -44,7 +44,7 @@ import { LLMService, resolveCapability as resolveModelCapability, selectAdapter 
 import type { LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
 import type { KernelState, KernelContext } from "../../../kernel/state/kernel-state.js";
-import type { ContextProfile } from "../../../context/context-profile.js";
+import { resolveEffectiveNumCtx, type ContextProfile } from "../../../context/context-profile.js";
 import { transitionState, asKernelStateLike } from "../../../kernel/state/kernel-state.js";
 import { shouldInjectDriverInstructions } from "../decide/tool-gating.js";
 import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect, emitGuardFired } from "../../utils/diagnostics.js";
@@ -69,7 +69,7 @@ import { closeSignal } from "../../state/signal-ledger.js";
 import { classifySignalEffect } from "../../loop/runner-helpers/signal-effect.js";
 import { isHarnessScopedTool, OFF_NATIVE_WIRE_REASON } from "./tool-surface.js";
 import { buildToolIndexText, indexStubTools } from "./tool-index-disclosure.js";
-import { indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema-allocator.js";
+import { COMPACT_PINNED_MAX_CONTEXT_TOKENS, indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema-allocator.js";
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
 import { emitToolResultPairing, guidanceForProjectedThread } from "./tool-result-pairing.js";
 import { resolveThinkToolSurface } from "./resolve-think-surface.js";
@@ -247,12 +247,6 @@ export function handleThinking(
     // ContextCurator (S2.5): sole authority for the per-iteration prompt.
     // - Slice A: port + default wrapper (byte-identical with ContextManager).
     // - Slice B: curator owns the trust-aware "Recent tool observations" section.
-    // - Slice C (HISTORICAL): profile.recentObservationsLimit once threaded
-    //   through here. W2f census grep: it now has ZERO code readers — the
-    //   field + its all-tier default 0 survive as a public profileOverrides
-    //   surface whose effect died in a later curator refactor. Truth law:
-    //   do not claim a thread that is not there. Removal (or re-wiring)
-    //   is filed as DEBT D-2026-10-13-W2F-1.
     // Canonical context-assembly seam: systemPrompt+messages come from
     // project(), the SOLE assembler. (The legacy `curate()` fallback and its
     // `RA_ASSEMBLY` env gate were deleted in Sprint-1 A2, 2026-06-02 — see
@@ -729,6 +723,23 @@ export function handleThinking(
     // Every schema on the wire is a visible tool the allocator presented
     // `full` or `compact`, then (native FC) the `index` tools as stubs.
     const wireToolSchemas = [...baseWireToolSchemas, ...indexStubs];
+    const effectiveCtx = resolveEffectiveNumCtx(profile);
+    if (
+      !withholdTools &&
+      toolSurface.allocation !== undefined &&
+      profile.tier !== "local" &&
+      (profile.tier === "mid" || (effectiveCtx !== undefined && effectiveCtx <= COMPACT_PINNED_MAX_CONTEXT_TOKENS)) &&
+      [...toolSurface.allocation.entries.values()].some((e) => e.reason === "pinned" && e.presentation === "compact")
+    ) {
+      yield* emitGuardFired({
+        taskId: state.taskId,
+        iteration: state.iteration,
+        guard: "compact_pinned_schemas",
+        outcome: "pass",
+        reason: "mid-tier or <=32k window shipped pinned domain tool schemas compact",
+        metadata: { cause: "mid-tier-compact-pinned", tier: profile.tier, ...(effectiveCtx !== undefined ? { maxContextTokens: effectiveCtx } : {}) },
+      });
+    }
     if (struck) yield* emitToolsWithheld(state);
     if (answerTurn) yield* emitAnswerTurn(state);
     // One wire builder (wire-parameter-schema.ts `toWireTool`), also the
@@ -799,9 +810,14 @@ export function handleThinking(
     // On an answer turn, salvage a substantive deliverable carried inside an
     // explicit write/answer tool call and route it through the exit-gate oracle.
     if (withheldTurnCalledTool(withholdTools, response.assistantTurn.meta, stream.accumulatedToolCalls)) {
-      const salvaged = !struck ? extractWithheldDeliverable(stream.accumulatedToolCalls) : undefined;
+      const resolvedTextCalls =
+        response.assistantTurn.resolution?.result._tag === "tool_calls"
+          ? response.assistantTurn.resolution.result.calls
+          : [];
+      const withheldCalls = stream.accumulatedToolCalls.length > 0 ? stream.accumulatedToolCalls : resolvedTextCalls;
+      const salvaged = !struck ? extractWithheldDeliverable(withheldCalls) : undefined;
       if (salvaged === undefined) {
-        return keepLedger(yield* refuseWithheldToolCall(response.state, response, response.thought, struck, stream.accumulatedToolCalls.map((c) => c.name)));
+        return keepLedger(yield* refuseWithheldToolCall(response.state, response, response.thought, struck, withheldCalls.map((c) => c.name)));
       }
       const salvagedTurn = yield* salvageWithheldDeliverable(response.state, response, salvaged);
       return yield* evaluateThinkTermination({
