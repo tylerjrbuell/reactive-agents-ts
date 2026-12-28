@@ -53,6 +53,54 @@ export interface ShardVerification {
   readonly duplicates: readonly string[]
 }
 
+/** A workspace chunk and its assigned test files within a shard. */
+export interface WorkspaceGroup {
+  readonly chunk: string
+  readonly files: readonly string[]
+}
+
+/** Top-level directories whose immediate subdirectories are distinct workspaces. */
+const WORKSPACE_ROOTS = new Set(["packages", "apps", "tools"])
+
+/**
+ * Classify a repo-relative POSIX test path into its workspace chunk
+ * (`packages/<pkg>`, `apps/<app>`, `tools/<tool>`, `scripts`, or `.` root).
+ */
+export function workspaceChunk(file: string): string {
+  const normalized = file.startsWith("./") ? file.slice(2) : file
+  const parts = normalized.split("/")
+  const top = parts[0]
+  const sub = parts[1]
+  if (top !== undefined && WORKSPACE_ROOTS.has(top) && sub !== undefined && parts.length >= 3) {
+    return `${top}/${sub}`
+  }
+  if (top === "scripts" && parts.length >= 2) {
+    return "scripts"
+  }
+  return "."
+}
+
+/**
+ * Group a shard's test files by workspace chunk so each workspace runs in its
+ * own `bun test` process (preventing cross-workspace module-mock bleed).
+ * Preserves 100% of `files` with zero duplicates; chunks are sorted in
+ * ASCII/codepoint order and file order within each chunk is preserved.
+ */
+export function groupFilesByWorkspace(files: readonly string[]): WorkspaceGroup[] {
+  const byChunk = new Map<string, string[]>()
+  for (const file of files) {
+    const chunk = workspaceChunk(file)
+    let list = byChunk.get(chunk)
+    if (list === undefined) {
+      list = []
+      byChunk.set(chunk, list)
+    }
+    list.push(file)
+  }
+  const chunks = [...byChunk.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return chunks.map((chunk) => ({ chunk, files: byChunk.get(chunk) ?? [] }))
+}
+
 /**
  * Parse a 1-based shard spec (`<index>/<total>`, e.g. `1/5`).
  * Throws on malformed or out-of-range values.
@@ -208,18 +256,39 @@ function main(argv: readonly string[]): void {
     process.exit(0)
   }
 
-  console.log(`test-shard ${spec.index}/${spec.total}: running ${shardFiles.length} of ${allFiles.length} test files`)
-  const fileArgs = shardFiles.map((f) => `./${f}`)
-  const res = spawnSync("bun", ["test", ...extraArgs, ...fileArgs], {
-    cwd: root,
-    stdio: "inherit",
-    env: process.env,
-  })
-  if (res.error !== undefined) {
-    console.error(`test-shard: failed to spawn bun test: ${res.error.message}`)
+  const groups = groupFilesByWorkspace(shardFiles)
+  console.log(
+    `test-shard ${spec.index}/${spec.total}: running ${shardFiles.length} of ${allFiles.length} test files across ${groups.length} workspace groups`,
+  )
+
+  const failures: Array<{ chunk: string; reason: string }> = []
+  for (const group of groups) {
+    console.log(`test-shard ${spec.index}/${spec.total} [${group.chunk}]: ${group.files.length} file(s)`)
+    const fileArgs = group.files.map((f) => `./${f}`)
+    const res = spawnSync("bun", ["test", ...extraArgs, ...fileArgs], {
+      cwd: root,
+      stdio: "inherit",
+      env: process.env,
+    })
+    if (res.error !== undefined) {
+      const reason = `spawn error: ${res.error.message}`
+      console.error(`test-shard ${spec.index}/${spec.total} [${group.chunk}]: FAILED (${reason})`)
+      failures.push({ chunk: group.chunk, reason })
+    } else if (res.status !== 0) {
+      const reason = res.signal !== null ? `killed by ${res.signal}` : `exit code ${res.status ?? 1}`
+      console.error(`test-shard ${spec.index}/${spec.total} [${group.chunk}]: FAILED (${reason})`)
+      failures.push({ chunk: group.chunk, reason })
+    }
+  }
+
+  if (failures.length > 0) {
+    const summary = failures.map((f) => `${f.chunk} (${f.reason})`).join(", ")
+    console.error(
+      `test-shard ${spec.index}/${spec.total}: ${failures.length} of ${groups.length} workspace group(s) failed: ${summary}`,
+    )
     process.exit(1)
   }
-  process.exit(res.status ?? 1)
+  process.exit(0)
 }
 
 if (import.meta.main) {

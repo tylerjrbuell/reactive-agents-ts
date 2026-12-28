@@ -34,7 +34,45 @@
  * argument. This is a deliberate deviation from the plan's literal
  * suggestion, made for this reason — see the Task 4 report.
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import type { EventEmitter } from "node:events";
+
+/**
+ * Minimal process handle required by `openBrowser`: only listens for `"error"`
+ * and `"spawn"` lifecycle events.
+ */
+export type BrowserSpawnChild = Pick<EventEmitter, "once">;
+
+/**
+ * Function signature used by `openBrowser` to launch the platform opener.
+ * Defaults to `node:child_process`'s `spawn`.
+ */
+export type BrowserSpawner = (
+  command: string,
+  args: readonly string[],
+  options: SpawnOptions,
+) => BrowserSpawnChild | ChildProcess;
+
+const defaultBrowserSpawner: BrowserSpawner = (command, args, options) =>
+  spawn(command, args, options);
+
+let activeBrowserSpawner: BrowserSpawner = defaultBrowserSpawner;
+
+/**
+ * Override the spawner used by `openBrowser` so tests can intercept browser
+ * launches without process-global `mock.module("node:child_process", ...)`.
+ * Pass `undefined` (or call `resetBrowserSpawner()`) to restore the default.
+ */
+export function setBrowserSpawner(spawner: BrowserSpawner | undefined): void {
+  activeBrowserSpawner = spawner ?? defaultBrowserSpawner;
+}
+
+/**
+ * Restore `openBrowser`'s spawner to `node:child_process`'s `spawn`.
+ */
+export function resetBrowserSpawner(): void {
+  activeBrowserSpawner = defaultBrowserSpawner;
+}
 
 const ALLOWED_SCHEMES = new Set(["http:", "https:"]);
 
@@ -73,7 +111,7 @@ export async function openBrowser(url: URL): Promise<void> {
   const args = [...argsPrefix, raw];
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { shell: false, stdio: "ignore" });
+    const child = activeBrowserSpawner(command, args, { shell: false, stdio: "ignore" });
     child.once("error", reject);
     child.once("spawn", () => resolve());
   });

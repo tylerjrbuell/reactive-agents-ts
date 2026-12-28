@@ -207,6 +207,9 @@ jobs:
         shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Full history so git-tag release checks inside tests can resolve v* tags.
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
@@ -238,6 +241,9 @@ jobs:
           exit 1
       - name: Build packages
         run: bun run build:packages
+      - name: Generate docs metrics
+        working-directory: apps/docs
+        run: bun run metrics
       - name: Run test shard ${{ matrix.shard }}/5
         run: bun run scripts/test-shard.ts --shard ${{ matrix.shard }}/5
         env:

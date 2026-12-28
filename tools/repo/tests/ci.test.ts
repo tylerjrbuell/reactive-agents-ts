@@ -31,6 +31,14 @@ describe("planFromWorkflow", () => {
       "bun run scripts/test-shard.ts --shard 5/5",
     ])
     for (const shard of shards) expect(shard.env.REPO_BUDGET_FACTOR).toBe("3")
+    const testJobs = plan.jobs.filter((j) => j.matrixOf === "test")
+    expect(testJobs).toHaveLength(5)
+    for (const tj of testJobs) {
+      const metricsIdx = tj.steps.findIndex((s) => s.cwd === "apps/docs" && s.run === "bun run metrics")
+      const shardIdx = tj.steps.findIndex((s) => s.run.startsWith("bun run scripts/test-shard.ts --shard "))
+      expect(metricsIdx).toBeGreaterThan(-1)
+      expect(metricsIdx).toBeLessThan(shardIdx)
+    }
     expect(runs.some((s) => s.run === "bun run repo check --all")).toBe(true)
     expect(runs.some((s) => s.run === "bun run typecheck")).toBe(true)
     const buildJob = plan.jobs.find((j) => j.id === "build")
