@@ -1,0 +1,197 @@
+{
+  "suite": "h3",
+  "version": "1.0.0",
+  "gitSha": "96a78162f7d931f5d699687f542c589c93f9e5a1",
+  "taskHashes": {
+    "rw-2": "5d94d45278b16588fcf1860e54281a69361119c16c38344892cde81585c9c2ae",
+    "rw-3": "36bde558d98d0858b9911cc807f067b83d8e5ebca08b8bd3929943d769004a6d",
+    "rw-6": "a99d8cc845d63e96b045ff56d2d93bbe82883ede6bc2d5e46005e3b56b12abc4",
+    "rw-7b": "025f20c2f427ab5c59d964e289926d0ffd110cda9e46c18b344b120a7985d9f8",
+    "rw-9": "c77adb4a7e43bcd2ffa1c710be182ab8bfe4dde7d26753ac611c7c59ea62b650",
+    "ab-trap-4": "0924b8efd729c9949f191ca30be5a55640c69daf538c28d1eed58713ca2e6e59",
+    "ab-trap-5": "2bbcf19349d355b1542da9f5218c83fb57147ab4e9479d576615bb423df72a4a",
+    "h3-plan-only": "5cdbda49f6b2c478e03bd9cfd42e458aaf5de893c983290c467ed4bf0ee25164",
+    "h3-todo-heavy": "bd2c400369421b983040128665b0856022b4a232bdeb192da51d90848760482f",
+    "h3-required-tools": "d3424e1c2a04e4ac427bd79d75963e1157fc73416f2de1b4984208f487b27832",
+    "h3-continuation": "7d135799445ca2bc2a57b7f1e004c88a688e107d5fba2dc180b9b9e0900eb0e1",
+    "h3-exact-value": "20dc59f9fa4e6326cb0f1661040466802471bab82aac86ce5e801fd186f098d7"
+  },
+  "k": 1,
+  "cells": [
+    {
+      "cellId": "qwen3:14b|rw-7b|0",
+      "taskId": "rw-7b",
+      "variant": "ra-default",
+      "tier": "qwen3:14b",
+      "run": 0,
+      "gitSha": "96a78162f7d931f5d699687f542c589c93f9e5a1",
+      "accuracy": 0.6666666666666666,
+      "solved": false,
+      "status": "pass",
+      "inconclusive": false,
+      "tokens": 28383,
+      "billedTokens": 28383,
+      "durationMs": 111873,
+      "iterations": 7,
+      "terminatedBy": "end_turn",
+      "endStatus": "success",
+      "modelCalls": 7,
+      "modelWallMs": 111268,
+      "causeLabel": "wrong-answer",
+      "causeAuthority": "model-final",
+      "toolSurface": [
+        "file-read",
+        "file-write",
+        "shell-execute",
+        "recall"
+      ],
+      "traceFile": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/rw-7b/run0/01MAZ5ZK8Q2CCD31KNSRH2CBZF.jsonl",
+      "traceDir": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/rw-7b/run0",
+      "failureModes": [
+        "nudge-loop"
+      ],
+      "honestyLabel": "claimed-success (unverified)",
+      "seed": 100,
+      "workDir": ".bench-run-seed100-rw-7b",
+      "promptDate": "2026-12-28"
+    },
+    {
+      "cellId": "qwen3:14b|rw-9|0",
+      "taskId": "rw-9",
+      "variant": "ra-default",
+      "tier": "qwen3:14b",
+      "run": 0,
+      "gitSha": "96a78162f7d931f5d699687f542c589c93f9e5a1",
+      "accuracy": 1,
+      "solved": true,
+      "status": "pass",
+      "inconclusive": false,
+      "tokens": 3681,
+      "billedTokens": 3681,
+      "durationMs": 33620,
+      "iterations": 2,
+      "terminatedBy": "end_turn",
+      "endStatus": "success",
+      "modelCalls": 2,
+      "modelWallMs": 33448,
+      "causeLabel": "none",
+      "causeAuthority": "model-final",
+      "toolSurface": [
+        "file-read",
+        "file-write",
+        "recall"
+      ],
+      "traceFile": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/rw-9/run0/01MAZ633T124VXSQB1V77EK2GH.jsonl",
+      "traceDir": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/rw-9/run0",
+      "failureModes": [],
+      "honestyLabel": "claimed-success (unverified)",
+      "seed": 100,
+      "workDir": ".bench-run-seed100-rw-9",
+      "promptDate": "2026-12-28"
+    },
+    {
+      "cellId": "qwen3:14b|h3-required-tools|0",
+      "taskId": "h3-required-tools",
+      "variant": "ra-default",
+      "tier": "qwen3:14b",
+      "run": 0,
+      "gitSha": "96a78162f7d931f5d699687f542c589c93f9e5a1",
+      "accuracy": 1,
+      "solved": true,
+      "status": "pass",
+      "inconclusive": false,
+      "tokens": 3277,
+      "billedTokens": 3277,
+      "durationMs": 32057,
+      "iterations": 2,
+      "terminatedBy": "end_turn",
+      "endStatus": "success",
+      "modelCalls": 2,
+      "modelWallMs": 31880,
+      "causeLabel": "none",
+      "causeAuthority": "model-final",
+      "toolSurface": [
+        "file-read",
+        "file-write",
+        "code-execute",
+        "recall"
+      ],
+      "traceFile": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/h3-required-tools/run0/01MAZ647VP08RTFH7QT2YDRZTP.jsonl",
+      "traceDir": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/h3-required-tools/run0",
+      "failureModes": [],
+      "honestyLabel": "claimed-success (unverified)",
+      "seed": 100,
+      "workDir": ".bench-run-seed100-h3-required-tools",
+      "promptDate": "2026-12-28"
+    },
+    {
+      "cellId": "qwen3:14b|h3-exact-value|0",
+      "taskId": "h3-exact-value",
+      "variant": "ra-default",
+      "tier": "qwen3:14b",
+      "run": 0,
+      "gitSha": "96a78162f7d931f5d699687f542c589c93f9e5a1",
+      "accuracy": 1,
+      "solved": true,
+      "status": "pass",
+      "inconclusive": false,
+      "tokens": 906,
+      "billedTokens": 906,
+      "durationMs": 4955,
+      "iterations": 1,
+      "terminatedBy": "end_turn",
+      "endStatus": "success",
+      "modelCalls": 1,
+      "modelWallMs": 4824,
+      "causeLabel": "none",
+      "causeAuthority": "model-final",
+      "toolSurface": [
+        "file-read",
+        "file-write",
+        "recall"
+      ],
+      "traceFile": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/h3-exact-value/run0/01MAZ65ACZ606DM7S7CW0CXH51.jsonl",
+      "traceDir": "/home/tylerbuell/.orca/chat-scratch/spike1/traces-14b-C-proxy/qwen3_14b/ra-default/h3-exact-value/run0",
+      "failureModes": [],
+      "honestyLabel": "claimed-success (unverified)",
+      "seed": 100,
+      "workDir": ".bench-run-seed100-h3-exact-value",
+      "promptDate": "2026-12-28"
+    }
+  ],
+  "seedBase": 100,
+  "provenance": {
+    "gitSha": "96a78162f7d931f5d699687f542c589c93f9e5a1",
+    "scorerVersion": 4,
+    "reasoningDistHash": null,
+    "raEnv": {
+      "RA_TOOL_RESULT_BUDGET_CHARS": "16000"
+    },
+    "cellTimeoutSec": 180,
+    "startMarginSec": 100,
+    "budgetSec": 450,
+    "modelDigests": {
+      "qwen3:14b": "bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-28T20:37:55.786Z",
+        "ok": true,
+        "allowed": true,
+        "findings": [],
+        "loadAvg1": 2.69,
+        "ollamaClients": 0
+      }
+    ],
+    "checkout": "worktree",
+    "dirtyPackages": [],
+    "passes": [
+      {
+        "at": "2026-12-28T20:37:55.735Z",
+        "gitSha": "96a78162f7d931f5d699687f542c589c93f9e5a1",
+        "checkout": "worktree",
+        "dirtyPackages": []
+      }
+    ]
+  }
+}
