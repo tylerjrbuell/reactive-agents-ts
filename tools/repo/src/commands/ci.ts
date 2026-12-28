@@ -27,8 +27,10 @@ const LOG_DIRS_KEPT = 5
 export const VERIFIED_LOG = ".repo-logs/ci-verified.jsonl"
 /** Lines of a failed non-test step's log shown inline. */
 const TAIL_LINES = 12
-/** Steps `--fast` keeps, in plan order; `bun test` becomes `bun test <changed chunks>`. */
-const FAST_STEPS = [/^bun install(\s|$)/, /^bun run build$/, /^bun run typecheck$/, /^bun run repo check --all$/, /^bun test$/]
+/** Matches the unit/integration test step (either `bun test` or `bun run scripts/test-shard.ts ...`). */
+const TEST_STEP_RE = /^(?:bun test|bun run scripts\/test-shard\.ts\b)/
+/** Steps `--fast` keeps, in plan order; the test step becomes `bun test <changed chunks>`. */
+const FAST_STEPS = [/(?:^|\n)\s*bun install(\s|$)/, /^bun run build$/, /^bun run typecheck$/, /^bun run repo check --all$/, TEST_STEP_RE]
 
 /**
  * The step environment: a short host allowlist plus what a GitHub runner sets. No `.env` keys,
@@ -73,8 +75,11 @@ export type CiItem = { step: CiStep } | { skip: CiSkip }
 export function selectSteps(plan: CiPlan, mode: CiMode): CiItem[] {
   const ordered = orderJobs(plan.jobs)
   if (mode.kind === "full") {
-    const jobs = mode.only === undefined ? ordered : ordered.filter((j) => j.id === mode.only)
-    if (jobs.length === 0) throw new Error(`no job ${mode.only} in ${WORKFLOW} (jobs: ${plan.jobs.map((j) => j.id).join(", ")})`)
+    const jobs = mode.only === undefined ? ordered : ordered.filter((j) => j.id === mode.only || j.matrixOf === mode.only)
+    if (jobs.length === 0) {
+      const names = [...new Set(plan.jobs.map((j) => j.matrixOf ?? j.id))]
+      throw new Error(`no job ${mode.only} in ${WORKFLOW} (jobs: ${names.join(", ")})`)
+    }
     return jobs.flatMap((j: CiJob): CiItem[] => [...j.steps.map((step) => ({ step })), ...j.skipped.map((skip) => ({ skip }))])
   }
   const all = ordered.flatMap((j) => j.steps)
@@ -85,7 +90,7 @@ export function selectSteps(plan: CiPlan, mode: CiMode): CiItem[] {
   for (const re of FAST_STEPS) {
     const s = all.find((x) => x.cwd === undefined && re.test(x.run))
     if (s === undefined) throw new Error(`${WORKFLOW} has no step matching ${re} for --fast`)
-    if (s.run !== "bun test") items.push({ step: { ...s, job: "fast" } })
+    if (!TEST_STEP_RE.test(s.run)) items.push({ step: { ...s, job: "fast" } })
     else if (mode.testDirs.length === 0) items.push({ skip: { job: "fast", name: "bun test", reason: "no changed package with tests" } })
     else items.push({ step: { ...s, job: "fast", name: `bun test (changed: ${mode.testDirs.join(" ")})`, run: `bun test ${mode.testDirs.map((d) => `./${d}`).join(" ")}` } })
   }
@@ -325,7 +330,7 @@ export const ciCommand: Command = {
         failedJobs.add(s.job)
         firstFailLog ??= log
         io.result(`✗ ${s.job} · ${s.name} (${fmt(ms)})${r.timedOut ? ` timeout after ${maxRaw}s` : ""}`)
-        if (/^bun test(\s|$)/.test(s.run)) {
+        if (/^(?:bun test|bun run scripts\/test-shard\.ts)(\s|$)/.test(s.run)) {
           const summary = summarizeBunTest(readFileSync(logPath, "utf8"))
           for (const l of describeRun({ exit: r.code, summary, log, failed: true, timedOut: r.timedOut, maxSeconds: Number(maxRaw), root: clone })) io.result(`    ${l}`)
         } else {

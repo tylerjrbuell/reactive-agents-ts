@@ -441,7 +441,7 @@ export function shellExecuteHandler(
             ),
           );
           return {
-            executed: dockerResult.exitCode === 0,
+            executed: dockerResult.image !== "unavailable",
             output: dockerResult.output,
             stderr: dockerResult.stderr,
             exitCode: dockerResult.exitCode,
@@ -476,7 +476,7 @@ export function shellExecuteHandler(
               ),
             );
             return {
-              executed: dockerResult.exitCode === 0,
+              executed: dockerResult.image !== "unknown",
               output: dockerResult.output,
               stderr: dockerResult.stderr,
               exitCode: dockerResult.exitCode,

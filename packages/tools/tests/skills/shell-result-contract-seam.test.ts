@@ -18,18 +18,24 @@ import { shellExecuteHandler, type ShellExecuteConfig } from "../../src/skills/s
 
 /** What the fake container prints and how it exits; set per test. */
 let container = { stdout: "", stderr: "", exitCode: 0 };
+/** Whether `docker info` reports the daemon as available; set per test. */
+let dockerAvailable = true;
 /** The docker subcommands the handler ran, in order. */
 let dockerCalls: string[] = [];
 let restoreSpawn: () => void = () => {};
 
 beforeEach(() => {
   container = { stdout: "", stderr: "", exitCode: 0 };
+  dockerAvailable = true;
   dockerCalls = [];
   const realSpawn = Bun.spawn.bind(Bun);
   const fakeSpawn = (cmd: string[], options?: Parameters<typeof Bun.spawn>[1]) => {
     if (cmd[0] !== "docker") return realSpawn(cmd, options);
     const subcommand = cmd[1] ?? "";
     dockerCalls.push(subcommand);
+    if (subcommand === "info" && !dockerAvailable) {
+      return realSpawn(["/bin/sh", "-c", "exit 1"], options);
+    }
     if (subcommand === "start") {
       const script = 'printf %s "$1"; printf %s "$2" >&2; exit "$3"';
       const { stdout, stderr, exitCode } = container;
@@ -86,15 +92,27 @@ describe.each([
     container = { stdout: "out", stderr: "boom", exitCode: 3 };
     const result = await run(config, command);
     expect(result[marker]).toBe(true);
+    expect(result.executed).toBe(true);
+    expect(result.error).toBe("boom");
     expect(dockerCalls).toContain("start");
     expectShellResult(result, { output: "out", stderr: "boom", exitCode: 3 });
     expect(renderShellResult(result)).toBe("out\n\n[stderr]\nboom\n\n[exit code 3]");
-  });
+  }, 15000);
+
+  test("returns executed: false when Docker is unavailable", async () => {
+    dockerAvailable = false;
+    const result = await run(config, command);
+    expect(result[marker]).toBe(true);
+    expect(result.executed).toBe(false);
+    expect(result.exitCode).toBe(1);
+    expect(result.error).toContain("Docker is not available");
+  }, 15000);
 
   test("a run that printed nothing has an empty output", async () => {
     const result = await run(config, command);
     expect(result[marker]).toBe(true);
+    expect(result.executed).toBe(true);
     expect(dockerCalls).toContain("start");
     expectShellResult(result, { output: "", stderr: "", exitCode: 0 });
-  });
+  }, 15000);
 });

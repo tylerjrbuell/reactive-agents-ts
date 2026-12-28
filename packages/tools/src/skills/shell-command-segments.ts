@@ -207,8 +207,13 @@ export function pathCandidateTokens(command: string): string[] {
     const eq = option.indexOf("=");
     const slash = option.indexOf("/");
     // A lone `/` is a delimiter (`cut -d/`, `sort -t/`), not a path.
-    if (eq !== -1 && option.length - eq > 2) tokens.push(option.slice(eq + 1));
-    if (slash !== -1 && option.length - slash > 1) tokens.push(option.slice(slash));
+    // When `=` precedes `/`, the slash sits inside an `=value` (e.g. `--base=refs/heads/main`),
+    // so only check the `=value` itself rather than slicing a bogus absolute path at `/`.
+    if (eq !== -1 && (slash === -1 || eq < slash)) {
+      if (option.length - eq > 2) tokens.push(option.slice(eq + 1));
+    } else if (slash !== -1 && option.length - slash > 1) {
+      tokens.push(option.slice(slash));
+    }
   }
   return tokens;
 }

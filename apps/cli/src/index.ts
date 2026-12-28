@@ -1,35 +1,10 @@
 // Must stay the first import: it runs before any framework package loads
 // (Node version floor, quiet node:sqlite notice). tsup keeps it external.
 import "./node-preflight.js";
-import { psCommand } from "./commands/ps.js";
-import { attachCommand } from "./commands/attach.js";
-import { runTrigger } from "./commands/trigger.js";
-import { runReflex, runAutonomicAlias, runBotUnified } from "./commands/reflex.js";
-import { splitRouteFlags } from "./commands/cortex-route.js";
-import { runAgentContext } from "./commands/agent-context.js";
-import { runInit, DEFAULT_TEMPLATE } from "./commands/init.js";
-import { runCreateAgent } from "./commands/create-agent.js";
-import { runDev } from "./commands/dev.js";
-import { runEval } from "./commands/eval.js";
-import { runPlayground } from "./commands/playground.js";
-import { runInspect } from "./commands/inspect.js";
-import { runBench } from "./commands/bench.js";
-import { runCortexCli } from "./commands/cortex.js";
-import { runDemo } from "./commands/demo.js";
-import { runExamples } from "./commands/examples.js";
-import { runAgent } from "./commands/run.js";
-import { runServe } from "./commands/serve.js";
-import { runDiscover } from "./commands/discover.js";
-import { runDeploy } from "./commands/deploy/index.js";
-import { runTrace } from "./commands/trace.js";
-import { runSkills } from "./commands/skills.js";
-import { runDiagnose, DIAGNOSE_SUBCOMMANDS } from "./commands/diagnose.js";
-import { runMcp } from "./commands/mcp.js";
-import { runKeys } from "./commands/keys.js";
-import { runPolicy } from "./commands/policy.js";
-import { runTrust } from "./commands/trust.js";
 import { listTemplates } from "create-reactive-agent";
-import { printBanner, printVersion, VERSION } from "./banner.js";
+import { DEFAULT_TEMPLATE } from "./commands/init-defaults.js";
+import { DIAGNOSE_SUBCOMMANDS } from "./commands/diagnose-subcommands.js";
+import { printBanner, printVersion } from "./banner.js";
 import { fail, info } from "./ui.js";
 import { isEntrypoint } from "./runtime.js";
 
@@ -110,7 +85,7 @@ export const HELP = `
 
 export function main(argv: string[] = process.argv.slice(2)) {
   const command = argv[0];
-  const runAsync = (task: Promise<void>) => {
+  const runAsync = (task: Promise<unknown>) => {
     void task.catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
       console.error(fail(message));
@@ -120,13 +95,17 @@ export function main(argv: string[] = process.argv.slice(2)) {
 
   switch (command) {
     case "init":
-      runInit(argv.slice(1));
+      runAsync(import("./commands/init.js").then(({ runInit }) => runInit(argv.slice(1))));
       break;
 
     case "create": {
       const subcommand = argv[1];
       if (subcommand === "agent") {
-        runAsync(runCreateAgent(argv.slice(2)));
+        runAsync(
+          import("./commands/create-agent.js").then(({ runCreateAgent }) =>
+            runCreateAgent(argv.slice(2)),
+          ),
+        );
       } else {
         console.error(fail(`Unknown create subcommand: ${subcommand}`));
         console.error(info("Usage: rax create agent <name>"));
@@ -136,119 +115,158 @@ export function main(argv: string[] = process.argv.slice(2)) {
     }
 
     case "run":
-      runAsync(runAgent(argv.slice(1)));
+      runAsync(import("./commands/run.js").then(({ runAgent }) => runAgent(argv.slice(1))));
       break;
 
     case "serve":
-      runAsync(runServe(argv.slice(1)));
+      runAsync(import("./commands/serve.js").then(({ runServe }) => runServe(argv.slice(1))));
       break;
 
     case "discover":
-      runDiscover(argv.slice(1));
+      runAsync(
+        import("./commands/discover.js").then(({ runDiscover }) => runDiscover(argv.slice(1))),
+      );
       break;
 
     case "deploy":
-      runDeploy(argv.slice(1));
+      runAsync(
+        import("./commands/deploy/index.js").then(({ runDeploy }) => runDeploy(argv.slice(1))),
+      );
       break;
 
     case "dev":
-      runDev(argv.slice(1));
+      runAsync(import("./commands/dev.js").then(({ runDev }) => runDev(argv.slice(1))));
       break;
 
     case "eval":
-      runAsync(runEval(argv.slice(1)));
+      runAsync(import("./commands/eval.js").then(({ runEval }) => runEval(argv.slice(1))));
       break;
 
     case "playground":
-      runAsync(runPlayground(argv.slice(1)));
+      runAsync(
+        import("./commands/playground.js").then(({ runPlayground }) => runPlayground(argv.slice(1))),
+      );
       break;
 
     case "inspect":
-      runInspect(argv.slice(1));
+      runAsync(
+        import("./commands/inspect.js").then(({ runInspect }) => runInspect(argv.slice(1))),
+      );
       break;
 
     case "bench":
-      runAsync(runBench(argv.slice(1)));
+      runAsync(import("./commands/bench.js").then(({ runBench }) => runBench(argv.slice(1))));
       break;
 
     case "cortex":
-      runAsync(runCortexCli(argv.slice(1)));
+      runAsync(
+        import("./commands/cortex.js").then(({ runCortexCli }) => runCortexCli(argv.slice(1))),
+      );
       break;
 
     case "demo":
-      runAsync(runDemo(argv.slice(1)));
+      runAsync(import("./commands/demo.js").then(({ runDemo }) => runDemo(argv.slice(1))));
       break;
 
     case "examples":
-      runAsync(runExamples(argv.slice(1)));
+      runAsync(
+        import("./commands/examples.js").then(({ runExamples }) => runExamples(argv.slice(1))),
+      );
       break;
 
     case "trace":
-      runTrace(argv.slice(1));
+      runAsync(import("./commands/trace.js").then(({ runTrace }) => runTrace(argv.slice(1))));
       break;
 
     case "skills":
-      runAsync(runSkills(argv.slice(1)));
+      runAsync(import("./commands/skills.js").then(({ runSkills }) => runSkills(argv.slice(1))));
       break;
 
     case "diagnose":
-      runAsync(runDiagnose(argv.slice(1)));
+      runAsync(
+        import("./commands/diagnose.js").then(({ runDiagnose }) => runDiagnose(argv.slice(1))),
+      );
       break;
 
     case "mcp":
-      runAsync(runMcp(argv.slice(1)));
+      runAsync(import("./commands/mcp.js").then(({ runMcp }) => runMcp(argv.slice(1))));
       break;
 
     case "keys":
       runAsync(
-        runKeys(argv.slice(1)).then((code) => {
-          if (code !== 0) process.exit(code);
-        }),
+        import("./commands/keys.js").then(({ runKeys }) =>
+          runKeys(argv.slice(1)).then((code) => {
+            if (code !== 0) process.exit(code);
+          }),
+        ),
       );
       break;
 
     case "policy":
       runAsync(
-        runPolicy(argv.slice(1)).then((code) => {
-          if (code !== 0) process.exit(code);
-        }),
+        import("./commands/policy.js").then(({ runPolicy }) =>
+          runPolicy(argv.slice(1)).then((code) => {
+            if (code !== 0) process.exit(code);
+          }),
+        ),
       );
       break;
 
     case "trust":
       runAsync(
-        runTrust(argv.slice(1)).then((code) => {
-          if (code !== 0) process.exit(code);
-        }),
+        import("./commands/trust.js").then(({ runTrust }) =>
+          runTrust(argv.slice(1)).then((code) => {
+            if (code !== 0) process.exit(code);
+          }),
+        ),
       );
       break;
 
     case "ps":
-      runAsync(psCommand(argv.slice(1)));
+      runAsync(import("./commands/ps.js").then(({ psCommand }) => psCommand(argv.slice(1))));
       break;
 
     case "attach":
-      runAsync(attachCommand(argv.slice(1)));
+      runAsync(
+        import("./commands/attach.js").then(({ attachCommand }) => attachCommand(argv.slice(1))),
+      );
       break;
 
     case "trigger":
-      runAsync(runTrigger(splitRouteFlags(argv.slice(1)).rest));
+      runAsync(
+        Promise.all([
+          import("./commands/trigger.js"),
+          import("./commands/cortex-route.js"),
+        ]).then(([{ runTrigger }, { splitRouteFlags }]) =>
+          runTrigger(splitRouteFlags(argv.slice(1)).rest),
+        ),
+      );
       break;
 
     case "bot":
-      runAsync(runBotUnified(argv.slice(1)));
+      runAsync(
+        import("./commands/reflex.js").then(({ runBotUnified }) => runBotUnified(argv.slice(1))),
+      );
       break;
 
     case "reflex":
-      runAsync(runReflex(argv.slice(1)));
+      runAsync(import("./commands/reflex.js").then(({ runReflex }) => runReflex(argv.slice(1))));
       break;
 
     case "autonomic":
-      runAsync(runAutonomicAlias(argv.slice(1)));
+      runAsync(
+        import("./commands/reflex.js").then(({ runAutonomicAlias }) =>
+          runAutonomicAlias(argv.slice(1)),
+        ),
+      );
       break;
 
     case "agent-context":
-      runAsync(runAgentContext(argv.slice(1)));
+      runAsync(
+        import("./commands/agent-context.js").then(({ runAgentContext }) =>
+          runAgentContext(argv.slice(1)),
+        ),
+      );
       break;
 
     case "version":

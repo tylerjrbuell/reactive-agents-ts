@@ -11,6 +11,7 @@ import { existsSync, rmSync } from "node:fs";
 import { shellExecuteHandler } from "../../src/index.js";
 import { scriptEscapeDenial } from "../../src/skills/shell-program-guard.js";
 import { pathCandidateTokens } from "../../src/skills/shell-command-segments.js";
+import { checkShellPaths } from "../../src/skills/shell-path-guard.js";
 
 const run = (command: string) =>
   Effect.runPromise(
@@ -175,4 +176,34 @@ describe("option values are path-checked", () => {
     expect(result.executed).toBe(true);
     expect(result.output).toContain("b");
   }, 15000);
+
+  test("--base=refs/heads/main is allowed without slicing a bogus /heads/main path", () => {
+    const tokens = pathCandidateTokens("gh pr create --base=refs/heads/main");
+    expect(tokens).toContain("refs/heads/main");
+    expect(tokens).not.toContain("/heads/main");
+
+    const verdict = checkShellPaths(
+      "gh pr create --base=refs/heads/main",
+      "gh pr create --base=refs/heads/main",
+      "/tmp/rax-sandbox-test",
+    );
+    expect(verdict.ok).toBe(true);
+  });
+
+  test("option values pointing outside the sandbox stay blocked", () => {
+    const blocked = [
+      "sort --output=/etc/passwd",
+      "sort -o/etc/passwd",
+      "gh pr create --base=/etc/passwd",
+      "gh pr create --base=refs/../../etc/passwd",
+      "sort -o/tmp/a=b",
+    ];
+    for (const command of blocked) {
+      const verdict = checkShellPaths(command, command, "/tmp/rax-sandbox-test");
+      expect(verdict.ok).toBe(false);
+      if (!verdict.ok) {
+        expect(verdict.error).toContain("outside the sandbox");
+      }
+    }
+  });
 });

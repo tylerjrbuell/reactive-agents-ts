@@ -42,6 +42,7 @@ import {
   inspectToolPolicyGate,
   preflightToolCall,
   resolveToolEffect,
+  validateToolInput,
   type AnswerForMeOptions,
   type ApprovalJudgedFact,
   type ApprovalVerdict,
@@ -421,6 +422,14 @@ export function resolveBlockApproval(
 ): Effect.Effect<BlockApprovalOutcome, never> {
   return Effect.gen(function* () {
     if (policy?.mode !== "block") return { gated: false };
+    const validationError = yield* validateToolCallInputIfSupported(
+      ctx.toolService ?? Option.none(),
+      toolName,
+      args,
+    );
+    if (validationError !== undefined) {
+      return { gated: true, approved: false, message: validationError };
+    }
     const verdict = yield* decideCallApproval(toolName, args, policy, ctx);
     if (verdict.action === "allow") return { gated: false };
     const summary = summarize(verdict);
@@ -528,10 +537,45 @@ export function resolveBlockApproval(
 const hasPreflight = (def: object): def is Pick<ToolDefinition, "preflight"> =>
   "preflight" in def && typeof def.preflight === "function";
 
+const isToolDefinition = (def: object): def is ToolDefinition =>
+  "name" in def &&
+  typeof def.name === "string" &&
+  "requiresApproval" in def &&
+  typeof def.requiresApproval === "boolean" &&
+  "parameters" in def &&
+  Array.isArray(def.parameters);
+
+const singleLineMessage = (message: string): string => message.replace(/\s*\r?\n\s*/g, " ").trim();
+
 /**
- * Run a tool definition's `preflight` refusal check without re-evaluating
- * `decideCallApproval`, when the caller has already established that the call
- * requires approval.
+ * Validate a tool call's arguments against its registered `ToolDefinition`
+ * BEFORE consulting `decideCallApproval` or `ToolPolicyGate`. Returns a crisp
+ * 1-line validation message when invalid, or `undefined` when valid (or when
+ * no tool service / full `ToolDefinition` is available).
+ */
+export function validateToolCallInputIfSupported(
+  toolService: Option.Option<ToolServiceInstance>,
+  toolName: string,
+  args: unknown,
+): Effect.Effect<string | undefined, never> {
+  if (Option.isNone(toolService)) return Effect.succeed(undefined);
+  return toolService.value.getTool(toolName).pipe(
+    Effect.flatMap((def) =>
+      isToolDefinition(def)
+        ? validateToolInput(def, args).pipe(
+            Effect.as(undefined as string | undefined),
+            Effect.catchAll((err) => Effect.succeed(singleLineMessage(err.message))),
+          )
+        : Effect.succeed(undefined),
+    ),
+    Effect.catchAll(() => Effect.succeed(undefined)),
+  );
+}
+
+/**
+ * Run input validation and a tool definition's `preflight` refusal check
+ * without re-evaluating `decideCallApproval`, when the caller has already
+ * established that the call requires approval.
  */
 export function preflightToolIfSupported(
   toolService: Option.Option<ToolServiceInstance>,
@@ -540,19 +584,25 @@ export function preflightToolIfSupported(
 ): Effect.Effect<string | undefined, never> {
   if (Option.isNone(toolService)) return Effect.succeed(undefined);
   return toolService.value.getTool(toolName).pipe(
-    Effect.map((def) => (hasPreflight(def) ? preflightToolCall(def, args) : undefined)),
+    Effect.flatMap((def) =>
+      isToolDefinition(def)
+        ? validateToolInput(def, args).pipe(
+            Effect.map(() => (hasPreflight(def) ? preflightToolCall(def, args) : undefined)),
+            Effect.catchAll((err) => Effect.succeed(singleLineMessage(err.message))),
+          )
+        : Effect.succeed(hasPreflight(def) ? preflightToolCall(def, args) : undefined),
+    ),
     Effect.catchAll(() => Effect.succeed(undefined)),
   );
 }
 
 /**
  * The tool's own refusal for a call that would be put to approval, or
- * `undefined` to proceed. A call the tool is certain to refuse at execution
- * (shell command outside the allowlist) must never reach a human: the refusal
- * goes straight back to the model. Only gated calls are checked (ungated calls
- * keep today's path); no policy, no tool service, a tool without `preflight`,
- * or an unknown tool all proceed. The text comes from the tool — no tool
- * logic is duplicated here.
+ * `undefined` to proceed. Schema-invalid calls are validated first so `{}` or
+ * malformed inputs return a crisp 1-line validation refusal without invoking
+ * `ToolPolicyGate` or prompting a human. A valid call the tool is certain to
+ * refuse at execution (shell command outside the allowlist) also never reaches
+ * a human: the refusal goes straight back to the model.
  */
 export function preflightGatedCall(
   toolService: Option.Option<ToolServiceInstance>,
@@ -564,6 +614,8 @@ export function preflightGatedCall(
 ): Effect.Effect<string | undefined, never> {
   if (policy === undefined || Option.isNone(toolService)) return Effect.succeed(undefined);
   return Effect.gen(function* () {
+    const validationError = yield* validateToolCallInputIfSupported(toolService, toolName, args);
+    if (validationError !== undefined) return validationError;
     // Only a call that would be PUT to approval is preflighted; a policy deny
     // refuses on its own, an allow never reaches a human.
     const verdict = yield* decideCallApproval(toolName, args, policy, {
@@ -578,10 +630,10 @@ export function preflightGatedCall(
 }
 
 /**
- * The first call in `calls` that must pause for approval (detach mode): gated,
- * and not already refused by its tool's preflight. A preflight-refused call
- * never pauses the run — it flows on to the dispatch primitive, which returns
- * the refusal as a failed observation.
+ * The first call in `calls` that must pause for approval (detach mode): valid
+ * against its schema, gated, and not already refused by its tool's preflight.
+ * Schema-invalid or preflight-refused calls never pause the run — they flow on
+ * to the dispatch primitive, which returns the refusal as a failed observation.
  */
 export function firstDetachGatedCall<C extends { readonly name: string; readonly arguments: Record<string, unknown> }>(
   calls: readonly C[],
@@ -591,10 +643,11 @@ export function firstDetachGatedCall<C extends { readonly name: string; readonly
 ): Effect.Effect<C | undefined, never> {
   return Effect.gen(function* () {
     for (const c of calls) {
+      if ((yield* validateToolCallInputIfSupported(toolService, c.name, c.arguments)) !== undefined) continue;
       // deny refuses (dispatch returns the refusal); only require-approval pauses.
       const verdict = yield* decideCallApproval(c.name, c.arguments, policy, { iteration, toolService });
       if (verdict.action !== "require-approval") continue;
-      if ((yield* preflightGatedCall(toolService, c.name, c.arguments, policy, iteration)) === undefined) return c;
+      if ((yield* preflightToolIfSupported(toolService, c.name, c.arguments)) === undefined) return c;
     }
     return undefined;
   });

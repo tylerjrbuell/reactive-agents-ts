@@ -3,35 +3,43 @@
 // Public interactive sign-in API (mcpLogin / mcpAuthStatus / mcpLogout /
 // listMcpLogins) against the real oauth-mcp fixture. The browser is simulated
 // by following the fixture's real 302 chain onto the loopback listener.
-// `node:child_process` is mocked before any import so `openBrowser` never
-// launches a real browser and the tests can count spawn calls.
-import { describe, it, expect, afterEach, mock } from "bun:test";
+// `openBrowser`'s spawner seam (`setBrowserSpawner`) is overridden per test
+// (and restored in `afterEach` + `afterAll`) so `openBrowser` never launches
+// a real browser and the tests can count spawn calls without process-global
+// mocking of `node:child_process`.
+import { describe, it, expect, beforeEach, afterEach, afterAll } from "bun:test";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { mcpLogin, mcpAuthStatus, mcpLogout, listMcpLogins } from "../../../src/mcp/auth/login.js";
+import {
+  createMemoryTokenStore,
+  createFileTokenStore,
+  canonicalResourceKey,
+} from "../../../src/mcp/auth/token-store.js";
+import { createAuthProvider } from "../../../src/mcp/auth/create-provider.js";
+import {
+  setBrowserSpawner,
+  resetBrowserSpawner,
+} from "../../../src/mcp/auth/open-browser.js";
+import { auth } from "@modelcontextprotocol/client";
+import { startOAuthMcpFixture } from "../../fixtures/oauth-mcp/fixture.js";
+
+type OAuthMcpFixture = Awaited<ReturnType<typeof startOAuthMcpFixture>>;
 
 const spawnCalls: string[] = [];
-mock.module("node:child_process", () => ({
-  spawn: (command: string) => {
+
+beforeEach(() => {
+  spawnCalls.length = 0;
+  setBrowserSpawner((command) => {
     spawnCalls.push(command);
     const child = new EventEmitter();
     queueMicrotask(() => child.emit("spawn"));
     return child;
-  },
-}));
-
-const { mcpLogin, mcpAuthStatus, mcpLogout, listMcpLogins } = await import(
-  "../../../src/mcp/auth/login.js"
-);
-const { createMemoryTokenStore, createFileTokenStore, canonicalResourceKey } = await import(
-  "../../../src/mcp/auth/token-store.js"
-);
-const { createAuthProvider } = await import("../../../src/mcp/auth/create-provider.js");
-const { auth } = await import("@modelcontextprotocol/client");
-const { startOAuthMcpFixture } = await import("../../fixtures/oauth-mcp/fixture.js");
-type OAuthMcpFixture = Awaited<ReturnType<typeof startOAuthMcpFixture>>;
+  });
+});
 
 let fixtures: OAuthMcpFixture[] = [];
 let tempDirs: string[] = [];
@@ -46,11 +54,15 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 afterEach(async () => {
+  resetBrowserSpawner();
   await Promise.all(fixtures.map((f) => f.close()));
   await Promise.all(tempDirs.map((d) => rm(d, { recursive: true, force: true })));
   fixtures = [];
   tempDirs = [];
   spawnCalls.length = 0;
+});
+afterAll(() => {
+  resetBrowserSpawner();
 });
 
 /** Simulates the browser: follows the fixture's real 302 chain onto the loopback listener. */

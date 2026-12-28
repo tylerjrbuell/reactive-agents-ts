@@ -968,6 +968,13 @@
       "invoke": "bun test"
     },
     {
+      "id": "scripts/test-shard.ts",
+      "path": "scripts/test-shard.ts",
+      "kind": "test-support",
+      "summary": "Run deterministic bun test shard (--shard k/N, --list, --verify N)",
+      "invoke": "bun scripts/test-shard.ts --shard <index>/<total>"
+    },
+    {
       "id": "scripts/update-prices.ts",
       "path": "scripts/update-prices.ts",
       "kind": "build",

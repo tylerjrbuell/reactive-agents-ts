@@ -17,20 +17,9 @@ import {
   attributeCommand,
 } from "@reactive-agents/diagnose";
 import { fail, info } from "../ui.js";
+import { DIAGNOSE_SUBCOMMANDS } from "./diagnose-subcommands.js";
 
-/** Every `rax diagnose` subcommand, in help order. `rax --help` lists these. */
-export const DIAGNOSE_SUBCOMMANDS = [
-  "list",
-  "replay",
-  "replay-run",
-  "grep",
-  "diff",
-  "debrief",
-  "signals",
-  "bot-facts",
-  "cause",
-  "attribute",
-] as const;
+export { DIAGNOSE_SUBCOMMANDS };
 
 const HELP = `
   Usage: rax diagnose <subcommand> [options]

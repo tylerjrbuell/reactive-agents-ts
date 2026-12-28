@@ -15,15 +15,9 @@ import {
 import { banner, fail, info, kv, section, success } from "../ui.js";
 import { detectPackageManager } from "../runtime.js";
 import { isValidProvider } from "../providers.js";
+import { DEFAULT_TEMPLATE } from "./init-defaults.js";
 
-/**
- * The engine's non-interactive default template (mirrors
- * `packages/create-reactive-agent/src/cli.ts`, which falls back to "minimal"
- * when it does not prompt). rax init stays non-interactive, so it adopts the
- * same default. No compat aliases for the old `standard`/`full` names: rax
- * init is pre-1.0 and a second name-mapping surface would re-fork the truth.
- */
-export const DEFAULT_TEMPLATE: TemplateName = "minimal";
+export { DEFAULT_TEMPLATE };
 
 function validTemplateNames(): readonly string[] {
   return listTemplates().map((t) => t.name);
