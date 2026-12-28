@@ -48,23 +48,6 @@ export const ContextProfileSchema = Schema.Struct({
   /** Maximum context window tokens for this tier. Used by pressure gates and message compaction. */
   maxTokens: Schema.optional(Schema.Number),
   /**
-   * NO EFFECT (accepted for compatibility, slated for deprecation): nothing
-   * reads this field today (debt D-2026-10-13-W2F-1), so setting it changes
-   * no prompt. The text below describes the original Slice C design.
-   *
-   * S2.5 Slice C — opt-in production wiring for the curator's trust-aware
-   * "Recent tool observations:" section. When > 0, the kernel asks
-   * defaultContextCurator to append the last N observation steps (untrusted
-   * wrapped in <tool_output>, trusted plain) to the system prompt.
-   *
-   * Default 0 across all tiers — preserves byte-identical Slice A/B behavior.
-   * Agents enable per-run via profileOverrides: { recentObservationsLimit: 5 }.
-   * Tier defaults stay at 0 deliberately — turning this on globally would
-   * change every prompt's token budget, which is a per-agent decision, not
-   * a per-tier one.
-   */
-  recentObservationsLimit: Schema.optional(Schema.Number),
-  /**
    * B2 (2026-07-07) — true when the resolved model runs a thinking/reasoning
    * mode (capability.supportsThinkingMode). The kernel widens its per-turn
    * output budget for these models: thinking tokens count against num_predict,

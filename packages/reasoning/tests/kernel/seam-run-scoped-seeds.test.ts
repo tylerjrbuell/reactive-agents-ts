@@ -33,7 +33,7 @@ const PER_PASS_META_KEYS: Readonly<Record<string, readonly string[]>> = {
   ],
   "pass-local-guard-state": [
     "actOrAnswerTally", "approvalBypass", "awaitingApprovalFor", "awaitingInteractionFor", "completionNudgeSent",
-    "computeOffloadHinted", "consecutiveIgnoredNudges", "contextChangeStepMark", "contextChangesReported",
+    "computeOffloadHinted", "consecutiveIgnoredNudges", "consecutiveRefusedStallHolds", "contextChangeStepMark", "contextChangesReported",
     "controllerDecisions", "dispatchedStrategySwitch", "dispatcherEarlyStop", "evaluator", "evidenceGraceGiven",
     "evidenceGroundingDone", "executionLane", "finalTurnThinkingAtActions", "gateBlockedTools",
     "groundingBlockRetry", "groundingRedirectCount", "guidanceCost", "kernelPass", "lastDialectObserved",

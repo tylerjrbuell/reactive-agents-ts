@@ -228,11 +228,19 @@ describe("seam-open-work: one predicate decides whether only the answer is left"
     expect(openWork(state, input, "")).toEqual([]); // nothing open yet: the answer turn is granted
     const gated = await propose(state, input, "low_delta_guard");
     expect(answerTurnPending(gated.state)).toBe(true);
-    const slipped = await think(gated.state, { toolCalls: [{ name: WRITE.name, args: { path: "./delta.md", content: "delta" } }] }, input);
+    const writeSlip: TestTurn = { toolCalls: [{ name: WRITE.name, args: { path: "./delta.md", content: "delta" } }] };
+    const slipped = await think(gated.state, writeSlip, input);
     expect(slipped.seen.tools).toBe(0);
     expect(openWork(slipped.state, input, "").map((w) => w.source)).toEqual(["refused-answer-turn"]);
-    const end = await propose(slipped.state, input, "low_delta_guard");
-    expect(end.decision).toBe("handoff"); // before: re-asked, then "Done." ended success with 2 files unwritten
+    // First slip gets ONE plain-text re-ask while refused-answer-turn stays blocking in outstanding;
+    // "Done." is still denied (never false success) and a second slip hands off failed.
+    const reask = await propose(slipped.state, input, "low_delta_guard");
+    expect(reask.decision).toBe("deny-once");
+    const claimed = await proposeModel(reask.state, input, "Done.");
+    expect(claimed.decision).toBe("deny");
+    const slipped2 = await think(reask.state, writeSlip, input);
+    const end = await propose(slipped2.state, input, "low_delta_guard");
+    expect(end.decision).toBe("handoff");
     expect(end.state.status).toBe("failed");
   }, 20000);
 

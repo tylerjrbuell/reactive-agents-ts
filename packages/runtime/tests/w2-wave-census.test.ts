@@ -184,11 +184,6 @@ export const W2_FIELD_CENSUS: Readonly<Record<string, Census>> = {
     test: "numctx-explicit-seed.test.ts",
     consumer: "explicitNumCtx",
   },
-  recentObservationsLimit: {
-    status: "DEAD-DEBT-REGISTERED",
-    reason:
-      "W2f sweep proof: ZERO code readers in any src (grep repo-wide — the S2.5 'Slice C' curator consumption is gone; only a stale think.ts comment claimed it 'threads through', corrected by this dispatch) and zero test readers. Pre-existing PUBLIC profileOverrides surface defaulting 0 at every tier, so deletion is a public-API removal-wave call (authority: pre-existing fields need consumer-or-keep justification, not silent deletion) — filed as DEBT row D-2026-10-13-W2F-1: wire the curator section or delete the key",
-  },
   thinkingModel: {
     status: "PROVEN",
     test: "../../reasoning/tests/context/thinking-model-profile.test.ts",
@@ -214,7 +209,7 @@ export const W2_FIELD_CENSUS: Readonly<Record<string, Census>> = {
 /**
  * The LIVE field set is the SCHEMA's declared fields — tier instances only
  * carry present keys, so optional fields (thinkingModel, toolIndexMaxEntries,
- * recentObservationsLimit, provisionalTier...) would be invisible to an
+ * explicitNumCtx, provisionalTier...) would be invisible to an
  * Object.keys(instance) sweep and the census would miss exactly the fields
  * most likely to be inert.
  */

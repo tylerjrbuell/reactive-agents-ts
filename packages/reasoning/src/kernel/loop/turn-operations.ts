@@ -59,7 +59,7 @@ import { getLastPulseReadyToAnswer } from "./runner-helpers/state-queries.js";
 import { buildEffectiveToolsUsed } from "./runner-helpers/deliverable.js";
 import { raceRunControl } from "../utils/run-control-race.js";
 import { runPassBoundaryCheckpoint, runPostPhaseCheckpointSeams } from "./iterate-run-ctl-checkpoint.js";
-import { assessAfterAct } from "./iterate-assessment-seam.js";
+import { assessAfterAct, assessAndRecordPass } from "./iterate-assessment-seam.js";
 import { runPerIterRecall } from "./iterate-recall-seam.js";
 import { prefetchNamedInputs } from "../capabilities/act/input-prefetch.js";
 import { runBeforeThinkHooks } from "./iterate-before-think-seam.js";
@@ -334,7 +334,17 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
   // (act/input-prefetch.ts). Off, or nothing qualifies: state unchanged.
   "input-prefetch": (t) =>
     Effect.gen(function* () {
-      t.state = yield* prefetchNamedInputs(t.state, t.currentContext);
+      const prefetched = yield* prefetchNamedInputs(t.state, t.currentContext);
+      if (prefetched !== t.state && prefetched.meta.runContract !== undefined) {
+        const assessed = yield* assessAndRecordPass({
+          state: prefetched,
+          contract: prefetched.meta.runContract,
+          currentOptions: t.currentOptions,
+        });
+        t.state = assessed.state;
+      } else {
+        t.state = prefetched;
+      }
       return NEXT;
     }),
 

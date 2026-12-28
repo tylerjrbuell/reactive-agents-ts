@@ -198,25 +198,37 @@ describe("seam-answer-turn-reask: a tool call on the answer turn is re-asked onc
     expect(String(final.output ?? "")).toContain("Crypto Market Trends Report");
   }, 20000);
 
-  it("(a2) write landed, the refused call is undeclared: open work, no re-ask; the next guard hands off naming the refused call", async () => {
+  it("(a2) write landed, the refused call is undeclared: re-asked once keeping refused-answer-turn in outstanding; second slip hands off naming the refused call", async () => {
     const input = inputWith([UPDATE, LIST]);
     const slipped = await slipOnce(renamed(), input);
     expect(refusedAnswerTurnWork(slipped, input)).toHaveLength(1);
-    const end = await propose(slipped, input);
+    const reask = await propose(slipped, input);
+    expect(reask.decision).toBe("deny-once");
+    expect(answerTurnPending(reask.state)).toBe(true);
+    expect(reask.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join("\n")).toContain(`\`${LIST.name}\``);
+    const slipped2 = await think(reask.state, SLIP, input);
+    const end = await propose(slipped2.state, input);
     expect(end.decision).toBe("handoff");
     expect(end.state.status).not.toBe("done");
     expect(end.state.error ?? "").toContain(`\`${LIST.name}\``);
   }, 20000);
 
-  it("(d) the runtime shape: progressing writes, the answer turn's file-write refused, never success", async () => {
+  it("(d) the runtime shape: progressing writes, the answer turn's file-write refused, re-asked once but never false success, second slip hands off", async () => {
     const input = inputWith([WRITE], "Write alpha.md, beta.md, gamma.md, delta.md and epsilon.md, one file per step.");
     const start = landed(
       ["alpha", "beta", "gamma"].map((k) => ({ tool: WRITE.name, args: { path: `./${k}.md`, content: k }, result: `Wrote ./${k}.md` })),
     );
     const writeSlip: TestTurn = { toolCalls: [{ name: WRITE.name, args: { path: "./delta.md", content: "delta" } }] };
     const slipped = await slipOnce(start, input, writeSlip, "low_delta_guard");
-    // No "Done." answer turn: the refused write is open, so the guard's next stop is a handoff (no draft: failed).
-    const end = await propose(slipped, input, "low_delta_guard");
+    // First slip gets ONE plain-text re-ask with file-write still blocking in outstanding; replying "Done." never succeeds.
+    const reask = await propose(slipped, input, "low_delta_guard");
+    expect(reask.decision).toBe("deny-once");
+    expect(answerTurnPending(reask.state)).toBe(true);
+    const doneReply = await think(reask.state, { text: "Done." }, input);
+    expect(doneReply.state.status).not.toBe("done");
+    // A second slip hands off as failed naming the refused write.
+    const slipped2 = await think(reask.state, writeSlip, input);
+    const end = await propose(slipped2.state, input, "low_delta_guard");
     expect(end.decision).toBe("handoff");
     expect(end.state.status).toBe("failed");
     expect(end.state.error ?? "").toContain("`file-write` call made on the answer turn did not run");

@@ -671,9 +671,11 @@ export function proposeExit(args: {
       }));
     }
     const progress = writeProgressArgs(state);
+    const reaskDue = answerTurnReaskDue(history);
+    const workForAnswerOnly = reaskDue ? work.filter((w) => w.source !== "refused-answer-turn") : work;
     // Only the answer is missing (open-work.ts: no open work of any basis): a
     // denial is an answer turn, and the next think call withholds tools.
-    const answerOnly = work.length === 0 && standing.length === 0;
+    const answerOnly = workForAnswerOnly.length === 0 && standing.length === 0;
     const stallSynthesisRetry =
       proposal.proposedBy === "stall_deliverable" &&
       !answerOnly &&
@@ -682,7 +684,6 @@ export function proposeExit(args: {
       blockingWork(work).length === 0 &&
       standing.length === 0 &&
       work.every((w) => w.source === "requested-action" && w.basis === "heuristic");
-    const reaskDue = answerTurnReaskDue(history);
     const hasToolAttempts = state.steps.some((s) => s.type === "action");
     // Bounds only a finished answer held over work (an answer-shape item keeps its own paths).
     const gap = answerGap(state, judged);

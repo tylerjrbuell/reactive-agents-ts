@@ -51,7 +51,7 @@ const alloc = (over: Partial<AllocatorInput>) =>
     promoted: new Set(),
     ranked: [],
     budget: 4000,
-    tier: "mid",
+    tier: "frontier",
     cost: costOf(),
     ...over,
   });
@@ -189,7 +189,7 @@ const base = (over: Partial<ToolSurfaceInputs> = {}): ToolSurfaceInputs => ({
   pruneMinTools: 15,
   taskText: "Read notion tool-3 and report the price",
   harness: resolveHarnessConfig(fromDisclosureMode("auto")),
-  allocator: { budget: 500, tier: "mid", cost: costOf() },
+  allocator: { budget: 500, tier: "frontier", cost: costOf() },
   ...over,
 });
 const visible = (s: ReturnType<typeof resolveToolSurface>) => s.visible.map((t) => t.name);
@@ -228,7 +228,7 @@ describe("resolveToolSurface under the allocator (disclosure: auto, opt-in)", ()
   it("a tool called successfully, a focused tool and a discovered tool are pinned full", () => {
     const s = resolveToolSurface(base({
       discovered: ["notion/tool-9"],
-      allocator: { budget: 500, tier: "mid", cost: costOf(), calledOk: ["notion/tool-7"], focused: ["notion/tool-8"] },
+      allocator: { budget: 500, tier: "frontier", cost: costOf(), calledOk: ["notion/tool-7"], focused: ["notion/tool-8"] },
     }));
     for (const name of ["notion/tool-7", "notion/tool-8", "notion/tool-9"]) {
       expect(s.allocation?.entries.get(name)).toMatchObject({ presentation: "full", reason: "pinned" });
@@ -301,7 +301,7 @@ describe("G1: index stubs count toward spent and never exceed the budget", () =>
   it("at the surface: spent includes the stubs and stays within the budget; a dropped tool says why and still resolves", () => {
     // final-answer and the own tool full (200) + 6 compact MCP tools (240) = 440;
     // one 20-token stub fits the 460 budget, the other 5 do not.
-    const s = resolveToolSurface(base({ allocator: { budget: 460, tier: "mid", cost: stubCost(20) } }));
+    const s = resolveToolSurface(base({ allocator: { budget: 460, tier: "frontier", cost: stubCost(20) } }));
     const entries = [...(s.allocation?.entries ?? [])];
     const stubs = entries.filter(([, e]) => e.presentation === "index");
     const dropped = MCP.filter((t) => !s.allocation?.entries.has(t.name));
@@ -350,7 +350,7 @@ describe("G2: a successful compact call stays compact", () => {
     const turn2 = resolveToolSurface(base({
       toolsUsed: ["notion/tool-3", "notion/tool-4"],
       allocator: {
-        budget: 500, tier: "mid", cost: costOf(),
+        budget: 500, tier: "frontier", cost: costOf(),
         calledOk: calledOkTools(steps), argumentErrors: argumentErrorTools(steps), compactSuccess: compactSuccessTools(steps),
       },
     }));
