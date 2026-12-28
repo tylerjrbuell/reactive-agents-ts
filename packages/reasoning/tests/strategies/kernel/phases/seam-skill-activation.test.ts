@@ -43,6 +43,7 @@ import {
 import { commitRound, startRound } from "../../../../src/kernel/capabilities/act/checklist-round.js";
 import { appendEntry, type LedgerEntry } from "../../../../src/kernel/ledger/run-ledger.js";
 import { project } from "../../../../src/assembly/project.js";
+import { resolveHarnessConfig } from "../../../../src/harness-config.js";
 import { EventLog } from "../../../../src/assembly/event-log.js";
 import { ResultStore } from "../../../../src/assembly/result-store.js";
 import { resolveCapability } from "../../../../src/assembly/capability.js";
@@ -218,7 +219,10 @@ describe("activate-skill on a run with a skill catalog (skills step 4)", () => {
   it("offers activate-skill on the wire and delivers a body that survives a forced compaction at num_ctx 8192", async () => {
     const { state, requests } = await run(
       [activate("release-notes"), ...Array.from({ length: 24 }, (_, i) => gather(i + 1)), { text: "Done." }],
-      input({ skillsContext: skillsContext({ "release-notes": skill(BODY_MARKER, 600) }) }),
+      input({
+        skillsContext: skillsContext({ "release-notes": skill(BODY_MARKER, 600) }),
+        harness: resolveHarnessConfig({ observationMasking: { enabled: false } }),
+      }),
     );
 
     // Tool on the wire, before and after activation.

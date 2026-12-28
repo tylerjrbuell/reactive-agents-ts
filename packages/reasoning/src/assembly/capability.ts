@@ -8,6 +8,8 @@ export interface CapabilityInput {
   outputBudget: number;
   dialect: "native-fc" | "text-parse" | "none";
   tier: Tier;
+  /** Whether the provider/model supports prompt caching (drives observationMasking prompt-token floor). */
+  readonly supportsPromptCaching?: boolean;
   /** Resolved harness config; absent ⇒ env/default resolution (see Task 3 fallback rule). */
   readonly harness?: ResolvedHarness;
 }
@@ -17,6 +19,7 @@ export interface ResolvedCapability {
   readonly outputBudget: number;
   readonly dialect: CapabilityInput["dialect"];
   readonly tier: Tier;
+  readonly supportsPromptCaching?: boolean;
   /**
    * Generous per-result preservation cap (chars) applied ONLY to the LATEST
    * tool result (`projectResultsStage`), so verbatim/recall tasks keep the most

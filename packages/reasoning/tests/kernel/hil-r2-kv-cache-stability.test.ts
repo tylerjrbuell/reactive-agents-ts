@@ -248,12 +248,15 @@ describe("HIL R2 — 6-turn KV-cache prefix stability", () => {
       expect(serializeMsg(captured[i]!.messages[4]!)).toBe(betaOnTurn2);
     }
 
-    // 6. Observable activity `guard:kv_prefix_stability:pass` emitted on projected tool-result turns.
+    // 6. Observable activity `guard:kv_prefix_stability:pass@append-once-tool-result-budget` emitted on projected tool-result turns.
     const kvEvents = events.filter(
       (e): e is Extract<AgentEvent, { _tag: "GuardFiredEmitted" }> =>
         e._tag === "GuardFiredEmitted" && e.guard === "kv_prefix_stability" && e.outcome === "pass",
     );
     expect(kvEvents.length).toBeGreaterThanOrEqual(5);
+    for (const ev of kvEvents) {
+      expect(ev.metadata?.cause).toBe("append-once-tool-result-budget");
+    }
   }, 20000);
 
   it("never mutates msg[0] on Turn 0 even when concrete contract requirements exist", async () => {

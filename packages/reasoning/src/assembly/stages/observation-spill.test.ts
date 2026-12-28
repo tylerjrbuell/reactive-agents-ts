@@ -52,11 +52,12 @@ const texts = (i: AssemblyInput): string[] =>
   project(i).request.messages.flatMap((m) => (m.role === "tool_result" && typeof m.content === "string" ? [m.content] : []));
 
 const SPILL = { enabled: true } as const;
+const IMMEDIATE_SPILL: ObservationMaskingConfig = { enabled: true, cadence: "immediate", spillover: SPILL };
 
 describe("observationMasking spillover", () => {
   it("writes the aged result, previews head+tail with path/chars/bytes and records the trace", () => {
     const base = tmp();
-    const i = input(6, { enabled: true, spillover: SPILL }, { runId: "run-1", baseDir: base });
+    const i = input(6, IMMEDIATE_SPILL, { runId: "run-1", baseDir: base });
     const out = texts(i);
     const full = `r0 ${"x".repeat(3000)}`;
     const file = join(base, ".rax/runs/run-1/obs/0.txt");
@@ -76,7 +77,7 @@ describe("observationMasking spillover", () => {
 
   it("is idempotent across passes (same files, same inline text)", () => {
     const base = tmp();
-    const i = input(6, { enabled: true, spillover: SPILL }, { runId: "r", baseDir: base });
+    const i = input(6, IMMEDIATE_SPILL, { runId: "r", baseDir: base });
     const a = texts(i);
     const file = join(base, ".rax/runs/r/obs/0.txt");
     writeFileSync(file, readFileSync(file, "utf8"));
@@ -84,7 +85,7 @@ describe("observationMasking spillover", () => {
   });
 
   it("records one ledger entry per path, de-duped across passes", () => {
-    const i = input(6, { enabled: true, spillover: SPILL }, { runId: "r", baseDir: tmp() });
+    const i = input(6, IMMEDIATE_SPILL, { runId: "r", baseDir: tmp() });
     const spills = project(i).trace.spills!;
     const once = recordObservationSpillover(undefined, spills, 3);
     const twice = recordObservationSpillover(once, spills, 4);
@@ -97,7 +98,7 @@ describe("observationMasking spillover", () => {
   });
 
   it("falls back to a preview with no path claim when there is no run id", () => {
-    const i = input(6, { enabled: true, spillover: SPILL });
+    const i = input(6, IMMEDIATE_SPILL);
     const out = texts(i);
     expect(out[0]).toContain("chars elided");
     expect(out[0]).toContain("not stored");
@@ -109,7 +110,7 @@ describe("observationMasking spillover", () => {
     const base = tmp();
     const blocker = join(base, "blocked");
     writeFileSync(blocker, "a file, not a directory");
-    const i = input(6, { enabled: true, spillover: SPILL }, { runId: "r", baseDir: blocker });
+    const i = input(6, IMMEDIATE_SPILL, { runId: "r", baseDir: blocker });
     const p = project(i);
     const out = texts(i);
     expect(out[0]).not.toContain("restore:");
@@ -119,33 +120,33 @@ describe("observationMasking spillover", () => {
 
   it("rejects a run id that is not a safe path segment", () => {
     const base = tmp();
-    const out = texts(input(6, { enabled: true, spillover: SPILL }, { runId: "../evil", baseDir: base }));
+    const out = texts(input(6, IMMEDIATE_SPILL, { runId: "../evil", baseDir: base }));
     expect(out[0]).not.toContain("restore:");
     expect(existsSync(join(base, "..", "evil"))).toBe(false);
   });
 
   it("keeps the one-line mask at or under spillover.minChars and honors custom sizes", () => {
     const base = tmp();
-    const small = input(6, { enabled: true, spillover: { enabled: true, minChars: 5000 } }, { runId: "r", baseDir: base });
+    const small = input(6, { enabled: true, cadence: "immediate", spillover: { enabled: true, minChars: 5000 } }, { runId: "r", baseDir: base });
     expect(texts(small)[0]).toMatch(/^\[observation masked: web-search returned \d+ chars \/ 1 lines; ref _tool_result_0\]$/);
     expect(existsSync(join(base, ".rax"))).toBe(false);
-    const custom = input(6, { enabled: true, spillover: { enabled: true, minChars: 100, previewChars: 20 } }, { runId: "r", baseDir: base });
+    const custom = input(6, { enabled: true, cadence: "immediate", spillover: { enabled: true, minChars: 100, previewChars: 20 } }, { runId: "r", baseDir: base });
     expect(texts(custom)[0]!.length).toBeLessThan(400);
     expect(project(custom).trace.spills?.[0]?.previewChars).toBe(20);
   });
 
   it("spillover enabled:false behaves as the plain mask", () => {
-    const off = input(6, { enabled: true, spillover: { enabled: false } }, { runId: "r", baseDir: tmp() });
-    const plain = input(6, { enabled: true });
+    const off = input(10, { enabled: true, spillover: { enabled: false } }, { runId: "r", baseDir: tmp() });
+    const plain = input(10, { enabled: true });
     expect(JSON.stringify(project(off).request)).toBe(JSON.stringify(project(plain).request));
   });
 
-  it("default config (no cadence, no spillover) projects exactly as immediate masking", () => {
-    const a = input(9, { enabled: true });
-    const b = input(9, { enabled: true, cadence: "immediate" });
+  it("default config (no cadence, no spillover) projects as batched masking with stride 6 and keep 4", () => {
+    const a = input(11, { enabled: true });
+    const b = input(11, { enabled: true, cadence: "batched", batchStride: 6, keepRecentToolResults: 4 });
     expect(JSON.stringify(project(a))).toBe(JSON.stringify(project(b)));
     expect(project(a).trace.spills).toBeUndefined();
-    expect(project(a).trace.stages.find((s) => s.name === "observationMasking")?.note).toBe("5 masked");
+    expect(project(a).trace.stages.find((s) => s.name === "observationMasking")?.note).toBe("6 masked");
   });
 });
 
@@ -170,13 +171,14 @@ describe("observationMasking batched cadence", () => {
 
   it("immediate cadence grows the masked set every pass", () => {
     const base = tmp();
-    const count = (n: number) => texts(input(n, { enabled: true, spillover: SPILL }, { runId: "r", baseDir: base })).filter((t) => t.includes("restore:")).length;
+    const count = (n: number) => texts(input(n, IMMEDIATE_SPILL, { runId: "r", baseDir: base })).filter((t) => t.includes("restore:")).length;
     expect([count(5), count(6), count(7)]).toEqual([1, 2, 3]);
   });
 
   it("resolves defaults and clamps the stride to a whole number >= 1", () => {
-    const h = (c: ObservationMaskingConfig) => resolveHarnessConfig({ observationMasking: c }).observationMasking!;
-    expect(h({ enabled: true })).toMatchObject({ cadence: "immediate", batchStride: 4 });
+    const h = (c?: ObservationMaskingConfig) => resolveHarnessConfig({ observationMasking: c }).observationMasking!;
+    expect(h(undefined)).toMatchObject({ enabled: true, cadence: "batched", batchStride: 6, keepRecentToolResults: 4, minCharsToMask: 400 });
+    expect(h({ enabled: true })).toMatchObject({ cadence: "batched", batchStride: 6 });
     expect(h({ enabled: true })).not.toHaveProperty("spillover");
     expect(h({ enabled: true, batchStride: 0 }).batchStride).toBe(1);
     expect(h({ enabled: true, batchStride: 2.9 }).batchStride).toBe(2);
@@ -197,7 +199,7 @@ describe("headTailPreview", () => {
   it("keeps multibyte text valid and counts bytes, not chars, in the ledger facts", () => {
     const base = tmp();
     const body = (i: number) => `é${i}日本語😀\n`.repeat(400);
-    const i = input(6, { enabled: true, spillover: { enabled: true, minChars: 100, previewChars: 30 } }, { runId: "r", baseDir: base }, body);
+    const i = input(6, { enabled: true, cadence: "immediate", spillover: { enabled: true, minChars: 100, previewChars: 30 } }, { runId: "r", baseDir: base }, body);
     const out = texts(i)[0]!;
     expect(out).not.toContain("\ufffd");
     const spill = project(i).trace.spills![0]!;

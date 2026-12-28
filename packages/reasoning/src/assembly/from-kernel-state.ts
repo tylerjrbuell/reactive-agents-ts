@@ -101,6 +101,8 @@ export function fromKernelState(
    * once in the first user message.
    */
   currentTurnText?: string,
+  /** Whether the active provider/model supports prompt caching (from `resolveCapability`). */
+  supportsPromptCaching?: boolean,
 ): AssemblyInput {
   // ── 1. Seed ResultStore from scratchpad ──────────────────────────────────
   //
@@ -342,6 +344,7 @@ export function fromKernelState(
     outputBudget: guardOutputReserve(thinkIntent),
     dialect,
     tier,
+    ...(supportsPromptCaching !== undefined ? { supportsPromptCaching } : {}),
     ...(harness ? { harness } : {}),
   });
 

@@ -4,6 +4,11 @@ import { pushStage, type MessageTrace, type ObservationSpillTrace } from "../tra
 import { spillObservation } from "../observation-spill.js";
 import { offersRecall } from "../result-store.js";
 import { recallHintIfCallable } from "../ref-grammar.js";
+import { textTokens, threadTokens } from "../result-headroom.js";
+import {
+  DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK,
+  DEFAULT_LOCAL_MIN_PROMPT_TOKENS_TO_MASK,
+} from "../../harness-observation-masking.js";
 import { DELEGATION_COMPANION, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../kernel/state/kernel-constants.js";
 
 /**
@@ -41,6 +46,17 @@ const NEVER_MASK_TOOLS: ReadonlySet<string> = new Set([
 export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
   const cfg = c.harness?.observationMasking;
   if (cfg === undefined) return c;
+
+  const minPromptTokens =
+    cfg.minPromptTokensToMask ??
+    (c.capability.supportsPromptCaching === true
+      ? DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK
+      : DEFAULT_LOCAL_MIN_PROMPT_TOKENS_TO_MASK);
+  if (minPromptTokens > 0) {
+    const promptTokens =
+      textTokens(c.systemPrompt) + threadTokens(c.messages) + (c.tools.schemaTokens ?? 0);
+    if (promptTokens < minPromptTokens) return c;
+  }
 
   const resultEvents = new Map<string, Extract<AgentEvent, { kind: "tool_result" }>>();
   for (const e of c.log.events) if (e.kind === "tool_result") resultEvents.set(e.callId, e);

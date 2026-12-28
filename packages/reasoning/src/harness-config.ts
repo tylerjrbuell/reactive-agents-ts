@@ -298,13 +298,11 @@ export interface HarnessConfig {
    */
   readonly resourceMeter?: boolean;
   /**
-   * Observation masking. When `enabled`, the projector replaces each tool result
-   * older than the newest `keepRecentToolResults` (default 4) and longer than
-   * `minCharsToMask` (default 400) with a one-line pointer (tool, size, ref).
-   * Control and meta tools, failed or refused calls and media results are never
-   * masked. No summarizer call; the system prompt is untouched. Config only.
-   * Opt-in `cadence: "batched"` and `spillover` (restorable files): see
-   * `ObservationMaskingConfig`. Default OFF pending an ablation.
+   * Observation masking. Default ON (`batched`, stride 6, keep 4, minChars 400;
+   * prompt-token floor 0 local / 12,000 when prompt caching is supported).
+   * Replaces aged tool results with a one-line pointer while keeping the cached
+   * prefix stable between batch boundaries. Control/meta tools, failures and
+   * media are never masked; pass `{ enabled: false }` to disable.
    */
   readonly observationMasking?: ObservationMaskingConfig;
   /**

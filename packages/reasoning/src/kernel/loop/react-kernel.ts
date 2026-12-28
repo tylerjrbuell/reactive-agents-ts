@@ -226,8 +226,8 @@ export const prepareReActPass = (
     // cast is gone. `mergeRunEnvelopeIntoKernelInput` only ever FILLS holes,
     // and none of these are set by `buildKernelInput`, so the caller's values
     // still win exactly as before.
-    input.harness === undefined && ambient !== undefined
-      ? { ...passEnvelope, harness: ambient.harness }
+    harness !== undefined
+      ? { ...passEnvelope, harness }
       : passEnvelope);
     const options: KernelRunOptions = {
       maxIterations: input.maxIterations ?? 10,

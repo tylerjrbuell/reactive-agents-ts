@@ -82,6 +82,8 @@ export function buildThinkProviderRequest(
     readonly lazyServers?: readonly AvailableLazyServer[];
     readonly hasDeferredTools?: boolean;
   },
+  /** Whether the active provider/model supports prompt caching (from `resolveCapability`). */
+  supportsPromptCaching?: boolean,
 ): Projection {
   // A withheld call offers no tools, so the prompt shows none either: the
   // text-parse tool reference ("Required tools (call these)") would otherwise
@@ -101,7 +103,7 @@ export function buildThinkProviderRequest(
       ? { hasDeferredTools: true }
       : {}),
   };
-  const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText);
+  const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText, supportsPromptCaching);
   const metered = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;
   const input = spillover !== undefined ? { ...metered, spillover } : metered;
   return project(toolsWithheld ? { ...input, toolsWithheld: true } : input);

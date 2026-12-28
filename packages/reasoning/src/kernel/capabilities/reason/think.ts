@@ -40,7 +40,7 @@
  * Imported from `react-kernel.ts` as the "thinking" phase.
  */
 import { Effect } from "effect";
-import { LLMService, selectAdapter } from "@reactive-agents/llm-provider";
+import { LLMService, resolveCapability as resolveModelCapability, selectAdapter } from "@reactive-agents/llm-provider";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
 import type { KernelState, KernelContext } from "../../../kernel/state/kernel-state.js";
@@ -280,9 +280,10 @@ export function handleThinking(
     // Observation spillover target (default OFF): the run id from the ambient run context.
     const spillRunId = h.observationMasking?.spillover !== undefined ? (yield* currentRunContext)?.runId : undefined;
     const spillTarget = spillRunId !== undefined ? { runId: spillRunId, baseDir: process.cwd() } : undefined;
+    const supportsPromptCaching = resolveModelCapability(input.providerName ?? "", input.modelId ?? "").supportsPromptCaching;
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools });
+        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools }, supportsPromptCaching);
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
     const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: withholdTools ? undefined : toolSurface.allocation?.spent });
@@ -301,6 +302,7 @@ export function handleThinking(
         guard: "kv_prefix_stability",
         outcome: "pass",
         reason: "append-time monotone tool-result budget preserved historical message prefix",
+        metadata: { cause: "append-once-tool-result-budget" },
       });
     }
     const shownGuidance = guidanceForProjectedThread(guidance, request.messages);
@@ -790,6 +792,7 @@ export function handleThinking(
       accumulatedLogprobs: stream.accumulatedLogprobs,
       accumulatedToolCalls: stream.accumulatedToolCalls,
       accumulatedStopReason: stream.accumulatedStopReason,
+      toolsWithheld: withholdTools,
     });
     if (response._tag === "handled") return keepLedger(response.state);
     // A tool call on a tools-withheld turn never runs (unresolved-tool-call.ts).
