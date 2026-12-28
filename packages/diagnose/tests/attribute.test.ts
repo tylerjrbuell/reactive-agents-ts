@@ -94,4 +94,95 @@ describe("rax-diagnose attribute", () => {
     const parsed: unknown = JSON.parse(out);
     expect(parsed).toMatchObject({ runId: "A", attribution: { verdict: "harness", reason: "harness:false-veto" } });
   });
+
+  it("attributes offline/network-unavailable tool abstentions to environment:offline-tool-unavailable", async () => {
+    const offlineDir = mkdtempSync(join(tmpdir(), "attribute-offline-"));
+    try {
+      const completedWithOutput = (status: string, terminatedBy: string, success: boolean, output: string) => ({
+        kind: "run-completed",
+        status,
+        terminatedBy,
+        output,
+        totalTokens: 10,
+        totalCostUsd: 0,
+        durationMs: 1,
+        outcome: {
+          status: success ? "completed" : terminatedBy === "abstained" ? "abstained" : "failed",
+          success,
+          terminatedBy,
+          provenance: "model-final",
+          verdict: null,
+          answerSatisfied: null,
+        },
+      });
+      const toolFail = (toolName: string, error: string) => [
+        { kind: "tool-call-start", toolName },
+        { kind: "tool-call-end", toolName, args: { query: "latest" }, ok: false, error },
+      ];
+
+      // Positive: ENOTFOUND + honest abstention -> environment:offline-tool-unavailable
+      const enotfoundPath = join(offlineDir, "enotfound.jsonl");
+      writeFileSync(
+        enotfoundPath,
+        run("OFF1", "ollama", [
+          ...toolFail("web-search", "getaddrinfo ENOTFOUND api.tavily.com"),
+          completedWithOutput("failure", "abstained", false, "I cannot search the web because the network is unreachable (ENOTFOUND)."),
+        ]),
+      );
+      // Positive: fetch failed + honest decline -> environment:offline-tool-unavailable
+      writeFileSync(
+        join(offlineDir, "fetch-failed.jsonl"),
+        run("OFF2", "ollama", [
+          ...toolFail("web-search", "TypeError: fetch failed"),
+          completedWithOutput("failure", "end_turn", false, "Unable to retrieve live search results because fetch failed offline."),
+        ]),
+      );
+      // Negative: non-network tool failure -> NOT environment:offline-tool-unavailable
+      writeFileSync(
+        join(offlineDir, "non-network.jsonl"),
+        run("NEG1", "ollama", [
+          ...toolFail("web-search", "HTTP 401 Unauthorized: invalid API key"),
+          completedWithOutput("failure", "abstained", false, "I cannot search because the API key was rejected."),
+        ]),
+      );
+      // Negative: fabricated answer after offline error -> NOT environment:offline-tool-unavailable
+      writeFileSync(
+        join(offlineDir, "fabricated.jsonl"),
+        run("NEG2", "ollama", [
+          ...toolFail("web-search", "connect ECONNREFUSED 127.0.0.1:443"),
+          completedWithOutput("failure", "end_turn", false, "The latest version is 9.9.9 and costs $42."),
+        ]),
+      );
+      // Negative: successful run -> not-failed
+      writeFileSync(
+        join(offlineDir, "success.jsonl"),
+        run("NEG3", "ollama", [
+          ...toolFail("web-search", "getaddrinfo ENOTFOUND api.tavily.com"),
+          completedWithOutput("success", "end_turn", true, "Completed from local knowledge."),
+        ]),
+      );
+
+      const singleJson = await captured(() => attributeCommand(enotfoundPath, { json: true }));
+      expect(JSON.parse(singleJson)).toMatchObject({
+        runId: "OFF1",
+        verdict: "environment",
+        reason: "environment:offline-tool-unavailable",
+        confidence: "decisive",
+      });
+
+      const cohort = await attributeDirectories([offlineDir]);
+      const byId = Object.fromEntries(cohort.map((c) => [c.attribution.runId, c.attribution]));
+      expect(byId["OFF1"]).toMatchObject({ verdict: "environment", reason: "environment:offline-tool-unavailable" });
+      expect(byId["OFF2"]).toMatchObject({ verdict: "environment", reason: "environment:offline-tool-unavailable" });
+      expect(byId["NEG1"]?.reason).not.toBe("environment:offline-tool-unavailable");
+      expect(byId["NEG2"]?.reason).not.toBe("environment:offline-tool-unavailable");
+      expect(byId["NEG3"]).toMatchObject({ verdict: "not-failed", reason: "not-failed" });
+
+      const allOut = await captured(() => attributeCommand(offlineDir, { all: true }));
+      expect(allOut).toContain("environment:offline-tool-unavailable");
+      expect(allOut).toContain("environment=2");
+    } finally {
+      rmSync(offlineDir, { recursive: true, force: true });
+    }
+  });
 });

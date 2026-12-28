@@ -132,6 +132,53 @@
     if (tab === "receipt") receiptOpened = true;
   });
 
+  // ── Inspector tablist overflow affordances (0 clipped/unclickable tabs at 1280x720) ──
+  let tabListEl = $state<HTMLDivElement | null>(null);
+  let canScrollTabsLeft = $state(false);
+  let canScrollTabsRight = $state(false);
+
+  function syncTabScroll() {
+    const el = tabListEl;
+    if (!el) {
+      canScrollTabsLeft = false;
+      canScrollTabsRight = false;
+      return;
+    }
+    canScrollTabsLeft = el.scrollLeft > 2;
+    canScrollTabsRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+  }
+
+  function scrollTabsBy(delta: number) {
+    const el = tabListEl;
+    if (!el) return;
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: delta, behavior: reduce ? "auto" : "smooth" });
+  }
+
+  $effect(() => {
+    const el = tabListEl;
+    void width;
+    void ledgerAttention;
+    if (!el) return;
+    syncTabScroll();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => syncTabScroll());
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+
+  $effect(() => {
+    const el = tabListEl;
+    const activeId = `chat-trace-tab-${tab}`;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLElement>(`#${activeId}`);
+    if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+      const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      activeBtn.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest", inline: "nearest" });
+    }
+    syncTabScroll();
+  });
+
   // ── Width: wide enough to read tool args, user-resizable, remembered ────────
   const WIDTH_KEY = "cortex.chat.traceWidth";
   const MIN_W = 320;
@@ -338,7 +385,7 @@
 <aside
   data-testid="chat-trace-drawer"
   data-right-pane="true"
-  class="chat-drawer-in flex flex-shrink-0 flex-col border-l border-[color:var(--cortex-line)]
+  class="chat-drawer-in flex max-w-full flex-shrink-0 flex-col overflow-x-hidden border-l border-[color:var(--cortex-line)]
          {overlay ? 'absolute inset-y-0 right-0 z-drawer bg-[var(--cortex-surface-1)] shadow-2xl' : 'relative h-full bg-[var(--cortex-surface-1)]'}"
   style="width: {width}px"
   aria-label="Inspector"
@@ -404,20 +451,50 @@
   {#if !botCtx || botTab === "inspector"}
     <InspectorDelegationTree activeRunId={turn?.runId} />
 
-    <div role="tablist" aria-label="Inspector sections" class="flex flex-shrink-0 gap-1 overflow-x-auto border-b border-[color:var(--cortex-line)] px-3 pt-1.5 cortex-no-scrollbar">
-      {#each TABS as t (t.id)}
+    <div
+      data-testid="inspector-tablist-wrap"
+      class="inspector-tablist-wrap relative flex min-w-0 flex-shrink-0 items-center border-b border-[color:var(--cortex-line)]"
+    >
+      {#if canScrollTabsLeft}
         <button
           type="button"
-          role="tab"
-          id="chat-trace-tab-{t.id}"
-          data-testid="chat-trace-tab-{t.id}"
-          aria-selected={tab === t.id}
-          aria-controls="chat-trace-panel"
-          onclick={() => (tab = t.id)}
-          class="-mb-px inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-0 border-b-2 bg-transparent px-2 py-1.5 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
-                 {tab === t.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
-        >{t.label}{#if t.id === "ledger" && ledgerAttention > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{ledgerAttention}</span>{/if}</button>
-      {/each}
+          data-testid="inspector-tabs-scroll-left"
+          aria-label="Scroll inspector tabs left"
+          onclick={() => scrollTabsBy(-120)}
+          class="inspector-tab-scroll-btn inspector-tab-scroll-left"
+        ><span class="inline-flex rotate-180"><Icon name="chevron" size="sm" /></span></button>
+      {/if}
+      <div
+        bind:this={tabListEl}
+        onscroll={syncTabScroll}
+        role="tablist"
+        aria-label="Inspector sections"
+        data-testid="inspector-tablist"
+        class="inspector-tablist flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3 pt-1.5 cortex-no-scrollbar"
+      >
+        {#each TABS as t (t.id)}
+          <button
+            type="button"
+            role="tab"
+            id="chat-trace-tab-{t.id}"
+            data-testid="chat-trace-tab-{t.id}"
+            aria-selected={tab === t.id}
+            aria-controls="chat-trace-panel"
+            onclick={() => (tab = t.id)}
+            class="inspector-tab -mb-px inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-0 border-b-2 bg-transparent px-2 py-1.5 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
+                   {tab === t.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
+          >{t.label}{#if t.id === "ledger" && ledgerAttention > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{ledgerAttention}</span>{/if}</button>
+        {/each}
+      </div>
+      {#if canScrollTabsRight}
+        <button
+          type="button"
+          data-testid="inspector-tabs-scroll-right"
+          aria-label="Scroll inspector tabs right"
+          onclick={() => scrollTabsBy(120)}
+          class="inspector-tab-scroll-btn inspector-tab-scroll-right"
+        ><Icon name="chevron" size="sm" /></button>
+      {/if}
     </div>
   {/if}
 
@@ -597,3 +674,49 @@
 </aside>
 
 <LlmCallDrawer timeline={mainRun?.timeline ?? []} openId={inspectingCall} onselect={(id) => (inspectingCall = id)} onclose={() => (inspectingCall = null)} contextWindow={sessionContext.contextLimit ?? undefined} />
+
+<style>
+  /* Compact tab spacing below 1360px so Context / Steps / Trace / Tool Surface / Receipt / Ledger
+     all fit cleanly at 1280x720 without horizontal clipping. */
+  @media (max-width: 1360px) {
+    .inspector-tablist {
+      gap: 2px;
+      padding-inline: 8px;
+    }
+    .inspector-tab {
+      padding-inline: 6px;
+      font-size: 11.5px;
+    }
+  }
+
+  .inspector-tab-scroll-btn {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    color: var(--cortex-text-2);
+    transition: color 120ms ease;
+  }
+  .inspector-tab-scroll-btn:hover {
+    color: var(--cortex-text);
+  }
+  .inspector-tab-scroll-btn:focus-visible {
+    outline: 2px solid var(--cortex-accent);
+    outline-offset: -2px;
+  }
+  .inspector-tab-scroll-left {
+    left: 0;
+    background: linear-gradient(to right, var(--cortex-surface-1) 65%, transparent);
+  }
+  .inspector-tab-scroll-right {
+    right: 0;
+    background: linear-gradient(to left, var(--cortex-surface-1) 65%, transparent);
+  }
+</style>

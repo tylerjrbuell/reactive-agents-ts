@@ -36,8 +36,9 @@ export function toastBottomFor(pathname: string): number {
 /** Gap from the viewport top on routes that stack toasts at the top, clearing the app header, in px. */
 export const HEADER_TOAST_TOP_PX = 64;
 
-/** Where the toast stack sits: pinned to the bottom or the top edge, with the offset for that edge. */
+/** Where the toast stack sits: pinned to the bottom or the top edge, left or right side, with the offset for that edge. */
 export interface ToastPlacement {
+  readonly side: "left" | "right";
   readonly vertical: "top" | "bottom";
   /** Gap from the viewport top, used when `vertical` is `top`. */
   readonly top: number;
@@ -62,13 +63,14 @@ export function toastTopBelowHeader(headerBottom: number | null): number {
 }
 
 /**
- * Dock toasts (including background `Approval needed` prompts) in the bottom-right corner
- * across all routes so the chat header and first user message are never occluded at 1280x720
- * or 1440x900. On Chat / Autonomics, `ToastContainer` lifts the stack above the composer and
- * shifts it left of any open Inspector via `chatToastAnchor` and `--cx-toast-right`.
+ * Dock toasts (including multi-approval `"N approvals need you"` prompts) in the bottom-left
+ * corner on Chat / Autonomics so they sit inside the left sidebar footprint and never occlude
+ * the bottom-right assistant receipt, action buttons, composer, chat header, first user message,
+ * or Inspector at 1280x720 or 1440x900. All other routes dock bottom-right.
  */
 export function toastPlacementFor(pathname: string, _headerBottom: number | null = null): ToastPlacement {
   return {
+    side: isChatOrAutonomicsRoute(pathname) ? "left" : "right",
     vertical: "bottom",
     top: HEADER_TOAST_TOP_PX,
     bottom: toastBottomFor(pathname),
@@ -81,10 +83,25 @@ export const TOAST_CLEARANCE_PX = 12;
 /** At or below this viewport width the stack spans the screen (the Toaster's own mobile rule), so no anchoring. */
 export const TOAST_MOBILE_MAX_PX = 640;
 
-/** Where the stack sits on chat: `bottom` above the composer, `right` left of the open Inspector (`null` leaves the default). */
+/** Minimum right edge (px) of a docked left sidebar (`ActivityRail` + sidebar) on desktop viewports. */
+export const CHAT_SIDEBAR_MIN_RIGHT_PX = 220;
+
+/** Left inset (px) when docking the toast stack inside the left sidebar footprint. */
+export const CHAT_SIDEBAR_TOAST_LEFT_PX = 12;
+
+/** Minimum width (px) of a toast card constrained to the left sidebar footprint. */
+export const CHAT_SIDEBAR_TOAST_MIN_WIDTH_PX = 260;
+
+/** Maximum width (px) of a toast card constrained to the left sidebar footprint. */
+export const CHAT_SIDEBAR_TOAST_MAX_WIDTH_PX = 320;
+
+/** Where the stack sits on chat: bottom-left inside the docked sidebar when visible, or above the composer on narrow viewports. */
 export interface ToastAnchor {
+  readonly side: "left" | "right";
   readonly bottom: number;
   readonly right: number | null;
+  readonly left: number | null;
+  readonly maxWidth: number | null;
 }
 
 /** Measured edges on chat, in viewport px. `null` means that element is not on screen. */
@@ -93,23 +110,40 @@ export interface ChatEdges {
   readonly viewportHeight: number;
   readonly composerTop: number | null;
   readonly inspectorLeft: number | null;
+  /** Right edge of the docked left sidebar (`ActivityRail` + sidebar) when visible on desktop. */
+  readonly sidebarRight?: number | null;
 }
 
 /**
- * A sticky approval toast must not hide what the user needs to answer it: the composer's chips and
- * Send, or the Inspector's rows. Lift the stack above the composer's top edge and slide it left of
- * the Inspector's left edge. Never lower than the route's default offset.
+ * A sticky approval toast (such as `"N approvals need you"`) must never overlap the bottom-right
+ * assistant chat receipt, turn action buttons, composer controls, or Inspector at 1280x720 or
+ * 1440x900. When the left sidebar is docked on desktop (`sidebarRight >= 220`), pin the stack
+ * bottom-left inside the sidebar footprint above the status bar. When the sidebar is hidden
+ * (narrow desktop), keep it bottom-left lifted above the composer.
  */
 export function chatToastAnchor(pathname: string, e: ChatEdges): ToastAnchor {
   const base = toastBottomFor(pathname);
-  if (e.viewportWidth <= TOAST_MOBILE_MAX_PX) return { bottom: base, right: null };
+  if (e.viewportWidth <= TOAST_MOBILE_MAX_PX) {
+    return { side: "left", bottom: base, right: null, left: null, maxWidth: null };
+  }
+  const sidebarRight = e.sidebarRight ?? null;
+  if (sidebarRight !== null && sidebarRight >= CHAT_SIDEBAR_MIN_RIGHT_PX) {
+    const available = Math.floor(sidebarRight) - CHAT_SIDEBAR_TOAST_LEFT_PX - 4;
+    const maxWidth = Math.min(
+      CHAT_SIDEBAR_TOAST_MAX_WIDTH_PX,
+      Math.max(CHAT_SIDEBAR_TOAST_MIN_WIDTH_PX, available),
+    );
+    return {
+      side: "left",
+      bottom: base,
+      right: null,
+      left: CHAT_SIDEBAR_TOAST_LEFT_PX,
+      maxWidth,
+    };
+  }
   const bottom =
     e.composerTop !== null && e.composerTop > 0
       ? Math.max(base, Math.ceil(e.viewportHeight - e.composerTop) + TOAST_CLEARANCE_PX)
       : base;
-  const right =
-    e.inspectorLeft !== null && e.inspectorLeft > 0 && e.inspectorLeft < e.viewportWidth
-      ? Math.ceil(e.viewportWidth - e.inspectorLeft) + TOAST_CLEARANCE_PX
-      : null;
-  return { bottom, right };
+  return { side: "left", bottom, right: null, left: null, maxWidth: null };
 }

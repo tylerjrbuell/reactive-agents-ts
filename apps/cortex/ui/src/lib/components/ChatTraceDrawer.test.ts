@@ -49,3 +49,27 @@ describe("ChatTraceDrawer receipt section", () => {
     expect(html).toContain('data-testid="chat-turn-receipt"');
   });
 });
+
+describe("ChatTraceDrawer inspector tablist responsive layout & overflow affordances", () => {
+  test("renders all six tabs including Tool Surface, Receipt, and Ledger inside the overflow-aware tablist", async () => {
+    const html = await renderComponent(file, { ...base, width: 360, turn: turn({}) });
+    expect(html).toContain('data-testid="inspector-tablist-wrap"');
+    expect(html).toContain('data-testid="inspector-tablist"');
+    for (const id of ["context", "steps", "trace", "surface", "receipt", "ledger"]) {
+      expect(html).toContain(`data-testid="chat-trace-tab-${id}"`);
+    }
+    expect(html).toContain("Tool Surface");
+    expect(html).toContain("Receipt");
+    expect(html).toContain("Ledger");
+    expect(html).toContain("overflow-x-hidden");
+  });
+
+  test("tightens tab padding below 1360px and wires left/right scroll affordance buttons", async () => {
+    const source = await Bun.file(file).text();
+    expect(source).toContain("@media (max-width: 1360px)");
+    expect(source).toContain('data-testid="inspector-tabs-scroll-left"');
+    expect(source).toContain('data-testid="inspector-tabs-scroll-right"');
+    expect(source).toContain("syncTabScroll");
+    expect(source).toContain("scrollIntoView");
+  });
+});
