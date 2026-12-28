@@ -24,9 +24,12 @@
 //
 // Each mechanism also has an ACTIVE control: a cell where its predicate fires.
 // There the activation must appear in the trace and the request stream must
-// differ from the off arm. That proves the comparison can see the mechanism at
-// all, so a leak into inactive runs turns the inactive assertion red. An A/A
-// check (off vs off) guards the serialization against run-to-run noise.
+// differ from the off arm (except `recallFromStart`, whose Turn-0 recall offer
+// is now default-on for KV-cache prefix stability in HIL R2, so both arms
+// carry `recall` on Turn 0 while explicit enablement still records the guard).
+// That proves the comparison can see the mechanism at all, so a leak into
+// inactive runs turns the inactive assertion red. An A/A check (off vs off)
+// guards the serialization against run-to-run noise.
 //
 // Models: `qwen3:4b` on the `ollama` provider (thinking-capable, shipped
 // calibration `observationHandling: "uses-recall"`), so the capability gates of
@@ -180,6 +183,13 @@ interface MechanismSpec {
   readonly on: HarnessConfig
   /** Activity-key fragment of the mechanism's `guard-fired` records (any outcome, stand-downs included). */
   readonly key: string
+  /**
+   * When set, the mechanism's Turn-0 wire effect is default-on for KV-cache
+   * prefix stability (HIL R2): both arms already advertise this tool on Turn 0,
+   * so `on.requests` equals `off.requests` while explicit enablement still
+   * records `key` on calibrated runs.
+   */
+  readonly defaultOnTurn0Tool?: string
   readonly inactive: readonly Case[]
   readonly active: Case
 }
@@ -219,6 +229,7 @@ const MECHANISMS: readonly MechanismSpec[] = [
     name: "recallFromStart",
     on: { recallFromStart: true },
     key: "guard:recall-from-start",
+    defaultOnTurn0Tool: "recall",
     inactive: [
       { task: READ_TASK, model: SCRIPTED, policy: readThenAnswer, why: "no uses-recall calibration" },
       { task: PLAIN_TASK, model: SCRIPTED, policy: answerReady, why: "same, plain task" },
@@ -252,12 +263,20 @@ describe("adaptive mechanisms: inactive = byte-identical to off", () => {
         }, 60_000)
       }
 
-      it(`active control (${m.active.model.id}, ${m.active.task.id}: ${m.active.why}): activation recorded, requests differ`, async () => {
+      const activeTitle = m.defaultOnTurn0Tool
+        ? `active control (${m.active.model.id}, ${m.active.task.id}: ${m.active.why}): activation recorded, ${m.defaultOnTurn0Tool} already on Turn 0`
+        : `active control (${m.active.model.id}, ${m.active.task.id}: ${m.active.why}): activation recorded, requests differ`
+      it(activeTitle, async () => {
         const off = await runArm(m.active.task, m.active.model, m.active.policy)
         const on = await runArm(m.active.task, m.active.model, m.active.policy, m.on)
         expect(fired(off, m.key)).toEqual([])
         expect(fired(on, m.key).length).toBeGreaterThan(0)
-        expect(on.requests).not.toEqual(off.requests)
+        if (m.defaultOnTurn0Tool) {
+          expect(off.requests[0]).toContain(`"name":${JSON.stringify(m.defaultOnTurn0Tool)}`)
+          expect(on.requests).toEqual(off.requests)
+        } else {
+          expect(on.requests).not.toEqual(off.requests)
+        }
       }, 60_000)
     })
   }
