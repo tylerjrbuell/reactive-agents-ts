@@ -49,7 +49,6 @@ import {
   applyOutputOwnershipCluster,
 } from "./runner-post-loop-deliverable.js";
 import { runTerminalVerifierGate } from "./runner-terminal-verify-gate.js";
-import { runOutputQualityGate } from "./runner-output-quality-gate.js";
 import { emitTerminalDecision } from "./runner-helpers/terminal-decision.js";
 import { publishBudgetExhaustedAtTerminal } from "./budget-exhausted-terminal.js";
 import { runPlanChecklistStep } from "./plan-checklist-step.js";
@@ -110,7 +109,6 @@ export const KERNEL_TERMINAL_STEPS = [
   "non-final-answer-deliverable",
   "output-ownership",
   "verify-gate",
-  "quality-gate",
   "plan-checklist",
   "budget-exhausted",
   "terminal-decision",
@@ -155,14 +153,6 @@ const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
       currentInput: ctx.currentInput,
       taskIntent: ctx.taskIntent,
       currentOptions: ctx.currentOptions,
-      emitLog: ctx.emitLog,
-      ...ctx.fences,
-    }),
-  "quality-gate": (state, ctx) =>
-    runOutputQualityGate({
-      state,
-      effectiveInput: ctx.effectiveInput,
-      taskIntent: ctx.taskIntent,
       emitLog: ctx.emitLog,
       ...ctx.fences,
     }),

@@ -54,7 +54,6 @@ describe("terminal pipeline — one entry", () => {
     expect(runner.match(/runKernelTerminalPipeline\(/g)?.length).toBe(1);
     for (const gate of [
       "runTerminalVerifierGate",
-      "runOutputQualityGate",
       "emitTerminalDecision",
       "applyRequiredToolsFinalCheck",
       "applyNonFinalAnswerDeliverable",
@@ -77,7 +76,6 @@ describe("terminal pipeline — one entry", () => {
       "non-final-answer-deliverable",
       "output-ownership",
       "verify-gate",
-      "quality-gate",
       "plan-checklist",
       "budget-exhausted",
       "terminal-decision",

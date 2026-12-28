@@ -18,7 +18,7 @@ import { extractThinking } from "../../utils/stream-parser.js";
 import { emitGuardFired, emitHarnessSignalInjected } from "../../utils/diagnostics.js";
 import { transitionState, type KernelState, type KernelMessage } from "../../../kernel/state/kernel-state.js";
 import { commitDeliverable } from "../../loop/runner-helpers/deliverable.js";
-import { salvagedEvidenceSummary } from "../../loop/exit-gate-answer.js";
+import { salvagedEvidenceSummary } from "../../loop/exit-gate.js";
 import { contributeGuidance } from "../../state/guidance-channel.js";
 import { cutOffToolCallGuidance } from "./cut-off-tool-call.js";
 

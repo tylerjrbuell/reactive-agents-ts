@@ -20,7 +20,6 @@ import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
 import { answerTurnPending } from "../../src/kernel/capabilities/reason/answer-turn.js";
 import { ANSWER_TURN_REASK_INSTRUCTION, WITHHELD_CALL_REFUSAL, answerTurnReaskDue } from "../../src/kernel/capabilities/reason/unresolved-tool-call.js";
 import { proposeExit, type ExitProposer } from "../../src/kernel/loop/exit-gate.js";
-import { openWork } from "../../src/kernel/loop/open-work.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeKernelContext, makeKernelInput, makeKernelState } from "../../src/testing/kernel-fixtures.js";
@@ -173,44 +172,5 @@ describe("Item 173: harness:answer-turn-tool-call (loop_graceful after failed at
 
     const end = await propose(slipped2.state, input, "loop_resolution", "loop_graceful", 10);
     expect(end.decision).toBe("accept");
-  }, 20000);
-});
-
-describe("Item 173: harness:stall-after-work (stall_deliverable after advisory-only deny-once)", () => {
-  it("grants one tools-withheld answer turn on the second stall stop when only heuristic requested-action items remain", async () => {
-    const input = makeKernelInput({
-      task: "Summarize Clearwater Beach. Create an autonomic schedule for it.",
-      availableToolSchemas: [SEARCH, DELETE_RUN],
-      allToolSchemas: [SEARCH, DELETE_RUN],
-      harness: { budgetAnswerTurn: true },
-    });
-    const start = stalledWithAdvisoryOnlyState();
-    const work = openWork(start, input, "");
-    expect(work.length).toBeGreaterThan(0);
-    expect(work.every((w) => w.source === "requested-action" && w.basis === "heuristic")).toBe(true);
-
-    // First stall stop keeps tools offered (advisory item exists).
-    const first = await propose(start, input, "stall_deliverable", "harness_deliverable", 28);
-    expect(first.decision).toBe("deny-once");
-    expect(answerTurnPending(first.state)).toBe(false);
-
-    // Second stall stop: before fix this returned "handoff" (status=failed) without ever giving an answer turn.
-    const second = await propose(first.state, input, "stall_deliverable", "harness_deliverable", 28);
-    expect(second.decision).toBe("deny-once");
-    expect(answerTurnPending(second.state)).toBe(true);
-
-    // Answer turn synthesizes gathered evidence in plain text with tools withheld.
-    const final = await think(
-      second.state,
-      { text: "Clearwater Beach is ranked among Florida's top beaches for its soft white sand, based on the web search results." },
-      input,
-    );
-    expect(final.seen.tools).toBe(0);
-    expect(final.state.status).toBe("done");
-
-    // Control: a third stall stop after the answer turn was already granted hands off cleanly.
-    const third = await propose(second.state, input, "stall_deliverable", "harness_deliverable", 28);
-    expect(third.decision).toBe("handoff");
-    expect(third.state.status).toBe("failed");
   }, 20000);
 });

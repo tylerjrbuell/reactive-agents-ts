@@ -13,7 +13,7 @@ import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import { LLMService, TestLLMService } from "@reactive-agents/llm-provider";
 import { resolveThinkToolSurface } from "../../src/kernel/capabilities/reason/resolve-think-surface.js";
 import { missingRequired } from "../../src/kernel/capabilities/verify/requirement-state.js";
-import { openWork } from "../../src/kernel/loop/open-work.js";
+import { contractOutstanding } from "../../src/kernel/loop/exit-gate.js";
 import { runKernel } from "../../src/kernel/loop/runner.js";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
@@ -138,11 +138,8 @@ describe("explicit requiredTools vs prose-free inference removal", () => {
     );
     expect(owedPinEvents).toEqual([]);
 
-    // 2. openWork produces no evidence-blocking prose-inferred write tool items
-    const evidenceItems = openWork(makeKernelState({ iteration: 1 }), input, "Done.").filter(
-      (w) => w.basis === "evidence",
-    );
-    expect(evidenceItems).toEqual([]);
+    // 2. contractOutstanding produces no prose-inferred write tool items
+    expect(contractOutstanding(makeKernelState({ iteration: 1 }), input, "Done.")).toEqual([]);
 
     // 3. runKernel completes without seeding state.meta.nominatedTools
     const llm = Layer.succeed(

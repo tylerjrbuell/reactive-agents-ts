@@ -304,7 +304,7 @@ async function runOwedCapped(
     );
     return yield* runPass(
       reactKernel,
-      { task: OWED_TASK, availableToolSchemas: [QUOTE, CREATE_PAGES] },
+      { task: OWED_TASK, availableToolSchemas: [QUOTE, CREATE_PAGES], requiredTools: [CREATE_PAGES.name] },
       { maxIterations, strategy: "reactive", kernelType: "react", taskId: "pending-batch-owed" },
     );
   });

@@ -56,7 +56,7 @@ import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
 import { assessAfterAct } from "./iterate-assessment-seam.js";
-import { owedCallTools } from "./open-work.js";
+import { missingRequired } from "../capabilities/verify/requirement-state.js";
 import { sanitizeToolName } from "../capabilities/attend/context-utils.js";
 
 export type PendingBatchSettlement = "none" | "paused" | "drained" | "dropped";
@@ -91,7 +91,7 @@ export function outstandingDeliverableWrites(state: KernelState): readonly strin
 export function owedPendingCalls(state: KernelState, input: KernelInput | undefined): readonly string[] {
   const calls = pendingBatch(state);
   if (calls.length === 0 || input === undefined) return [];
-  const owed = owedCallTools(state, input, state.output ?? "");
+  const owed = missingRequired(state.evidence, input.requiredTools ?? [], input.requiredToolQuantities);
   return owed.filter((tool) => calls.some((c) => c.name === tool || sanitizeToolName(c.name) === sanitizeToolName(tool)));
 }
 

@@ -42,6 +42,7 @@ import { transitionState, type KernelInput, type KernelState } from "../state/ke
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
 import {
+  contractOutstanding,
   emitDisposition,
   gateContent,
   gateStep,
@@ -50,7 +51,6 @@ import {
   type ExitGateRecord,
 } from "./exit-gate.js";
 import { assembleDeliverable, collectValidatedObservations } from "./runner-helpers/deliverable.js";
-import { openWork } from "./open-work.js";
 import { answerTurnReaskDue } from "../capabilities/reason/unresolved-tool-call.js";
 
 /** The guard name the reservation's trace event carries. */
@@ -149,12 +149,7 @@ export function budgetAnswerTurnRecord(
 export function toolWorkSettled(state: KernelState, input: KernelInput): Deliverable | undefined {
   if (collectValidatedObservations(state).length === 0) return undefined; // no evidence to answer from
   const judged = assembleDeliverable(state);
-  // Work left: the call keeps its tools.
-  const items = openWork(state, input, deliverableToContent(judged));
-  const blocking = answerTurnReaskDue(state.steps)
-    ? items.filter((w) => w.source !== "refused-answer-turn")
-    : items;
-  if (blocking.length > 0) return undefined;
+  if (contractOutstanding(state, input, deliverableToContent(judged)).length > 0) return undefined;
   return judged;
 }
 

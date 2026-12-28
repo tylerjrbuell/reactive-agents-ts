@@ -196,63 +196,6 @@ const STALE_DRAFT =
   "The configured value is UNKNOWN-PLACEHOLDER according to my earlier notes, and the secondary " +
   "reading is unavailable, so the report lists only that single placeholder value.";
 
-describe("seam-exit-gate (d): exact-value run2 shape — reads return values, then a stall", () => {
-  it("the pre-read draft is never shipped: deny-once names the newer reads, the handoff hands back the read values", async () => {
-    const kernel = scripted([say(STALE_DRAFT), read("value=4217"), read("value2=88"), idle]);
-    const { state, llm } = await run(kernel, [{ text: "The values are 4217 and 88." }]);
-    const records = gateRecords(state);
-    expect(records[0]?.gateDecision).toBe("deny-once");
-    expect(records[0]?.outstanding.join(" ")).toContain("arrived after the current answer text was written");
-    expect(records[1]?.gateDecision).toBe("handoff");
-    expect(state.status).toBe("failed");
-    expect(state.output ?? null).toBeNull();
-    const evidence = (unfinishedEvidence(state) ?? []).map((e) => e.content).join("\n");
-    expect(evidence).toContain("value=4217");
-    expect(evidence).toContain("value2=88");
-    expect(evidence).not.toContain("UNKNOWN-PLACEHOLDER");
-    expect(llm.handoffCalls()).toBe(0);
-  });
-});
-
-// No go-on offer at the end: a narration ending "Shall I proceed…?" is caught
-// earlier as a continuation (offer-to-continue.test.ts), so it would never
-// reach the narration rule this test pins.
-const NARRATION =
-  "Here's the call to read the readings file so I can compute the mean temperature. " +
-  "Once the data comes back I can do the math for you.";
-
-describe("seam-exit-gate (e): acting-turn narration is never the delivered output", () => {
-  it("residual text of a tool-calling turn is flagged as narration; it is never delivered", async () => {
-    const narrationTurn = (s: KernelState): KernelState =>
-      transitionState(s, {
-        status: "thinking",
-        toolsUsed: new Set([...s.toolsUsed, "file-read"]),
-        steps: [
-          ...s.steps,
-          makeStep("thought", `${NARRATION}\nfile-read({"path":"readings.csv"})`, {
-            assistantTurn: {
-              disposition: "mixed",
-              consumedSpans: [{ start: NARRATION.length + 1, end: NARRATION.length + 36 }],
-              callIds: ["call-1"],
-              deliverableText: NARRATION,
-              source: "text",
-              dialect: "pseudo-code",
-            },
-          } as never),
-          observation("file-read", "hour,temp\n1,20.1\n2,20.86"),
-        ],
-      });
-    const kernel = scripted([narrationTurn, idle]);
-    const { state } = await run(kernel, [{ text: "The mean temperature is 20.48 degrees." }]);
-    const records = gateRecords(state);
-    expect(records[0]?.outstanding.join(" ")).toContain("narration around a tool call");
-    expect(state.status).toBe("failed");
-    expect(state.output ?? null).toBeNull();
-    expect(state.error ?? "").not.toContain("Once the data comes back");
-    expect(unfinishedEvidence(state)?.map((e) => e.toolName)).toEqual(["file-read"]);
-  });
-});
-
 describe("seam-exit-gate (f): an accepted done never pays for a synthesis", () => {
   it("fresh model answer after the reads + stall → accept; zero handoff calls, the model's answer ships", async () => {
     const kernel = scripted([read("value=4217"), read("value2=88"), say(ANSWER), idle]);

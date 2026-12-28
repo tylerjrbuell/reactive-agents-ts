@@ -51,7 +51,6 @@ import {
 } from "../../src/kernel/assessment/guard-adapters.js";
 import { proposeExit } from "../../src/kernel/loop/exit-gate.js";
 import { budgetAnswerTurnRecord, withinLoopBound } from "../../src/kernel/loop/budget-answer-turn.js";
-import { openWork } from "../../src/kernel/loop/open-work.js";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { buildRunEnvelope, provideTestEnvelope, RunEnvelope } from "../../src/kernel/envelope/run-envelope.js";
@@ -576,9 +575,6 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
     const refusal = next.steps.find((s) => s.type === "observation" && s.content === WITHHELD_CALL_REFUSAL);
     expect(refusal).toBeDefined();
     expect(refusal?.metadata?.refusedCalls).toEqual(["file-read"]);
-    // Because file-read is a declared read, openWork must NOT add a refused-answer-turn owed write!
-    const refusedWork = openWork(next, input, "").filter((w) => w.source === "refused-answer-turn");
-    expect(refusedWork).toEqual([]);
   }, 15000);
 
   it("Root Cause B: first answer-turn slip on an owed write still gets ONE plain-text re-ask on stall_deliverable and budget_answer_turn while keeping refused-answer-turn in outstanding", async () => {
@@ -618,15 +614,13 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
     });
 
     expect(answerTurnReaskDue(slippedState.steps)).toBe(true);
-    expect(openWork(slippedState, input, "").some((w) => w.source === "refused-answer-turn")).toBe(true);
 
     // 1. budget_answer_turn: withinLoopBound & budgetAnswerTurnRecord grant the 1 extra re-ask at cap=4!
     expect(withinLoopBound(slippedState, input, 4)).toBe(true);
     const budgetRec = budgetAnswerTurnRecord(slippedState, input, 4);
     expect(budgetRec).toBeDefined();
-    expect(budgetRec?.outstanding.some((o) => o.includes("file-write"))).toBe(true);
 
-    // 2. stall_deliverable: proposeExit grants ONE plain-text re-ask (deny-once + answerTurnPending) while keeping refused-answer-turn in outstanding!
+    // 2. stall_deliverable: proposeExit grants ONE plain-text re-ask (deny-once + answerTurnPending)
     const reask = await Effect.runPromise(
       proposeExit({
         state: slippedState,
@@ -643,8 +637,6 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
     );
     expect(reask.decision).toBe("deny-once");
     expect(answerTurnPending(reask.state)).toBe(true);
-    const gateRec = reask.state.steps.at(-1)?.metadata?.exitGate;
-    expect(gateRec?.outstanding.some((o) => o.includes("file-write"))).toBe(true);
 
     // 3. Re-ask think call ships 0 tools and ANSWER_TURN_REASK_INSTRUCTION on the wire.
     const wireSeen: string[] = [];

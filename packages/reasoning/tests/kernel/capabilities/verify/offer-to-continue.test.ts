@@ -60,12 +60,6 @@ describe("exit gate — the offer is an outstanding item, the closing is not", (
     return outstandingItems(state, makeKernelInput({ task: "Fix the bug in each module." }), modelSynthesisDeliverable({ type: "thought", content: text, iteration: 5 }));
   };
 
-  it("01M6RFTETPXB's output is denied as announcing a next step", () => {
-    expect(outstandingFor(RFTETPXB_TAIL)).toEqual([
-      "write the final answer (the last text announced a next step instead of answering)",
-    ]);
-  });
-
   it("a finished answer with an extra-offer closing has nothing outstanding", () => {
     expect(outstandingFor(CLOSING_TAILS[0]!)).toEqual([]);
   });

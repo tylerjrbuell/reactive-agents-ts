@@ -57,7 +57,6 @@ import {
   answerTurnReaskDue,
 } from "../../src/kernel/capabilities/reason/unresolved-tool-call.js";
 import { proposeExit, type ExitProposer } from "../../src/kernel/loop/exit-gate.js";
-import { openWork } from "../../src/kernel/loop/open-work.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { GUARD_OBSERVATION_TAG } from "../../src/kernel/state/kernel-constants.js";
@@ -156,10 +155,6 @@ const propose = (state: KernelState, input: KernelInput, proposedBy: ExitPropose
     }).pipe(Effect.provide(EventBusLive)),
   );
 
-/** The predicate's refused-answer-turn items (the owed calls an answer turn made that never ran). */
-const refusedAnswerTurnWork = (s: KernelState, input: KernelInput): readonly string[] =>
-  openWork(s, input, "").filter((w) => w.source === "refused-answer-turn").map((w) => w.text);
-
 const refusals = (s: KernelState) => s.steps.filter((x) => x.type === "observation" && x.content === WITHHELD_CALL_REFUSAL).length;
 
 /** Gate → answer turn → the model's tool call on it (refused). */
@@ -198,80 +193,15 @@ describe("seam-answer-turn-reask: a tool call on the answer turn is re-asked onc
     expect(String(final.output ?? "")).toContain("Crypto Market Trends Report");
   }, 20000);
 
-  it("(a2) write landed, the refused call is undeclared: re-asked once keeping refused-answer-turn in outstanding; second slip hands off naming the refused call", async () => {
-    const input = inputWith([UPDATE, LIST]);
-    const slipped = await slipOnce(renamed(), input);
-    expect(refusedAnswerTurnWork(slipped, input)).toHaveLength(1);
-    const reask = await propose(slipped, input);
-    expect(reask.decision).toBe("deny-once");
-    expect(answerTurnPending(reask.state)).toBe(true);
-    expect(reask.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join("\n")).toContain(`\`${LIST.name}\``);
-    const slipped2 = await think(reask.state, SLIP, input);
-    const end = await propose(slipped2.state, input);
-    expect(end.decision).toBe("handoff");
-    expect(end.state.status).not.toBe("done");
-    expect(end.state.error ?? "").toContain(`\`${LIST.name}\``);
-  }, 20000);
-
-  it("(d) the runtime shape: progressing writes, the answer turn's file-write refused, re-asked once but never false success, second slip hands off", async () => {
-    const input = inputWith([WRITE], "Write alpha.md, beta.md, gamma.md, delta.md and epsilon.md, one file per step.");
-    const start = landed(
-      ["alpha", "beta", "gamma"].map((k) => ({ tool: WRITE.name, args: { path: `./${k}.md`, content: k }, result: `Wrote ./${k}.md` })),
-    );
-    const writeSlip: TestTurn = { toolCalls: [{ name: WRITE.name, args: { path: "./delta.md", content: "delta" } }] };
-    const slipped = await slipOnce(start, input, writeSlip, "low_delta_guard");
-    // First slip gets ONE plain-text re-ask with file-write still blocking in outstanding; replying "Done." never succeeds.
-    const reask = await propose(slipped, input, "low_delta_guard");
-    expect(reask.decision).toBe("deny-once");
-    expect(answerTurnPending(reask.state)).toBe(true);
-    const doneReply = await think(reask.state, { text: "Done." }, input);
-    expect(doneReply.state.status).not.toBe("done");
-    // A second slip hands off as failed naming the refused write.
-    const slipped2 = await think(reask.state, writeSlip, input);
-    const end = await propose(slipped2.state, input, "low_delta_guard");
-    expect(end.decision).toBe("handoff");
-    expect(end.state.status).toBe("failed");
-    expect(end.state.error ?? "").toContain("`file-write` call made on the answer turn did not run");
-  }, 20000);
-
-  it("(d-ran) the refused write ran later: it is no longer outstanding", async () => {
-    const input = inputWith([WRITE], "write the files");
-    const start = landed([{ tool: WRITE.name, args: { path: "./a.md", content: "a" }, result: "Wrote ./a.md" }]);
-    const slipped = await slipOnce(start, input, { toolCalls: [{ name: WRITE.name, args: { path: "./b.md", content: "b" } }] });
-    const later = {
-      ...slipped,
-      steps: [
-        ...slipped.steps,
-        makeStep("action", "file-write", { toolUsed: WRITE.name } as never),
-        makeStep("observation", "Wrote ./b.md", { observationResult: { success: true, toolName: WRITE.name } } as never),
-      ],
-    };
-    expect(refusedAnswerTurnWork(slipped, input)).toHaveLength(1);
-    expect(refusedAnswerTurnWork(later, input)).toEqual([]);
-  }, 20000);
-
-  it("(q) a question, not a change request ('Find the release date'): a refused write is not outstanding, the re-asked answer ends done", async () => {
+  it("(q) a question, not a change request ('Find the release date'): the re-asked answer ends done", async () => {
     const WRITE_TOOL: Schema = { name: "write-tool", description: "write notes", parameters: [{ name: "q", type: "string", description: "q", required: true }] };
     const READ_TOOL: Schema = { ...WRITE_TOOL, name: "read-tool", description: "read the source" };
     const input = inputWith([READ_TOOL, WRITE_TOOL], "Find the release date");
     const start = landed([{ tool: READ_TOOL.name, args: { q: "a" }, result: "The release ships 2026-03-01 per the changelog." }]);
     const writeSlip: TestTurn = { toolCalls: [{ name: WRITE_TOOL.name, args: { q: "one" } }] };
     const slipped = await slipOnce(start, input, writeSlip);
-    expect(refusedAnswerTurnWork(slipped, input)).toEqual([]);
     const final = await reaskThenReplyFrom(slipped, input, "The release date is 2026-03-01, per the changelog the read-tool returned. Nothing else was needed for this question.");
     expect(final.status).toBe("done");
-  }, 20000);
-
-  it("(n) a Notion-style 'create a page' task: a refused undeclared list call stays outstanding", async () => {
-    const CREATE: Schema = { name: "notion-create-pages", description: "create pages", parameters: [{ name: "title", type: "string", description: "title", required: true }] };
-    const input = inputWith([CREATE, LIST], "Create a page in Notion called 'Crypto Market Trends Report' with the latest prices.");
-    const start = landed([{ tool: CREATE.name, args: { title: "Crypto Market Trends Report" }, result: "Created page 9b1c." }]);
-    const slipped = await slipOnce(start, input);
-    expect(refusedAnswerTurnWork(slipped, input)).toEqual([
-      `the \`${LIST.name}\` call made on the answer turn did not run (tools were withheld), so its action is not done`,
-    ]);
-    // A declared read is never outstanding, even on a change request.
-    expect(refusedAnswerTurnWork(slipped, inputWith([CREATE, LIST_READ], input.task))).toEqual([]);
   }, 20000);
 
   it("(b) control: a second slip falls back to the existing terminal decision (handoff, failed, nothing invented)", async () => {

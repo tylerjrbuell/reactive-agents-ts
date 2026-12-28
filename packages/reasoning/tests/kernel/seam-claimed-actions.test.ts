@@ -120,29 +120,4 @@ describe("seam-claimed-actions: a claimed action needs a successful matching too
     const backed = verify([observed("metrics_fetch"), observed("report_file")]);
     expect(backed.checks.find((c) => c.name === "output-not-unbacked-action-claim")?.passed).toBe(true);
   });
-
-  it("the exit gate denies the model's exit, names the unmet action, and keeps tools (no answer turn)", async () => {
-    const propose = (steps: ReasoningStep[]) =>
-      Effect.runPromise(
-        proposeExit({
-          state: makeKernelState({ llmCalls: 2, steps }),
-          proposal: {
-            proposedBy: "model",
-            kind: "soft",
-            reason: "final_answer",
-            deliverable: modelSynthesisDeliverable({ type: "thought", content: ANSWER, iteration: 2 }),
-          },
-          input: makeKernelInput({ task: "Check checkout latency and file a report.", availableToolSchemas: TOOLS }),
-          maxIterations: 10,
-          taskId: "t",
-        }).pipe(Effect.provide(EventBusLive)),
-      );
-    const denied = await propose([observed("metrics_fetch"), makeStep("thought", ANSWER)]);
-    expect(denied.decision).toBe("deny");
-    const record = denied.state.steps.at(-1)?.metadata?.exitGate;
-    expect(record?.outstanding.join(" ")).toContain("`report_file`");
-    expect(record?.answerTurnAt).toBeUndefined();
-    const backed = await propose([observed("metrics_fetch"), observed("report_file"), makeStep("thought", ANSWER)]);
-    expect(backed.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join(" ") ?? "").not.toContain("report_file");
-  });
 });

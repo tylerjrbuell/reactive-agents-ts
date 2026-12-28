@@ -31,7 +31,7 @@
 import type { ReasoningStep } from "../../../types/index.js";
 import { looksLikeHonestDecline } from "../decide/abstention-detection.js";
 import { isToolGateRefusal } from "../../utils/observation-helpers.js";
-import { PERMANENT_ERROR } from "../../loop/honest-decline-exit.js";
+const PERMANENT_ERROR = /\bENOENT\b|no such file|not found|does not exist|\b404\b/i;
 
 /** Guard name of the event a stand-down emits (activations keep `act-or-answer`). */
 export const ACT_OR_ANSWER_STAND_DOWN = "act-or-answer-stand-down";

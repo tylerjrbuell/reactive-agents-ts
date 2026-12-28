@@ -95,7 +95,6 @@ import type { ToolSchema } from "../attend/tool-formatting.js";
 import { guardDisabled, type ActOrAnswerMode, type ResolvedHarness } from "../../../harness-config.js";
 import { ACT_OR_ANSWER_STAND_DOWN, adaptiveStandDown } from "./act-or-answer-adaptive.js";
 import type { ContextProfile } from "../../../context/context-profile.js";
-import { declineSettlesOutstanding } from "../../loop/honest-decline-exit.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { provedNativeCalling, resolveAssistantTurn, type AssistantTurnMeta } from "./assistant-turn.js";
@@ -436,8 +435,7 @@ export function planProactiveActOrAnswer(
   // Cheap gates first: the delivery check runs only in proactive mode on native FC.
   const mode = effectiveActOrAnswerMode(surface.h);
   if (mode !== "proactive" || context.toolCallingDriver.mode !== "native-fc") return undefined;
-  const rawOutstanding = outstandingToolWork(state, context.input);
-  const outstanding = declineSettlesOutstanding(state, context.input, rawOutstanding) ? [] : rawOutstanding;
+  const outstanding = outstandingToolWork(state, context.input);
   const fire = shouldForceFirstRequest({
     mode,
     nativeFC: true,
@@ -570,12 +568,7 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
     if ((!mode && !unforced) || context.toolCallingDriver.mode !== "native-fc" || (called && !unforced)) {
       return first;
     }
-    // An honest decline after a required tool that only ever failed is no
-    // stall: forcing another call would bury it (honest-decline-exit.ts).
-    const rawOutstanding = outstandingToolWork(state, input);
-    const outstanding = declineSettlesOutstanding(state, input, rawOutstanding, called ? undefined : first.accumulatedContent)
-      ? []
-      : rawOutstanding;
+    const outstanding = outstandingToolWork(state, input);
     const opportunity = unforced && !params.toolsWithheld && prepare.llmTools.length > 0 && outstanding.length > 0;
     if (called) return tallied(first, { unforcedToolWork: opportunity });
     const turn = yield* resolveAssistantTurn({

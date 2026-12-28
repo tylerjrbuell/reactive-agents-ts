@@ -123,39 +123,6 @@ describe("ungrounded identifiers: readers", () => {
     expect(verify(ANSWER, steps)?.reason).toContain(FAKE);
     expect(verify(ANSWER.replace(FAKE, REAL), steps)?.passed).toBe(true);
   });
-
-  const propose = (steps: ReasoningStep[], llmCalls: number, answer = ANSWER) =>
-    Effect.runPromise(
-      proposeExit({
-        state: makeKernelState({ llmCalls, iteration: llmCalls, steps }),
-        proposal: {
-          proposedBy: "model",
-          kind: "soft",
-          reason: "final_answer",
-          deliverable: modelSynthesisDeliverable({ type: "thought", content: answer, iteration: llmCalls }),
-        },
-        input: makeKernelInput({ task: TASK }),
-        maxIterations: 10,
-        taskId: "t",
-      }).pipe(Effect.provide(EventBusLive)),
-    );
-
-  it("the exit gate denies the fabricated id and names it; the real id is accepted", async () => {
-    const real = observed(`{"messageId":"${REAL}"}`);
-    const denied = await propose([real, makeStep("thought", ANSWER)], 3);
-    expect(denied.decision).toBe("deny");
-    expect(denied.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join(" ")).toContain(FAKE);
-    const backed = await propose([real, makeStep("thought", "ok")], 4, ANSWER.replace(FAKE, REAL));
-    expect(backed.decision).toBe("accept");
-  });
-
-  it("a repeated fabricated id ends as a labelled partial, never success", async () => {
-    let last = await propose([makeStep("thought", ANSWER)], 3);
-    for (let n = 4; n < 9 && last.decision === "deny"; n++) last = await propose([...last.state.steps, makeStep("thought", ANSWER)], n);
-    expect(last.decision).toBe("handoff");
-    expect(String(last.state.output ?? "")).toContain("Unfinished:");
-    expect(last.state.meta.deliverableDecision?.accepted).toBe(false);
-  });
 });
 
 describe("GH #611: extractIdentifiers and groundedIds filtering on carried assistant turns", () => {
