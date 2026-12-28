@@ -39,10 +39,61 @@ import type {
   PendingApprovalBatch,
   TrustGrantApprovalPayload,
 } from "@reactive-agents/core";
+import {
+  suggestTrustGrantsForRequest,
+  type SuggestedTrustGrantOption,
+  type ToolEffect,
+} from "@reactive-agents/tools";
 import { cortexLog } from "../cortex-log.js";
 import { emitResourceChanged } from "./resource-events.js";
 import { runCostSettled } from "./run-cost-settled.js";
 import { getTrustGrantStore } from "./sqlite-trust-grant-store.js";
+
+const toToolEffect = (raw: string | undefined): ToolEffect | undefined =>
+  raw === "read" || raw === "write" || raw === "destructive" || raw === "unknown"
+    ? raw
+    : undefined;
+
+function computeSuggestedGrants(gate: {
+  readonly toolName: string;
+  readonly args: unknown;
+  readonly effect?: string;
+  readonly pauseReasonKind?: PauseReasonKind;
+  readonly reason?: string;
+  readonly hasWorkspace?: boolean;
+  readonly workspaceRoot?: string;
+}): readonly SuggestedTrustGrantOption[] {
+  const effect = toToolEffect(gate.effect);
+  return suggestTrustGrantsForRequest({
+    toolName: gate.toolName,
+    args: gate.args,
+    ...(effect !== undefined ? { effect } : {}),
+    ...(gate.pauseReasonKind !== undefined ? { pauseReasonKind: gate.pauseReasonKind } : {}),
+    ...(gate.reason !== undefined ? { reason: gate.reason } : {}),
+    ...(gate.hasWorkspace !== undefined ? { hasWorkspace: gate.hasWorkspace } : {}),
+    ...(gate.workspaceRoot !== undefined ? { workspaceRoot: gate.workspaceRoot } : {}),
+  });
+}
+
+/** Collect all unique grant payloads from `opts.grants` and/or `opts.grant`. */
+export function collectDecideGrants(
+  opts?: Pick<DecideOptions, "grant" | "grants">,
+): readonly TrustGrantApprovalPayload[] {
+  const out: TrustGrantApprovalPayload[] = [];
+  const seen = new Set<string>();
+  const push = (g: TrustGrantApprovalPayload | undefined): void => {
+    if (!g) return;
+    const key = `${g.scope}|${g.scopeOwnerId ?? ""}|${g.workspaceRoot ?? ""}|${g.target}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(g);
+  };
+  if (opts?.grants) {
+    for (const g of opts.grants) push(g);
+  }
+  push(opts?.grant);
+  return out;
+}
 
 /** The paused gate as the framework reports it (`AgentResult.pendingApproval`). */
 export interface PendingGate {
@@ -57,6 +108,7 @@ export interface PendingGate {
   readonly callsUsed?: number;
   readonly maxCalls?: number;
   readonly judgeRationale?: string;
+  readonly suggestedGrants?: readonly SuggestedTrustGrantOption[];
 }
 
 /** A human decision on a paused gate. */
@@ -71,13 +123,14 @@ export type DecideResult =
   | { readonly ok: false; readonly code: "not-found" | "busy" | "failed"; readonly message: string };
 
 /**
- * Decision options: `stop` ends the turn (deny only); `grant` persists a scoped
- * TrustGrant atomically on approval; `batchItemDecisions` carries per-item
+ * Decision options: `stop` ends the turn (deny only); `grant` / `grants` persist scoped
+ * TrustGrant(s) atomically on approval; `batchItemDecisions` carries per-item
  * approve/deny overrides for a `PendingApprovalBatch`.
  */
 export interface DecideOptions {
   readonly stop?: boolean;
   readonly grant?: TrustGrantApprovalPayload;
+  readonly grants?: readonly TrustGrantApprovalPayload[];
   readonly batchItemDecisions?: Readonly<
     Record<string, { readonly approve: boolean; readonly reason?: string }>
   >;
@@ -140,38 +193,41 @@ export interface PendingApprovalRow {
   readonly callsUsed?: number;
   readonly maxCalls?: number;
   readonly judgeRationale?: string;
+  readonly suggestedGrants?: readonly SuggestedTrustGrantOption[];
 }
 
-/** Persist a `TrustGrantApprovalPayload` once to the shared SQLite TrustGrantStore when installed. */
-async function persistGrantIfPresent(
-  grant: TrustGrantApprovalPayload | undefined,
+/** Persist one or more `TrustGrantApprovalPayload`s to the shared SQLite TrustGrantStore when installed. */
+async function persistGrantsIfPresent(
+  grants: readonly TrustGrantApprovalPayload[],
   fallbackOwnerId: string,
 ): Promise<void> {
-  if (!grant) return;
+  if (grants.length === 0) return;
   const store = getTrustGrantStore();
   if (!store) return;
-  const result = await Effect.runPromise(
-    store
-      .upsert({
-        scope: grant.scope,
-        scopeOwnerId: grant.scopeOwnerId ?? fallbackOwnerId,
-        ...(grant.workspaceRoot !== undefined ? { workspaceRoot: grant.workspaceRoot } : {}),
-        target: grant.target,
-        ...(grant.effectCeiling !== undefined ? { effectCeiling: grant.effectCeiling } : {}),
-        ...(grant.annotationsHash !== undefined ? { annotationsHash: grant.annotationsHash } : {}),
-        ...(grant.mcpTrustMode !== undefined ? { mcpTrustMode: grant.mcpTrustMode } : {}),
-        ...(grant.expiresAt !== undefined ? { expiresAt: grant.expiresAt } : {}),
-        ...(grant.ttlMs !== undefined ? { ttlMs: grant.ttlMs } : {}),
-        ...(grant.maxCalls !== undefined ? { maxCalls: grant.maxCalls } : {}),
-        ...(grant.maxCost !== undefined ? { maxCost: grant.maxCost } : {}),
-        ...(grant.reason !== undefined ? { reason: grant.reason } : {}),
-      })
-      .pipe(
-        Effect.map((saved) => saved.id),
-        Effect.catchAll(() => Effect.succeed(undefined)),
-      ),
-  );
-  if (result) emitResourceChanged("trust", "grant", result);
+  for (const grant of grants) {
+    const result = await Effect.runPromise(
+      store
+        .upsert({
+          scope: grant.scope,
+          scopeOwnerId: grant.scopeOwnerId ?? fallbackOwnerId,
+          ...(grant.workspaceRoot !== undefined ? { workspaceRoot: grant.workspaceRoot } : {}),
+          target: grant.target,
+          ...(grant.effectCeiling !== undefined ? { effectCeiling: grant.effectCeiling } : {}),
+          ...(grant.annotationsHash !== undefined ? { annotationsHash: grant.annotationsHash } : {}),
+          ...(grant.mcpTrustMode !== undefined ? { mcpTrustMode: grant.mcpTrustMode } : {}),
+          ...(grant.expiresAt !== undefined ? { expiresAt: grant.expiresAt } : {}),
+          ...(grant.ttlMs !== undefined ? { ttlMs: grant.ttlMs } : {}),
+          ...(grant.maxCalls !== undefined ? { maxCalls: grant.maxCalls } : {}),
+          ...(grant.maxCost !== undefined ? { maxCost: grant.maxCost } : {}),
+          ...(grant.reason !== undefined ? { reason: grant.reason } : {}),
+        })
+        .pipe(
+          Effect.map((saved) => saved.id),
+          Effect.catchAll(() => Effect.succeed(undefined)),
+        ),
+    );
+    if (result) emitResourceChanged("trust", "grant", result);
+  }
 }
 
 /** Row identity: a run can hold several gates at once (parallel sub-agents). */
@@ -337,6 +393,7 @@ export const durableApprovals = {
     for (const entry of pending.values()) {
       if (entry.owner) {
         const { gate, sessionId } = entry.owner;
+        const suggestedGrants = gate.suggestedGrants ?? computeSuggestedGrants(gate);
         out.set(rowKey(entry.durableRunId, gate.gateId), {
           runId: entry.durableRunId,
           agentId: entry.agentId,
@@ -352,10 +409,20 @@ export const durableApprovals = {
           ...(gate.callsUsed !== undefined ? { callsUsed: gate.callsUsed } : {}),
           ...(gate.maxCalls !== undefined ? { maxCalls: gate.maxCalls } : {}),
           ...(gate.judgeRationale !== undefined ? { judgeRationale: gate.judgeRationale } : {}),
+          suggestedGrants,
         });
         continue;
       }
-      let rows: readonly { runId?: string; gateId?: string; toolName?: string; args?: unknown; subAgent?: string }[] = [];
+      let rows: readonly {
+        runId?: string;
+        gateId?: string;
+        toolName?: string;
+        args?: unknown;
+        subAgent?: string;
+        effect?: string;
+        pauseReasonKind?: PauseReasonKind;
+        reason?: string;
+      }[] = [];
       try {
         rows = await entry.agent.listPendingApprovals();
       } catch {
@@ -366,13 +433,25 @@ export const durableApprovals = {
         const key = rowKey(runId, p.gateId ?? "");
         const subAgent = subAgentOf(p);
         if (out.has(key) || (runId !== entry.durableRunId && subAgent === undefined)) continue;
+        const toolName = p.toolName ?? "";
+        const args = p.args ?? null;
         out.set(key, {
           runId,
           agentId: entry.agentId,
           gateId: p.gateId ?? "",
-          toolName: p.toolName ?? "",
-          args: p.args ?? null,
+          toolName,
+          args,
           ...(subAgent !== undefined ? { subAgent } : {}),
+          ...(p.pauseReasonKind !== undefined ? { pauseReasonKind: p.pauseReasonKind } : {}),
+          ...(p.effect !== undefined ? { effect: p.effect } : {}),
+          ...(p.reason !== undefined ? { reason: p.reason } : {}),
+          suggestedGrants: computeSuggestedGrants({
+            toolName,
+            args,
+            ...(p.effect !== undefined ? { effect: p.effect } : {}),
+            ...(p.pauseReasonKind !== undefined ? { pauseReasonKind: p.pauseReasonKind } : {}),
+            ...(p.reason !== undefined ? { reason: p.reason } : {}),
+          }),
         });
       }
     }
@@ -381,14 +460,16 @@ export const durableApprovals = {
         const key = rowKey(p.runId, p.gateId);
         if (out.has(key)) continue;
         const subAgent = subAgentOf(p);
+        const args = p.args ?? null;
         out.set(key, {
           runId: p.runId,
           agentId: source.agentId,
           gateId: p.gateId,
           toolName: p.toolName,
-          args: p.args ?? null,
+          args,
           ...(subAgent !== undefined ? { subAgent } : {}),
           ...(source.chatSessionId !== undefined ? { chatSessionId: source.chatSessionId } : {}),
+          suggestedGrants: computeSuggestedGrants({ toolName: p.toolName, args }),
         });
       }
     }
@@ -436,15 +517,17 @@ export const durableApprovals = {
       // Always aimed at the wait found here (the oldest one without a `gateId`): parallel sub-agents
       // share the root run id, and a wait that ended meanwhile must not hand the answer to a paused run.
       const target = { gateId: row.gateId };
-      if (decision === "approved" && opts?.grant) {
-        await persistGrantIfPresent(opts.grant, source.chatSessionId ?? source.agentId);
+      const decidedGrants = decision === "approved" ? collectDecideGrants(opts) : [];
+      if (decision === "approved" && decidedGrants.length > 0) {
+        await persistGrantsIfPresent(decidedGrants, source.chatSessionId ?? source.agentId);
       }
+      const primaryGrant = decidedGrants[0];
       const answered =
         decision === "approved"
           ? source.agent.approveRun(runId, {
               ...(reason ? { reason } : {}),
               ...target,
-              ...(opts?.grant ? { grant: opts.grant } : {}),
+              ...(primaryGrant ? { grant: primaryGrant } : {}),
               ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
             })
           : source.agent.denyRun(runId, reason?.trim() ? reason : "Denied in Cortex", target);
@@ -582,15 +665,17 @@ export const durableApprovals = {
       let costSettled: Promise<void> = Promise.resolve();
       let repaused = false;
       try {
-        if (decision === "approved" && opts?.grant) {
-          await persistGrantIfPresent(opts.grant, entry.agentId);
+        const decidedGrants = decision === "approved" ? collectDecideGrants(opts) : [];
+        if (decision === "approved" && decidedGrants.length > 0) {
+          await persistGrantsIfPresent(decidedGrants, entry.agentId);
         }
+        const primaryGrant = decidedGrants[0];
         const result =
           decision === "approved"
             ? await agent.approveRun(durableRunId, {
                 ...(reason ? { reason } : {}),
                 ...(gateId !== undefined ? { gateId } : {}),
-                ...(opts?.grant ? { grant: opts.grant } : {}),
+                ...(primaryGrant ? { grant: primaryGrant } : {}),
                 ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
               })
             : await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);

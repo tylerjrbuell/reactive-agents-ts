@@ -267,6 +267,86 @@ describe("TrustGrant schemas & target validation", () => {
     }
   }, 15000);
 
+  it("validates shell-exact:<command> targets and rejects empty, wildcard, bare launcher/interpreter, and inline-eval targets", () => {
+    const loopCmd = "for f in a b; do bun run repo status; done";
+    const loopRes = validateTrustTarget(`shell-exact:${loopCmd}`);
+    expect(loopRes).toEqual({
+      ok: true,
+      parsed: {
+        kind: "shell-exact",
+        command: loopCmd,
+        canonical: `shell-exact:${loopCmd}`,
+      },
+    });
+    expect(parseTrustTarget(`shell-exact:${loopCmd}`)).toEqual({
+      kind: "shell-exact",
+      command: loopCmd,
+      canonical: `shell-exact:${loopCmd}`,
+    });
+    expect(Either.isRight(Schema.decodeUnknownEither(TrustTargetSchema)(`shell-exact:${loopCmd}`))).toBe(true);
+
+    // Trims outer whitespace while preserving internal command text verbatim
+    const padded = validateTrustTarget("shell-exact:  echo  $(bun run repo status)  ");
+    expect(padded).toEqual({
+      ok: true,
+      parsed: {
+        kind: "shell-exact",
+        command: "echo  $(bun run repo status)",
+        canonical: "shell-exact:echo  $(bun run repo status)",
+      },
+    });
+
+    for (const allowed of [
+      "shell-exact:FOO=1 bun run repo status",
+      "shell-exact:echo $(bun run repo status)",
+      "shell-exact:(bun run repo status)",
+      'shell-exact:for p in core tools; do bun run repo test "packages/$p"; done',
+    ]) {
+      const res = validateTrustTarget(allowed);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.parsed.kind).toBe("shell-exact");
+      }
+    }
+
+    const rejected = [
+      // empty / blank / punctuation-only
+      "shell-exact:",
+      "shell-exact:   ",
+      "shell-exact:;;;",
+      "shell-exact:()",
+      // unanchored wildcards
+      "shell-exact:*",
+      "shell-exact: *",
+      "shell-exact:**",
+      // inline eval flags
+      "shell-exact:bash -c echo",
+      'shell-exact:node -e "1+1"',
+      "shell-exact:bun --eval 1",
+      "shell-exact:bun --eval=1",
+      'shell-exact:node -p "1+1"',
+      'shell-exact:node --print "1+1"',
+      "shell-exact:node --print=1",
+      'shell-exact:for f in a b; do bash -c "echo $f"; done',
+      "shell-exact:(node -e)",
+      // bare single-token launchers & interpreters
+      "shell-exact:bash",
+      "shell-exact:/usr/bin/bash",
+      "shell-exact:sh",
+      "shell-exact:sudo",
+      "shell-exact:node",
+      "shell-exact:python3",
+      // control chars
+      "shell-exact:echo hi\nid",
+      "shell-exact:echo hi\0",
+    ];
+    for (const bad of rejected) {
+      expect(validateTrustTarget(bad).ok).toBe(false);
+      expect(parseTrustTarget(bad)).toBeUndefined();
+      expect(Either.isLeft(Schema.decodeUnknownEither(TrustTargetSchema)(bad))).toBe(true);
+    }
+  }, 15000);
+
   it("validates path:<tool>:<glob> and rejects unanchored wildcards, traversal, .git, and secrets", () => {
     const res1 = validateTrustTarget("path:file-write:./src/components/**");
     expect(res1).toEqual({
@@ -547,6 +627,60 @@ describe("TrustGrantStore service", () => {
     }).pipe(Effect.provide(makeTrustGrantStoreLayer()), Effect.flip, Effect.runPromise);
     expect(err4._tag).toBe("TrustGrantError");
     expect(err4.code).toBe("invalid-budget");
+  }, 15000);
+
+  it("allows shell-exact targets at session scope and rejects workspace, global, and bot scopes", async () => {
+    const exactTarget = "shell-exact:for f in a b; do bun run repo status; done";
+
+    const sessionGrant = await Effect.gen(function* () {
+      const store = yield* TrustGrantStore;
+      return yield* store.upsert(
+        {
+          scope: "session",
+          scopeOwnerId: "sess-1",
+          target: `  ${exactTarget}  `,
+          maxCalls: 3,
+        },
+        1000,
+      );
+    }).pipe(Effect.provide(makeTrustGrantStoreLayer()), Effect.runPromise);
+
+    expect(sessionGrant.scope).toBe("session");
+    expect(sessionGrant.target).toBe(exactTarget);
+
+    const workspaceErr = await Effect.gen(function* () {
+      const store = yield* TrustGrantStore;
+      return yield* store.upsert({
+        scope: "workspace",
+        scopeOwnerId: "agent-1",
+        workspaceRoot: tempWs,
+        target: exactTarget,
+      });
+    }).pipe(Effect.provide(makeTrustGrantStoreLayer()), Effect.flip, Effect.runPromise);
+    expect(workspaceErr._tag).toBe("TrustGrantError");
+    expect(workspaceErr.code).toBe("invalid-target");
+
+    const globalErr = await Effect.gen(function* () {
+      const store = yield* TrustGrantStore;
+      return yield* store.upsert({
+        scope: "global",
+        scopeOwnerId: "user-1",
+        target: exactTarget,
+      });
+    }).pipe(Effect.provide(makeTrustGrantStoreLayer()), Effect.flip, Effect.runPromise);
+    expect(globalErr._tag).toBe("TrustGrantError");
+    expect(globalErr.code).toBe("invalid-target");
+
+    const botErr = await Effect.gen(function* () {
+      const store = yield* TrustGrantStore;
+      return yield* store.upsert({
+        scope: "bot",
+        scopeOwnerId: "bot-1",
+        target: exactTarget,
+      });
+    }).pipe(Effect.provide(makeTrustGrantStoreLayer()), Effect.flip, Effect.runPromise);
+    expect(botErr._tag).toBe("TrustGrantError");
+    expect(botErr.code).toBe("invalid-target");
   }, 15000);
 
   it("enforces TTL, maxCalls, maxCost, and revocation atomically and supports revival on re-upsert", async () => {

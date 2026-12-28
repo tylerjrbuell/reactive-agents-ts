@@ -45,27 +45,31 @@ export const BatchItemDecisionsSchema = t.Record(
 /** Optional approval action options parsed from HTTP approve route bodies. */
 export interface ParsedApprovalOpts {
   readonly grant?: TrustGrantApprovalPayload;
+  readonly grants?: readonly TrustGrantApprovalPayload[];
   readonly batchItemDecisions?: Readonly<
     Record<string, { readonly approve: boolean; readonly reason?: string }>
   >;
 }
 
-/** Extract `grant` and `batchItemDecisions` from a validated route body when present. */
+/** Extract `grant`, `grants`, and `batchItemDecisions` from a validated route body when present. */
 export function extractApprovalOpts(
   body?:
     | {
         readonly grant?: TrustGrantApprovalPayload;
+        readonly grants?: readonly TrustGrantApprovalPayload[];
         readonly batchItemDecisions?: Readonly<
           Record<string, { readonly approve: boolean; readonly reason?: string }>
         >;
       }
     | null,
 ): ParsedApprovalOpts | undefined {
-  if (!body || (body.grant === undefined && body.batchItemDecisions === undefined)) {
+  const hasGrants = Array.isArray(body?.grants) && body.grants.length > 0;
+  if (!body || (body.grant === undefined && !hasGrants && body.batchItemDecisions === undefined)) {
     return undefined;
   }
   return {
     ...(body.grant !== undefined ? { grant: body.grant } : {}),
+    ...(hasGrants ? { grants: body.grants } : {}),
     ...(body.batchItemDecisions !== undefined
       ? { batchItemDecisions: body.batchItemDecisions }
       : {}),

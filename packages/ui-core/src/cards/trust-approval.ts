@@ -6,6 +6,8 @@
  * grouped batch summary helpers. Zero DOM, zero framework dependencies.
  */
 
+import { analyzeShellCommandOffline } from "./shell-approval-offline.js";
+
 /** Wire mirror of `@reactive-agents/core` `PauseReasonKind`. */
 export type PauseReasonKindWire =
   | "mcp-untrusted-readonly-hint"
@@ -53,6 +55,8 @@ export interface PendingApprovalItemWire {
   readonly expiredGrantId?: string;
   readonly callsUsed?: number;
   readonly maxCalls?: number;
+  /** Optional server-computed TrustGrant suggestions (takes precedence over offline UI heuristics). */
+  readonly suggestedGrants?: readonly ApprovalGrantOption[];
 }
 
 /** Batch of approval-gated calls paused within a single iteration. */
@@ -71,9 +75,13 @@ export interface ApprovalGrantOption {
   readonly label: string;
   readonly detail: string;
   readonly target: string;
+  /** Multiple canonical targets granted together (e.g. compound shell chain with 2+ distinct runners). */
+  readonly targets?: readonly string[];
   readonly defaultScope: TrustScopeWire;
   readonly effectCeiling?: TrustEffectCeilingWire;
   readonly mcpTrustMode?: MCPTrustModeWire;
+  /** True when this option is a session-only exact-command fallback (`shell-exact:<cmd>`). */
+  readonly exactCommandFallback?: boolean;
 }
 
 /** TTL preset shown in the approval split menu and Trust Rules editor. */
@@ -98,31 +106,6 @@ export const TRUST_SCOPE_OPTIONS: readonly { readonly value: TrustScopeWire; rea
   { value: "global", label: "Global" },
 ];
 
-/** Bare shell launchers/interpreters that must NEVER be suggested as shell prefix grants. */
-const BARE_INTERPRETERS = new Set([
-  "sh",
-  "bash",
-  "zsh",
-  "dash",
-  "ksh",
-  "fish",
-  "node",
-  "bun",
-  "deno",
-  "python",
-  "python3",
-  "perl",
-  "ruby",
-  "php",
-  "env",
-  "xargs",
-  "sudo",
-  "eval",
-  "exec",
-]);
-
-const SHELL_CHAIN_PATTERN = /[;&|`$<>]|\n|\r/;
-const INLINE_EVAL_FLAGS = new Set(["-e", "-c", "--eval", "-p", "--print"]);
 const MUTATING_MCP_VERB_RE =
   /(?:^|[_-])(delete|remove|drop|destroy|purge|truncate|send|post|publish|write|create|update|edit|put|patch|modify|exec|run|kill|stop|revoke|reset|clear|wipe|move|rename|install|deploy)(?:$|[_-])/i;
 
@@ -135,6 +118,8 @@ export interface ApprovalContextInput {
   readonly reason?: string;
   readonly callsUsed?: number;
   readonly maxCalls?: number;
+  /** Optional server-computed TrustGrant suggestions (takes precedence over offline UI heuristics). */
+  readonly suggestedGrants?: readonly ApprovalGrantOption[];
 }
 
 /** Split an MCP `<server>/<tool>` name into server and tool parts. */
@@ -214,28 +199,17 @@ export function pauseReasonCalloutOf(req: ApprovalContextInput): string {
   }
 }
 
-/** Extract a safe shell token-prefix (`shell:<cmd> <subcmd>`) for single simple commands, or `undefined` if unsafe/bare. */
+/**
+ * Extract a single safe runner-aware shell token-prefix (`bun test`, `bun run repo`, `cargo check`)
+ * for a simple or single-runner compound command, or `undefined` if unsafe, multi-runner, complex,
+ * or bare interpreter/launcher.
+ */
 export function extractSafeShellGrantPrefix(args: unknown): string | undefined {
-  if (!args || typeof args !== "object" || Array.isArray(args)) return undefined;
-  const raw = (args as Record<string, unknown>).command ?? (args as Record<string, unknown>).cmd;
-  if (typeof raw !== "string") return undefined;
-  const cmd = raw.trim();
-  if (!cmd || SHELL_CHAIN_PATTERN.test(cmd)) return undefined;
-  const tokens = cmd.split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return undefined;
-  const first = tokens[0]!;
-  if (tokens.some((t) => INLINE_EVAL_FLAGS.has(t))) return undefined;
-  if (BARE_INTERPRETERS.has(first)) {
-    // Require a specific non-flag subcommand (e.g. `bun test`), never bare `bun` or `bash -c`
-    const second = tokens[1];
-    if (!second || second.startsWith("-") || BARE_INTERPRETERS.has(second)) return undefined;
-    return `${first} ${second}`;
+  const analysis = analyzeShellCommandOffline(args);
+  if (!analysis || analysis.safeFloorHit || analysis.hasComplex || analysis.hasUngrantable) {
+    return undefined;
   }
-  const second = tokens[1];
-  if (second && !second.startsWith("-") && !second.includes("/") && !second.includes(".")) {
-    return `${first} ${second}`;
-  }
-  return first;
+  return analysis.prefixes.length === 1 ? analysis.prefixes[0] : undefined;
 }
 
 /** Extract a relative directory glob (e.g. `src/**`) from filesystem tool args when safe. */
@@ -258,12 +232,14 @@ export function extractFsGrantGlob(args: unknown): string | undefined {
 /**
  * Build context-smart split-button grant options for an approval request.
  * Strictly returns `[]` for `destructive` or `mcp-annotations-changed` calls.
+ * When the server attaches `req.suggestedGrants`, returns it verbatim (after Safe Floor checks).
  */
 export function suggestGrantOptionsForApproval(
   req: ApprovalContextInput,
   ctx: { readonly hasWorkspace?: boolean } = {},
 ): readonly ApprovalGrantOption[] {
   if (isDestructiveOrRugPull(req)) return [];
+  if (req.suggestedGrants !== undefined) return req.suggestedGrants;
 
   const mcp = splitMcpApprovalTool(req.toolName);
   if (mcp) {
@@ -306,17 +282,59 @@ export function suggestGrantOptionsForApproval(
   }
 
   if (req.toolName === "shell-execute" || req.toolName === "shell_execute") {
-    const prefix = extractSafeShellGrantPrefix(req.args);
-    if (!prefix) return [];
+    const analysis = analyzeShellCommandOffline(req.args);
+    if (!analysis || analysis.safeFloorHit) return [];
+    if (analysis.hasComplex) {
+      const exactTarget = `shell-exact:${analysis.trimmedCommand}`;
+      return [
+        {
+          id: "shell-exact-session",
+          label: "Allow this exact command in this session",
+          detail: "Matches this exact command only for the current session",
+          target: exactTarget,
+          targets: [exactTarget],
+          defaultScope: "session",
+          effectCeiling: "write",
+          exactCommandFallback: true,
+        },
+      ];
+    }
+    if (analysis.hasUngrantable || analysis.prefixes.length === 0) return [];
+    const defaultScope: TrustScopeWire = ctx.hasWorkspace ? "workspace" : "session";
+    if (analysis.prefixes.length === 1) {
+      const prefix = analysis.prefixes[0]!;
+      return [
+        {
+          id: "shell-prefix",
+          label: `Allow "${prefix}" commands`,
+          detail: "Matches exact command prefix on argument boundaries",
+          target: `shell:${prefix}`,
+          targets: [`shell:${prefix}`],
+          defaultScope,
+          effectCeiling: "write",
+        },
+      ];
+    }
+    const allTargets = analysis.prefixes.map((p) => `shell:${p}`);
     return [
       {
-        id: "shell-prefix",
+        id: "shell-prefix-bundle",
+        label: `Allow ${analysis.prefixes.map((p) => `"${p}"`).join(" + ")}`,
+        detail: "Trusts all unrecognized commands in this chain",
+        target: allTargets[0]!,
+        targets: allTargets,
+        defaultScope,
+        effectCeiling: "write",
+      },
+      ...analysis.prefixes.map((prefix, idx): ApprovalGrantOption => ({
+        id: `shell-prefix-${idx}`,
         label: `Allow "${prefix}" commands`,
         detail: "Matches exact command prefix on argument boundaries",
         target: `shell:${prefix}`,
-        defaultScope: ctx.hasWorkspace ? "workspace" : "session",
+        targets: [`shell:${prefix}`],
+        defaultScope,
         effectCeiling: "write",
-      },
+      })),
     ];
   }
 

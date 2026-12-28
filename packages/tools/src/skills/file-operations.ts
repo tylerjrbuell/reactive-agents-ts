@@ -101,47 +101,38 @@ const PATH_RULE =
 export const fileReadTool: ToolDefinition = {
   name: "file-read",
   description:
-    "Read a file and return its text, one numbered line per line (line number, tab, text). " +
-    "Use this to read existing files or to verify what was written, and cite these line numbers when you refer to a line. " +
-    "The numbers are display only: they are not part of the file, so never include them in file-edit's oldText or in file-write content. " +
-    "Pass offset (first line, counted from 1) and limit (how many lines) to read one range of a large file; " +
-    "a range result reports startLine, endLine, totalLines, and nextOffset when the file continues. " +
-    "Pass lineNumbers: false for the raw text. " +
-    "Fails with an error if the file does not exist. " +
-    "A directory path returns its listing instead.",
+    "Read a file as numbered lines (line<tab>text; display only — omit numbers from file-edit oldText or file-write content). " +
+    "Use offset (1-based) and limit for ranges; lineNumbers: false for raw text. Directories return their listing.",
   parameters: [
     {
       name: "path",
       type: "string",
-      description:
-        "Path to the file to read. " + PATH_RULE +
-        "Examples: './output.txt', './data/report.md', './results/data.json'.",
+      description: "File path. " + PATH_RULE,
       required: true,
     },
     {
       name: "encoding",
       type: "string",
-      description:
-        "Text encoding of the file. Default: 'utf-8'. Only change this for non-UTF-8 files.",
+      description: "Encoding (default: 'utf-8').",
       required: false,
       default: "utf-8",
     },
     {
       name: "offset",
       type: "number",
-      description: "First line to read, counted from 1. Omit to start at the top.",
+      description: "1-based start line.",
       required: false,
     },
     {
       name: "limit",
       type: "number",
-      description: "Number of lines to read from offset. Omit to read to the end of the file.",
+      description: "Max lines to read.",
       required: false,
     },
     {
       name: "lineNumbers",
       type: "boolean",
-      description: "Prefix each line with its line number. Default: true. Pass false for the raw text.",
+      description: "Prefix lines with numbers (default: true; false for raw text).",
       required: false,
       default: true,
     },
@@ -345,36 +336,27 @@ export const listDirectoryHandler = (
 export const fileWriteTool: ToolDefinition = {
   name: "file-write",
   description:
-    "Write text to a file, creating parent directories as needed (overwrites any existing content). " +
-    "Returns { written: true, path: '<RESOLVED ABSOLUTE path under the working root or an additional root>' } on success — " +
-    "once you see this, the file is saved; report that exact path. " +
-    "IMPORTANT: the required parameters are 'path' and 'content' — do NOT use 'file', 'filename', or 'filepath'.",
+    "Write text to a file (overwrites existing; creates parent dirs). " +
+    "Returns { written: true, path } with the resolved absolute path. Required params: path, content.",
   parameters: [
     {
       name: "path",
       type: "string",
-      description:
-        "REQUIRED. Path where the file will be written. " + PATH_RULE +
-        "Use 'path', NOT 'file' or 'filename'. " +
-        "Examples: './output.txt', './results/report.md', './data.json'. " +
-        "If no path is specified in the task, use a sensible default like './output.txt'.",
+      description: "File path. " + PATH_RULE,
       required: true,
     },
     {
       name: "content",
       type: "string",
       description:
-        "REQUIRED. The complete text to write to the file. This OVERWRITES any existing content — there is no append mode. " +
-        "Use newlines (\\n) for multi-line content. " +
-        "For .json files you may pass the JSON value itself instead of a string; it is saved as 2-space JSON.",
+        "Full text to write (overwrites file). For .json files, a JSON value is saved as 2-space JSON.",
       required: true,
       semantic: "file-content",
     },
     {
       name: "encoding",
       type: "string",
-      description:
-        "Text encoding. Default: 'utf-8'. Only change for non-UTF-8 content.",
+      description: "Encoding (default: 'utf-8').",
       required: false,
       default: "utf-8",
     },
@@ -555,42 +537,31 @@ export const fileWriteHandler = (
 export const fileEditTool: ToolDefinition = {
   name: "file-edit",
   description:
-    "Replace an exact block of text inside an existing file, leaving the rest untouched. " +
-    "Use this instead of file-write whenever the file already exists and you are changing part of it — " +
-    "file-write overwrites the WHOLE file and will destroy content you did not re-send. " +
-    "Returns { edited: true, path: '<resolved absolute path>', replacements: n } on success. " +
-    "The edit is refused (and the file left untouched) if 'oldText' is missing from the file, " +
-    "or appears more than once without 'replaceAll'.",
+    "Replace exact text in an existing file in place (prefer over file-write for partial edits). " +
+    "Refuses if oldText is missing or ambiguous without replaceAll. Returns { edited: true, path, replacements }.",
   parameters: [
     {
       name: "path",
       type: "string",
-      description:
-        "REQUIRED. Path of the existing file to edit. " + PATH_RULE +
-        "Examples: './src/main.ts', './notes.md'.",
+      description: "Existing file path. " + PATH_RULE,
       required: true,
     },
     {
       name: "oldText",
       type: "string",
-      description:
-        "REQUIRED. The exact text to find, copied verbatim from the file including indentation and newlines. " +
-        "It must match ONE place in the file. If it appears more than once, add surrounding lines " +
-        "until the block is unique, or set replaceAll to change every occurrence.",
+      description: "Exact verbatim text to find (unique unless replaceAll: true).",
       required: true,
     },
     {
       name: "newText",
       type: "string",
-      description:
-        "REQUIRED. The text that replaces oldText. Pass an empty string to delete the block.",
+      description: "Replacement text (empty string deletes oldText).",
       required: true,
     },
     {
       name: "replaceAll",
       type: "boolean",
-      description:
-        "Replace every occurrence of oldText instead of requiring a unique match. Default: false.",
+      description: "Replace all matches (default: false).",
       required: false,
       default: false,
     },

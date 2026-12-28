@@ -493,10 +493,19 @@ export {
   hasInlineEvalFlag,
   matchTrustGrant,
   matchWorkspaceGlob,
+  parseShellExactTarget,
+  type ParsedShellExactTarget,
   type SafeFloorResult,
   type TrustGrantMatchInput,
   type TrustGrantMatchResult,
 } from "./governance/trust-grant-matcher.js";
+export {
+  classifyShellCommandSegments,
+  suggestTrustGrantsForRequest,
+  type ShellSegmentClassification,
+  type SuggestedTrustGrantOption,
+  type SuggestTrustGrantsRequest,
+} from "./governance/shell-trust-suggestions.js";
 export { matchesAllowedTool } from "./governance/allowed-tools-match.js";
 export { ToolResultCache, ToolResultCacheLive } from "./caching/index.js";
 export type { ToolResultCacheConfig, ToolCacheStats } from "./caching/index.js";

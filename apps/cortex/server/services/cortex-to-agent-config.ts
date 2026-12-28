@@ -8,7 +8,7 @@
  * wiring (trace dir).
  */
 import { Schema } from "effect";
-import { resolveTierProfile } from "@reactive-agents/reasoning";
+import { resolveProfile, resolveTierProfile } from "@reactive-agents/reasoning";
 import { AgentConfigSchema, type AgentConfig } from "@reactive-agents/runtime";
 import type { ShellExecuteConfig } from "@reactive-agents/tools";
 import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
@@ -23,7 +23,8 @@ import { personaToConfig } from "./cortex-persona.js";
 import { cortexLog } from "../cortex-log.js";
 import { customToolsetMcp } from "./custom-toolsets.js";
 import { isDurableBuild } from "./crashed-runs.js";
-import { shellUsesClassifier } from "./posture-tool-surface.js";
+import { defaultPostureSchemaBudget, shellUsesClassifier } from "./posture-tool-surface.js";
+import { parseToolPosture } from "./tool-posture.js";
 import { stripUntrustedBuildKeys } from "./raw-config-trust.js";
 
 /**
@@ -273,7 +274,29 @@ export function cortexParamsToAgentConfig(
   if (Object.keys(execution).length > 0) draft.execution = execution;
 
   const tools = toolsDraft(params);
-  if (tools) draft.tools = tools;
+  if (tools) {
+    const rawTools =
+      params.rawConfig?.tools && typeof params.rawConfig.tools === "object" && !Array.isArray(params.rawConfig.tools)
+        ? (params.rawConfig.tools as Record<string, unknown>)
+        : undefined;
+    const hasRawSchemaBudget =
+      rawTools !== undefined &&
+      Object.hasOwn(rawTools, "schemaBudget") &&
+      rawTools.schemaBudget !== undefined;
+    if (!hasRawSchemaBudget) {
+      const effectiveTier =
+        params.tierProfile ??
+        resolveProfile(modelStr ?? "", undefined, provider).tier;
+      const postureSchemaBudget = defaultPostureSchemaBudget(
+        parseToolPosture(params.toolPolicy?.tools?.posture),
+        effectiveTier,
+      );
+      if (postureSchemaBudget !== undefined) {
+        tools.schemaBudget = postureSchemaBudget;
+      }
+    }
+    draft.tools = tools;
+  }
 
   // All tiers off = memory off (no layer, nothing recalled into the prompt).
   if (params.memory && (params.memory.working === true || params.memory.episodic === true || params.memory.semantic === true)) {

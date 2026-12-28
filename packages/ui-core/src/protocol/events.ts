@@ -445,6 +445,8 @@ export interface ApprovalRequested {
   readonly maxCalls?: number;
   /** Optional `answer-for-me` judge escalation rationale. */
   readonly judgeRationale?: string;
+  /** Optional server-computed TrustGrant suggestions for split-button rendering. */
+  readonly suggestedGrants?: readonly import("../cards/trust-approval.js").ApprovalGrantOption[];
 }
 export interface RunPaused {
   readonly _tag: "RunPaused";

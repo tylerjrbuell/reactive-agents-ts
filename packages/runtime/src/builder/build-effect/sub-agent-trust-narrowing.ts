@@ -137,8 +137,8 @@ export interface NarrowChildTrustGrantStoreOptions {
  *
  * - Read-only children only see read-safe grants (`effectCeiling === "read"` or
  *   `mcpTrustMode === "trust-hints" | "read-only-server"`).
- * - Tool allow/deny policy (`permits`) filters `tool:`, `path:`, `shell:`, and
- *   non-wildcard `mcp:` targets.
+ * - Tool allow/deny policy (`permits`) filters `tool:`, `path:`, `shell:`,
+ *   `shell-exact:`, and non-wildcard `mcp:` targets.
  * - Workspace confinement filters out grants bound to a different `workspaceRoot`.
  * - Write operations (`upsert`, `revoke`, `clear`) fail with
  *   `TrustGrantError({ code: "narrowed-readonly" })`.
@@ -185,6 +185,7 @@ export function narrowChildTrustGrantStore(
           if (!opts.permits(parsed.tool)) return false;
           break;
         case "shell":
+        case "shell-exact":
           if (!opts.permits("shell-execute")) return false;
           break;
         case "mcp":

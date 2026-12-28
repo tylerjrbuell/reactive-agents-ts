@@ -585,7 +585,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         set.status = out.code === "not-found" ? 404 : out.code === "busy" ? 409 : 422;
         return { error: out.message };
       },
-      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), grant: t.Optional(ApprovalGrantBodySchema), batchItemDecisions: t.Optional(BatchItemDecisionsSchema) })) },
+      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), grant: t.Optional(ApprovalGrantBodySchema), grants: t.Optional(t.Array(ApprovalGrantBodySchema)), batchItemDecisions: t.Optional(BatchItemDecisionsSchema) })) },
     )
     // Turns paused on request_user_input (chat-approvals.ts). Respond resumes the run with the
     // user's answer; the question, the answer and the reply land in the thread. Dismiss drops it.

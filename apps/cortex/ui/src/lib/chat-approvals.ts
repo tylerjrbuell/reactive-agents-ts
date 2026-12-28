@@ -1,4 +1,5 @@
 import type {
+  ApprovalGrantOption,
   PauseReasonKindWire,
   PendingApprovalBatchWire,
   TrustGrantApprovalPayloadWire,
@@ -11,9 +12,10 @@ export type BatchItemDecisionsWire = Readonly<
   Record<string, { readonly approve: boolean; readonly reason?: string }>
 >;
 
-/** Optional grant + batch overrides attached to an approval decision. */
+/** Optional grant(s) + batch overrides attached to an approval decision. */
 export interface ApprovalActionOpts {
   readonly grant?: TrustGrantApprovalPayloadWire;
+  readonly grants?: readonly TrustGrantApprovalPayloadWire[];
   readonly batchItemDecisions?: BatchItemDecisionsWire;
 }
 
@@ -39,6 +41,8 @@ export interface ChatPendingApprovalWire {
   readonly callsUsed?: number;
   readonly maxCalls?: number;
   readonly judgeRationale?: string;
+  /** Server-computed TrustGrant suggestions for split-button rendering. */
+  readonly suggestedGrants?: readonly ApprovalGrantOption[];
   /** Folded pre-pause trace projected from server `leg_events_json` (tool calls, thinking, checklist, strategy). */
   readonly pausedTurnTrace?: PersistedTrace;
   /** Bounded pre-pause narration streamed before the approval pause. */
@@ -78,6 +82,7 @@ export async function startChatApproval(
     const payload = {
       ...(reason?.trim() ? { reason: reason.trim() } : {}),
       ...(verb === "approve" && opts?.grant ? { grant: opts.grant } : {}),
+      ...(verb === "approve" && opts?.grants && opts.grants.length > 0 ? { grants: opts.grants } : {}),
       ...(verb === "approve" && opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
     };
     const res = await fetchFn(url, {
@@ -132,6 +137,7 @@ export async function decideChatApproval(
     const payload = {
       ...(reason?.trim() ? { reason: reason.trim() } : {}),
       ...(verb === "approve" && opts?.grant ? { grant: opts.grant } : {}),
+      ...(verb === "approve" && opts?.grants && opts.grants.length > 0 ? { grants: opts.grants } : {}),
       ...(verb === "approve" && opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
     };
     const res = await fetchFn(url, {

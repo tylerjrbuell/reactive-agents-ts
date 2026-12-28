@@ -33,6 +33,7 @@ import { isRedirectAmpersand, pathCandidateTokens, shellWords, splitCommandSegme
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
 import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 import { awkDenial, sedDenial } from "./shell-program-guard.js";
+import { isTmpScratchPath } from "./shell-path-guard.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
 
 /** What the caller grants the classifier. Every field is optional. */
@@ -128,7 +129,7 @@ const isKnownProgram = (name: string): boolean =>
   SPECIAL_PROGRAMS.has(name) || SHELLS.has(name) || PACKAGE_MANAGERS.has(name);
 
 /** Split on newlines outside quotes. */
-function splitLines(command: string): string[] {
+export function splitLines(command: string): string[] {
   const lines: string[] = [];
   let current = "";
   let q: "'" | '"' | null = null;
@@ -157,7 +158,7 @@ function splitLines(command: string): string[] {
 }
 
 /** Split one line into top-level segments, respecting quotes and balanced `$(...)`/`(...)` spans. */
-function splitTopLevelSegments(line: string): Array<{ readonly text: string; readonly pipedFromPrev: boolean }> {
+export function splitTopLevelSegments(line: string): Array<{ readonly text: string; readonly pipedFromPrev: boolean }> {
   const segments: Array<{ readonly text: string; readonly pipedFromPrev: boolean }> = [];
   let current = "";
   let pipedFromPrev = false;
@@ -834,7 +835,8 @@ function classifyWords(words: readonly string[], ctx: Ctx, pipedFromPrev = false
       ? verdict("destructive", `publish:${name}`, `${name} ${sub} changes a public registry`)
       : unlisted(name);
   } else if (WRITE_PROGRAMS.has(name)) {
-    result = writePaths(pathArgs(args), ctx, name);
+    const targets = pathArgs(args);
+    result = writePaths(name === "mkdir" ? targets.filter((p) => !isTmpScratchPath(p)) : targets, ctx, name);
   } else if (READ_PROGRAMS.has(name)) {
     result = verdict("read", `read-allowlist:${name}`, `${name} only reads`);
   } else {
@@ -852,7 +854,7 @@ function classifySegment(seg: string, ctx: Ctx, pipedFromPrev = false): Verdict 
   let redirect: Verdict | undefined;
   for (const t of scan.outTargets) {
     if (["/dev/null", "/dev/stdout", "/dev/stderr"].includes(t)) continue;
-    const isTmpScratch = !/[$`]/.test(t) && posix.normalize(t).startsWith("/tmp/") && mentionsSecret([t, posix.normalize(t)]) === undefined;
+    const isTmpScratch = isTmpScratchPath(t);
     redirect = worse(redirect, isTmpScratch ? verdict("write", "tmp-scratch-redirect", `output redirect writes scratch file "${t}" under /tmp`) : writePaths([t], ctx, "output redirect"));
   }
   const secret = mentionsSecret([...scan.inTargets, ...pathCandidateTokens(seg)]);

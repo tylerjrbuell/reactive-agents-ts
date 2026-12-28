@@ -71,6 +71,7 @@ describe("durableApprovals live sources", () => {
         toolName: "shell-execute",
         args: { command: "git push" },
         chatSessionId: "s1",
+        suggestedGrants: [],
       });
       expect(await durableApprovals.decide("live-1", "approved")).toEqual({ ok: true });
       expect(await durableApprovals.decide("live-1", "denied", "not now")).toEqual({ ok: true });

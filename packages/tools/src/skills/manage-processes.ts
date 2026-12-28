@@ -134,28 +134,25 @@ export const makeManageProcessesHandlerFromService = (
 export const createManageProcessesTool = (): ToolDefinition => ({
   name: MANAGE_PROCESSES_TOOL_NAME,
   description:
-    "Manage background commands started with shell-execute (background: true). " +
-    "You are not notified when one finishes: its status in list or output says so. " +
-    "Use list to inspect running/recent processes, output to read recent stdout/stderr lines, " +
-    "or stop to terminate a running process cleanly.",
+    "Control background shell-execute commands (you are not notified on exit): list status, read output, or stop.",
   parameters: [
     {
       name: "action",
       type: "string" as const,
-      description: "Control action: list, output, or stop.",
+      description: "Action: list, output, or stop.",
       required: true,
       enum: [...MANAGE_PROCESSES_ACTIONS],
     },
     {
       name: "processId",
       type: "string" as const,
-      description: "Process ID returned by shell-execute (required for output and stop).",
+      description: "Process ID (required for output/stop).",
       required: false,
     },
     {
       name: "tailLines",
       type: "number" as const,
-      description: "Maximum recent lines to return for output (1-200).",
+      description: "Recent output lines (1-200).",
       required: false,
     },
   ],

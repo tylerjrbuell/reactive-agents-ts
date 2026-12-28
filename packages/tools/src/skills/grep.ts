@@ -31,48 +31,40 @@ function isExcludedPath(rel: string): boolean {
 export const grepTool: ToolDefinition = {
   name: "grep",
   description:
-    "Search file CONTENTS for a regex pattern across many files in one call — the tool to reach " +
-    "for instead of reading files one at a time to find where something is defined, used, or " +
-    "mentioned. Scoped to a directory and an optional glob file filter. " +
-    "Skips node_modules/.git/dist/build/coverage automatically. " +
-    "Returns matched lines grouped by file, capped at maxMatches.",
+    "Search file contents for a regex across files (skips node_modules/.git/dist/build/coverage). " +
+    "Returns matched lines capped at maxMatches.",
   parameters: [
     {
       name: "pattern",
       type: "string",
-      description:
-        "JavaScript regex pattern to search for. An invalid regex, or one with metacharacters " +
-        "that matches nothing, is searched as a literal string instead (the result notes it). " +
-        "Examples: 'function\\\\s+handleClick', 'TODO', 'export (const|function) grepTool'.",
+      description: "JS regex (falls back to literal search if invalid or metacharacters miss).",
       required: true,
     },
     {
       name: "path",
       type: "string",
-      description: "Directory to search, relative to the working root. Default: '.' (the whole root).",
+      description: "Directory to search, relative to working root (default: '.').",
       required: false,
       default: ".",
     },
     {
       name: "glob",
       type: "string",
-      description:
-        "Glob filter for which files to search, e.g. '**/*.ts', 'src/**/*.{ts,tsx}', '*.md'. " +
-        "Default: '**/*' (all non-excluded files).",
+      description: "File glob filter (default: '**/*').",
       required: false,
       default: "**/*",
     },
     {
       name: "caseSensitive",
       type: "boolean",
-      description: "Case-sensitive match. Default: false.",
+      description: "Case-sensitive match (default: false).",
       required: false,
       default: false,
     },
     {
       name: "maxMatches",
       type: "number",
-      description: "Maximum matched lines to return before truncating. Default: 200.",
+      description: "Max matched lines (default: 200).",
       required: false,
       default: 200,
     },

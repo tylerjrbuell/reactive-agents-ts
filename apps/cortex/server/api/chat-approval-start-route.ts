@@ -64,6 +64,7 @@ export const chatApprovalStartRoute = (svc: ChatSessionService, detachedTurns: D
         t.Object({
           reason: t.Optional(t.String()),
           grant: t.Optional(ApprovalGrantBodySchema),
+          grants: t.Optional(t.Array(ApprovalGrantBodySchema)),
           batchItemDecisions: t.Optional(BatchItemDecisionsSchema),
         }),
       ),

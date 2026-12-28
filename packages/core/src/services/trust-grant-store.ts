@@ -234,6 +234,16 @@ const resolveWorkspaceAndTarget = (
       );
     }
 
+    if (validated.parsed.kind === "shell-exact" && input.scope !== "session") {
+      return yield* Effect.fail(
+        new TrustGrantError({
+          code: "invalid-target",
+          message: `Exact shell command targets ("shell-exact:") are restricted to "session" scope (got "${input.scope}")`,
+          target: input.target,
+        }),
+      );
+    }
+
     return {
       canonicalWorkspaceRoot,
       canonicalTarget: validated.parsed.canonical,

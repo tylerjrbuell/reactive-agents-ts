@@ -5,6 +5,7 @@
  * list. The strip only renders when the list is non-empty. Pure.
  */
 import type {
+  ApprovalGrantOption,
   PauseReasonKindWire,
   PendingApprovalBatchWire,
   PendingInteractionWire,
@@ -30,6 +31,7 @@ export interface PendingApprovalWire {
   readonly callsUsed?: number;
   readonly maxCalls?: number;
   readonly judgeRationale?: string;
+  readonly suggestedGrants?: readonly ApprovalGrantOption[];
 }
 
 /** One item waiting on the user. */

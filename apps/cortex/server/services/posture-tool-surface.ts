@@ -10,6 +10,7 @@
  * explicitly enabled. Sub-agent tools (`spawn-agent`, `manage-agents`) join through the
  * `dynamicSubAgents` config and the Cortex tool through `extraTools`, so neither is listed here.
  */
+import type { ModelTier } from "@reactive-agents/reasoning";
 import type { ToolPosture } from "./tool-posture.js";
 
 /** Name of the host shell tool. */
@@ -74,3 +75,25 @@ export const shellIsReadOnly = (posture: ToolPosture): boolean => posture === "r
  */
 export const shellUsesClassifier = (posture: ToolPosture | undefined): boolean =>
   posture !== undefined && usesLeanCore(posture);
+
+/** Default Turn-0 `tools.schemaBudget` (wire tokens) for `auto` / `answer-for-me` on local models. */
+export const AUTO_POSTURE_SCHEMA_BUDGET_LOCAL = 5200;
+
+/** Default Turn-0 `tools.schemaBudget` (wire tokens) for `auto` / `answer-for-me` on mid/large/frontier models. */
+export const AUTO_POSTURE_SCHEMA_BUDGET_CLOUD = 6000;
+
+/**
+ * Tier-calibrated default `tools.schemaBudget` for `auto` and `answer-for-me` postures
+ * when the user has not set an explicit `rawConfig.tools.schemaBudget`.
+ *
+ * Covers the 16-tool lean coding core + `cortex` + sub-agent delegation (~4,734 tokens)
+ * with headroom for `manage-processes`, `load_mcp_server`, and `todo` so Turn 0 runs with
+ * zero schema budget overrun while keeping local-tier models tighter than cloud tiers.
+ */
+export function defaultPostureSchemaBudget(
+  posture: ToolPosture | undefined,
+  tier: ModelTier,
+): number | undefined {
+  if (posture === undefined || !usesLeanCore(posture)) return undefined;
+  return tier === "local" ? AUTO_POSTURE_SCHEMA_BUDGET_LOCAL : AUTO_POSTURE_SCHEMA_BUDGET_CLOUD;
+}

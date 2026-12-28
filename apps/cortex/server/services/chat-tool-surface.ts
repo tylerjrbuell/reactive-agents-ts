@@ -142,7 +142,7 @@ function findMatchingGrant(
     const parsed = parseTrustTarget(g.target);
     if (!parsed) return false;
     if (parsed.kind === "tool") return parsed.name === toolName;
-    if (parsed.kind === "shell") return toolName === SHELL_TOOL_NAME;
+    if (parsed.kind === "shell" || parsed.kind === "shell-exact") return toolName === SHELL_TOOL_NAME;
     if (parsed.kind === "path") return parsed.tool === toolName;
     if (parsed.kind === "mcp" && mcp) {
       return parsed.server === mcp.server && (parsed.wildcard || parsed.tool === mcp.tool);

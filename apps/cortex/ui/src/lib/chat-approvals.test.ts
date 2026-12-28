@@ -97,4 +97,22 @@ describe("startChatApproval", () => {
     expect(await startChatApproval("s", "r", "approve", undefined, async () => json({ error: "A turn is running" }, 409))).toEqual({ ok: false, status: 409, error: "A turn is running" });
     expect(await startChatApproval("s", "r", "approve", undefined, async () => { throw new Error("offline"); })).toEqual({ ok: false, status: 0, error: "offline" });
   });
+
+  test("forwards multi-grant bundles (grants[]) in startChatApproval, decideChatApproval, and decideLiveApproval", async () => {
+    const bodies: unknown[] = [];
+    const f = (async (_u: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return json({ ok: true, started: true, status: "completed", message: "m" });
+    }) as typeof fetch;
+    const grants = [
+      { scope: "workspace" as const, workspaceRoot: "/repo", target: "shell:bun run repo" },
+      { scope: "workspace" as const, workspaceRoot: "/repo", target: "shell:cargo check" },
+    ];
+    await startChatApproval("s1", "r1", "approve", undefined, f, { grants });
+    await decideChatApproval("s1", "r1", "approve", undefined, f, { grants });
+    await decideLiveApproval("r1", "approve", undefined, f, "g1", false, { grants });
+    expect(bodies[0]).toEqual({ grants });
+    expect(bodies[1]).toEqual({ grants });
+    expect(bodies[2]).toEqual({ gateId: "g1", grants });
+  });
 });

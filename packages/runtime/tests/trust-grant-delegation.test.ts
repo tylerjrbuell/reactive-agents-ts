@@ -142,6 +142,68 @@ describe("Wave A Runtime Integration — TrustGrants, Monotonic Delegation, Auto
       expect(parentAll.length).toBe(6);
     });
 
+    it("narrowChildTrustGrantStore filters shell-exact grants when opts.permits excludes shell-execute and exposes them when permitted", async () => {
+      const parentStore = await Effect.runPromise(makeTrustGrantStore());
+
+      const exactShellGrant = await Effect.runPromise(
+        parentStore.upsert({
+          scope: "session",
+          scopeOwnerId: "parent-run",
+          workspaceRoot: "/tmp/ws-a",
+          target: "shell-exact:for f in a b; do bun run repo status; done",
+          effectCeiling: "read",
+        }),
+      );
+      const prefixShellGrant = await Effect.runPromise(
+        parentStore.upsert({
+          scope: "session",
+          scopeOwnerId: "parent-run",
+          workspaceRoot: "/tmp/ws-a",
+          target: "shell:git status",
+          effectCeiling: "read",
+        }),
+      );
+      const readToolGrant = await Effect.runPromise(
+        parentStore.upsert({
+          scope: "workspace",
+          scopeOwnerId: "parent-run",
+          workspaceRoot: "/tmp/ws-a",
+          target: "tool:file-read",
+          effectCeiling: "read",
+        }),
+      );
+
+      // Child without shell-execute permission must NOT inherit shell-exact or shell grants
+      const noShellChild = narrowChildTrustGrantStore(parentStore, {
+        childPosture: "auto",
+        access: "inherit",
+        permits: (toolName) => toolName !== "shell-execute",
+        workspaceRoot: "/tmp/ws-a",
+      });
+
+      const noShellVisible = await Effect.runPromise(noShellChild.list());
+      const noShellIds = noShellVisible.map((g) => g.id);
+      expect(noShellIds).toContain(readToolGrant.id);
+      expect(noShellIds).not.toContain(exactShellGrant.id);
+      expect(noShellIds).not.toContain(prefixShellGrant.id);
+      expect(Option.isNone(await Effect.runPromise(noShellChild.get(exactShellGrant.id)))).toBe(true);
+
+      // Child WITH shell-execute permission sees both shell-exact and shell grants
+      const withShellChild = narrowChildTrustGrantStore(parentStore, {
+        childPosture: "auto",
+        access: "inherit",
+        permits: (toolName) => toolName === "shell-execute" || toolName === "file-read",
+        workspaceRoot: "/tmp/ws-a",
+      });
+
+      const withShellVisible = await Effect.runPromise(withShellChild.list());
+      const withShellIds = withShellVisible.map((g) => g.id);
+      expect(withShellIds).toContain(readToolGrant.id);
+      expect(withShellIds).toContain(exactShellGrant.id);
+      expect(withShellIds).toContain(prefixShellGrant.id);
+      expect(Option.isSome(await Effect.runPromise(withShellChild.get(exactShellGrant.id)))).toBe(true);
+    });
+
     it("narrowChildToolPolicy clamps posture monotonically and strips allow rules under read-only", () => {
       const clamped = narrowChildToolPolicy(
         {
