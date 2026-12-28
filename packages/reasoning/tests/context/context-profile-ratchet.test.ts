@@ -1,31 +1,12 @@
 // Run: bun test packages/reasoning/tests/context/context-profile-ratchet.test.ts --timeout 15000
 //
-// Wave 2a Area 3 (2026-10-13) — monotone tier-budget ladder ratchet.
+// HIL R1 — monotone non-decreasing tier-budget ladder ratchet.
 //
-// Pins CONTEXT_PROFILES as a coherent ladder so a D-2026-07-30-H-class
-// inversion can never recur silently. The dispatch asked for "monotone
-// non-decreasing across local<=mid<=frontier (whole table)"; taken literally
-// that is unsatisfiable for the preservation budgets, whose *designed* shape
-// tightens as capability rises (mid 1200 ≥ large 800 ≥ frontier 600 — bigger
-// windows can afford to drop old tool results harder). What actually caused
-// the D-2026-07-30-H smell was the local tier *breaking* the ladder direction
-// (4000 > 1200). The ratchet therefore encodes, for the whole table:
-//
-//   1. SPEND budgets (maxTokens, maxIterations, temperature) — non-decreasing
-//      up the capability ladder: more capable tiers get strictly larger
-//      allowances.
-//   2. PRESERVE budgets (toolResultMaxChars, toolResultPreviewItems) —
-//      non-increasing up the ladder: preservation tightens as windows grow.
-//   3. D-2026-07-30-H guard — no field may have local > mid in the preserve
-//      direction… precisely: local.toolResultMaxChars ≤ mid.toolResultMaxChars
-//      AND local.toolResultPreviewItems ≤ mid.toolResultPreviewItems is NOT
-//      asserted (preview 8 is the sanctioned local filter-task exception — see
-//      the 2026-05-28 bump comment in context-profile.ts). What IS asserted
-//      for the char budget: local ≤ mid (the dispatched fix, "choose
-//      local<=mid"), which in combination with rule 2 pins local == mid.
-//
-// Rule 3 is the regression pin: before the Wave 2a fix it failed loudly
-// (4000 > 1200); any future one-sided bump trips it again.
+// Pins CONTEXT_PROFILES as a coherent monotone non-decreasing ladder across
+// local <= mid <= large <= frontier for both spend budgets (maxTokens,
+// maxIterations, temperature) and preserve budgets (toolResultMaxChars,
+// toolResultPreviewItems), and keeps @reactive-agents/core's mirror
+// TIER_TOOL_RESULT_PRESERVE in lockstep with CONTEXT_PROFILES.
 
 import { describe, it, expect } from "bun:test";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
@@ -55,13 +36,13 @@ describe("CONTEXT_PROFILES tier-budget ratchet (D-2026-07-30-H)", () => {
     }
   }, 15_000);
 
-  it("preserve budgets are monotone non-increasing local → mid → large → frontier", () => {
+  it("preserve budgets are monotone non-decreasing local → mid → large → frontier", () => {
     for (const field of ["toolResultMaxChars", "toolResultPreviewItems"] as const) {
       const values = preserveLadder(field);
       for (let i = 1; i < values.length; i++) {
         expect(
-          values[i]! <= values[i - 1]!,
-          `${field}: ${TIERS[i]} (${values[i]}) must be <= ${TIERS[i - 1]} (${values[i - 1]})`,
+          values[i]! >= values[i - 1]!,
+          `${field}: ${TIERS[i]} (${values[i]}) must be >= ${TIERS[i - 1]} (${values[i - 1]})`,
         ).toBe(true);
       }
     }

@@ -34,10 +34,10 @@ const SCHEMAS = [
   },
 ];
 
-/** A JSON ranking large enough to overflow the inline cap (~9K chars). */
+/** A JSON ranking large enough to overflow the frontier inline cap (>20K chars). */
 const ranking = (type: string): string =>
   JSON.stringify(
-    { type, data: Array.from({ length: 160 }, (_, i) => ({ x: `/page-${type}-${i}`, y: 1000 - i })) },
+    { type, data: Array.from({ length: 500 }, (_, i) => ({ x: `/page-${type}-${i}`, y: 1000 - i })) },
     null,
     2,
   );
@@ -88,7 +88,7 @@ describe("R1 — a recall read returns stored evidence in full", () => {
     const turns = [
       { toolCall: { name: "get_metrics", args: { type: "path" } } },
       { toolCall: { name: "recall", args: { key: "_tool_result_1", full: true } } },
-      { text: "The last-ranked page is /page-path-159." },
+      { text: "The last-ranked page is /page-path-499." },
     ];
     const pass = await Effect.runPromise(
       withRunScope(rootContext("recall-full-read", "agent-r1"))(runPass(reactKernel, input, opts)).pipe(
@@ -100,7 +100,7 @@ describe("R1 — a recall read returns stored evidence in full", () => {
     const fetchObs = pass.steps.find(
       (s) => s.type === "observation" && s.metadata?.observationResult?.toolName === "get_metrics",
     );
-    expect(fetchObs?.content ?? "").not.toContain("/page-path-159");
+    expect(fetchObs?.content ?? "").not.toContain("/page-path-499");
 
     const recallObs = pass.steps.find(
       (s) => s.type === "observation" && s.metadata?.observationResult?.toolName === "recall",
@@ -108,12 +108,12 @@ describe("R1 — a recall read returns stored evidence in full", () => {
     expect(recallObs).toBeDefined();
     const recalled = recallObs?.content ?? "";
     expect(recalled).not.toContain("compressed preview");
-    expect(recalled).toContain("/page-path-159");
+    expect(recalled).toContain("/page-path-499");
     // Not re-stored as a new stored-result key.
     expect(recallObs?.metadata?.storedKey).toBeUndefined();
 
     // And the provider thread carries it, not only the step record.
     const toolMessages = pass.messages.filter((m) => m.role === "tool_result");
-    expect(toolMessages.some((m) => JSON.stringify(m).includes("/page-path-159"))).toBe(true);
+    expect(toolMessages.some((m) => JSON.stringify(m).includes("/page-path-499"))).toBe(true);
   }, 20000);
 });
