@@ -40,7 +40,12 @@ export type ParentMcpToolDef = ToolDefinition;
 /** What {@link resolveChildToolSurface} needs; all of it is known before the child runtime is built. */
 export interface ChildToolSurfaceInput {
   /** The spawn call: the task text (relevance scoping), the child's name and the requested `tools`. */
-  readonly task: { readonly task: string; readonly name: string; readonly tools?: readonly string[] };
+  readonly task: {
+    readonly task: string;
+    readonly name: string;
+    readonly tools?: readonly string[];
+    readonly isContinuation?: boolean;
+  };
   readonly toolsMod: {
     readonly computeEffectiveTools: typeof import("@reactive-agents/tools").computeEffectiveTools;
     readonly ALWAYS_INCLUDE_TOOLS: typeof import("@reactive-agents/tools").ALWAYS_INCLUDE_TOOLS;
@@ -79,6 +84,60 @@ export interface ChildToolSurface {
 export type ChildToolSurfaceOutcome =
   | { readonly refused: SubAgentResult }
   | { readonly refused?: undefined; readonly surface: ChildToolSurface };
+
+const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * True when `text` explicitly negates or replaces `toolName` (e.g.
+ * `"not the airbnb MCP server"`, `"instead of airbnb"`, `"do not use airbnb"`). Pure.
+ */
+export const isToolNegatedInText = (text: string, toolName: string): boolean => {
+  const lower = text.toLowerCase();
+  const idents = new Set<string>([toolName.toLowerCase()]);
+  const slash = toolName.indexOf("/");
+  if (slash > 0) {
+    idents.add(toolName.slice(0, slash).toLowerCase());
+    idents.add(toolName.slice(slash + 1).toLowerCase());
+  }
+  for (const ident of idents) {
+    if (ident.length < 2) continue;
+    const flex = escapeRegex(ident).replace(/[-_]/g, "[-_\\s]+");
+    const negRe = new RegExp(
+      `\\b(?:not|do\\s+not\\s+use|don't\\s+use|never\\s+use|avoid(?:\\s+using)?|skip|without(?:\\s+using)?|instead\\s+of(?:\\s+using)?|rather\\s+than(?:\\s+using)?)\\s+(?:the\\s+)?${flex}\\b`,
+      "i",
+    );
+    if (negRe.test(lower)) return true;
+  }
+  return false;
+};
+
+/**
+ * True when `task` mentions `toolName` only conditionally, as a fallback, or negated
+ * (e.g. `"if available"`, `"if unavailable or fails, fall back to ..."`, `"not the X MCP server"`),
+ * so it must never be promoted into a hard `requiredTools` requirement. Pure.
+ */
+export const isToolConditionalOrNegatedInTask = (task: string, toolName: string): boolean => {
+  if (isToolNegatedInText(task, toolName)) return true;
+  const lower = task.toLowerCase();
+  const idents = new Set<string>([toolName.toLowerCase()]);
+  const slash = toolName.indexOf("/");
+  if (slash > 0) {
+    idents.add(toolName.slice(0, slash).toLowerCase());
+    idents.add(toolName.slice(slash + 1).toLowerCase());
+  }
+  const condAfter =
+    "(?:if\\s+available|if\\s+possible|if\\s+present|if\\s+working|if\\s+it\\s+works|if\\s+unavailable|if\\s+it\\s+fails|or\\s+fall\\s*back|fall\\s*back|fallback|optionally|as\\s+a\\s+fallback|when\\s+available)";
+  const condBefore =
+    "(?:if\\s+available|if\\s+possible|if\\s+unavailable|if\\s+\\S+\\s+fails|fall\\s*back\\s+to|fallback\\s+to|otherwise\\s+use|or\\s+else\\s+use|optionally\\s+use|try\\s+using|as\\s+a\\s+fallback)";
+  for (const ident of idents) {
+    if (ident.length < 2) continue;
+    const flex = escapeRegex(ident).replace(/[-_]/g, "[-_\\s]+");
+    const afterRe = new RegExp(`\\b${flex}\\b[^.!?\\n]{0,60}\\b${condAfter}\\b`, "i");
+    const beforeRe = new RegExp(`\\b${condBefore}\\b[^.!?\\n]{0,60}\\b${flex}\\b`, "i");
+    if (afterRe.test(lower) || beforeRe.test(lower)) return true;
+  }
+  return false;
+};
 
 /** Resolve the child's tool surface. Never fails; a request that leaves no usable tool is a `refused` outcome. */
 export const resolveChildToolSurface = (
@@ -141,8 +200,11 @@ export const resolveChildToolSurface = (
     const grantedTools = policyCheck?.granted;
 
     // Auto-scope: when no explicit whitelist was given, filter MCP tools by
-    // task relevance so the sub-agent doesn't see all 40+ tools.
+    // task relevance so the sub-agent doesn't see all 40+ tools. Preserve sibling
+    // tools from any selected MCP server (within scopedMcpDefs) so selecting
+    // `airbnb/airbnb_listing_details` never drops `airbnb/airbnb_search`.
     let subAllowed = toolsMod.computeEffectiveTools(grantedTools);
+    let autoRelevanceScoped = false;
     if ((!subAllowed || subAllowed.length === 0) && scopedMcpDefs.length > 0) {
       const { filterToolsByRelevance } = yield* Effect.promise(() => import("@reactive-agents/reasoning"));
       const mcpSchemas = scopedMcpDefs.map((m) => ({
@@ -152,17 +214,39 @@ export const resolveChildToolSurface = (
       }));
       const filtered = filterToolsByRelevance(t.task, mcpSchemas);
       if (filtered.primary.length > 0 && filtered.primary.length < mcpSchemas.length * 0.7) {
-        subAllowed = [...filtered.primary.map((s) => s.name)];
+        const selectedServers = new Set<string>();
+        const selectedNames = new Set<string>();
+        for (const schema of filtered.primary) {
+          selectedNames.add(schema.name);
+          const slash = schema.name.indexOf("/");
+          if (slash > 0) selectedServers.add(schema.name.slice(0, slash));
+        }
+        for (const def of scopedMcpDefs) {
+          const slash = def.name.indexOf("/");
+          if (slash > 0 && selectedServers.has(def.name.slice(0, slash))) {
+            selectedNames.add(def.name);
+          }
+        }
+        subAllowed = [...selectedNames];
+        autoRelevanceScoped = true;
       }
     }
 
-    // subRequiredTools must exclude ALWAYS_INCLUDE_TOOLS (e.g. recall) and
-    // tools expanded from an MCP server prefix (`<server>` / `<server>/*`),
-    // which scope allowedTools without requiring every tool on the server.
+    // subRequiredTools must exclude ALWAYS_INCLUDE_TOOLS (e.g. recall), tools
+    // expanded from an MCP server prefix (`<server>` / `<server>/*`), tools
+    // auto-scoped by relevance when caller passed no explicit `tools`, and tools
+    // mentioned conditionally/as fallback/negated in task prose.
     const alwaysIncluded = new Set<string>(toolsMod.ALWAYS_INCLUDE_TOOLS);
     const prefixExpanded = new Set<string>(toolResolution?.expandedFromPrefix ?? []);
     const subRequiredToolNames =
-      subAllowed?.filter((tn) => !alwaysIncluded.has(tn) && !prefixExpanded.has(tn)) ?? [];
+      t.tools === undefined || autoRelevanceScoped
+        ? []
+        : (subAllowed?.filter(
+            (tn) =>
+              !alwaysIncluded.has(tn) &&
+              !prefixExpanded.has(tn) &&
+              !isToolConditionalOrNegatedInTask(t.task, tn),
+          ) ?? []);
 
     // No `tools` on the spawn call ⇒ the child inherits the parent's tool
     // surface (allowed, never required). An explicit list narrows instead.

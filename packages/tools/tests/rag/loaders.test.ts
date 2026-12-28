@@ -337,4 +337,25 @@ describe("loadHTML main-content extraction", () => {
     expect(loadMarkdown(md, "a.md").map((c) => c.content).join("\n")).toContain("<nav>kept</nav>");
     expect(loadText(md, "a.txt").map((c) => c.content).join("\n")).toContain("<nav>kept</nav>");
   });
+
+  it("strips <script> containing a literal <main> before finding the real <main> region", () => {
+    const html = `<!doctype html><html><head>
+<script id="__HYDRATE__">const tpl = "<main>FAKE_SCRIPT_MAIN</main>";</script>
+<style data-emotion="css">:root { --css-var: #fff;\n}</style>
+</head><body>
+<main><h1>Real Article</h1><p>Actual content here.</p></main>
+</body></html>`;
+    const text = loadHTML(html, "ssr.html").map((c) => c.content).join("\n");
+    expect(text).toContain("Real Article");
+    expect(text).toContain("Actual content here.");
+    expect(text).not.toContain("FAKE_SCRIPT_MAIN");
+    expect(text).not.toContain("--css-var");
+  });
+
+  it("strips unclosed trailing <style> blocks instead of leaking CSS", () => {
+    const html = `<html><body><p>Visible text</p><style type="text/css">:root { --leaked: 1;`;
+    const text = loadHTML(html, "truncated.html").map((c) => c.content).join("\n");
+    expect(text).toContain("Visible text");
+    expect(text).not.toContain("--leaked");
+  });
 });

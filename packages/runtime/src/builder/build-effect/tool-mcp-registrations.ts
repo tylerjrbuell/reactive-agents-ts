@@ -65,6 +65,8 @@ export interface ToolMcpRegistrationsDeps extends ParentSafetyRails {
   readonly agentTools: readonly AgentToolOptions[];
   readonly allowDynamicSubAgents: boolean;
   readonly dynamicSubAgentOptions?: DynamicSubAgentOptions;
+  /** Optional parent maxIterations ceiling used to bound default dynamic sub-agent maxIterations. */
+  readonly parentMaxIterations?: number;
   readonly agentId: string;
   /** The agent's name; sub-agent charters call their parent by it. */
   readonly parentName?: string;
@@ -90,6 +92,21 @@ export interface ToolMcpRegistrationsOutput {
   /** The runtime layer after Layer.merge with the tool-init layer (or unchanged when no registrations). */
   readonly fullRuntime: Layer.Layer<unknown, unknown, unknown>;
 }
+
+/** Default maxIterations for dynamically spawned sub-agents when not explicitly configured. */
+export const DEFAULT_DYNAMIC_SUBAGENT_MAX_ITERATIONS = 8;
+
+/** Resolve default maxIterations for dynamic sub-agents: explicit option wins, else 8 bounded by parentCap. */
+export const resolveDynamicSubAgentMaxIterations = (
+  explicit?: number,
+  parentCap?: number,
+): number => {
+  if (explicit !== undefined) return explicit;
+  if (parentCap !== undefined && parentCap > 0) {
+    return Math.min(DEFAULT_DYNAMIC_SUBAGENT_MAX_ITERATIONS, parentCap);
+  }
+  return DEFAULT_DYNAMIC_SUBAGENT_MAX_ITERATIONS;
+};
 
 export const buildToolMcpRegistrations = (
   deps: ToolMcpRegistrationsDeps,
@@ -190,7 +207,10 @@ export const buildToolMcpRegistrations = (
 
       // Register the built-in spawn-agent tool when dynamic sub-agents are enabled.
       if (deps.allowDynamicSubAgents) {
-        const defaultMaxIter = deps.dynamicSubAgentOptions?.maxIterations ?? 4;
+        const defaultMaxIter = resolveDynamicSubAgentMaxIterations(
+          deps.dynamicSubAgentOptions?.maxIterations,
+          deps.parentMaxIterations,
+        );
         const maxRecursionDepth =
           deps.dynamicSubAgentOptions?.maxRecursionDepth;
         const allowedModels = deps.dynamicSubAgentOptions?.allowedModels;

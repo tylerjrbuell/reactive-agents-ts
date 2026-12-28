@@ -29,6 +29,7 @@ import {
   type LazyMcpLiveStatus,
   type McpLazyTurnState,
 } from "./mcp-lazy-loader.js";
+import { resolveConnectedMcpServerNames } from "./mcp-connected-names.js";
 import { makeSessionControlTool, SESSION_CONTROL_SYSTEM_LINE } from "./session-control-tool.js";
 import { cortexBuiltinSkillsDir } from "./skill-directories.js";
 import { resolveToolPosture, type ToolPosture } from "./tool-posture.js";
@@ -237,9 +238,29 @@ export function composeChatControlExtensions(params: {
     agentConfig: agentCfg,
   });
 
+  const configuredMcpIds = Array.isArray(agentCfg?.mcpServerIds)
+    ? agentCfg.mcpServerIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+    : [];
+
   if (cortexToolAttached && params.cortexOps) {
+    const baseOps = params.cortexOps;
+    const lazyMcp = params.lazyMcp;
+    const sessionCortexOps: CortexOpDeps = lazyMcp
+      ? {
+          ...baseOps,
+          getConnectedMcpServerNames: () =>
+            resolveConnectedMcpServerNames({
+              db: lazyMcp.db,
+              sessionId: params.sessionId,
+              state: lazyMcp.state,
+              configuredServerIds: configuredMcpIds,
+              liveStatus: lazyMcp.liveStatus,
+              extraConnectedNames: baseOps.getConnectedMcpServerNames?.(),
+            }),
+        }
+      : baseOps;
     extraTools.push(
-      makeCortexChatTool(params.cortexOps, {
+      makeCortexChatTool(sessionCortexOps, {
         posture: effectivePosture,
         sessionId: params.sessionId,
       }),
@@ -262,9 +283,6 @@ export function composeChatControlExtensions(params: {
   if (params.lazyMcp) {
     const lazyMcp = params.lazyMcp;
     const posture = resolveToolPosture(lazyMcp.agentConfig);
-    const configuredMcpIds = Array.isArray(lazyMcp.agentConfig.mcpServerIds)
-      ? lazyMcp.agentConfig.mcpServerIds.filter((id): id is string => typeof id === "string" && id.length > 0)
-      : [];
     const mcpExt = composeLazyMcpExtensions({
       sessionId: params.sessionId,
       db: lazyMcp.db,

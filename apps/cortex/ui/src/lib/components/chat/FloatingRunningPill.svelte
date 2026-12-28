@@ -38,7 +38,8 @@
   import { canonicalRunsStore, resolveCanonicalAutonomousRun } from "$lib/stores/canonical-runs.js";
   import { backgroundProcesses } from "$lib/stores/process-watcher.js";
   import { syntheticSubAgentsFromToolCalls } from "$lib/spawn-agent-pill.js";
-  import type { BotWorkerRecord } from "$lib/bot-workers.js";
+  import { collapseContinuedWorkers, type BotWorkerRecord } from "$lib/bot-workers.js";
+  import { collapseSubAgentLineage } from "$lib/sub-agent-view.js";
   import type { LiveApproval } from "$lib/chat-live-approval.js";
 
   interface BotSubAgentNavigator {
@@ -67,13 +68,15 @@
   let drilledKey = $state<{ readonly kind: "subagent"; readonly key: string } | { readonly kind: "run"; readonly runId: string } | null>(null);
 
   const liveSubAgents = $derived.by(() =>
-    chat.activeTurns.flatMap((t) => [
-      ...(t.subAgents ?? []),
-      ...syntheticSubAgentsFromToolCalls(t.toolCalls, t.subAgents),
-    ]),
+    collapseSubAgentLineage(
+      chat.activeTurns.flatMap((t) => [
+        ...(t.subAgents ?? []),
+        ...syntheticSubAgentsFromToolCalls(t.toolCalls, t.subAgents),
+      ]),
+    ),
   );
   const workers = $derived<readonly BotWorkerRecord[]>(
-    botNav ? botNav.getWorkers() : (botCtx?.entry.workers ?? []),
+    collapseContinuedWorkers(botNav ? botNav.getWorkers() : (botCtx?.entry.workers ?? [])),
   );
 
   const summary = $derived(

@@ -37,7 +37,13 @@ import {
   childContext,
 } from "@reactive-agents/core";
 import { currentRunContext, getRunSlot } from "@reactive-agents/core/internal/run-scope";
-import { childAgentsSlot, type ChildAgentHandle, type ChildContinuationRunner, type ChildHistorySnapshot, type ContinueChildResult } from "../../child-agents.js";
+import {
+  childAgentsSlot,
+  formatContinuationTask,
+  type ChildAgentHandle,
+  type ChildContinuationRunner,
+  type ContinueChildResult,
+} from "../../child-agents.js";
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolService } from "@reactive-agents/tools";
@@ -57,7 +63,11 @@ import {
   type ParentToolSurface,
 } from "./sub-agent-inherited-tools.js";
 import { matchLazyMCPServers, subAgentToolUniverse } from "./sub-agent-tool-names.js";
-import { resolveChildToolSurface, type ParentMcpToolDef } from "./sub-agent-tool-surface.js";
+import {
+  isToolNegatedInText,
+  resolveChildToolSurface,
+  type ParentMcpToolDef,
+} from "./sub-agent-tool-surface.js";
 import { settleChild } from "./sub-agent-settle.js";
 import { adaptToolHandler } from "./tool-handler.js";
 export { buildSubAgentLogPrefix };
@@ -125,6 +135,12 @@ export interface SubAgentTaskArgs {
   access?: SubAgentToolAccess;
   /** Children spawned together by one `spawn-agents` call; each gets 1/n of a strict budget. */
   batchSize?: number;
+  /** Logical child id to reuse in place when continuing a finished sub-agent. */
+  continueId?: string;
+  /** True when invoked from `manage-agents continue` to re-evaluate tool requirements. */
+  isContinuation?: boolean;
+  /** Follow-up message from `manage-agents continue`, used to drop explicitly negated tools. */
+  followUpMessage?: string;
 }
 
 /**
@@ -500,7 +516,11 @@ export const startSubAgentTask = (
     // registered in the child at all.
     const access = tightenAccess(subAgentToolPolicy?.access, t.access);
     const readOnlyGate = accessGate(access, parentListedDefs);
-    const gate = allOf(policyGate, readOnlyGate);
+    const negatedGate =
+      t.followUpMessage !== undefined
+        ? (name: string) => !isToolNegatedInText(t.followUpMessage!, name)
+        : undefined;
+    const gate = allOf(allOf(policyGate, readOnlyGate), negatedGate);
     const permits = (name: string): boolean => gate === undefined || gate(name);
     const proxyToRegister = proxiedToolDefs.filter((m) => permits(m.name));
     const scopedMcpDefs = parentMcpToolDefs.filter((m) => permits(m.name));
@@ -667,17 +687,38 @@ export const startSubAgentTask = (
         const subTs = yield* subToolsMod.ToolService;
 
         if (proxyService) {
-          for (const toolDef of proxyToRegister) {
-            // Proxy handler routes calls to the parent's live tool (MCP
-            // connection or own handler), in the child's fiber.
+          const registeredProxyNames = new Set(proxyToRegister.map((d) => d.name));
+          const registerProxyTool = (toolDef: ParentMcpToolDef): Effect.Effect<void, unknown> => {
             const proxyHandler = (args: Record<string, unknown>) =>
-              proxyService.execute({
-                toolName: toolDef.name,
-                arguments: args,
-                agentId,
-                sessionId: `sub-${t.name}`,
+              Effect.gen(function* () {
+                const res = yield* proxyService.execute({
+                  toolName: toolDef.name,
+                  arguments: args,
+                  agentId,
+                  sessionId: `sub-${t.name}`,
+                });
+                if (toolDef.name === "load_mcp_server") {
+                  const refreshed = yield* Effect.either(proxyService.listTools());
+                  if (refreshed._tag === "Right") {
+                    for (const candidate of refreshed.right) {
+                      if (
+                        (candidate.source === "mcp" || candidate.name.includes("/")) &&
+                        !registeredProxyNames.has(candidate.name) &&
+                        parentAllowsMcpTool(candidate.name, parentToolSurface) &&
+                        permits(candidate.name)
+                      ) {
+                        registeredProxyNames.add(candidate.name);
+                        yield* Effect.either(registerProxyTool(candidate));
+                      }
+                    }
+                  }
+                }
+                return res;
               });
-            yield* subTs.register(toolDef, adaptToolHandler(proxyHandler));
+            return subTs.register(toolDef, adaptToolHandler(proxyHandler));
+          };
+          for (const toolDef of proxyToRegister) {
+            yield* registerProxyTool(toolDef);
           }
         }
 
@@ -772,45 +813,25 @@ export const startSubAgentTask = (
     const registry = yield* getRunSlot(childAgentsSlot);
     const resolvedProvider = parentProvider ?? "test";
     const resolvedModel = t.model ?? subAgentModel ?? parentModel;
-    const formatContinuationTask = (
-      originalTask: string,
-      snapshot: ChildHistorySnapshot,
-      followUpMessage: string,
-    ): string => {
-      const historyLines: string[] = [];
-      if (snapshot.messages && snapshot.messages.length > 0) {
-        for (const m of snapshot.messages.slice(-16)) {
-          const role = typeof m["role"] === "string" ? m["role"] : "message";
-          const content =
-            typeof m["content"] === "string"
-              ? m["content"]
-              : m["content"] !== undefined
-                ? JSON.stringify(m["content"])
-                : "";
-          if (content.trim().length > 0) {
-            historyLines.push(`[${role}]: ${content.slice(0, 2_000)}`);
-          }
-        }
-      } else if (snapshot.resultSummary && snapshot.resultSummary.trim().length > 0) {
-        historyLines.push(`[previous-result]: ${snapshot.resultSummary.slice(0, 4_000)}`);
-      }
-      const priorContext =
-        historyLines.length > 0
-          ? `Prior conversation history:\n${historyLines.join("\n")}\n\n`
-          : "";
-      return (
-        `Continuing prior sub-agent task: ${originalTask}\n\n` +
-        priorContext +
-        `Follow-up request from parent:\n${followUpMessage}`
-      );
-    };
     const continueRunner: ChildContinuationRunner = ({ child, snapshot, message, background, continuedFrom }) =>
       Effect.gen(function* () {
         const continuationTask = formatContinuationTask(child.task, snapshot, message);
+        // Reset/re-evaluate prior tool restrictions when the follow-up switches strategy
+        // (e.g., negating an MCP server): drop negated tools, or widen back to undefined
+        // so the child inherits the parent's permitted surface without stale requirements.
+        let nextTools = t.tools;
+        if (nextTools !== undefined && nextTools.length > 0) {
+          const kept = nextTools.filter((tn) => !isToolNegatedInText(message, tn));
+          nextTools = kept.length === 0 || kept.length < nextTools.length ? undefined : kept;
+        }
         const continuationArgs: SubAgentTaskArgs = {
           ...t,
           name: child.name,
           task: continuationTask,
+          tools: nextTools,
+          continueId: continuedFrom,
+          isContinuation: true,
+          followUpMessage: message,
           ...(snapshot.model !== undefined ? { model: snapshot.model } : {}),
         };
         if (background) {
@@ -834,21 +855,7 @@ export const startSubAgentTask = (
           }
           registry.expectBackground(nextId);
           yield* Effect.forkIn(
-            Effect.map(nextStarted.await, (result) => {
-              const ended = nextStarted.handle?.status();
-              const status = ended === "stopped" || ended === "terminated" ? "stopped" : result.success ? "completed" : "failed";
-              registry.finish({
-                id: nextId,
-                name: child.name,
-                task: continuationTask,
-                status,
-                result,
-                startedAt: nextStarted.handle?.startedAt ?? Date.now(),
-                finishedAt: Date.now(),
-                continuedFrom,
-                snapshot: registry.getSnapshot(nextId),
-              });
-            }),
+            Effect.map(nextStarted.await, () => undefined),
             lifetime,
           );
           return {
@@ -869,17 +876,7 @@ export const startSubAgentTask = (
             const ended = nextStarted.handle?.status();
             const status = ended === "stopped" || ended === "terminated" ? "stopped" : result.success ? "completed" : "failed";
             const nextId = nextStarted.childId ?? continuedFrom;
-            registry.finish({
-              id: nextId,
-              name: child.name,
-              task: continuationTask,
-              status,
-              result,
-              startedAt: nextStarted.handle?.startedAt ?? Date.now(),
-              finishedAt: Date.now(),
-              continuedFrom,
-              snapshot: registry.getSnapshot(nextId),
-            });
+            const recorded = registry.getFinished(nextId);
             return {
               ok: true,
               id: nextId,
@@ -888,7 +885,7 @@ export const startSubAgentTask = (
               childState: status,
               continued: true,
               continuedFrom,
-              result,
+              result: recorded?.result ?? result,
             } satisfies ContinueChildResult;
           }),
         );
@@ -899,6 +896,7 @@ export const startSubAgentTask = (
       task: t.task,
       taskId: String(childTaskId),
       correlationId: agentId,
+      ...(t.continueId !== undefined ? { registryId: t.continueId } : {}),
       context: childCtx,
       effect: childEffect,
       snapshotMeta: {
@@ -936,6 +934,8 @@ export const startSubAgentTask = (
             result: { ...result, childId: started.id },
             startedAt: started.handle.startedAt,
             finishedAt: Date.now(),
+            attemptRunId: childCtx.runId,
+            ...(t.continueId !== undefined ? { continuedFrom: t.continueId } : {}),
             snapshot: registry.getSnapshot(started.id),
           });
           return { ...result, childId: started.id };

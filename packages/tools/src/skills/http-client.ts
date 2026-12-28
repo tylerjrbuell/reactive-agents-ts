@@ -4,7 +4,11 @@ import { fetchPinned, type PinnedFetchOptions } from "@reactive-agents/runtime-s
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
 import { httpAllowPrivateEnabled } from "../flags.js";
+import { stripHtmlToText } from "../rag/html-extract.js";
 import { httpFailureMessage } from "./http-soft-404.js";
+
+const isHtmlContentType = (contentType: string): boolean =>
+  /\b(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType);
 
 /** Max redirect hops to follow while re-validating each against the egress guard. */
 const MAX_REDIRECTS = 5;
@@ -159,10 +163,12 @@ export const httpGetHandler = (
       const { text: boundedText, truncated } = await readCappedText(response, MAX_BODY_CHARS);
 
       let body: unknown;
+      const htmlResponse = isHtmlContentType(contentType);
       if (truncated) {
+        const displayText = htmlResponse ? stripHtmlToText(boundedText) : boundedText;
         body =
           `[Response body truncated: exceeds the ${MAX_BODY_CHARS}-char ` +
-          `safety cap — showing the first ${MAX_BODY_CHARS}]\n${boundedText}`;
+          `safety cap — showing the first ${MAX_BODY_CHARS}]\n${displayText}`;
       } else if (contentType.includes("application/json")) {
         try {
           body = JSON.parse(boundedText);
@@ -171,6 +177,8 @@ export const httpGetHandler = (
           // text rather than failing the whole call.
           body = boundedText;
         }
+      } else if (htmlResponse) {
+        body = stripHtmlToText(boundedText);
       } else {
         body = boundedText;
       }

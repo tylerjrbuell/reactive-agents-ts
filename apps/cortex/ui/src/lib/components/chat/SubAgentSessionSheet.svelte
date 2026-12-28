@@ -206,6 +206,13 @@
       <h2 class="sheet-title">{title}</h2>
       <div class="sheet-chips">
         <Status tone={statusTone} label={statusLabel} />
+        {#if target.kind === "subagent" && (target.agent.attempts ?? 1) > 1}
+          <span class="mono-chip" data-testid="subagent-attempts-chip">
+            {target.agent.status === "running"
+              ? `Attempt ${target.agent.attempts}`
+              : `${target.agent.attempts} attempts`}
+          </span>
+        {/if}
         {#if target.kind === "run"}
           <Badge tone={runStatusTone(target.run.status)}>{formatRunDuration(target.run.durationMs)}</Badge>
         {/if}

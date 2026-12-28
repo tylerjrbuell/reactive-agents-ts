@@ -1,5 +1,9 @@
 import { describe, test, expect } from "bun:test";
-import { createSubAgentExecutor } from "../src/adapters/agent-tool-adapter.js";
+import {
+  createSubAgentExecutor,
+  finalizeSubAgentResult,
+  subAgentResultForDisplay,
+} from "../src/adapters/agent-tool-adapter.js";
 
 // Helper to build an executor backed by a fake executeFn that returns
 // the given output string directly.
@@ -128,5 +132,39 @@ describe("sub-agent result formatting", () => {
     const result = await executor("task");
     expect(result.tokensUsed).toBe(999);
     expect(result.stepsCompleted).toBe(2);
+  });
+
+  test("finalizeSubAgentResult preserves a concise 1.5-2KB 5-item summary intact without mid-word clipping", () => {
+    const fiveItemSummary = [
+      "Top 5 verified stays in Asheville, NC for Oct 10-13:",
+      "",
+      "1. Blue Ridge Cedar Cabin — $189/night (4.96★, 214 reviews). Private hot tub, mountain-view deck, fast Wi-Fi, 12 minutes from downtown. Cancellation: free until Oct 5. URL: https://example.com/rooms/10101",
+      "2. West Asheville Craftsman Bungalow — $162/night (4.91★, 178 reviews). Walkable to Haywood Road cafes, fenced backyard, EV charger, dedicated workspace. Cancellation: free until Oct 7. URL: https://example.com/rooms/20202",
+      "3. River Arts Loft Studio — $145/night (4.88★, 132 reviews). Exposed brick industrial loft overlooking the French Broad River, full kitchen, free parking. Cancellation: moderate policy. URL: https://example.com/rooms/30303",
+      "4. Pisgah Forest A-Frame Retreat — $210/night (4.98★, 95 reviews). Secluded 2-acre wooded lot near trailheads, wood-burning stove, outdoor firepit, star-gazing loft. Cancellation: free until Oct 3. URL: https://example.com/rooms/40404",
+      "5. Historic Montford Victorian Suite — $174/night (4.94★, 161 reviews). Restored 1910 porch suite, 10-minute walk to downtown dining, clawfoot tub, breakfast basket included. Cancellation: free until Oct 6. URL: https://example.com/rooms/50505",
+      "",
+      "Recommendation: Option 1 offers the best overall value for mountain views plus private hot tub access, while Option 2 is ideal for walkability to restaurants and coffee shops without a car. Option 4 suits guests prioritizing forest seclusion and trailhead proximity. All five listings were confirmed available for the requested dates with transparent total pricing.",
+    ].join("\n");
+
+    expect(fiveItemSummary.length).toBeGreaterThanOrEqual(1500);
+    expect(fiveItemSummary.length).toBeLessThanOrEqual(2000);
+
+    const finalized = finalizeSubAgentResult(
+      { name: "stay-researcher" },
+      {
+        output: `FINAL ANSWER: ${fiveItemSummary}`,
+        success: true,
+        tokensUsed: 4200,
+        stepsCompleted: 3,
+      },
+    );
+
+    expect(finalized.summary).toBe(fiveItemSummary);
+    expect(finalized.summary).toContain("5. Historic Montford Victorian Suite");
+    expect(finalized.summary).toEndWith("transparent total pricing.");
+
+    const forDisplay = subAgentResultForDisplay(finalized) as { summary: string };
+    expect(forDisplay.summary).toBe(fiveItemSummary);
   });
 });

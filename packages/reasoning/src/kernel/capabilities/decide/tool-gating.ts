@@ -308,6 +308,11 @@ export function gateNativeToolCallsForRequiredTools<T extends { readonly name: s
    * the required-tool quotas read. Absent: `toolCallCounts` (a bare pass).
    */
   budgetUsed?: Readonly<Record<string, number>>,
+  /**
+   * Optional list of tools already attempted and permanently failed in this run;
+   * excluded from `missing` so fallback tools are not blocked behind them.
+   */
+  permanentlyFailedTools?: readonly string[],
 ): {
   readonly effective: readonly T[];
   readonly blockedOptionalBatch: boolean;
@@ -364,12 +369,16 @@ export function gateNativeToolCallsForRequiredTools<T extends { readonly name: s
     return settle(budgeted);
   }
   const quantities = requiredToolQuantities ?? {};
+  const failedSet = permanentlyFailedTools !== undefined ? new Set(permanentlyFailedTools) : undefined;
   const getActualCalls = (toolName: string): number =>
     toolCallCounts?.[toolName] ?? (toolsUsed.has(toolName) ? 1 : 0);
+  const isAttemptedWithoutSuccess = (toolName: string): boolean =>
+    failedSet?.has(toolName) === true ||
+    (toolCallCounts !== undefined && toolsUsed.has(toolName) && (toolCallCounts[toolName] ?? 0) === 0);
   const isRequiredSatisfied = (toolName: string): boolean =>
     getActualCalls(toolName) >= (quantities[toolName] ?? 1);
 
-  const missing = requiredTools.filter((t) => !isRequiredSatisfied(t));
+  const missing = requiredTools.filter((t) => !isRequiredSatisfied(t) && !isAttemptedWithoutSuccess(t));
   if (missing.length === 0) {
     return settle(budgeted);
   }

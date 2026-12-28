@@ -49,6 +49,7 @@ export interface LazyMcpLiveStatus {
   readonly mountedServerIds: ReadonlySet<string>;
   readonly pendingServerIds: ReadonlySet<string>;
   readonly failedServers: ReadonlyMap<string, string>;
+  readonly connectedServerNames?: ReadonlySet<string>;
 }
 
 /**
@@ -182,7 +183,12 @@ export function makeLazyMcpLiveTracker(initialMountedIds: readonly string[]): {
     }
   };
   return {
-    status: { mountedServerIds: mounted, pendingServerIds: pending, failedServers: failed },
+    status: {
+      mountedServerIds: mounted,
+      pendingServerIds: pending,
+      failedServers: failed,
+      connectedServerNames: connectedNames,
+    },
     mounted,
     pending,
     failed,
@@ -692,6 +698,20 @@ export class McpLazyTurnState {
     if (ids.size === 0) return { servers: 0, tools: 0 };
     const cached = listCachedToolsForServers(db, [...ids]);
     return { servers: ids.size, tools: cached.length };
+  }
+
+  /** Return the set of MCP server names currently loaded across active sessions. */
+  connectedServerNames(db: LazyMcpDb): ReadonlySet<string> {
+    const ids = new Set<string>();
+    for (const set of this.loaded.values()) {
+      for (const id of set) ids.add(id);
+    }
+    if (ids.size === 0) return new Set<string>();
+    const names = new Set<string>();
+    for (const row of listMcpServers(db)) {
+      if (ids.has(row.server_id)) names.add(row.name);
+    }
+    return names;
   }
 }
 

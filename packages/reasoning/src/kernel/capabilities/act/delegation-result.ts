@@ -16,6 +16,9 @@ export function delegationChildFailed(value: unknown): boolean {
   if (Array.isArray(value.results)) {
     return value.results.length > 0 && value.results.every(delegationChildFailed);
   }
+  if (isRecord(value.result) && typeof value.result.subAgentName === "string") {
+    return value.result.success === false;
+  }
   return typeof value.subAgentName === "string" && value.success === false;
 }
 
@@ -159,6 +162,16 @@ const isManageProcessesControlPayload = (raw: unknown): boolean => {
   return typeof raw.processId === "string" && typeof raw.status === "string";
 };
 
+function clipAtWordBoundary(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const slice = text.slice(0, maxChars);
+  const lastSpace = Math.max(slice.lastIndexOf("\n"), slice.lastIndexOf(" "), slice.lastIndexOf("\t"));
+  if (lastSpace > Math.floor(maxChars * 0.5)) {
+    return slice.slice(0, lastSpace).trimEnd();
+  }
+  return slice;
+}
+
 function boundControlValue(value: unknown, maxFieldChars: number): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => boundControlValue(item, maxFieldChars));
@@ -167,7 +180,7 @@ function boundControlValue(value: unknown, maxFieldChars: number): unknown {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value)) {
     if (BOUNDABLE_CONTROL_TEXT_FIELDS.has(k) && typeof v === "string" && v.length > maxFieldChars) {
-      out[k] = `${v.slice(0, maxFieldChars)}… [truncated: ${v.length} chars]`;
+      out[k] = `${clipAtWordBoundary(v, maxFieldChars)}… [truncated: ${v.length} chars]`;
     } else if (Array.isArray(v) || isRecord(v)) {
       out[k] = boundControlValue(v, maxFieldChars);
     } else {
@@ -185,24 +198,48 @@ function boundControlValue(value: unknown, maxFieldChars: number): unknown {
  * `task`, etc.) are bounded; control keys stay intact.
  */
 function controlPayloadForDisplay(raw: unknown, cap: number): string {
-  const full = JSON.stringify(raw);
+  const sanitized = subAgentResultForDisplay(raw);
+  const full = JSON.stringify(sanitized);
   if (full.length <= cap) return full;
   let fieldCap = Math.max(40, Math.floor(cap / 4));
-  let rendered = JSON.stringify(boundControlValue(raw, fieldCap));
+  let rendered = JSON.stringify(boundControlValue(sanitized, fieldCap));
   while (rendered.length > cap && fieldCap > 24) {
     fieldCap = Math.max(24, Math.floor(fieldCap / 2));
-    rendered = JSON.stringify(boundControlValue(raw, fieldCap));
+    rendered = JSON.stringify(boundControlValue(sanitized, fieldCap));
   }
   return rendered;
 }
 
 export function delegationResultForDisplay(raw: unknown, cap: number): string | undefined {
   const batch = isRecord(raw) && Array.isArray(raw.results) && raw.results.length > 0 && raw.results.every(isChildResult);
-  if (!batch && !isChildResult(raw)) {
+  const wrappedChild = isRecord(raw) && isChildResult(raw.result) ? raw.result : undefined;
+  if (!batch && !isChildResult(raw) && wrappedChild === undefined) {
     if (isManageAgentsControlPayload(raw) || isManageProcessesControlPayload(raw)) {
       return controlPayloadForDisplay(raw, cap);
     }
     return undefined;
+  }
+  if (isRecord(raw) && wrappedChild !== undefined) {
+    const shown = subAgentResultForDisplay(wrappedChild);
+    if (!isChildResult(shown)) return undefined;
+    const clipped =
+      shown.summary.length <= cap
+        ? shown.summary
+        : (() => {
+            const head = clipAtWordBoundary(shown.summary, cap);
+            return `${head}\n[truncated: showing ${head.length} of ${shown.summary.length} chars of this child's answer]`;
+          })();
+    const metaParts: string[] = [];
+    if (typeof raw.id === "string" && raw.id.length > 0) metaParts.push(`id=${raw.id}`);
+    if (typeof raw.status === "string" && raw.status.length > 0) metaParts.push(`status=${raw.status}`);
+    if (typeof raw.continuedFrom === "string" && raw.continuedFrom.length > 0) {
+      metaParts.push(`continuedFrom=${raw.continuedFrom}`);
+    }
+    const prefix =
+      raw.continued === true || metaParts.length > 0
+        ? `[manage-agents ${raw.continued === true ? "continue" : "handoff"}${metaParts.length > 0 ? `: ${metaParts.join(", ")}` : ""}]\n`
+        : "";
+    return `${prefix}${renderChildResult(shown, clipped)}`;
   }
   const shown = subAgentResultForDisplay(raw);
   const shownRecord = isRecord(shown) ? shown : {};
@@ -214,7 +251,10 @@ export function delegationResultForDisplay(raw: unknown, cap: number): string | 
       c,
       c.summary.length <= room[i]!
         ? c.summary
-        : `${c.summary.slice(0, room[i])}\n[truncated: showing ${room[i]} of ${c.summary.length} chars of this child's answer]`,
+        : (() => {
+            const head = clipAtWordBoundary(c.summary, room[i]!);
+            return `${head}\n[truncated: showing ${head.length} of ${c.summary.length} chars of this child's answer]`;
+          })(),
     ),
   );
   if (!batch) return rendered[0];
