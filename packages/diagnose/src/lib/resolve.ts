@@ -22,8 +22,8 @@
 
 import { readdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, isAbsolute, resolve } from "node:path";
+import { resolveReactiveAgentsHome } from "@reactive-agents/replay";
 import { TraceNotFoundError } from "../errors.js";
 
 /**
@@ -34,15 +34,16 @@ import { TraceNotFoundError } from "../errors.js";
  * anyone already relying on it, e.g. `packages/benchmarks/src/replay-record.ts`
  * temporarily pointing traces at an isolated scratch dir for a bench run).
  * Otherwise every run-writing default this codebase has ever used is
- * searched: the canonical home-dir location, plus the cwd-relative one a
- * cwd-relative `.withTracing()` call can still produce.
+ * searched: the canonical home-dir location (resolved dynamically via
+ * `resolveReactiveAgentsHome()`), plus the cwd-relative one a cwd-relative
+ * `.withTracing()` call can still produce.
  */
 export function candidateTraceDirs(cwd: string = process.cwd()): string[] {
   const override = process.env.REACTIVE_AGENTS_TRACE_DIR;
   if (override && override.length > 0) return [override];
 
   const dirs = [
-    join(homedir(), ".reactive-agents", "traces"),
+    join(resolveReactiveAgentsHome(), "traces"),
     join(cwd, ".reactive-agents", "traces"),
   ];
   return [...new Set(dirs)];

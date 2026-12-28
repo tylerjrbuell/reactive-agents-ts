@@ -227,9 +227,9 @@ describe("WS1: compact pinned schemas on mid tier and <=32,768 context", () => {
     expect(compactEvent?.kind === "guard-fired" ? compactEvent.metadata?.cause : undefined).toBe(
       "mid-tier-compact-pinned",
     );
-    // Compact wire schema strips verbose parameter prose.
+    // Lossless wire schema preserves parameter descriptions verbatim.
     const wireJson = JSON.stringify(captured[0]?.tools ?? []);
-    expect(wireJson).not.toContain("Target path for the operation");
+    expect(wireJson).toContain("Target path for the operation");
   }, 15000);
 });
 

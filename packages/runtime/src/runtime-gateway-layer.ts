@@ -1,8 +1,7 @@
 import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { Layer, Effect } from "effect";
-import type { EventBus } from "@reactive-agents/core";
+import { resolveReactiveAgentsHome, type EventBus } from "@reactive-agents/core";
 import type { RuntimeOptions } from "./runtime-types.js";
 
 /**
@@ -15,7 +14,7 @@ import type { RuntimeOptions } from "./runtime-types.js";
  */
 export function scheduleStorePath(options: RuntimeOptions): string | undefined {
   if (options.provider === "test" || process.env.NODE_ENV === "test") return undefined;
-  const dir = join(homedir(), ".reactive-agents", "schedules", String(options.agentId).replace(/[^A-Za-z0-9._-]/g, "_"));
+  const dir = join(resolveReactiveAgentsHome(), "schedules", String(options.agentId).replace(/[^A-Za-z0-9._-]/g, "_"));
   try {
     mkdirSync(dir, { recursive: true });
   } catch {

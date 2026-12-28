@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Effect } from "effect";
-import { ToolService, makeDiscoverToolsHandler } from "@reactive-agents/tools";
+import { ToolService, makeDiscoverToolsHandler, validateToolInput } from "@reactive-agents/tools";
 import { applySchema } from "../db/schema.js";
 import { createChatSession } from "../db/chat-queries.js";
 import {
@@ -617,6 +617,163 @@ describe("load_mcp_server wording names discover-tools only when it is registere
     expect(loadTool?.definition.description).toContain("discover-tools");
     expect(params.availableLazyServers?.().map((s) => s.name)).toEqual(["context7"]);
     expect(params.systemPrompt ?? "").not.toContain("MCP servers:");
+    db.close();
+  });
+});
+
+describe("load_mcp_server enum exposure, timeoutMs, and deterministic fuzzy matching", () => {
+  it("exposes enabled server names as enum on server parameter and sets timeoutMs to 90_000", () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-airbnb", {
+      name: "airbnb",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@openbnb/mcp-server-airbnb"],
+    });
+    insertMcpServer(db, "srv-notion", {
+      name: "notion",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "notion-mcp"],
+    });
+    insertMcpServer(db, "srv-slack", {
+      name: "slack",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "slack-mcp"],
+    });
+    setMcpServerEnabled(db, "srv-slack", false);
+
+    const tool = makeLoadMcpServerTool({ db, onLoad: () => true });
+    expect(tool.definition.timeoutMs).toBe(90_000);
+    expect(tool.definition.parameters[0]?.name).toBe("server");
+    expect(tool.definition.parameters[0]?.enum).toEqual(["airbnb", "notion"]);
+    db.close();
+  });
+
+  it("exposes enum even when only a single enabled server exists, and omits enum when none are enabled", () => {
+    const db = makeDb();
+    const emptyTool = makeLoadMcpServerTool({ db, onLoad: () => true });
+    expect(emptyTool.definition.timeoutMs).toBe(90_000);
+    expect(emptyTool.definition.parameters[0]?.enum).toBeUndefined();
+
+    insertMcpServer(db, "srv-airbnb", {
+      name: "airbnb",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@openbnb/mcp-server-airbnb"],
+    });
+    const singleTool = makeLoadMcpServerTool({ db, onLoad: () => true });
+    expect(singleTool.definition.parameters[0]?.enum).toEqual(["airbnb"]);
+    db.close();
+  });
+
+  it("validates canonical names, case variants, -mcp/_mcp suffixes, and server_id via validateToolInput while rejecting unknown servers", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-airbnb", {
+      name: "airbnb",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@openbnb/mcp-server-airbnb"],
+    });
+    insertMcpServer(db, "srv-notion", {
+      name: "notion",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "notion-mcp"],
+    });
+
+    const tool = makeLoadMcpServerTool({ db, onLoad: () => true });
+
+    for (const variant of ["airbnb", "Airbnb", "airbnb-mcp", "airbnb_mcp", "srv-airbnb"]) {
+      const validated = await Effect.runPromise(validateToolInput(tool.definition, { server: variant }));
+      expect(validated.server).toBe("airbnb");
+    }
+
+    const err = await Effect.runPromise(
+      validateToolInput(tool.definition, { server: "hallucinated-server" }).pipe(Effect.flip),
+    );
+    expect(err._tag).toBe("ToolValidationError");
+    db.close();
+  });
+
+  it("resolves exact, case, slug (-mcp/_mcp/punctuation), and unique prefix/substring variants without false positives", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-airbnb", {
+      name: "airbnb",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@openbnb/mcp-server-airbnb"],
+    });
+    insertMcpServer(db, "srv-gcal", {
+      name: "google-calendar",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "google-calendar-mcp"],
+    });
+    insertMcpServer(db, "srv-context7", {
+      name: "context7",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@upstash/context7-mcp"],
+    });
+
+    const load = async (server: string) => {
+      const loaded: string[] = [];
+      const tool = makeLoadMcpServerTool({
+        db,
+        onLoad: (id) => {
+          loaded.push(id);
+          return true;
+        },
+      });
+      const parsed = JSON.parse(String(await Effect.runPromise(tool.handler({ server })))) as Record<string, unknown>;
+      return { parsed, loaded };
+    };
+
+    // Exact server_id, exact name, case variant, -mcp/_mcp/space/punctuation variants
+    for (const ref of ["srv-airbnb", "airbnb", "Airbnb", "AIRBNB", "airbnb-mcp", "airbnb_mcp", "Airbnb MCP", "airbnb-mcp-server"]) {
+      const { parsed, loaded } = await load(ref);
+      expect(parsed.loaded).toBe(true);
+      expect(parsed.serverId).toBe("srv-airbnb");
+      expect(parsed.name).toBe("airbnb");
+      expect(loaded).toEqual(["srv-airbnb"]);
+    }
+
+    // Punctuation/space normalization
+    for (const ref of ["Google Calendar", "google_calendar_mcp", "googlecalendar"]) {
+      const { parsed, loaded } = await load(ref);
+      expect(parsed.loaded).toBe(true);
+      expect(parsed.serverId).toBe("srv-gcal");
+      expect(loaded).toEqual(["srv-gcal"]);
+    }
+
+    // Unique prefix / substring fallback
+    for (const ref of ["airbn", "@upstash/context7-mcp"]) {
+      const { parsed } = await load(ref);
+      expect(parsed.loaded).toBe(true);
+    }
+
+    // Unknown or too-short inputs must NOT false-positive
+    for (const ref of ["unknown-server", "foobar", "a", "ai", ""]) {
+      const { parsed, loaded } = await load(ref);
+      expect(parsed.loaded).toBe(false);
+      expect(parsed.status).toBe("not-connected");
+      expect(loaded).toEqual([]);
+    }
+
+    // Ambiguous prefix/substring must NOT false-positive
+    insertMcpServer(db, "srv-airtable", {
+      name: "airtable",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "airtable-mcp"],
+    });
+    const ambiguous = await load("air");
+    expect(ambiguous.parsed.loaded).toBe(false);
+    expect(ambiguous.parsed.status).toBe("not-connected");
+    expect(ambiguous.loaded).toEqual([]);
+
     db.close();
   });
 });

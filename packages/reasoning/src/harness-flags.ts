@@ -279,17 +279,6 @@ export function budgetAnswerTurnEnabled(): boolean {
 }
 
 /**
- * Wrap-up reserve: on a run seeded with a plan checklist, the last think call
- * the iteration budget allows ships with no tools and asks for an answer from
- * the evidence gathered, naming what is unfinished
- * (`kernel/loop/wrap-up-reserve.ts`). Default OFF, env-only until an ablation
- * measures it. `RA_WRAPUP_RESERVE=1` enables it.
- */
-export function wrapUpReserveEnabled(): boolean {
-  return readFlag("RA_WRAPUP_RESERVE") === "1";
-}
-
-/**
  * Plan budget: a run seeded with a plan checklist gets its iteration bound
  * raised at run start to fit the unchecked steps plus a reserve, capped
  * (`kernel/loop/plan-budget.ts`). Default OFF (opt-in since 2026-11-19: its
@@ -344,17 +333,6 @@ export function parallelToolHintMode(): true | "always" | undefined {
   const raw = readFlag("RA_PARALLEL_TOOL_HINT");
   if (raw === "0" || raw === "off") return undefined;
   return raw === "always" ? "always" : true;
-}
-
-/**
- * Lean final turn: when the run contract's tool work is all done and only the
- * answer is left, the next think call ships with no tools, thinking off and the
- * think budget without the thinking allowance
- * (`kernel/capabilities/reason/lean-final-turn.ts`). Default OFF pending an
- * ablation. `RA_LEAN_FINAL_TURN=1` enables it.
- */
-export function leanFinalTurnEnabled(): boolean {
-  return readFlag("RA_LEAN_FINAL_TURN") === "1";
 }
 
 /**
@@ -438,17 +416,6 @@ export function computeOffloadEnabled(): boolean {
  */
 export function planToolCatalogEnabled(): boolean {
   return readFlag("RA_PLAN_TOOL_CATALOG") !== "0";
-}
-
-/**
- * Plan recon: plan posture may call tools whose schema `effect` is `read`,
- * bounded by a harness budget (6 calls, 2 per tool); each result is recorded
- * as a plan finding and exhaustion forces the plan reply
- * (`kernel/policy/plan-recon.ts`). Default OFF pending an ablation-warden
- * measurement. `RA_PLAN_RECON=1` enables it.
- */
-export function planReconEnabled(): boolean {
-  return readFlag("RA_PLAN_RECON") === "1";
 }
 
 /**

@@ -16,7 +16,6 @@ const toKernelTools = (ts: LiveTools): ToolServiceInstance & { readonly listLazy
 import { handleActing } from "../../../src/kernel/capabilities/act/act.js";
 import { evaluateToolPolicy } from "../../../src/kernel/capabilities/act/tool-observe.js";
 import { repetitionGuard } from "../../../src/kernel/capabilities/act/guard.js";
-import { reconEligibleSchemas } from "../../../src/kernel/policy/plan-recon.js";
 import { runApprovalResumeReentry } from "../../../src/kernel/loop/runner-resume-reentry.js";
 import {
   initialKernelState,
@@ -39,18 +38,6 @@ describe("Issue #621 — empty allowedTools fails closed in kernel", () => {
 
     const meta = evaluateToolPolicy("final-answer", { allowedTools: [] });
     expect(meta.blocked).toBe(false);
-  }, 15000);
-
-  it("reconEligibleSchemas returns no tools when allowedTools is an empty array", () => {
-    const schemas = reconEligibleSchemas({
-      posture: "plan",
-      harness: { planRecon: true } as never,
-      allowedTools: [],
-      allToolSchemas: [
-        { name: "file-read", description: "read", parameters: [], effect: "read" },
-      ],
-    });
-    expect(schemas).toEqual([]);
   }, 15000);
 });
 

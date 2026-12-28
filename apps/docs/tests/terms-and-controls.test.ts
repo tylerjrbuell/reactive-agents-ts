@@ -48,10 +48,10 @@ describe("terms box matches the code", () => {
     expect(page("concepts/how-it-fits.mdx")).toContain(phases.join(", "));
   });
 
-  it("the kernel capabilities in the code are the ten the terms box names", () => {
+  it("the kernel capabilities in the code are the nine the terms box names", () => {
     const caps = kernelCapabilitiesInCode();
-    expect(caps).toEqual(["act", "attend", "comprehend", "decide", "learn", "reason", "recall", "reflect", "sense", "verify"]);
-    expect(page("concepts/how-it-fits.mdx")).toContain("sense, comprehend, attend, recall, reason, decide, act, verify, reflect, learn");
+    expect(caps).toEqual(["act", "attend", "comprehend", "decide", "learn", "reason", "reflect", "sense", "verify"]);
+    expect(page("concepts/how-it-fits.mdx")).toContain("sense, comprehend, attend, reason, decide, act, verify, reflect, learn");
   });
 
   it("the introduction and the reasoning overview link the terms box", () => {

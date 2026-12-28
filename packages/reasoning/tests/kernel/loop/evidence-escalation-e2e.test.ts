@@ -141,42 +141,13 @@ describe("Evidence Escalation — real loop (FM-17 layers 1-3)", () => {
     expect(truncationFacts.length).toBeGreaterThanOrEqual(2);
   }, 30000);
 
-  it("C1: the render budget genuinely widens on a later iteration", async () => {
+  it("KV-prefix stability: historical tool_result render budget stays constant across iterations (no mid-history rewrite)", async () => {
     const { turns } = await driveRun();
-    // Tool results render in stable order, so index 0 is the SAME ref on every
-    // turn that has one. The oldest result is the one that clips under the base
-    // budget; the latest always keeps the generous recency budget.
     const oldest = turns.map(toolResultChars).filter((r) => r.length >= 2).map((r) => r[0]!);
     expect(oldest.length).toBeGreaterThanOrEqual(2);
     const first = oldest[0]!;
-    const widest = Math.max(...oldest);
-    // Pre-fix this is flat: stallCount is 0 on EVERY pass because think.ts
-    // stamped `state.iteration` while assess() reads `currentIter` one ahead, so
-    // the oldest result renders at the base budget forever.
-    expect(widest).toBeGreaterThan(first);
-  }, 30000);
-
-  it("I2: an escalated ref does not flip back to the base budget next turn", async () => {
-    const { turns } = await driveRun();
-    const perTurn = turns.map(toolResultChars).filter((r) => r.length >= 2);
-    // Track ref position 0 across turns: once widened it must never shrink.
-    const oldest = perTurn.map((r) => r[0]!);
-    for (let i = 1; i < oldest.length; i++) {
-      expect(oldest[i]!).toBeGreaterThanOrEqual(oldest[i - 1]!);
+    for (const len of oldest) {
+      expect(len).toBe(first);
     }
-    // And the widening must actually have happened (guards against a
-    // trivially-monotonic all-flat sequence passing this test).
-    expect(oldest[oldest.length - 1]!).toBeGreaterThan(oldest[0]!);
-  }, 30000);
-
-  it("C2: escalation does not spill onto every tool result at once", async () => {
-    const { turns } = await driveRun();
-    const perTurn = turns.map(toolResultChars).filter((r) => r.length >= 3);
-    expect(perTurn.length).toBeGreaterThanOrEqual(1);
-    // On the turn where the oldest ref has escalated, the most recently-added
-    // NON-latest ref has not yet stalled and must still sit at the base budget.
-    // A predicate that matched "any tool result" would widen it too.
-    const firstWide = perTurn.find((r) => r[0]! > r[r.length - 2]!);
-    expect(firstWide).toBeDefined();
   }, 30000);
 });

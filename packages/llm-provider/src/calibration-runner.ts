@@ -11,6 +11,7 @@
  * (calibration-merge.ts), so a model can be calibrated across invocations.
  */
 import type { ModelCalibration } from "./calibration.js";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { isMain } from "@reactive-agents/runtime-shim";
 import { resolveOllamaEndpoint } from "./ollama-endpoint.js";
 import { ollamaSdkFetch } from "./providers/proxy-fetch.js";
@@ -565,11 +566,9 @@ export async function commitCalibration(
   dir?: string,
 ): Promise<CommitOutcome> {
   const fs = await import("node:fs");
-  const os = await import("node:os");
   const path = await import("node:path");
   const { normalizeModelId } = await import("./calibration.js");
-  const outDir =
-    dir ?? path.join(process.env.HOME ?? os.homedir(), ".reactive-agents", "calibrations");
+  const outDir = dir ?? path.join(resolveReactiveAgentsHome(), "calibrations");
   const outPath = path.join(outDir, `${normalizeModelId(measured.modelId)}.json`);
 
   let existing: Record<string, unknown> | undefined;

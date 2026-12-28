@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { normalizeModelIdForFile } from "./observations-store.js";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
 
@@ -15,7 +15,7 @@ export interface CommunityProfileClientOptions {
 const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 
 function defaultCacheDir(): string {
-  return join(homedir(), ".reactive-agents", "community-profiles");
+  return join(resolveReactiveAgentsHome(), "community-profiles");
 }
 
 /**

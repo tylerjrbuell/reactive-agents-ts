@@ -15,8 +15,7 @@ import { Effect, Option, Ref } from "effect";
 import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool } from "@reactive-agents/tools";
 import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
-import { isPlanPosture } from "../../policy/run-posture.js";
-import { planPostureSurface } from "../../policy/plan-recon.js";
+import { isPlanPosture, planPostureSurface } from "../../policy/run-posture.js";
 import { finalAnswerTool, shouldShowFinalAnswer, requestUserInputTool } from "@reactive-agents/tools";
 import { missingRequired } from "../verify/requirement-state.js";
 import { transitionState, asKernelStateLike, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
@@ -317,9 +316,9 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     // `universe` stays whole on purpose — a call to a withheld tool must still
     // RESOLVE so it reaches the act-time tool-policy gate and is blocked +
     // recorded there, instead of vanishing as an unresolved thought.
-    // The plan surface may add the ask tool (interaction wired) and bounded recon (planRecon), see plan-recon.ts.
+    // The plan surface may add the ask tool when user interaction is wired.
     const toolSurface = isPlanPosture(input)
-      ? planPostureSurface(resolvedSurface, input, { iteration: state.iteration, maxIterations: maxIter, steps: state.steps }, {
+      ? planPostureSurface(resolvedSurface, input, {
           name: requestUserInputTool.name, description: requestUserInputTool.description, parameters: requestUserInputTool.parameters,
         } as ToolSchema)
       : resolvedSurface;

@@ -1,17 +1,6 @@
 /**
- * Lightweight MCP server catalog and on-demand session loader for Cortex's
- * `auto` and `read-only` tool postures.
- *
- * Instead of eagerly resolving and connecting every enabled MCP server at agent
- * build time (which dumps dozens/hundreds of tool schemas and spawns idle MCP
- * processes), `auto`/`read-only` sessions name the enabled servers in one
- * system-prompt line and expose a single `load_mcp_server` tool. Only a server
- * explicitly requested via `load_mcp_server` (or explicitly listed in
- * `agentConfig.mcpServerIds`) is connected for that session.
- *
- * Enabled-but-unloaded servers are also registered with the framework's lazy
- * hydrator (`registerLazyMcpServersLive`), so a model that calls a cold
- * `<server>/<tool>` directly connects it in one hop instead of failing.
+ * Lightweight MCP server catalog and on-demand session loader for Cortex's `auto`/`read-only`
+ * postures: exposes `load_mcp_server` and registers unloaded servers for 1-hop lazy hydration.
  */
 import { Effect, Ref, Schema } from "effect";
 import {
@@ -27,13 +16,8 @@ import type { ToolPosture } from "./tool-posture.js";
 import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
 import { heldToolCalls, type HeldToolCall } from "./chat-paused-leg.js";
 import {
-  getMcpServer,
-  listCachedToolsForServer,
-  listCachedToolsForServers,
-  listMcpServers,
-  parseMcpConfig,
-  replaceMcpCachedTools,
-  type McpServerRow,
+  getMcpServer, listCachedToolsForServer, listCachedToolsForServers,
+  listMcpServers, parseMcpConfig, replaceMcpCachedTools, type McpServerRow,
 } from "../db/mcp-queries.js";
 import { toMcpConnectConfig, type McpConnectConfig } from "./mcp-connect-config.js";
 import { authRequiredLine, isMcpAuthRequired } from "./mcp-auth-required.js";
@@ -183,17 +167,8 @@ export function makeLazyMcpLiveTracker(initialMountedIds: readonly string[]): {
     }
   };
   return {
-    status: {
-      mountedServerIds: mounted,
-      pendingServerIds: pending,
-      failedServers: failed,
-      connectedServerNames: connectedNames,
-    },
-    mounted,
-    pending,
-    failed,
-    connectedNames,
-    onStatus,
+    status: { mountedServerIds: mounted, pendingServerIds: pending, failedServers: failed, connectedServerNames: connectedNames },
+    mounted, pending, failed, connectedNames, onStatus,
   };
 }
 
@@ -381,16 +356,67 @@ export function formatMcpCatalogSystemLine(
   );
 }
 
-/** Resolve any registered MCP server (enabled or disabled) by `server_id` or case-insensitive `name`. */
-function findRegisteredMcpServer(db: LazyMcpDb, ref: string): McpServerRow | null {
+const MIN_FUZZY_SLUG_LEN = 3;
+const MCP_SUFFIX_RE = /(?:[-_\s]+mcp(?:[-_\s]+server)?|[-_\s]+server)+$/i;
+const ALIAS_SUFFIXES = ["-mcp", "_mcp", " mcp", "-mcp-server", "_mcp_server", "-server", "_server"] as const;
+
+function normalizeMcpSlug(value: string): string {
+  return value.trim().toLowerCase().replace(MCP_SUFFIX_RE, "").replace(/[^a-z0-9]+/g, "");
+}
+
+/** Resolve any registered MCP server by `server_id`, lowercase `name`, normalized slug, or unique prefix/substring. */
+export function findRegisteredMcpServer(db: LazyMcpDb, ref: string): McpServerRow | null {
   const needle = ref.trim();
   if (!needle) return null;
+  const servers = listMcpServers(db);
   const lower = needle.toLowerCase();
-  return (
-    listMcpServers(db).find(
-      (s) => s.server_id === needle || s.name.toLowerCase() === lower,
-    ) ?? null
-  );
+  const exact = servers.find((s) => s.server_id === needle) ?? servers.find((s) => s.name.toLowerCase() === lower);
+  if (exact) return exact;
+
+  const slug = normalizeMcpSlug(needle);
+  if (!slug) return null;
+  const indexed = servers.map((row) => ({ row, nameSlug: normalizeMcpSlug(row.name), idSlug: normalizeMcpSlug(row.server_id) }));
+  const slugHits = indexed.filter((e) => e.nameSlug === slug || e.idSlug === slug);
+  if (slugHits.length === 1) return slugHits[0]!.row;
+  if (slugHits.length > 1) {
+    const enabledHits = slugHits.filter((e) => e.row.enabled !== 0);
+    return enabledHits.length === 1 ? enabledHits[0]!.row : null;
+  }
+  if (slug.length < MIN_FUZZY_SLUG_LEN) return null;
+
+  const prefixHits = indexed.filter((e) => e.nameSlug.length >= MIN_FUZZY_SLUG_LEN && (e.nameSlug.startsWith(slug) || slug.startsWith(e.nameSlug)));
+  if (prefixHits.length === 1) return prefixHits[0]!.row;
+  if (prefixHits.length > 1) return null;
+
+  const subHits = indexed.filter((e) => e.nameSlug.length >= MIN_FUZZY_SLUG_LEN && (e.nameSlug.includes(slug) || slug.includes(e.nameSlug)));
+  return subHits.length === 1 ? subHits[0]!.row : null;
+}
+
+function buildLoadMcpServerParamConstraints(
+  db: LazyMcpDb,
+): { readonly enum: readonly string[]; readonly aliases?: Readonly<Record<string, string>> } | undefined {
+  const enabled = listMcpServers(db).filter((s) => s.enabled !== 0);
+  if (enabled.length === 0) return undefined;
+  const names = [...new Set(enabled.map((s) => s.name))];
+  const targets = new Map<string, Set<string>>();
+  const add = (alias: string, canonical: string): void => {
+    const key = alias.trim().toLowerCase();
+    if (!key || key === canonical.toLowerCase()) return;
+    (targets.get(key) ?? targets.set(key, new Set()).get(key)!).add(canonical);
+  };
+  for (const row of enabled) {
+    const lower = row.name.toLowerCase();
+    const slug = normalizeMcpSlug(row.name);
+    add(row.server_id, row.name);
+    for (const sfx of ALIAS_SUFFIXES) add(`${lower}${sfx}`, row.name);
+    if (slug) {
+      add(slug, row.name);
+      for (const sfx of ALIAS_SUFFIXES.slice(0, 3)) add(`${slug}${sfx}`, row.name);
+    }
+  }
+  const aliases: Record<string, string> = {};
+  for (const [k, set] of targets) if (set.size === 1) aliases[k] = [...set][0]!;
+  return { enum: names, ...(Object.keys(aliases).length > 0 ? { aliases } : {}) };
 }
 
 const AUTH_ERROR_RE = /\b(401|403|unauthorized|unauthenticated|oauth|sign[- ]?in|auth(?:entication)?\s+required)\b/i;
@@ -436,6 +462,7 @@ export function makeLoadMcpServerTool(params: {
       }),
     }),
     riskLevel: "low",
+    timeoutMs: 90_000,
     requiresApproval: false,
     mutatesExternalState: false,
     handler: async (args) => {
@@ -548,10 +575,25 @@ export function makeLoadMcpServerTool(params: {
     },
   });
 
-  // 1-hop auto-disclosure: run inside the active Effect fiber so `currentDiscoveredToolsStore`
-  // receives the loaded server's top tools immediately without a second discover-tools turn.
+  const paramConstraints = buildLoadMcpServerParamConstraints(params.db);
+  const definition = paramConstraints
+    ? {
+        ...baseTool.definition,
+        parameters: baseTool.definition.parameters.map((p) =>
+          p.name === "server"
+            ? {
+                ...p,
+                description: "Name or server_id of the registered MCP server to connect.",
+                enum: paramConstraints.enum,
+                ...(paramConstraints.aliases ? { aliases: paramConstraints.aliases } : {}),
+              }
+            : p,
+        ),
+      }
+    : baseTool.definition;
+
   return {
-    definition: baseTool.definition,
+    definition,
     handler: (args) =>
       Effect.gen(function* () {
         const raw = yield* baseTool.handler(args);
@@ -611,9 +653,8 @@ export function persistedLoadedMcpServerIds(
       const ref = (call.args as { server?: unknown }).server;
       if (typeof ref === "string") {
         const trimmed = ref.trim();
-        if (byId.has(trimmed)) matched.add(trimmed);
-        const sid = byName.get(trimmed.toLowerCase());
-        if (sid) matched.add(sid);
+        const sid = byId.has(trimmed) ? trimmed : (byName.get(trimmed.toLowerCase()) ?? findRegisteredMcpServer(db, trimmed)?.server_id);
+        if (sid && byId.has(sid)) matched.add(sid);
       }
     }
   };
@@ -692,36 +733,25 @@ export class McpLazyTurnState {
   /** Count unique MCP servers and cached tools currently loaded across active sessions. */
   connectedSummary(db: LazyMcpDb): ConnectedMcpSummary {
     const ids = new Set<string>();
-    for (const set of this.loaded.values()) {
-      for (const id of set) ids.add(id);
-    }
+    for (const set of this.loaded.values()) for (const id of set) ids.add(id);
     if (ids.size === 0) return { servers: 0, tools: 0 };
-    const cached = listCachedToolsForServers(db, [...ids]);
-    return { servers: ids.size, tools: cached.length };
+    return { servers: ids.size, tools: listCachedToolsForServers(db, [...ids]).length };
   }
 
   /** Return the set of MCP server names currently loaded across active sessions. */
   connectedServerNames(db: LazyMcpDb): ReadonlySet<string> {
     const ids = new Set<string>();
-    for (const set of this.loaded.values()) {
-      for (const id of set) ids.add(id);
-    }
+    for (const set of this.loaded.values()) for (const id of set) ids.add(id);
     if (ids.size === 0) return new Set<string>();
     const names = new Set<string>();
-    for (const row of listMcpServers(db)) {
-      if (ids.has(row.server_id)) names.add(row.name);
-    }
+    for (const row of listMcpServers(db)) if (ids.has(row.server_id)) names.add(row.name);
     return names;
   }
 }
 
 /**
- * Compose the `load_mcp_server` tool and optional prompt line naming the enabled MCP servers
- * for `auto`/`read-only` sessions when enabled MCP servers exist.
- *
- * Pre-Act Orientation (`availableLazyServers`) is the single enriched MCP server directory owner
- * on Cortex Turn 0, so `systemLines` omits the redundant plain-name `MCP servers:` paragraph by
- * default (pass `includeSystemLine: true` only for standalone callers without Pre-Act Orientation).
+ * Compose `load_mcp_server` and an optional prompt line for `auto`/`read-only` sessions.
+ * `systemLines` defaults to empty because Pre-Act Orientation owns the MCP directory on Turn 0.
  */
 export function composeLazyMcpExtensions(params: {
   readonly sessionId: string;
@@ -733,25 +763,13 @@ export function composeLazyMcpExtensions(params: {
   readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;
   readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
   readonly liveHydration?: boolean | undefined;
-  /** True when `discover-tools` is registered on the run; default true when unknown. */
   readonly toolDiscovery?: boolean | undefined;
-  /**
-   * When true, include the plain-name `MCP servers:` paragraph in `systemLines`.
-   * Defaults to `false` because Pre-Act Orientation emits the enriched MCP server directory
-   * from `availableLazyServers`.
-   */
   readonly includeSystemLine?: boolean | undefined;
 }): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
   if (params.posture === "explicit") return { extraTools: [], systemLines: [] };
-  const loadedSet = new Set<string>([
-    ...params.state.loadedIds(params.sessionId, params.db),
-    ...(params.connectedServerIds ?? []),
-  ]);
+  const loadedSet = new Set<string>([...params.state.loadedIds(params.sessionId, params.db), ...(params.connectedServerIds ?? [])]);
   const live = params.liveHydration === true || params.hydrateServer !== undefined;
-  const systemLine = formatMcpCatalogSystemLine(params.db, {
-    liveHydration: live,
-    toolDiscovery: params.toolDiscovery !== false,
-  });
+  const systemLine = formatMcpCatalogSystemLine(params.db, { liveHydration: live, toolDiscovery: params.toolDiscovery !== false });
   if (systemLine === undefined) return { extraTools: [], systemLines: [] };
   return {
     extraTools: [
@@ -760,9 +778,7 @@ export function composeLazyMcpExtensions(params: {
         loadedServerIds: loadedSet,
         onLoad: (serverId) => {
           const isNew = params.state.load(params.sessionId, serverId);
-          if (isNew) {
-            params.onLoaded?.();
-          }
+          if (isNew) params.onLoaded?.();
           return isNew;
         },
         ...(params.hydrateServer ? { hydrateServer: params.hydrateServer } : {}),

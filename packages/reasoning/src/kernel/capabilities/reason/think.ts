@@ -58,9 +58,8 @@ import { recordCompactionMarker, recordCompactionNoShrink, recordObservationSpil
 import { filterRecallByOverflow, recallGateEnabled } from "./think-guards.js";
 import { LOOP_DETECTED_DEFAULT, asHarnessStatus, guidanceFieldHasText, joinRequestTail, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
 import { emitToolRecoveryRendered } from "../reflect/signal-injection.js";
-import { PLAN_POSTURE_PRESERVED_GUIDANCE_FIELDS, emitPostureApplied, isPlanPosture, planPostureGuidanceParts, registerPostureSignal, stampPostureRendered, toolIndexUniverse } from "../../policy/run-posture.js";
+import { PLAN_ASK_GUIDANCE, PLAN_POSTURE_PRESERVED_GUIDANCE_FIELDS, emitPostureApplied, isPlanPosture, planAskOn, planFindingsLine, planPostureGuidanceParts, registerPostureSignal, stampPostureRendered, toolIndexUniverse } from "../../policy/run-posture.js";
 import { buildPlanProducerContext } from "../../policy/plan-producer-context.js";
-import { planFindingsLine, planTurnGuidance, planTurnTools, reconEligibleSchemas } from "../../policy/plan-recon.js";
 import { provenanceBySanitizedName } from "./wire-facts.js";
 import { newLlmCallId, standingFrameText, takeContextChanges, thinkSystemParts } from "./context-attribution.js";
 import { checklistSystemLine, stepChecklistReminder } from "../reflect/checklist-reminder.js";
@@ -79,7 +78,6 @@ import { answerTurnPending, emitAnswerTurn, guidanceForAnswerTurn } from "./answ
 import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-schema.js";
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
-import { decideLeanFinalTurn, guidanceForLeanFinalTurn } from "./lean-final-turn.js";
 import { decideFinalTurnThinking } from "./final-turn-thinking.js";
 import { parallelToolHintLine } from "./parallel-tool-hint.js";
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
@@ -215,12 +213,9 @@ export function handleThinking(
     // The exit gate's answer turn also withholds tools for its one call (answer-turn.ts).
     const struck = shouldWithholdTools(state);
     const answerTurn = !struck && answerTurnPending(state);
-    // Lean final turn (harness switch, default OFF): tool work settled → no tools, thinking off, bounded budget.
-    const lean = yield* decideLeanFinalTurn({ state, context, enabled: h.leanFinalTurn === true && !struck && !answerTurn });
-    state = lean.state;
-    const withholdTools = struck || answerTurn || lean.taken;
+    const withholdTools = struck || answerTurn;
     const turnGuidance: PendingGuidance = { ...(pending ?? {}), environmentUpdate: envStep.notice, checklistReminder };
-    const guidance = struck ? guidanceForToolsWithheld(turnGuidance) : answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : lean.taken ? guidanceForLeanFinalTurn(turnGuidance) : turnGuidance;
+    const guidance = struck ? guidanceForToolsWithheld(turnGuidance) : answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : turnGuidance;
     let loopDetectedMessage: string | undefined;
     if (guidance.loopDetected && pipeline) {
       const defaultNudge = LOOP_DETECTED_DEFAULT;
@@ -638,7 +633,7 @@ export function handleThinking(
     yield* emitPostureApplied({ posture: input.posture, signalId: postureSignal?.signalId, taskId: state.taskId, iteration: state.iteration, steps: state.steps });
     const rendered = renderGuidance(shownGuidance, { loopDetectedMessage });
     // The one join (Plan 9 Phase 4 stage D2): guidance renders as text parts.
-    const planTurn = planTurnTools(input, { iteration: state.iteration, maxIterations: maxIterationsOf(state.meta), steps: state.steps });
+    const planTurn = { lines: planAskOn(input) ? [PLAN_ASK_GUIDANCE] : [] };
     const planRecovery = planPosture
       ? {
           ...(shownGuidance.errorRecovery ? { errorRecovery: shownGuidance.errorRecovery } : {}),
@@ -647,8 +642,8 @@ export function handleThinking(
       : undefined;
     const guidanceParts = planPosture
       ? planPostureGuidanceParts(
-          input.harness?.planToolCatalog === true ? buildPlanProducerContext({ schemas: input.allToolSchemas ?? input.availableToolSchemas, now: new Date(), reconTools: reconEligibleSchemas(input) }).catalogLine : undefined,
-          planTurnGuidance(planTurn),
+          input.harness?.planToolCatalog === true ? buildPlanProducerContext({ schemas: input.allToolSchemas ?? input.availableToolSchemas, now: new Date() }).catalogLine : undefined,
+          planTurn,
           planRecovery,
         )
       : rendered.parts;
@@ -778,7 +773,7 @@ export function handleThinking(
     const taken = takeContextChanges(state, trace);
     state = taken.state;
     const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine, parallelHint }), standingFrame: standingFrameText(trace), guidanceText: sentGuidance, changes: taken.changes };
-    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, stableMessageCount, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || lean.taken || finalThinking.off ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
+    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, stableMessageCount, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || finalThinking.off ? { thinking: false as const } : {}) };
     // Act-or-answer (harness switch, default OFF → both calls below are no-ops
     // around callThinkWithRecovery): "proactive" forces the first request
     // of a turn that must act; a prose turn while tool work is outstanding is

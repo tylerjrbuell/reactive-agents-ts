@@ -11,7 +11,7 @@
 
 import { Effect } from 'effect'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
+import { resolveReactiveAgentsHome } from '@reactive-agents/core'
 import { wireRiHooks } from '../ri-wiring.js'
 import { autoShadowRequested, probeAutoShadow } from '../../judgment-autoshadow.js'
 import { unwrapError } from '../../errors.js'
@@ -66,7 +66,7 @@ export const buildAgent = async <TOut>(
                 }
                 state._judgmentShadowDbPath =
                     process.env.REACTIVE_AGENTS_SHADOW_DB ??
-                    join(homedir(), ".reactive-agents", "judgment-shadow.db")
+                    join(resolveReactiveAgentsHome(), "judgment-shadow.db")
             }
         }
         // Wave 6.1: gateway-declared approvals join the kernel approval

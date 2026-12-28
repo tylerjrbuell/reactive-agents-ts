@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs"
-import { homedir } from "node:os"
 import { join, isAbsolute } from "node:path"
+import { resolveReactiveAgentsHome } from "@reactive-agents/core"
 import { loadTrace } from "@reactive-agents/trace"
 import type { TraceEvent } from "@reactive-agents/trace"
 import { ReplayLoadError } from "./errors.js"
@@ -8,10 +8,12 @@ import { buildToolTable } from "./tool-table.js"
 import { buildLLMTable } from "./llm-table.js"
 import type { RecordedRun } from "./types.js"
 
-const SEARCH_DIRS = [
-    join(homedir(), ".reactive-agents", "traces"),
-    join(process.cwd(), ".reactive-agents", "traces"),
-]
+function searchDirs(): string[] {
+    return [
+        join(resolveReactiveAgentsHome(), "traces"),
+        join(process.cwd(), ".reactive-agents", "traces"),
+    ]
+}
 
 interface RunStartedShape {
     readonly kind: "run-started"
@@ -47,11 +49,12 @@ export async function loadRecordedRun(idOrPath: string): Promise<RecordedRun> {
 function resolvePath(idOrPath: string): string {
     if (isAbsolute(idOrPath) && existsSync(idOrPath)) return idOrPath
     if (existsSync(idOrPath)) return idOrPath
-    for (const dir of SEARCH_DIRS) {
+    const dirs = searchDirs()
+    for (const dir of dirs) {
         const candidate = join(dir, `${idOrPath}.jsonl`)
         if (existsSync(candidate)) return candidate
     }
     throw new ReplayLoadError({
-        message: `replay: cannot resolve ${idOrPath}; searched ${SEARCH_DIRS.join(", ")}`,
+        message: `replay: cannot resolve ${idOrPath}; searched ${dirs.join(", ")}`,
     })
 }

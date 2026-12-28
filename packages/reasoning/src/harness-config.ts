@@ -42,10 +42,8 @@ import {
   stableToolListEnabled,
   compactCallConstraintsEnabled,
   budgetAnswerTurnEnabled,
-  wrapUpReserveEnabled,
   leanThinkingEnabled,
   parallelToolHintMode,
-  leanFinalTurnEnabled,
   resourceMeterEnabled,
   finalTurnThinkingMode,
   fullToolSchemaFillMode,
@@ -54,7 +52,6 @@ import {
   computeOffloadEnabled,
   planToolCatalogEnabled,
   planBudgetEnabled,
-  planReconEnabled,
   autoTickEnabled,
   bookkeepingRefundEnabled,
 } from "./harness-flags.js";
@@ -242,14 +239,6 @@ export interface HarnessConfig {
    */
   readonly budgetAnswerTurn?: boolean;
   /**
-   * @deprecated Default OFF; superseded by `budgetAnswerTurn`.
-   * Wrap-up reserve. On a seeded (checklist) run with validated tool evidence,
-   * the last think call the iteration budget allows ships with no tools, so
-   * the model answers and names the unchecked steps instead of making a call
-   * nobody answers. (`RA_WRAPUP_RESERVE=1`)
-   */
-  readonly wrapUpReserve?: boolean;
-  /**
    * Lean thinking. A tool-selection turn on a thinking-capable Ollama model
    * (native function calling, a domain tool on the wire, tool work outstanding,
    * the last tool result not a failure) is requested with `thinking: false`, so
@@ -273,14 +262,6 @@ export interface HarnessConfig {
    * (`RA_PARALLEL_TOOL_HINT=0` / `=off` off, `=always` forced)
    */
   readonly parallelToolHint?: boolean | "always";
-  /**
-   * @deprecated Default OFF; superseded by `finalTurnThinking` + `budgetAnswerTurn`.
-   * Lean final turn. When the run contract declared tool work, all of it is done
-   * and only the answer is left, the next think call ships with no tools,
-   * `thinking: false`, and the think output budget without the thinking allowance.
-   * Native function calling only. (`RA_LEAN_FINAL_TURN=1`)
-   */
-  readonly leanFinalTurn?: boolean;
   /**
    * Resource meter. Each iteration's request ends with one line of at most 25
    * tokens naming what the run has left: the share of the context window the
@@ -393,13 +374,6 @@ export interface HarnessConfig {
    * `false` or `RA_BOOKKEEPING_REFUND=0` turns it off.
    */
   readonly bookkeepingRefund?: boolean;
-  /**
-   * @deprecated Default OFF pending ablation.
-   * Plan recon. Under plan posture the model may call tools whose schema
-   * `effect` is `read` (a `write`, `unknown` or absent effect never is) to look
-   * facts up, bounded by 6 calls per run, 2 per tool. (`RA_PLAN_RECON=1`)
-   */
-  readonly planRecon?: boolean;
   /**
    * LLM recovery budget: how many recoverable provider failures on think turns
    * one run may retry. A think call that fails with a recoverable error class
@@ -710,14 +684,10 @@ export interface ResolvedHarness {
   readonly compactCallConstraints?: true;
   /** Budget answer turn (see `HarnessConfig.budgetAnswerTurn`). Present only when on (the default). */
   readonly budgetAnswerTurn?: true;
-  /** @deprecated Wrap-up reserve (see `HarnessConfig.wrapUpReserve`). Present only when on. */
-  readonly wrapUpReserve?: true;
   /** Lean thinking (see `HarnessConfig.leanThinking`). Present only when on. */
   readonly leanThinking?: true;
   /** Parallel tool hint (see `HarnessConfig.parallelToolHint`). Present only when on: `true` = calibration-gated, `"always"` = forced. */
   readonly parallelToolHint?: true | "always";
-  /** @deprecated Lean final turn (see `HarnessConfig.leanFinalTurn`). Present only when on. */
-  readonly leanFinalTurn?: true;
   /** Resource meter (see `HarnessConfig.resourceMeter`). Present only when on. */
   readonly resourceMeter?: true;
   /** Observation masking (see `HarnessConfig.observationMasking`), defaults filled. Present only when enabled. */
@@ -740,8 +710,6 @@ export interface ResolvedHarness {
   readonly autoTick?: false;
   /** Bookkeeping refund (see `HarnessConfig.bookkeepingRefund`). Present only when OFF (`false`); absent = on (the default). */
   readonly bookkeepingRefund?: false;
-  /** @deprecated Plan recon (see `HarnessConfig.planRecon`). Present only when on. */
-  readonly planRecon?: true;
   /**
    * LLM recovery budget (see `HarnessConfig.llmRecoveryBudget`), a whole number
    * in 0..10. Present only when configured; absent = {@link DEFAULT_LLM_RECOVERY_BUDGET}.
@@ -878,10 +846,8 @@ export function resolveHarnessConfig(
       ? { compactCallConstraints: true as const }
       : {}),
     ...(pick(config.budgetAnswerTurn, budgetAnswerTurnEnabled()) ? { budgetAnswerTurn: true as const } : {}),
-    ...(pick(config.wrapUpReserve, wrapUpReserveEnabled()) ? { wrapUpReserve: true as const } : {}),
     ...(pick(config.leanThinking, leanThinkingEnabled()) ? { leanThinking: true as const } : {}),
     ...(parallelHint !== undefined ? { parallelToolHint: parallelHint } : {}),
-    ...(pick(config.leanFinalTurn, leanFinalTurnEnabled()) ? { leanFinalTurn: true as const } : {}),
     ...(pick(config.resourceMeter, resourceMeterEnabled()) ? { resourceMeter: true as const } : {}),
     ...(observationMasking !== undefined ? { observationMasking } : {}),
     ...((config.finalTurnThinking ?? finalTurnThinkingMode()) === "adaptive" ? { finalTurnThinking: "adaptive" as const } : {}),
@@ -893,7 +859,6 @@ export function resolveHarnessConfig(
     ...(pick(config.planBudget, planBudgetEnabled()) ? { planBudget: true as const } : {}),
     ...(pick(config.autoTick, autoTickEnabled()) ? {} : { autoTick: false as const }),
     ...(pick(config.bookkeepingRefund, bookkeepingRefundEnabled()) ? {} : { bookkeepingRefund: false as const }),
-    ...(pick(config.planRecon, planReconEnabled()) ? { planRecon: true as const } : {}),
     ...(llmRecoveryBudget !== undefined ? { llmRecoveryBudget } : {}),
     ...(repetitionBackstop !== undefined ? { repetitionBackstop } : {}),
     ...(guardIds.disabled.length > 0 ? { disabledGuards: Object.freeze(guardIds.disabled) } : {}),

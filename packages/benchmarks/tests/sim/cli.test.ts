@@ -20,16 +20,14 @@ afterEach(() => {
 });
 
 describe("bench:sim CLI", () => {
-  // The exit-1-on-HURTS branch (`cells.some(hurts)`) has no registered cell to drive it since the
-  // 2026-11-18 kernel fixes cleared every deterministic HURTS; matrix.test.ts pins the verdict itself.
-  it("exit 0 with the fixed lean gate: prose- and filename-named inputs are both NEUTRAL", async () => {
-    const code = await main(["--mechanism", "leanFinalTurn", "--shapes", "unread-input-prose,unread-input-filename"]);
+  it("exit 0 on unread-input shapes with inputCoverage", async () => {
+    const code = await main(["--mechanism", "inputCoverage", "--shapes", "unread-input-prose,unread-input-filename"]);
     expect(code).toBe(0);
     const text = out.join("\n");
     expect(text).toContain("deterministic");
     expect(text).toMatch(/^kernel source: packages\/reasoning\/src last changed at /m);
-    expect(text).toMatch(/unread-input-prose\s+leanFinalTurn\s+NEUTRAL/);
-    expect(text).toMatch(/unread-input-filename\s+leanFinalTurn\s+NEUTRAL/);
+    expect(text).toMatch(/unread-input-prose\s+inputCoverage\s+INERT/);
+    expect(text).toMatch(/unread-input-filename\s+inputCoverage\s+NEUTRAL/);
   }, 30000);
 
   it("exit 0 when nothing is hurt", async () => {
@@ -51,10 +49,10 @@ describe("bench:sim CLI", () => {
 
   it("bad input exits 2 with the valid names", async () => {
     expect(await main(["--mechanism", "nope"])).toBe(2);
-    expect(err.join("\n")).toContain("leanFinalTurn");
+    expect(err.join("\n")).toContain("parallelToolHint");
     expect(await main([])).toBe(2);
-    expect(await main(["--mechanism", "leanFinalTurn", "--shapes", "zzz"])).toBe(2);
-    expect(await main(["--mechanism", "leanFinalTurn", "--seeds", "0"])).toBe(2);
-    expect(await main(["--mechanism", "leanFinalTurn", "--tier", "zzz"])).toBe(2);
+    expect(await main(["--mechanism", "parallelToolHint", "--shapes", "zzz"])).toBe(2);
+    expect(await main(["--mechanism", "parallelToolHint", "--seeds", "0"])).toBe(2);
+    expect(await main(["--mechanism", "parallelToolHint", "--tier", "zzz"])).toBe(2);
   });
 });

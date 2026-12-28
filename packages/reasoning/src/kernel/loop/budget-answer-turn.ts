@@ -49,7 +49,6 @@ import {
   outstandingItems,
   type ExitGateRecord,
 } from "./exit-gate.js";
-import { wrapUpReserve, WRAP_UP_RESERVE_GUARD } from "./wrap-up-reserve.js";
 import { assembleDeliverable, collectValidatedObservations } from "./runner-helpers/deliverable.js";
 import { openWork } from "./open-work.js";
 import { answerTurnReaskDue } from "../capabilities/reason/unresolved-tool-call.js";
@@ -172,28 +171,21 @@ export function reserveBudgetAnswerTurn(args: {
 }): Effect.Effect<KernelState, never, never> {
   return Effect.gen(function* () {
     const { state, maxIterations, taskId } = args;
-    // A seeded plan run's wrap-up reserve (wrap-up-reserve.ts, opt-in) takes the
-    // call first when it applies; otherwise the budget answer turn (default on)
-    // may. Both are the same tools-withheld answer turn.
-    const wrapUp = wrapUpReserve(state, args.input, lastCallOfLeg(state, args.input, maxIterations));
-    const budgeted = wrapUp === undefined ? budgetAnswerTurnRecord(state, args.input, maxIterations) : undefined;
-    const record = wrapUp?.record ?? budgeted;
+    const record = budgetAnswerTurnRecord(state, args.input, maxIterations);
     if (record === undefined) return state;
     yield* emitGuardFired({
       taskId,
       iteration: state.iteration,
-      guard: wrapUp === undefined ? BUDGET_ANSWER_TURN_GUARD : WRAP_UP_RESERVE_GUARD,
+      guard: BUDGET_ANSWER_TURN_GUARD,
       outcome: "block",
-      reason: wrapUp === undefined
-        ? "last think call of the iteration budget reserved for the answer"
-        : "last think call of the iteration budget reserved for a wrap-up answer (seeded plan run)",
+      reason: "last think call of the iteration budget reserved for the answer",
       metadata: { llmCalls: record.answerTurnAt, maxIterations, outstanding: record.outstanding },
     });
     yield* emitDisposition(taskId, state, record);
     return transitionState(state, {
       steps: [...state.steps, gateStep(record, state.iteration)],
       pendingGuidance: contributeGuidance(state.pendingGuidance, [
-        { kind: "qualityGateHint", text: wrapUp?.hint ?? gateContent(record).replace(/^⚠️ /, "") },
+        { kind: "qualityGateHint", text: gateContent(record).replace(/^⚠️ /, "") },
       ]),
     });
   });

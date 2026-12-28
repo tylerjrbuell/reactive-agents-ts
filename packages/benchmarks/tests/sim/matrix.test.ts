@@ -77,21 +77,15 @@ describe("matrix", () => {
   });
 
   it("a deterministic cell carries verdict, deltas and win/loss", async () => {
-    const lean = MECHANISMS.find((m) => m.name === "leanFinalTurn")!;
-    // unreadInputProse is fixed (the lean gate counts prose-named reads); this variant
-    // phrases its inputs where the gate cannot count them, the residual hurting case.
-    const uncountable = {
-      ...unreadInputProse,
-      id: "unread-input-uncountable",
-      task: "Use the gather tool on the first report as well as the second report, then add the two counts and tell me the total.",
-    };
-    const cell = await runCell(uncountable, lean, {});
-    expect(cell.verdict).toBe("hurts");
-    expect(cell.losses).toBe(1);
-    expect(cell.turnsDelta).toBe(-1);
+    const hint = MECHANISMS.find((m) => m.name === "parallelToolHint")!;
+    const cell = await runCell(iterationCap, hint, {});
+    expect(cell.verdict).toBe("helps");
+    expect(cell.wins).toBe(1);
+    expect(cell.losses).toBe(0);
+    expect(cell.turnsDelta).toBeLessThan(0);
     expect(cell.tokensDelta).toBeLessThan(0);
-    expect(cell.offMeets).toBe(1);
-    expect(cell.onMeets).toBe(0);
+    expect(cell.offMeets).toBe(0);
+    expect(cell.onMeets).toBe(1);
   }, 30000);
 
   it("matrix() is shape-major and formats one row per cell", async () => {

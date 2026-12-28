@@ -18,8 +18,7 @@ import type { KernelInput, GroundingConfig, StallPolicy } from "../state/kernel-
 import type { FabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
 import type { AdvisorySeedItem } from "../state/checklist-seed.js";
 import type { AskUserRail } from "../capabilities/act/user-interaction.js";
-import { postureInputOverrides } from "../policy/run-posture.js";
-import type { PlanFindingSeed } from "../policy/plan-recon.js";
+import { postureInputOverrides, type PlanFindingSeed } from "../policy/run-posture.js";
 import type { ModelEscalationConfig } from "../policy/model-escalation.js";
 import { resolveHarnessConfig, type HarnessConfig, type ResolvedHarness } from "../../harness-config.js";
 

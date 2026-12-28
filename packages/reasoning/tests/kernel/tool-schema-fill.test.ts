@@ -121,16 +121,16 @@ describe("harness switch fullToolSchemaFill", () => {
   });
 });
 
-describe("wire: an upgraded MCP tool carries its prose", () => {
+describe("wire: MCP tool carries lossless description and parameter prose", () => {
   const mcp: ToolSchema = {
     name: "docs/search_docs",
     description: "Search the documentation by keyword.",
     parameters: [{ name: "query", type: "string", description: "Keywords to search for", required: true }],
   };
-  it("compact strips description and parameter prose; full keeps both", () => {
+  it("keeps full description and parameter prose for both compact and full presentations", () => {
     const compact = toWireTool(mcp, wireProfileFor("compact"));
-    expect(compact.description).not.toContain("Search the documentation");
-    expect(JSON.stringify(compact.inputSchema)).not.toContain("Keywords to search for");
+    expect(compact.description).toBe("Search the documentation by keyword.");
+    expect(JSON.stringify(compact.inputSchema)).toContain("Keywords to search for");
 
     const a = allocateToolSchemas({
       mode: "auto",

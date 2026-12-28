@@ -134,79 +134,29 @@ export function formatToolSchemas(schemas: readonly ToolSchema[], verbose = fals
     .join("\n");
 }
 
-/** Words that mark a sentence as a constraint on a parameter's value. */
-const VALUE_CONSTRAINT_RE =
-  /\b(one of|must be|allowed values?|valid values?|accepted values?|possible values?|either)\b/i;
-
-function sentencesOf(text: string): readonly string[] {
-  return text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => s.length > 0);
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** True for a tool-description sentence that constrains a named parameter's value. */
-function isToolConstraintSentence(tool: ToolSchema): (sentence: string) => boolean {
-  const namePatterns = tool.parameters
-    .filter((p) => p.name.length > 0)
-    .map((p) => new RegExp(`\\b${escapeRegExp(p.name)}\\b`));
-  return (s) => VALUE_CONSTRAINT_RE.test(s) && namePatterns.some((re) => re.test(s));
-}
-
 /**
- * The call-critical part of a tool's prose: description sentences that
- * constrain a parameter's value ("type is one of url, referrer, ..."). A
- * tool-level sentence must name a parameter; a parameter's own sentence is
- * prefixed with the parameter name. Empty when no sentence qualifies.
- * Ablation 2026-11-10: the local profile cleared every description and mimo
- * never saw the valid `type` values of `get_metrics`.
- */
-export function callConstraintNote(tool: ToolSchema): string {
-  const fromTool = sentencesOf(tool.description ?? "").filter(isToolConstraintSentence(tool));
-  const fromParams = tool.parameters.flatMap((p) =>
-    sentencesOf(p.description ?? "")
-      .filter((s) => VALUE_CONSTRAINT_RE.test(s))
-      .map((s) => `${p.name}: ${s}`),
-  );
-  return [...fromTool, ...fromParams].join(" ");
-}
-
-/**
- * How much of a tool's description prose a trimmed listing keeps:
- * - `"none"`: no prose (compact profiles, `compactCallConstraints` off).
- * - `"constraints"`: only {@link callConstraintNote} (compact profiles with
- *   `harness.compactCallConstraints`).
- * - `"summary"`: the first sentence plus every sentence that constrains a
- *   named parameter's value. Used for a hidden tool the tool index promotes
- *   onto the wire. A parameter's own prose is not repeated: it ships in the
- *   parameter schema on full-detail profiles.
+ * How much of a tool's description prose a trimmed text listing keeps:
+ * - `"none"`: no prose.
+ * - `"constraints"`: full tool description (lossless, no regex stripping).
+ * - `"summary"`: the first sentence of the tool description.
  */
 export type CompactDescriptionMode = "none" | "constraints" | "summary";
 
 /**
- * The ONE description trimmer for tool listings: the visible compact path
- * (prompt reference, driver listing, wire schema) and the tool-index
- * promotion path both call it. Why one (ablation 2026-11-10): the promotion
- * path kept only the first sentence, so `umami_get_metrics` lost "type is
- * one of url, referrer, ..." whenever it was hidden, and mimo sent an invalid
- * `type` in 8 of 8 runs.
+ * Description trimmer for compact in-prompt tool listings.
  */
 export function compactToolDescription(tool: ToolSchema, mode: CompactDescriptionMode): string {
   if (mode === "none") return "";
-  if (mode === "constraints") return callConstraintNote(tool);
-  const isConstraint = isToolConstraintSentence(tool);
-  return sentencesOf(tool.description ?? "")
-    .filter((s, i) => i === 0 || isConstraint(s))
-    .join(" ");
+  const desc = (tool.description ?? "").trim();
+  if (desc.length === 0) return "";
+  if (mode === "constraints") return desc;
+  return desc.split(/(?<=[.!?])\s+/)[0]?.trim() ?? "";
 }
 
 /**
- * Compact tool format — name and param types, no description prose. ~15
- * tokens per tool. With `callConstraints` (`harness.compactCallConstraints`)
- * call-critical facts stay: an enum parameter lists its values (`a|b|c`) in
- * place of the type, and the value-constraint sentences
- * ({@link compactToolDescription} `"constraints"`) follow the signature.
+ * Compact tool format — name and param types, optional description/enum hint.
+ * With `callConstraints`, enum values replace the bare type (`a|b|c`) and the
+ * tool description follows the signature.
  */
 export function formatToolSchemaCompact(tool: ToolSchema, callConstraints = false): string {
   const note = compactToolDescription(tool, callConstraints ? "constraints" : "none");

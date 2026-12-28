@@ -190,63 +190,36 @@ function properties(tool: WireTool): Record<string, Record<string, unknown>> {
   return (tool.inputSchema?.properties ?? {}) as Record<string, Record<string, unknown>>;
 }
 
-describe("W2d 2.4 — FC wire payload honors toolSchemaDetail", () => {
-  it("local tier (names-and-types): descriptions STRIPPED from the wire array; name/type/required/enum/items KEPT", async () => {
+describe("FC wire payload preserves lossless tool and parameter descriptions across tiers", () => {
+  it("local tier: descriptions, parameter descriptions, required, enum, and items all survive losslessly", async () => {
     const request = await captureRequest(CONTEXT_PROFILES.local);
     const tool = wireTool(request);
 
     expect(tool.name).toBe("web-search");
-    expect(tool.description === "" || tool.description === undefined).toBe(true);
+    expect(tool.description).toBe(RICH_TOOL.description);
 
     const props = properties(tool);
     expect(props.query?.type).toBe("string");
-    expect(Boolean(props.query?.description)).toBe(false);
+    expect(props.query?.description).toBe(RICH_TOOL.parameters[0]?.description);
     expect(props.count?.type).toBe("number");
-    expect(Boolean(props.count?.description)).toBe(false);
+    expect(props.count?.description).toBe(RICH_TOOL.parameters[1]?.description);
     expect(props.tags?.type).toBe("array");
-    expect(Boolean(props.tags?.description)).toBe(false);
-    // KEPT per plan: enum + array items + required list.
+    expect(props.tags?.description).toBe(RICH_TOOL.parameters[3]?.description);
     expect(props.order?.enum).toEqual(["relevance", "date"]);
     expect(props.tags?.items).toEqual({ type: "string" });
-    expect(request.tools).toBeDefined();
     const required = (tool.inputSchema?.required ?? []) as readonly string[];
     expect(required).toContain("query");
-
-    // Description text must not survive anywhere in the payload.
-    const serialized = JSON.stringify(request.tools);
-    expect(serialized).not.toContain("ranked results");
-    expect(serialized).not.toContain("natural language");
   }, 15000);
 
-  it("frontier tier (full): descriptions byte-present (big-model tool fidelity NOT regressed)", async () => {
-    const request = await captureRequest(CONTEXT_PROFILES.frontier);
-    const tool = wireTool(request);
+  it("frontier tier: descriptions byte-present and identical to local tier", async () => {
+    const localTool = wireTool(await captureRequest(CONTEXT_PROFILES.local));
+    const frontierTool = wireTool(await captureRequest(CONTEXT_PROFILES.frontier));
 
-    expect(tool.description).toBe(RICH_TOOL.description);
-    const props = properties(tool);
-    expect(props.query?.description).toBe(RICH_TOOL.parameters[0]?.description);
-    const serialized = JSON.stringify(request.tools);
-    expect(serialized).toContain("ranked results");
+    expect(frontierTool.description).toBe(RICH_TOOL.description);
+    expect(localTool).toEqual(frontierTool);
   }, 15000);
-
-  it("description-heavy fixture: local payload is ≥3x smaller than the frontier payload (window reclaimed)", async () => {
-    const localTools = (await captureRequest(CONTEXT_PROFILES.local)).tools;
-    const frontierTools = (await captureRequest(CONTEXT_PROFILES.frontier)).tools;
-    const localSize = JSON.stringify(localTools).length;
-    const frontierSize = JSON.stringify(frontierTools).length;
-    // Spec red-on-cut threshold (brief 2.4): ≥3x. Measured on THIS fixture:
-    // descriptions total 1,516 chars of the 1,829-byte full payload; the
-    // stripped wire payload keeps ~262 bytes of structure
-    // (name/type/required/enum/items) — ~7x reduction at the fixture's
-    // description-weight (the real audit payload measured ~80% descriptions;
-    // 3x is the spec floor, comfortably cleared).
-    expect(localSize * 3).toBeLessThan(frontierSize);
-  }, 15000);
-
 });
 
-// Ablation 2026-11-10 (family-disclosure-compact-facts): mimo never saw that
-// `type` is one of url/referrer/... and sent an invalid `type`.
 const METRICS_TOOL: ToolSchema = {
   name: "umami_get_metrics",
   description:
@@ -264,40 +237,31 @@ function wireToolNamed(request: CompletionRequest, name: string): WireTool {
   return t;
 }
 
-// Since the tool schema allocator (2026-12-01) a `compact` wire tool always
-// keeps its value-constraint sentences (spec: "compact keeps types, required,
-// enums and constraints"); `compactCallConstraints` now governs only the
-// in-prompt compact reference. Before, the local wire description was empty
-// unless the flag was on.
-describe("compact wire tools keep call constraints", () => {
-  it("flag off: a value constraint stated in the description survives on the local wire", async () => {
+describe("wire tools preserve full descriptions and enums regardless of compactCallConstraints", () => {
+  it("flag off: full tool description and enums survive on local wire", async () => {
     const off = resolveHarnessConfig({ compactCallConstraints: false });
     const tool = wireTool(await captureRequest(CONTEXT_PROFILES.local, METRICS_TOOL, { harness: off }));
-    expect(tool.description).toBe("type is one of url, referrer, browser, os, device, country, event.");
+    expect(tool.description).toBe(METRICS_TOOL.description);
     expect(properties(tool).unit?.enum).toEqual(["hour", "day"]);
   }, 15000);
 
-  it("flag on: a value constraint stated in the description survives on the local wire", async () => {
+  it("flag on: full tool description survives on local wire", async () => {
     const on = resolveHarnessConfig({ compactCallConstraints: true });
     const tool = wireTool(await captureRequest(CONTEXT_PROFILES.local, METRICS_TOOL, { harness: on }));
-    expect(tool.description).toBe("type is one of url, referrer, browser, os, device, country, event.");
+    expect(tool.description).toBe(METRICS_TOOL.description);
   }, 15000);
 });
 
-// Root defect (ablation 2026-11-10): a tool shipped without its prose lost
-// "type is one of ...". The allocator's `compact` presentation (an MCP tool
-// admitted in rank within the budget) keeps the constraint sentence on every
-// tier. RED-ON-CUT: COMPACT_WIRE_PROFILE.compactMode "none".
-describe("a compact (ranked) MCP tool keeps parameter-limit facts on the wire", () => {
+describe("MCP tool on auto surface keeps lossless description and enums on every tier", () => {
   const MCP_METRICS: ToolSchema = { ...METRICS_TOOL, name: "umami/get_metrics" };
   const auto = resolveHarnessConfig({ lazyDisclosure: true, toolIndex: true });
 
   for (const [tier, profile] of [["frontier", CONTEXT_PROFILES.frontier], ["local", CONTEXT_PROFILES.local]] as const) {
-    it(`${tier}: the compact tool ships the constraint, not the prose; enums kept`, async () => {
+    it(`${tier}: ranked MCP tool ships lossless description and enums`, async () => {
       const request = await captureRequest(profile, RICH_TOOL, { harness: auto, extraTools: [MCP_METRICS] });
-      const compact = wireToolNamed(request, "umami_get_metrics");
-      expect(compact.description).toBe("type is one of url, referrer, browser, os, device, country, event.");
-      expect(properties(compact).unit?.enum).toEqual(["hour", "day"]);
+      const shipped = wireToolNamed(request, "umami_get_metrics");
+      expect(shipped.description).toBe(MCP_METRICS.description);
+      expect(properties(shipped).unit?.enum).toEqual(["hour", "day"]);
     }, 15000);
   }
 });

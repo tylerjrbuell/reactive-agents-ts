@@ -30,7 +30,6 @@ import {
   bookkeepingRefundsIssued,
   proposeBookkeepingRefund,
 } from "../../src/kernel/loop/iterate-bookkeeping-refund-seam.js";
-import { wrapUpReserve } from "../../src/kernel/loop/wrap-up-reserve.js";
 import { seedInitialAdvisory } from "../../src/kernel/state/checklist-seed.js";
 import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
@@ -147,73 +146,6 @@ describe("proposeBookkeepingRefund", () => {
     expect([first.granted, second.granted]).toEqual([2, 2]);
     const third = grantAll(makeKernelState({ status: "thinking", iteration: 1, ledger: second.state.ledger } as never), 10);
     expect(third.granted).toBe(0);
-  });
-});
-
-// ── wrap-up reserve (unit) ──────────────────────────────────────────────────
-
-describe("wrapUpReserve (opt-in)", () => {
-  const saved = process.env.RA_WRAPUP_RESERVE;
-  afterEach(() => {
-    if (saved === undefined) delete process.env.RA_WRAPUP_RESERVE;
-    else process.env.RA_WRAPUP_RESERVE = saved;
-  });
-  const ON = (): KernelInput["harness"] => {
-    process.env.RA_WRAPUP_RESERVE = "1";
-    return resolveHarnessConfig();
-  };
-  const evidence = [
-    makeStep("action", "list_sites({})", { toolCall: { id: "c1", name: "list_sites", arguments: {} } }),
-    makeStep("observation", "site-a, site-b", { toolCallId: "c1", observationResult: makeObservationResult("list_sites", true, "site-a, site-b") }),
-  ];
-  const lastCall = (): KernelState =>
-    seededState({ iteration: 9, llmCalls: 9, steps: evidence, toolsUsed: new Set(["list_sites"]) } as never);
-
-  it("resolves off by default and on from RA_WRAPUP_RESERVE=1", () => {
-    delete process.env.RA_WRAPUP_RESERVE;
-    expect("wrapUpReserve" in resolveHarnessConfig()).toBe(false);
-    process.env.RA_WRAPUP_RESERVE = "1";
-    expect(resolveHarnessConfig().wrapUpReserve).toBe(true);
-  });
-
-  it("config wins over env: config true beats an unset env, config false beats RA_WRAPUP_RESERVE=1", () => {
-    delete process.env.RA_WRAPUP_RESERVE;
-    expect(resolveHarnessConfig({ wrapUpReserve: true }).wrapUpReserve).toBe(true);
-    process.env.RA_WRAPUP_RESERVE = "1";
-    expect("wrapUpReserve" in resolveHarnessConfig({ wrapUpReserve: false })).toBe(false);
-  });
-
-  it("flag on, seeded, last call, evidence: an answer-turn record (tools withheld) and a hint naming the unfinished steps", () => {
-    const r = wrapUpReserve(lastCall(), seededInput({ harness: ON() }), true);
-    expect(r?.record.gateDecision).toBe("deny-once");
-    expect(r?.record.answerTurnAt).toBe(9);
-    expect(r?.hint).toContain("Answer now from the evidence gathered");
-    expect(r?.hint).toContain("state plainly what is unfinished");
-    expect(r?.hint).toContain("[1] List the sites");
-    expect(r?.hint).toContain("[3] Get the traffic");
-  });
-
-  it("nothing: flag off, not the last call, no seed, plan posture, no evidence", () => {
-    const harness = ON();
-    expect(wrapUpReserve(lastCall(), seededInput({ harness: resolveHarnessConfig({}) === harness ? harness : undefined }), true)).toBeUndefined();
-    expect(wrapUpReserve(lastCall(), seededInput({ harness }), false)).toBeUndefined();
-    expect(wrapUpReserve(lastCall(), makeKernelInput({ task: "t", harness }), true)).toBeUndefined();
-    expect(wrapUpReserve(lastCall(), seededInput({ harness, posture: "plan" }), true)).toBeUndefined();
-    expect(wrapUpReserve(seededState({ iteration: 9, llmCalls: 9 }), seededInput({ harness }), true)).toBeUndefined();
-  });
-
-  it("reserveBudgetAnswerTurn takes it: gate step + the wrap-up hint as guidance; a second call at the same count reserves nothing", async () => {
-    const input = seededInput({ harness: ON() });
-    const state = lastCall();
-    const after = await Effect.runPromise(
-      reserveBudgetAnswerTurn({ state, input, maxIterations: 10, taskId: "t" }).pipe(Effect.provide(EventBusLive)),
-    );
-    expect(after.steps.at(-1)?.metadata?.exitGate?.answerTurnAt).toBe(9);
-    expect(after.pendingGuidance?.qualityGateHint).toContain("state plainly what is unfinished");
-    const again = await Effect.runPromise(
-      reserveBudgetAnswerTurn({ state: after, input, maxIterations: 10, taskId: "t" }).pipe(Effect.provide(EventBusLive)),
-    );
-    expect(again).toBe(after);
   });
 });
 

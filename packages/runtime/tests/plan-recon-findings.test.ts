@@ -16,7 +16,7 @@
 import { describe, test, expect } from "bun:test";
 import { Effect, Layer } from "effect";
 import { LLMService, TestLLMService } from "@reactive-agents/llm-provider";
-import { EventBus, type AgentEvent, type Plan, type PlanFinding } from "@reactive-agents/core";
+import type { Plan, PlanFinding } from "@reactive-agents/core";
 import { ReactiveAgents } from "../src/builder.js";
 import { planFromWatch } from "../src/agent/plan-facade.js";
 import { findingsOfEntries, mergeFindings, readPlanFindings } from "../src/chat/plan-findings.js";
@@ -47,8 +47,8 @@ const siteList = (over: { mutatesExternalState?: boolean; requiresApproval?: boo
 
 const REPLY = "Plan:\n1. Open the main site\n2. Pull its stats\n3. Report";
 
-const buildRecon = (script: Script, captured: Req[], opts: { recon?: boolean; tool?: ReturnType<typeof siteList> } = {}) => {
-  const b = ReactiveAgents.create()
+const buildRecon = (script: Script, captured: Req[], opts: { tool?: ReturnType<typeof siteList> } = {}) =>
+  ReactiveAgents.create()
     .withName("plan-recon")
     .withProvider("test")
     .withModel("test-model")
@@ -56,17 +56,8 @@ const buildRecon = (script: Script, captured: Req[], opts: { recon?: boolean; to
     .withTools({ tools: [opts.tool ?? siteList()] })
     .withRequiredTools({ adaptive: false })
     .withReplayLLM(layerOf(script, captured))
-    .withMaxIterations(8);
-  return (opts.recon === false ? b : b.withHarness({ planRecon: true })).build();
-};
-
-const listen = async (agent: Awaited<ReturnType<typeof buildRecon>>, tags: ReadonlySet<string>) => {
-  const seen: AgentEvent[] = [];
-  await agent.runtime.runPromise(
-    EventBus.pipe(Effect.flatMap((bus) => bus.subscribe((e) => Effect.sync(() => { if (tags.has(e._tag)) seen.push(e); })))),
-  );
-  return seen;
-};
+    .withMaxIterations(8)
+    .build();
 
 const entry = (id: string, tool: string, summary: string) => ({ kind: "plan-finding", seq: 1, iteration: 0, id, tool, summary });
 
@@ -99,29 +90,22 @@ describe("findings: pure mapping", () => {
   });
 });
 
-describe("agent.plan() recon -> Plan.findings -> execute", () => {
-  test("A1: a read tool called in plan posture returns as Plan.findings and PlanRecorded carries them", async () => {
-    const captured: Req[] = [];
-    const agent = await buildRecon([{ toolCall: { name: "site-list", args: {} } }, { text: REPLY }, { text: REPLY }], captured);
-    try {
-      const events = await listen(agent, new Set(["PlanRecorded"]));
-      const plan = await agent.plan("Report on my site");
-      expect(plan.findings?.map((f) => `${f.id}:${f.tool}`)).toEqual(["f1:site-list"]);
-      expect(plan.findings?.[0]?.summary).toContain("site-42");
-      expect(events[0]).toMatchObject({ _tag: "PlanRecorded", findings: [{ id: "f1", tool: "site-list" }] });
-    } finally {
-      await agent.dispose();
-    }
-  }, 30000);
-
+describe("agent.plan() posture -> Plan.findings -> execute", () => {
   test("A2: execute(plan) hands the findings to the run (envelope rail -> prompt) and result.plan keeps them", async () => {
     const captured: Req[] = [];
     const agent = await buildRecon(
-      [{ toolCall: { name: "site-list", args: {} } }, { text: REPLY }, { text: REPLY }, { text: "FINAL ANSWER: done" }, { text: "FINAL ANSWER: done" }],
+      [{ text: "FINAL ANSWER: done" }, { text: "FINAL ANSWER: done" }],
       captured,
     );
     try {
-      const plan = await agent.plan("Report on my site");
+      const plan: Plan = {
+        id: "plan-1",
+        goal: "Report on my site",
+        createdAt: Date.now(),
+        source: "model",
+        steps: [{ id: "1", title: "Open the main site", status: "pending" }],
+        findings: [{ id: "f1", tool: "site-list", summary: "site-42 (main)" }],
+      };
       const before = captured.length;
       const result = await agent.execute(plan);
       const execPrompts = JSON.stringify(captured.slice(before).map((r) => [r.systemPrompt, r.messages]));
@@ -135,9 +119,9 @@ describe("agent.plan() recon -> Plan.findings -> execute", () => {
     }
   }, 30000);
 
-  test("A3: planRecon off (default) records no findings: the read tool is blocked in plan posture", async () => {
+  test("A3: plan posture records no findings: read tools are blocked in plan posture", async () => {
     const captured: Req[] = [];
-    const agent = await buildRecon([{ toolCall: { name: "site-list", args: {} } }, { text: REPLY }, { text: REPLY }], captured, { recon: false });
+    const agent = await buildRecon([{ toolCall: { name: "site-list", args: {} } }, { text: REPLY }, { text: REPLY }], captured);
     try {
       const plan = await agent.plan("Report on my site");
       expect(plan.findings).toBeUndefined();
@@ -146,7 +130,7 @@ describe("agent.plan() recon -> Plan.findings -> execute", () => {
     }
   }, 30000);
 
-  test("A4: an approval-gated read tool is effect unknown, so recon never runs it", async () => {
+  test("A4: an approval-gated read tool is never run in plan posture", async () => {
     const captured: Req[] = [];
     const agent = await buildRecon([{ toolCall: { name: "site-list", args: {} } }, { text: REPLY }, { text: REPLY }], captured, {
       tool: siteList({ requiresApproval: true }),

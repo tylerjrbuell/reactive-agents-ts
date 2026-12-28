@@ -32,19 +32,29 @@
 import { Effect } from "effect";
 import type { RunPosture } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../types/index.js";
+import type { ToolSchema } from "../capabilities/attend/tool-formatting.js";
 import type { ResolvedToolSurface } from "../capabilities/reason/tool-surface.js";
 import { emitGuardFired, emitSignalRendered } from "../utils/diagnostics.js";
 import { injectSignal } from "../capabilities/reflect/signal-injection.js";
 import { markRendered } from "../state/signal-ledger.js";
-import { transitionState, type KernelState } from "../state/kernel-state.js";
+import { transitionState, type KernelInput, type KernelState } from "../state/kernel-state.js";
 import { guidanceBlockParts, type PendingGuidance } from "../state/guidance-channel.js";
 import type { TextPart } from "@reactive-agents/core";
+
+/** One recorded planning finding carried to an execute run (`RunEnvelopeRails.planFindings`). */
+export interface PlanFindingSeed {
+  readonly id: string;
+  readonly tool: string;
+  readonly summary: string;
+}
 
 // Interface merging keeps kernel-state.ts (LOC-pinned) untouched.
 declare module "../state/kernel-state.js" {
   interface KernelInput {
     /** Run posture (from `RunEnvelope.rails.posture`). Only `"plan"` is ever carried; absent ⇒ execute. */
     readonly posture?: RunPosture;
+    /** Findings recorded while planning (from `RunEnvelope.rails.planFindings`); rendered once in an execute run. */
+    readonly planFindings?: readonly PlanFindingSeed[];
   }
 }
 
@@ -72,9 +82,17 @@ const BLOCK_MARKER = "is not available in plan posture";
 export const isPlanPosture = (carrier: { readonly posture?: RunPosture } | undefined): boolean =>
   carrier?.posture === "plan";
 
-/** Observation text for a call blocked by plan posture (`recon`: read-only recon is on, so the offer includes it). */
-export function planPostureBlockMessage(toolName: string, recon = false): string {
-  const offer = recon ? `${[...PLAN_POSTURE_TOOLS].join(", ")} and read-only recon calls within budget` : [...PLAN_POSTURE_TOOLS].join(", ");
+/** When the model should ask the user (rendered under plan posture when interaction is wired). */
+export const PLAN_ASK_GUIDANCE =
+  "Ask the user with request_user_input only when the answer would change the plan; batch your questions into one call; never ask what the conversation can answer.";
+
+/** True when the model may ask the user under this plan run (user interaction is wired). */
+export const planAskOn = (input: Pick<KernelInput, "posture" | "metaTools">): boolean =>
+  isPlanPosture(input) && input.metaTools?.userInteraction === true;
+
+/** Observation text for a call blocked by plan posture. */
+export function planPostureBlockMessage(toolName: string): string {
+  const offer = [...PLAN_POSTURE_TOOLS].join(", ");
   return `${PLAN_POSTURE_BLOCK_PREFIX}${toolName}" ${BLOCK_MARKER} — plan mode offers only ${offer}; blocked, not executed. Record the steps with todo and reply with the plan.]`;
 }
 
@@ -94,6 +112,39 @@ export function restrictSurfaceToPosture(surface: ResolvedToolSurface): Resolved
     if (!PLAN_POSTURE_TOOLS.has(ts.name)) reasons.set(ts.name, "hidden: withheld by plan posture");
   }
   return { ...surface, visible: surface.visible.filter(allowed), callable: surface.callable.filter(allowed), reasons };
+}
+
+/**
+ * The plan surface: the posture-restricted surface plus `request_user_input`
+ * when user interaction is wired. Otherwise this IS {@link restrictSurfaceToPosture}.
+ */
+export function planPostureSurface(
+  resolved: ResolvedToolSurface,
+  input: Pick<KernelInput, "posture" | "metaTools">,
+  askSchema: ToolSchema,
+): ResolvedToolSurface {
+  const base = restrictSurfaceToPosture(resolved);
+  if (!planAskOn(input)) return base;
+  const withAsk = (list: readonly ToolSchema[]): readonly ToolSchema[] => [
+    ...list.filter((t) => t.name !== askSchema.name),
+    askSchema,
+  ];
+  const reasons = new Map(base.reasons);
+  reasons.set(askSchema.name, "visible: plan posture may ask the user");
+  const universe = resolved.universe.some((u) => u.name === askSchema.name)
+    ? resolved.universe
+    : [...resolved.universe, askSchema];
+  return { universe, visible: withAsk(base.visible), callable: withAsk(base.callable), reasons };
+}
+
+/**
+ * The execute-side context line for findings recorded while planning; undefined
+ * when none. Rides the environment-notice channel (think.ts), rendered once.
+ */
+export function planFindingsLine(input: Pick<KernelInput, "posture" | "planFindings">): string | undefined {
+  const findings = input.planFindings ?? [];
+  if (isPlanPosture(input) || findings.length === 0) return undefined;
+  return `Findings from planning: ${findings.map((f) => `${f.tool}: ${f.summary}`).join("; ")}.`;
 }
 
 /**

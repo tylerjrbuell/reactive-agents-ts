@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 
 export type InstalledSkill = {
   readonly name: string;
@@ -254,7 +255,7 @@ export function skillScanPaths(
     ...(options.global === true
       ? [
           path.join(home, ".agents", "skills"),
-          path.join(home, ".reactive-agents", "skills"),
+          path.join(resolveReactiveAgentsHome(), "skills"),
         ]
       : []),
   ];

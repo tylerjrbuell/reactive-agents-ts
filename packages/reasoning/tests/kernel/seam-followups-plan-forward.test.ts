@@ -30,7 +30,6 @@ import { defaultReasoningConfig } from "../../src/types/config.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { reserveBudgetAnswerTurn } from "../../src/kernel/loop/budget-answer-turn.js";
-import { WRAP_UP_RESERVE_GUARD } from "../../src/kernel/loop/wrap-up-reserve.js";
 import { proposeBookkeepingRefund } from "../../src/kernel/loop/iterate-bookkeeping-refund-seam.js";
 import { applyFollowPlanGuidance } from "../../src/kernel/loop/iterate-follow-plan-seam.js";
 import { seedInitialAdvisory } from "../../src/kernel/state/checklist-seed.js";
@@ -150,44 +149,14 @@ describe("supplied plan: ReasoningService.execute -> strategy -> metadata.extens
   });
 });
 
-// ── 4. wrap-up reserve guard event ───────────────────────────────────────────
+// ── 4. kill switches ─────────────────────────────────────────────────────────
 
 const SEED = [
   { id: "1", title: "List the sites", status: "pending" as const, tool: "list_sites" },
   { id: "2", title: "Get the traffic", status: "pending" as const, tool: "get_traffic" },
 ];
-const evidence = [
-  makeStep("action", "list_sites({})", { toolCall: { id: "c1", name: "list_sites", arguments: {} } }),
-  makeStep("observation", "site-a", { toolCallId: "c1", observationResult: makeObservationResult("list_sites", true, "site-a") }),
-];
 const seededState = (over: Partial<KernelState> = {}): KernelState =>
   seedInitialAdvisory(makeKernelState({ status: "thinking", ...over } as never), { initialAdvisory: SEED });
-
-describe("wrap-up reserve fires a guard event under its own name", () => {
-  const saved = process.env.RA_WRAPUP_RESERVE;
-  afterEach(() => {
-    if (saved === undefined) delete process.env.RA_WRAPUP_RESERVE;
-    else process.env.RA_WRAPUP_RESERVE = saved;
-  });
-  it("GuardFiredEmitted carries guard 'wrap_up_reserve' (not 'budget_answer_turn')", async () => {
-    process.env.RA_WRAPUP_RESERVE = "1";
-    const input = makeKernelInput({ task: "Execute the plan.", initialAdvisory: SEED, harness: resolveHarnessConfig() });
-    const state = seededState({ iteration: 9, llmCalls: 9, steps: evidence, toolsUsed: new Set(["list_sites"]) } as never);
-    const guards: string[] = [];
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const bus = yield* EventBus;
-        yield* bus.on("GuardFiredEmitted", (e) => Effect.sync(() => { guards.push(e.guard); }));
-        yield* reserveBudgetAnswerTurn({ state, input, maxIterations: 10, taskId: "t" });
-      }).pipe(Effect.provide(EventBusLive)),
-    );
-    expect(WRAP_UP_RESERVE_GUARD).toBe("wrap_up_reserve");
-    expect(guards).toContain("wrap_up_reserve");
-    expect(guards).not.toContain("budget_answer_turn");
-  });
-});
-
-// ── 5. kill switches ─────────────────────────────────────────────────────────
 
 describe("auto-tick and bookkeeping refund kill switches (default on)", () => {
   const savedTick = process.env.RA_AUTO_TICK;

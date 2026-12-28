@@ -18,7 +18,6 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { hash, type DatabaseLike } from "@reactive-agents/runtime-shim";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pruneRunStoreDb, type DurableRetention, type PruneResult } from "./run-store-retention.js";
 import {
@@ -32,7 +31,7 @@ import {
 import { makeSessionEntryStore, type SessionEntryStore } from "./session-entry-store.js";
 import { openRunStoreDb } from "./run-store-schema.js";
 import { parseLoopStopSummary, stopKindOf, type LoopStopSummary, type RunStopSummary } from "../loop-stop-summary.js";
-import { isRunOrigin, type RunControlKind, type RunOrigin } from "@reactive-agents/core";
+import { isRunOrigin, resolveReactiveAgentsHome, type RunControlKind, type RunOrigin } from "@reactive-agents/core";
 import { parseToolPosture } from "../engine/execute-run-config.js";
 import type { ToolPosture } from "../chat/todo-seed.js";
 
@@ -51,11 +50,12 @@ const isRunControlKind = (value: string | null): value is RunControlKind =>
  *
  * Precedence: an explicit `home` argument wins over everything; else a non-empty
  * `REACTIVE_AGENTS_RUNS_DIR` replaces `<home>/.reactive-agents` as the base
- * directory (so tests and hosts can isolate durable stores); else `os.homedir()`.
- * The agent id segment is contained on every path.
+ * directory (so tests and hosts can isolate durable stores); else
+ * `resolveReactiveAgentsHome()` (`REACTIVE_AGENTS_HOME` > `HOME` > `USERPROFILE`
+ * > `os.homedir()`). The agent id segment is contained on every path.
  *
  * @param agentId - The agent id the runs belong to.
- * @param home - Explicit home directory; when given it beats the env override. Default: env override, then `os.homedir()`.
+ * @param home - Explicit home directory; when given it beats env overrides. Default: `REACTIVE_AGENTS_RUNS_DIR`, then `resolveReactiveAgentsHome()`.
  * @returns The absolute default directory for the agent's `runs.db`.
  *
  * @example
@@ -66,9 +66,11 @@ const isRunControlKind = (value: string | null): value is RunControlKind =>
 export const defaultDurableRunsDir = (agentId: string, home?: string): string => {
   const override = process.env["REACTIVE_AGENTS_RUNS_DIR"];
   const base =
-    home === undefined && override !== undefined && override !== ""
-      ? resolve(override)
-      : join(home ?? homedir(), ".reactive-agents");
+    home !== undefined
+      ? join(home, ".reactive-agents")
+      : override !== undefined && override !== ""
+        ? resolve(override)
+        : resolveReactiveAgentsHome();
   return join(base, safeAgentPathSegment(agentId));
 };
 

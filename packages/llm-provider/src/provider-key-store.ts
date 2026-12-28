@@ -25,9 +25,9 @@
  * never contains a key.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { Either } from "effect";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import {
   LOCK_TIMEOUT_MS,
   ProviderKeyStoreError,
@@ -61,20 +61,22 @@ const TAG_BYTES = 16;
 const SECRET_SHAPED_ID =
   /^(?:sk|pk|rk|gsk|xai|ghp|gho|ghs|github_pat|tvly|hf|r8|nvapi|AIza)[-_]?[A-Za-z0-9_-]{16,}|[A-Za-z0-9]{24,}/;
 
-/** `~/.reactive-agents/keys`, from `os.homedir()` at call time. */
-export function defaultProviderKeysDir(): string {
-  return join(homedir(), ".reactive-agents", "keys");
+/** `<reactive-agents-home>/keys`, resolved dynamically at call time via {@link resolveReactiveAgentsHome}. */
+export function defaultProviderKeysDir(
+  env?: Readonly<Record<string, string | undefined>>,
+): string {
+  return join(resolveReactiveAgentsHome(env), "keys");
 }
 
 /**
  * The directory a store built without `dir` uses: `REACTIVE_AGENTS_KEYS_DIR` when set and
- * non-blank, else {@link defaultProviderKeysDir}.
+ * non-blank, else {@link defaultProviderKeysDir} (which honors `REACTIVE_AGENTS_HOME`).
  */
 export function resolveProviderKeysDir(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
   const override = env[PROVIDER_KEYS_DIR_ENV]?.trim();
-  return override !== undefined && override.length > 0 ? override : defaultProviderKeysDir();
+  return override !== undefined && override.length > 0 ? override : defaultProviderKeysDir(env);
 }
 
 /** `••••` plus the last 4 characters (all bullets for keys shorter than 12). */

@@ -38,7 +38,6 @@ describe("KERNEL_TURN_OPERATIONS — the pass order", () => {
       "run-control-checkpoint",
       "iteration-start",
       "assess-pass-start",
-      "recall",
       "input-prefetch",
       "think",
       "grounding-redirect-trace",

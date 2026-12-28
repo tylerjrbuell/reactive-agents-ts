@@ -104,11 +104,7 @@ export interface ToolSchemaAllocation {
 export interface SchemaCost {
   readonly full: (ts: ToolSchema) => number;
   readonly compact: (ts: ToolSchema) => number;
-  /**
-   * An `index` tool's wire stub (native FC only; wire-parameter-schema.ts
-   * `INDEX_STUB_WIRE_PROFILE`). Recorded on the entry and billed in `spent`
-   * against the budget (rule 4). Absent: index lines cost no wire tokens.
-   */
+  /** Optional index wire cost; absent when index tools ship only as prompt lines (0 wire tokens). */
   readonly index?: (ts: ToolSchema) => number;
 }
 

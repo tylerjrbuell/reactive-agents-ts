@@ -80,7 +80,6 @@ const searchTool = {
   ],
 };
 
-const emptyCall = (id: string): TestTurn => ({ toolCalls: [{ id, name: "crypto-price", args: {} }] });
 const goodCall = (id: string): TestTurn => ({ toolCall: { id, name: "crypto-price", args: { coins: ["BTC"] } } });
 const sameSearch = (id: string): TestTurn => ({ toolCall: { id, name: "web-search", args: { query: "same" } } });
 
@@ -146,17 +145,26 @@ describe("model escalation wiring: option unset or healthy", () => {
 });
 
 describe("model escalation wiring: distress escalates and the receipt says so", () => {
-  it("(5) repeated empty-argument turns: the request model switches, the run completes, the receipt carries the fact", async () => {
+  it("(5) stalled turns: the request model switches, the run completes, the receipt carries the fact", async () => {
     const { result, wire, escalations } = await runAgent({
       escalation: { model: STRONG },
-      turns: [emptyCall("c1"), emptyCall("c2"), goodCall("c3"), { text: "FINAL ANSWER: BTC price fetched." }],
+      tool: searchTool,
+      turns: [
+        sameSearch("s1"),
+        sameSearch("s2"),
+        sameSearch("s3"),
+        { toolCall: { id: "s4", name: "web-search", args: { query: "btc price" } } },
+        { text: "FINAL ANSWER: BTC price fetched." },
+      ],
     });
-    expect(wire.slice(0, 2)).toEqual([LOCAL, LOCAL]);
-    expect(wire.slice(2).length).toBeGreaterThan(0);
-    expect(wire.slice(2).every((m) => m === STRONG)).toBe(true);
+    const switchIdx = wire.indexOf(STRONG);
+    expect(switchIdx).toBeGreaterThan(0);
+    expect(wire.slice(0, switchIdx).every((m) => m === LOCAL)).toBe(true);
+    expect(wire.slice(switchIdx).length).toBeGreaterThan(0);
+    expect(wire.slice(switchIdx).every((m) => m === STRONG)).toBe(true);
     expect(result.success).toBe(true);
     expect(escalations).toHaveLength(1);
-    expect(result.receipt?.modelEscalation).toMatchObject({ fromModel: LOCAL, toModel: STRONG, reason: "empty-args" });
+    expect(result.receipt?.modelEscalation).toMatchObject({ fromModel: LOCAL, toModel: STRONG, reason: "stall" });
     expect(result.receipt?.modelEscalation?.iteration).toBeGreaterThanOrEqual(1);
   }, 30000);
 
@@ -195,17 +203,27 @@ describe("model escalation wiring: distress escalates and the receipt says so", 
 });
 
 describe("model escalation wiring: bounds", () => {
-  const abort = (): TestTurn[] => [emptyCall("c1"), emptyCall("c2"), emptyCall("c3"), emptyCall("c4"), emptyCall("c5")];
+  const abort = (): TestTurn[] => [
+    sameSearch("c1"),
+    sameSearch("c2"),
+    sameSearch("c3"),
+    sameSearch("c4"),
+    sameSearch("c5"),
+    sameSearch("c6"),
+  ];
 
   it("(6) cap exhausted: one switch only, never back to the local model", async () => {
-    const { wire, escalations } = await runAgent({ escalation: { model: STRONG }, turns: abort() });
+    const { wire, escalations } = await runAgent({ escalation: { model: STRONG }, tool: searchTool, turns: abort() });
     expect(escalations).toHaveLength(1);
-    expect(wire.filter((m) => m === LOCAL)).toHaveLength(2);
-    expect(wire.slice(2).every((m) => m === STRONG)).toBe(true);
+    const switchIdx = wire.indexOf(STRONG);
+    expect(switchIdx).toBeGreaterThan(0);
+    expect(wire.slice(0, switchIdx).every((m) => m === LOCAL)).toBe(true);
+    expect(wire.slice(switchIdx).length).toBeGreaterThan(0);
+    expect(wire.slice(switchIdx).every((m) => m === STRONG)).toBe(true);
   }, 30000);
 
   it("(6) a target equal to the configured model never escalates", async () => {
-    const { result, wire, escalations } = await runAgent({ escalation: { model: LOCAL }, turns: abort() });
+    const { result, wire, escalations } = await runAgent({ escalation: { model: LOCAL }, tool: searchTool, turns: abort() });
     expect(escalations).toEqual([]);
     expect(wire.every((m) => m === LOCAL)).toBe(true);
     expect("modelEscalation" in (result.receipt ?? {})).toBe(false);
