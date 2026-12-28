@@ -33,6 +33,7 @@ import { deliveryConditions } from "../contract/declared-deliverables.js";
 import { blocksTerminal, type RequirementBasis } from "../contract/requirement-basis.js";
 import { unlandedActions } from "../contract/satisfiability.js";
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
+import { isExcusedUpstreamRequiredTool } from "./upstream-tool-fallback.js";
 
 /** One outstanding contract item and what entitles it to block. */
 export interface BasedItem {
@@ -73,6 +74,18 @@ export function classifyContractOutstanding(
   if (conditions.length > 0) {
     const { unmet } = verifyDelivery(conditions, { steps: state.steps, output, ledger: state.ledger });
     for (const c of unmet) {
+      if (
+        c.kind === "ToolCalled" &&
+        isExcusedUpstreamRequiredTool(c.tool, {
+          steps: state.steps,
+          ledger: state.ledger,
+          evidence: state.evidence,
+          runContract: state.meta.runContract,
+          taskContract: input.taskContract,
+        })
+      ) {
+        continue;
+      }
       // A derived side-effect condition is a verb-x-noun guess from prose; a
       // required-tool call is declared; the rest are literal anchors.
       const basis: RequirementBasis =

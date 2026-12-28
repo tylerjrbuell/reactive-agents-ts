@@ -9,10 +9,15 @@
  */
 import type { StatusTone } from "@reactive-agents/ui-core";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
-import { findWorkerForSubAgent, type BotWorkerRecord, type BotWorkerStatus } from "./bot-workers.js";
+import {
+  collapseContinuedWorkers,
+  findWorkerForSubAgent,
+  type BotWorkerRecord,
+  type BotWorkerStatus,
+} from "./bot-workers.js";
 import { formatWaitingWorkersLabel, type ActiveWorkerWait } from "./bot-worker-wakeup.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
-import type { ChatSubAgent } from "./sub-agent-view.js";
+import { collapseSubAgentLineage, type ChatSubAgent } from "./sub-agent-view.js";
 import type { BackgroundProcessWire } from "./stores/process-watcher.js";
 import type { PendingApprovalWire } from "./waiting-on-you.js";
 import type { LiveApproval } from "./chat-live-approval.js";
@@ -226,8 +231,8 @@ export function floatingRunningSummary(input: {
   readonly now?: number;
 }): FloatingRunningSummary {
   const now = input.now ?? Date.now();
-  const workers = input.workers ?? [];
-  const subAgents = input.subAgents ?? [];
+  const workers = collapseContinuedWorkers(input.workers ?? []);
+  const subAgents = collapseSubAgentLineage(input.subAgents ?? []);
   const activeWorkerWaits = input.activeWorkerWaits ?? [];
   const processes = input.processes ?? [];
   const pendingApprovals = input.pendingApprovals ?? [];
@@ -265,7 +270,13 @@ export function floatingRunningSummary(input: {
     const elapsedMs = active
       ? now - w.createdAt
       : Math.max(0, w.lastActiveAt - w.createdAt);
+    const attempts = Math.max(w.attempts ?? 1, sa?.attempts ?? 1);
     const baseSummary = liveStepSummaryForSubAgent(sa, w);
+    const withAttempts =
+      attempts > 1 ? `${baseSummary} · ${active ? `Attempt ${attempts}` : `${attempts} attempts`}` : baseSummary;
+    const tokensLabel = formatCompactTokens(
+      sa?.tokens !== undefined && sa.tokens > (w.tokensUsed ?? 0) ? sa.tokens : w.tokensUsed,
+    );
     agentRows.push({
       id: `worker:${w.id}`,
       kind: "worker",
@@ -274,7 +285,8 @@ export function floatingRunningSummary(input: {
       tone: isWaitingForParent && !active ? "attention" : toneForStatus(w.status),
       active,
       elapsedLabel: formatPopoverElapsed(elapsedMs),
-      summary: isWaitingForParent ? `${baseSummary} · Wakes parent on done` : baseSummary,
+      summary: isWaitingForParent ? `${withAttempts} · Wakes parent on done` : withAttempts,
+      ...(tokensLabel ? { tokensLabel } : {}),
       target: { kind: "worker", workerId: w.id },
     });
   }
@@ -291,6 +303,10 @@ export function floatingRunningSummary(input: {
         ? Math.max(0, (active ? now : (sa.endedAt ?? now)) - sa.startedAt)
         : 0;
     const tokensLabel = formatCompactTokens(sa.tokens);
+    const attempts = sa.attempts ?? 1;
+    const baseSummary = liveStepSummaryForSubAgent(sa);
+    const withAttempts =
+      attempts > 1 ? `${baseSummary} · ${active ? `Attempt ${attempts}` : `${attempts} attempts`}` : baseSummary;
     agentRows.push({
       id: `subagent:${sa.key}`,
       kind: "subagent",
@@ -299,7 +315,7 @@ export function floatingRunningSummary(input: {
       tone: needsApproval ? "attention" : toneForStatus(sa.status),
       active,
       elapsedLabel: formatPopoverElapsed(elapsedMs),
-      summary: needsApproval ? "Paused — waiting on you" : liveStepSummaryForSubAgent(sa),
+      summary: needsApproval ? "Paused — waiting on you" : withAttempts,
       ...(needsApproval ? { needsApproval: true } : {}),
       ...(tokensLabel ? { tokensLabel } : {}),
       target: { kind: "subagent", key: sa.key, name: sa.name },

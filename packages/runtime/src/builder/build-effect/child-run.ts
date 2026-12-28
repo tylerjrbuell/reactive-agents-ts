@@ -94,6 +94,8 @@ export interface ChildRunSpec<A, E, R> {
   readonly taskId: string;
   /** Unique per-spawn correlation id (e.g. `sub-<name>-<8 hex>`). */
   readonly correlationId?: string;
+  /** Optional logical sub-agent id to reuse in place on `continue` (defaults to `context.runId`). */
+  readonly registryId?: string;
   readonly context: RunContext;
   /** The child's work, already provided with its runtime. */
   readonly effect: Effect.Effect<A, E, R>;
@@ -116,15 +118,16 @@ export const startChildRun = <A, E, R>(
     const registry = yield* getRunSlot(childAgentsSlot);
     const parent = yield* getRunSlot(runControllerSlot);
     const { own, controller } = makeChildController(parent);
-    // The registry id IS the child's run id, so handle.child(id) correlates with run-tree events.
-    const { handle, release } = registry.register({ id: spec.context.runId, name: spec.name, task: spec.task, controller: own });
+    const logicalId = spec.registryId ?? spec.context.runId;
+    // The registry id IS the logical child id (`context.runId` on first spawn, reused in place on `continue`).
+    const { handle, release } = registry.register({ id: logicalId, name: spec.name, task: spec.task, controller: own });
     const bus = yield* Effect.serviceOption(EventBus);
     const eb: EbLike | null = bus._tag === "Some" ? (bus.value as EbLike) : null;
     if (eb !== null) {
       yield* eb.publish({
         _tag: "SubAgentSpawned",
         taskId: spec.taskId,
-        subAgentId: spec.context.runId,
+        subAgentId: logicalId,
         displayName: spec.name,
         taskPrompt: spec.task,
         ...(spec.context.parentRunId !== undefined ? { parentRunId: spec.context.parentRunId } : {}),
@@ -137,7 +140,7 @@ export const startChildRun = <A, E, R>(
     yield* publishRunControlEvents(own, eb, spec.taskId);
     const unbindSteering = yield* bindSteeringEvents(own, eb, spec.taskId);
     if (spec.continueRunner !== undefined) {
-      registry.registerContinuation(spec.context.runId, spec.continueRunner);
+      registry.registerContinuation(logicalId, spec.continueRunner);
     }
     // The child's own sub-agent registry: a background grandchild lives in the
     // child's run-lifetime scope, so it ends when the child does.
@@ -148,7 +151,7 @@ export const startChildRun = <A, E, R>(
       ended = true;
       const messages = own.captureMessagesSnapshot();
       if (messages !== undefined || spec.snapshotMeta !== undefined) {
-        registry.recordSnapshot(spec.context.runId, {
+        registry.recordSnapshot(logicalId, {
           ...spec.snapshotMeta,
           ...(messages !== undefined ? { messages } : {}),
         });

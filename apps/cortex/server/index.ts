@@ -410,6 +410,7 @@ export async function startCortexServer(
     ollamaEndpoint,
     memoryInspector,
     testMcpServer: mcpServerTester,
+    getConnectedMcpServerNames: () => chatSessionService.connectedMcpServerNames(),
     offerStore,
     ingest: delegationIngest,
     stopAgentProcess: (agentId) => runtime.gateway.stopProcess(agentId),

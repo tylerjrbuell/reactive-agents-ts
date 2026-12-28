@@ -27,6 +27,7 @@ import { describeUnmet } from "../capabilities/verify/post-conditions.js";
 import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
 import { deliveryConditions } from "../contract/declared-deliverables.js";
 import { deliverableEvidenceVerified, provenanceOf } from "./runner-helpers/deliverable-decision.js";
+import { isExcusedUpstreamRequiredTool } from "./upstream-tool-fallback.js";
 
 // `TerminateReason` lives in the dependency-free leaf `terminate-reason.ts`
 // (GH #184) so `runner-helpers/deliverable.ts` can import the type without the
@@ -150,7 +151,19 @@ function applyTerminalPostConditionGate(
     output: deliverableToContent(opts.deliverable),
     ledger: state.ledger,
   });
-  if (result.unmet.length === 0) return null; // state-grounded success — proceed
+  const effectiveUnmet = result.unmet.filter(
+    (c) =>
+      !(
+        c.kind === "ToolCalled" &&
+        isExcusedUpstreamRequiredTool(c.tool, {
+          steps: state.steps,
+          ledger: state.ledger,
+          evidence: state.evidence,
+          runContract: state.meta.runContract,
+        })
+      ),
+  );
+  if (effectiveUnmet.length === 0) return null; // state-grounded success — proceed
 
   // Unmet post-conditions at a forced/imperative termination: refuse success.
   // The run cannot honestly report a delivered success while a required
@@ -159,7 +172,7 @@ function applyTerminalPostConditionGate(
     status: "failed" as const,
     error:
       `Post-condition(s) unmet at termination (terminatedBy=${opts.reason}): ` +
-      describeUnmet(result.unmet),
+      describeUnmet(effectiveUnmet),
     meta: {
       ...state.meta,
       terminatedBy: opts.reason,

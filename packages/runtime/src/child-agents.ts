@@ -62,6 +62,93 @@ export interface ChildAgentHandle extends Omit<ChildAgentInfo, "status"> {
 /** How many finished children a registry remembers (oldest evicted first). */
 export const MAX_FINISHED_CHILDREN = 32;
 
+/** Maximum characters of prior conversation history included in a continuation prompt. */
+export const MAX_CONTINUATION_HISTORY_CHARS = 6_000;
+
+const CONTINUATION_PREFIX = "Continuing prior sub-agent task:";
+
+/**
+ * Strip repeated leading `"Continuing prior sub-agent task:"` prefixes and any
+ * previously appended continuation history/follow-up blocks to recover the root task.
+ */
+export const stripContinuationPrefixes = (task: string): string => {
+  let current = task.trim();
+  while (current.startsWith(CONTINUATION_PREFIX)) {
+    current = current.slice(CONTINUATION_PREFIX.length).trimStart();
+  }
+  const historyIdx = current.indexOf("\n\nPrior conversation history:\n");
+  if (historyIdx >= 0) current = current.slice(0, historyIdx).trimEnd();
+  const followUpIdx = current.indexOf("\n\nFollow-up request from parent:\n");
+  if (followUpIdx >= 0) current = current.slice(0, followUpIdx).trimEnd();
+  return current;
+};
+
+/** Strip `<style>`/`<script>` blocks and HTML tags, collapsing excess whitespace. */
+const stripHtmlNoise = (text: string): string =>
+  text
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+/** Format a bounded, prefix-deduplicated continuation task prompt for a child sub-agent. */
+export const formatContinuationTask = (
+  originalTask: string,
+  snapshot: ChildHistorySnapshot,
+  followUpMessage: string,
+): string => {
+  const rootTask = stripContinuationPrefixes(snapshot.originalTask ?? originalTask);
+  const rawLines: string[] = [];
+  if (snapshot.messages && snapshot.messages.length > 0) {
+    for (const m of snapshot.messages.slice(-16)) {
+      const role = typeof m["role"] === "string" ? m["role"] : "message";
+      const raw =
+        typeof m["content"] === "string"
+          ? m["content"]
+          : m["content"] !== undefined
+            ? JSON.stringify(m["content"])
+            : "";
+      const cleaned = stripHtmlNoise(raw);
+      if (cleaned.length > 0) {
+        rawLines.push(`[${role}]: ${cleaned.slice(0, 1_200)}`);
+      }
+    }
+  } else if (snapshot.resultSummary && snapshot.resultSummary.trim().length > 0) {
+    const cleaned = stripHtmlNoise(snapshot.resultSummary);
+    if (cleaned.length > 0) {
+      rawLines.push(`[previous-result]: ${cleaned.slice(0, 2_000)}`);
+    }
+  }
+
+  // Keep most recent lines within MAX_CONTINUATION_HISTORY_CHARS.
+  const boundedLines: string[] = [];
+  let totalChars = 0;
+  for (let i = rawLines.length - 1; i >= 0; i -= 1) {
+    const line = rawLines[i]!;
+    const sep = boundedLines.length > 0 ? 1 : 0;
+    if (totalChars + sep + line.length > MAX_CONTINUATION_HISTORY_CHARS) {
+      if (boundedLines.length === 0) {
+        boundedLines.unshift(line.slice(0, MAX_CONTINUATION_HISTORY_CHARS));
+      }
+      break;
+    }
+    boundedLines.unshift(line);
+    totalChars += sep + line.length;
+  }
+
+  const priorContext =
+    boundedLines.length > 0
+      ? `Prior conversation history:\n${boundedLines.join("\n")}\n\n`
+      : "";
+  return (
+    `${CONTINUATION_PREFIX} ${rootTask}\n\n` +
+    priorContext +
+    `Follow-up request from parent:\n${followUpMessage}`
+  );
+};
+
 /** Lightweight resumable history snapshot retained for a finished sub-agent. */
 export interface ChildHistorySnapshot {
   readonly messages?: readonly Readonly<Record<string, unknown>>[];
@@ -71,11 +158,12 @@ export interface ChildHistorySnapshot {
   readonly provider?: string;
   readonly resultSummary?: string;
   readonly continuedFrom?: string;
+  readonly originalTask?: string;
 }
 
 /** A finished child (foreground or background); `manage-agents` list, await, and continue read it back. */
 export interface FinishedChild {
-  /** The child's registry id (its RunContext `runId`). */
+  /** The child's registry id (its logical RunContext `runId`). */
   readonly id: string;
   readonly name: string;
   readonly task: string;
@@ -89,6 +177,14 @@ export interface FinishedChild {
   readonly snapshot?: ChildHistorySnapshot;
   /** Original child id when this entry was started by continuing an earlier finished child. */
   readonly continuedFrom?: string;
+  /** 1-based attempt number for in-place continuations. */
+  readonly attempt?: number;
+  /** Distinct RunContext `runId` of the latest attempt for trace correlation. */
+  readonly attemptRunId?: string;
+  /** Cumulative tokens used across all attempts of this logical sub-agent. */
+  readonly cumulativeTokensUsed?: number;
+  /** Cumulative steps completed across all attempts of this logical sub-agent. */
+  readonly cumulativeStepsCompleted?: number;
 }
 
 /** Outcome of {@link ChildAgents.continueChild}. */
@@ -220,6 +316,7 @@ const stoppedByRunEnd = (name: string): SubAgentResult => ({
 export const makeChildAgents = (): ChildAgents => {
   const live = new Map<string, ChildAgentHandle>();
   const store = new Map<string, FinishedChild>();
+  const priorAttempts = new Map<string, FinishedChild>();
   const snapshots = new Map<string, ChildHistorySnapshot>();
   const continuations = new Map<string, ChildContinuationRunner>();
   const waiting = new Map<string, Deferred.Deferred<FinishedChild>>();
@@ -269,18 +366,55 @@ export const makeChildAgents = (): ChildAgents => {
       if (child.snapshot !== undefined) recordSnapshot(child.id, child.snapshot);
       return;
     }
-    const mergedSnapshot =
-      child.snapshot !== undefined || snapshots.has(child.id)
-        ? { ...snapshots.get(child.id), ...child.snapshot, resultSummary: child.snapshot?.resultSummary ?? child.result.summary }
-        : { resultSummary: child.result.summary };
+    const prior = priorAttempts.get(child.id);
+    if (prior !== undefined) priorAttempts.delete(child.id);
+    const rootTask =
+      prior?.snapshot?.originalTask ??
+      child.snapshot?.originalTask ??
+      snapshots.get(child.id)?.originalTask ??
+      stripContinuationPrefixes(prior?.task ?? child.task);
+    const attempt = prior !== undefined ? (prior.attempt ?? 1) + 1 : (child.attempt ?? 1);
+    const cumulativeTokensUsed =
+      prior !== undefined
+        ? (prior.cumulativeTokensUsed ?? prior.result.tokensUsed ?? 0) + (child.result.tokensUsed ?? 0)
+        : (child.cumulativeTokensUsed ?? child.result.tokensUsed ?? 0);
+    const cumulativeStepsCompleted =
+      prior !== undefined
+        ? (prior.cumulativeStepsCompleted ?? prior.result.stepsCompleted ?? 0) + (child.result.stepsCompleted ?? 0)
+        : (child.cumulativeStepsCompleted ?? child.result.stepsCompleted ?? 0);
+    const accumulatedResult: SubAgentResult =
+      prior !== undefined
+        ? {
+            ...child.result,
+            tokensUsed: cumulativeTokensUsed,
+            stepsCompleted: cumulativeStepsCompleted,
+          }
+        : child.result;
+    const mergedSnapshot: ChildHistorySnapshot = {
+      ...snapshots.get(child.id),
+      ...child.snapshot,
+      originalTask: rootTask,
+      resultSummary: child.snapshot?.resultSummary ?? accumulatedResult.summary,
+    };
     snapshots.set(child.id, mergedSnapshot);
     evictOldest(snapshots);
-    const recorded: FinishedChild = { ...child, snapshot: mergedSnapshot };
+    const recorded: FinishedChild = {
+      ...child,
+      task: rootTask,
+      result: accumulatedResult,
+      startedAt: prior !== undefined ? prior.startedAt : child.startedAt,
+      snapshot: mergedSnapshot,
+      attempt,
+      cumulativeTokensUsed,
+      cumulativeStepsCompleted,
+      ...(prior !== undefined && child.continuedFrom === undefined ? { continuedFrom: prior.id } : {}),
+    };
     store.set(child.id, recorded);
     while (store.size > MAX_FINISHED_CHILDREN) {
       const oldest = store.keys().next();
       if (oldest.done === true) break;
       store.delete(oldest.value);
+      priorAttempts.delete(oldest.value);
       snapshots.delete(oldest.value);
       continuations.delete(oldest.value);
     }
@@ -457,11 +591,16 @@ export const makeChildAgents = (): ChildAgents => {
         return { finished, stillRunning, timedOut, ...(wokeBySteering ? { wokeBySteering: true } : {}) };
       }),
     register: ({ id, name, task, controller }) => {
+      const prevFinished = store.get(id);
+      if (prevFinished !== undefined) {
+        priorAttempts.set(id, prevFinished);
+        store.delete(id);
+      }
       const startedAt = Date.now();
       const handle: ChildAgentHandle = {
         id,
         name,
-        task,
+        task: prevFinished !== undefined ? prevFinished.task : stripContinuationPrefixes(task),
         startedAt,
         status: () => controller.status(),
         steer: (text) => controller.steer(text),

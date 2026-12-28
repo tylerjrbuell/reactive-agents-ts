@@ -55,6 +55,93 @@ describe("httpGetHandler body handling", () => {
     );
     expect(result.body).toBe("not actually json");
   });
+
+  it("strips multiline <style> and <script> blocks with attributes from text/html SSR pages", async () => {
+    const ssrHtml = [
+      "<!DOCTYPE html><html><head>",
+      '<style data-emotion="css 1a2b3c" media="screen">',
+      ":root { --palette-bg: #ffffff; --dls-liteimage-background-color: transparent;\n",
+      "  --linaria-theme-color-primary: #FF385C; }",
+      ".card_x1y2 { display: flex; background: var(--palette-bg); }",
+      "</style>",
+      '<script id="__NEXT_DATA__" type="application/json">',
+      '{"props":{"pageProps":{"secretCssVar":"--palette-bg","hydration":true}}}',
+      "</script>",
+      "</head><body>",
+      '<style type="text/css">\n.inline-banner { color: red; }\n</style>',
+      "<h1>Cozy Cabin in Asheville</h1>",
+      "<p>$185 per night &amp; free cancellation</p>",
+      '<script async src="/chunk.js">window.__BOOT = { x: 1 };</script>',
+      "<noscript>Please enable JavaScript</noscript>",
+      "<svg><path d='M0 0 L10 10'/><text>SVG_NOISE</text></svg>",
+      "</body></html>",
+    ].join("\n");
+
+    const result = await get(
+      () =>
+        new Response(ssrHtml, {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    );
+    expect(typeof result.body).toBe("string");
+    const body = result.body as string;
+    expect(body).toContain("Cozy Cabin in Asheville");
+    expect(body).toContain("$185 per night & free cancellation");
+    expect(body).not.toContain("--palette-bg");
+    expect(body).not.toContain("--dls-liteimage-background-color");
+    expect(body).not.toContain("--linaria-theme-color-primary");
+    expect(body).not.toContain(".card_x1y2");
+    expect(body).not.toContain(".inline-banner");
+    expect(body).not.toContain("__NEXT_DATA__");
+    expect(body).not.toContain("window.__BOOT");
+    expect(body).not.toContain("Please enable JavaScript");
+    expect(body).not.toContain("SVG_NOISE");
+    expect(body).not.toContain("<h1>");
+  });
+
+  it("strips unclosed trailing <style> or <script> blocks in truncated text/html responses", async () => {
+    const truncatedStyleHtml =
+      "<html><body><h1>Listing</h1><p>Oceanfront Villa - $240/night</p>" +
+      '<style data-ssr="1">:root { --huge-var: 1; --another-var: 2;';
+    const result = await get(
+      () =>
+        new Response(truncatedStyleHtml, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
+    );
+    const body = result.body as string;
+    expect(body).toContain("Listing");
+    expect(body).toContain("Oceanfront Villa - $240/night");
+    expect(body).not.toContain("--huge-var");
+    expect(body).not.toContain("--another-var");
+  });
+
+  it("strips <style> and <script> blocks from application/xhtml+xml responses", async () => {
+    const xhtml =
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><style>.a{--x:1}</style></head>' +
+      "<body><p>XHTML Content</p><script>alert(1)</script></body></html>";
+    const result = await get(
+      () =>
+        new Response(xhtml, {
+          status: 200,
+          headers: { "content-type": "application/xhtml+xml; charset=utf-8" },
+        }),
+    );
+    const body = result.body as string;
+    expect(body).toContain("XHTML Content");
+    expect(body).not.toContain("--x:1");
+    expect(body).not.toContain("alert(1)");
+  });
+
+  it("leaves <style> literals untouched in text/plain responses", async () => {
+    const plain = "Example CSS tag: <style>.a { --x: 1; }</style>";
+    const result = await get(
+      () => new Response(plain, { status: 200, headers: { "content-type": "text/plain" } }),
+    );
+    expect(result.body).toBe(plain);
+  });
 });
 
 describe("httpGetHandler DNS pinning (rebinding)", () => {

@@ -10,7 +10,7 @@
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
   import SubAgentSessionSheet from "$lib/components/chat/SubAgentSessionSheet.svelte";
   import { findWorkerForSubAgent, type BotWorkerRecord } from "$lib/bot-workers.js";
-  import { subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
+  import { collapseSubAgentLineage, subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import { clock } from "$lib/stores/clock.js";
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
   import {
@@ -125,10 +125,12 @@
     readonly openWorker: (workerId: string) => void;
   }
   const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
-  const allTurnSubAgents = $derived([
-    ...(turn.subAgents ?? []),
-    ...syntheticSubAgentsFromToolCalls(turn.toolCalls, turn.subAgents),
-  ]);
+  const allTurnSubAgents = $derived(
+    collapseSubAgentLineage([
+      ...(turn.subAgents ?? []),
+      ...syntheticSubAgentsFromToolCalls(turn.toolCalls, turn.subAgents),
+    ]),
+  );
   const pendingSubAgentNames = $derived(
     new Set($pendingApprovals.map((a) => a.subAgent).filter((s): s is string => Boolean(s))),
   );

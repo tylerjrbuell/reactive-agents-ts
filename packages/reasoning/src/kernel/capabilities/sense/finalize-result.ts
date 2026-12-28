@@ -64,6 +64,7 @@ import {
 import { isUserStopReason } from "../../loop/terminate-reason.js";
 import { emitStrategyTerminalDecision } from "./strategy-terminal-decision.js";
 import { looksLikeHarnessInternalText } from "../verify/harness-internal-text.js";
+import { filterEffectiveRequiredTools, isExcusedUpstreamRequiredTool } from "../../loop/upstream-tool-fallback.js";
 import type { KernelMeta } from "../../state/kernel-state.js";
 
 declare const Judged: unique symbol;
@@ -231,10 +232,13 @@ function contractCoverageEnvelope(
   meta: KernelMeta | undefined,
   ledger: RunLedger,
   output: string,
+  steps?: BuildParams["steps"],
+  taskContract?: TaskContract,
 ): CompletionEnvelope {
   const contract = meta?.runContract;
   if (!contract) return { completionStatus: "completed" };
   const assessment = meta?.assessment;
+  const evidence = toolEvidence(ledger);
   const outstandingSet = new Set<string>([
     ...(assessment?.requirements.outstanding ?? []),
     ...(assessment?.requirements.blocked ?? []),
@@ -249,6 +253,7 @@ function contractCoverageEnvelope(
       // (`conditionMetByLedger`) is authoritative there, so the cap intersects
       // with it rather than trusting the partition alone.
       if (conditionMetByLedger(r.spec.condition, ledger, output)) return false;
+      if (r.spec.condition.kind === "ToolCalled" && isExcusedUpstreamRequiredTool(r.spec.condition.tool, { steps, ledger, evidence, runContract: contract, taskContract })) return false;
       if (assessment !== undefined) return outstandingSet.has(r.id);
       return true;
     })
@@ -394,7 +399,9 @@ export function finalizeStrategyResult(
     const failed: string[] = [];
     let groundedOnRequired: boolean | undefined;
     if (requiredTools.length > 0) {
-      groundedOnRequired = hasSuccessfulRequiredToolCall(toolEvidence(params.runLedger), requiredTools);
+      const evidence = toolEvidence(params.runLedger);
+      const effectiveRequired = filterEffectiveRequiredTools(requiredTools, { steps: params.steps, ledger: params.runLedger, evidence, runContract: params.kernelMeta?.runContract, taskContract: envelope.policy.taskContract });
+      groundedOnRequired = hasSuccessfulRequiredToolCall(evidence, effectiveRequired);
       // `"off"` is an explicit opt-OUT, not "configured". Recording under it
       // was inert while the flip required `=== "block"`, but `failed` IS the
       // enforcement basis now — leaving it would put an opt-out one predicate
@@ -676,7 +683,7 @@ export function finalizeStrategyResult(
     );
     const decisionRefused = decisionEnvelope.outstandingCriteria !== undefined;
     const coverage = joinEnvelopes([
-      contractCoverageEnvelope(params.kernelMeta, params.runLedger, resolvedText),
+      contractCoverageEnvelope(params.kernelMeta, params.runLedger, resolvedText, params.steps, envelope.policy.taskContract),
       decisionEnvelope,
       strategyDecisionCoverage(strategyDecision),
       userStopped ? userStopEnvelope(stopReason) : { completionStatus: "completed" },

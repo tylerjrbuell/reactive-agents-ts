@@ -31,14 +31,12 @@ function addToolOrPrefix(target: Set<string>, raw: unknown): void {
   }
 }
 
-function extractLoadedPatternsFromJson(content: string, out: Set<string>): boolean {
-  const start = content.indexOf("{");
-  if (start < 0) return false;
-  try {
-    const parsed: unknown = JSON.parse(content.slice(start));
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
-    const obj = parsed as Record<string, unknown>;
-    if (obj.loaded !== true) return true; // parsed explicitly as not loaded
+function extractLoadedPatternsFromObject(
+  obj: Record<string, unknown>,
+  out: Set<string>,
+  depth: number,
+): boolean {
+  if (obj.loaded === true) {
     addServerPattern(out, obj.name);
     addServerPattern(out, obj.server);
     if (Array.isArray(obj.sampleTools)) {
@@ -53,6 +51,27 @@ function extractLoadedPatternsFromJson(content: string, out: Set<string>): boole
       }
     }
     return true;
+  }
+  if (obj.loaded === false) return true; // parsed explicitly as not loaded
+  if ("result" in obj && obj.result !== undefined && depth < 2) {
+    const inner = obj.result;
+    if (typeof inner === "string") {
+      return extractLoadedPatternsFromJson(inner, out, depth + 1);
+    }
+    if (typeof inner === "object" && inner !== null && !Array.isArray(inner)) {
+      return extractLoadedPatternsFromObject(inner as Record<string, unknown>, out, depth + 1);
+    }
+  }
+  return true;
+}
+
+function extractLoadedPatternsFromJson(content: string, out: Set<string>, depth = 0): boolean {
+  const start = content.indexOf("{");
+  if (start < 0) return false;
+  try {
+    const parsed: unknown = JSON.parse(content.slice(start));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
+    return extractLoadedPatternsFromObject(parsed as Record<string, unknown>, out, depth);
   } catch {
     return false;
   }

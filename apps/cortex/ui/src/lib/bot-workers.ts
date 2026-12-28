@@ -31,6 +31,9 @@ export interface BotWorkerRecord {
   readonly lastActiveAt: number;
   readonly parentRunId?: string | null;
   readonly subAgentId?: string | null;
+  readonly tokensUsed?: number;
+  readonly attempts?: number;
+  readonly continuedFrom?: string | null;
 }
 
 /** Payload sent to `POST /api/autonomics/:id/workers`. */
@@ -145,6 +148,63 @@ export function isWorkerActive(worker: BotWorkerRecord): boolean {
 /** Whether a worker can be archived/cleared without stopping first. */
 export function isWorkerClearable(worker: BotWorkerRecord): boolean {
   return worker.status !== "running";
+}
+
+/**
+ * Defensively collapse any `BotWorkerRecord` rows linked by `continuedFrom`
+ * (including transitive chains) into a single canonical worker row with
+ * cumulative tokens/cost/attempts and the latest attempt's status.
+ */
+export function collapseContinuedWorkers(
+  workers: readonly BotWorkerRecord[],
+): readonly BotWorkerRecord[] {
+  if (workers.length <= 1) return workers;
+  const chronological = [...workers].sort((a, b) => a.createdAt - b.createdAt);
+  const byCanonicalId = new Map<string, BotWorkerRecord>();
+  const refToCanonical = new Map<string, string>();
+
+  const registerRefs = (w: BotWorkerRecord, canonicalId: string): void => {
+    refToCanonical.set(w.id, canonicalId);
+    if (w.subAgentId) refToCanonical.set(w.subAgentId, canonicalId);
+  };
+
+  for (const w of chronological) {
+    const parentRef = w.continuedFrom?.trim();
+    const existingCanonical =
+      (parentRef ? refToCanonical.get(parentRef) : undefined) ??
+      (w.subAgentId ? refToCanonical.get(w.subAgentId) : undefined) ??
+      refToCanonical.get(w.id);
+
+    if (!existingCanonical) {
+      byCanonicalId.set(w.id, w);
+      registerRefs(w, w.id);
+      continue;
+    }
+
+    const prev = byCanonicalId.get(existingCanonical)!;
+    const mergedTokens = (prev.tokensUsed ?? 0) + (w.tokensUsed ?? 0);
+    const mergedAttempts = (prev.attempts ?? 1) + (w.attempts ?? 1);
+    const mergedCost = prev.costUsd + w.costUsd;
+    const useIncomingStatus =
+      w.status === "running" ||
+      (prev.status !== "running" && w.lastActiveAt >= prev.lastActiveAt);
+
+    const merged: BotWorkerRecord = {
+      ...prev,
+      status: useIncomingStatus ? w.status : prev.status,
+      lastActiveAt: Math.max(prev.lastActiveAt, w.lastActiveAt),
+      costUsd: mergedCost,
+      ...(mergedTokens > 0 ? { tokensUsed: mergedTokens } : {}),
+      ...(mergedAttempts > 1 ? { attempts: mergedAttempts } : {}),
+      ...(prev.continuedFrom || w.continuedFrom
+        ? { continuedFrom: prev.continuedFrom ?? w.continuedFrom }
+        : {}),
+    };
+    byCanonicalId.set(existingCanonical, merged);
+    registerRefs(w, existingCanonical);
+  }
+
+  return [...byCanonicalId.values()];
 }
 
 /**

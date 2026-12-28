@@ -589,6 +589,11 @@ export class ChatSessionService {
     );
   }
 
+  /** Return currently connected MCP server names across active chat sessions. */
+  connectedMcpServerNames(): ReadonlySet<string> {
+    return this.mcpLazy.connectedServerNames(this.db);
+  }
+
   /** Stop the session's streamed turn as the user. `false` when no turn is in flight. */
   stopTurn(sessionId: string, kind?: "pause" | "stop"): boolean {
     return this.turnStops.stop(sessionId, kind);
@@ -658,7 +663,7 @@ export class ChatSessionService {
       new Set([...liveMcp.mounted, ...explicitIds]),
       (eff) => agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
     );
-    for (const name of lazyRegistered) liveMcp.connectedNames.add(name);
+    const lazyRegisteredNames = new Set(lazyRegistered);
     // A pure read: the baseline advances only when a turn settles (`persistTurn`).
     const readEnv = () =>
       chatEnvironmentSnapshot(built, {
@@ -699,9 +704,11 @@ export class ChatSessionService {
       unLive();
       ingest?.detach();
       unRecorders();
-      if (liveMcp.connectedNames.size > 0) {
-        const names = [...liveMcp.connectedNames];
+      const disconnectNames = new Set([...liveMcp.connectedNames, ...lazyRegisteredNames]);
+      if (disconnectNames.size > 0) {
+        const names = [...disconnectNames];
         liveMcp.connectedNames.clear();
+        lazyRegisteredNames.clear();
         void agent.runtime.runPromise(
           Effect.flatMap(ToolService, (ts) =>
             Effect.forEach(names, (name) =>
