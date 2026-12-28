@@ -94,7 +94,7 @@ describe("iteration-30 read-back — iter-3 fact resolvable at iter 30 via the O
     const hint = input.store.summarize(FACT_REF);
     expect(isRecallableRef(FACT_REF)).toBe(true);
     expect(SURFACED_RECALL_REF.test(hint)).toBe(true);
-    expect(hint).toContain(`recall("${FACT_REF}"`);
+    expect(hint).toContain(`recall({"key": "${FACT_REF}"`);
   });
 
   it("project() emits a recall-resolvable pointer for the iter-3 fact, and it resolves", () => {
@@ -104,14 +104,14 @@ describe("iteration-30 read-back — iter-3 fact resolvable at iter 30 via the O
     // The projector rendered the iter-3 result as a preview+ref carrying a
     // recall pointer to FACT_REF (the big result overflows → preview+ref path).
     const carriers = request.messages.filter(
-      (m) => typeof m.content === "string" && m.content.includes(`recall("${FACT_REF}"`),
+      (m) => typeof m.content === "string" && m.content.includes(`recall({"key": "${FACT_REF}"`),
     );
     expect(carriers.length).toBeGreaterThan(0);
 
     // Every recall ref the projector emitted for this fact resolves in the store
     // (no dead pointer) — the round-trip that was structurally dead pre-C3.
     for (const m of carriers) {
-      const refs = [...(m.content as string).matchAll(/recall\("([^"]+)"/g)].map((x) => x[1]!);
+      const refs = [...(m.content as string).matchAll(/recall\((?:\{"key"\s*:\s*)?"([^"]+)"/g)].map((x) => x[1]!);
       for (const ref of refs) {
         if (ref === FACT_REF) expect(input.store.get(ref)).toBeDefined();
       }

@@ -75,7 +75,7 @@ describe("compaction keeps a digest of every dropped tool result", () => {
       const line = text(stub!).split("\n").find((l) => l.includes(`${coin} technical outlook`));
       expect(line).toBeDefined();
       expect(line!.length).toBeLessThan(400);
-      expect(line).toContain(`recall("_tool_result_${i + 1}", full: true)`);
+      expect(line).toContain(`recall({"key": "_tool_result_${i + 1}", "full": true})`);
     }
   });
 

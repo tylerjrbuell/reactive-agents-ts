@@ -135,7 +135,7 @@ describe("Recall tool auto-registration", () => {
     expect(payload.cappedAt).toBe(50);
   }, 15000);
 
-  it("falls back to the 20_000-char default cap when recallConfig is not set", async () => {
+  it("falls back to the 16_000-char default cap when recallConfig is not set", async () => {
     const program = Effect.gen(function* () {
       yield* resolveExecutableToolCapabilities({
         availableToolSchemas: [],
@@ -159,6 +159,6 @@ describe("Recall tool auto-registration", () => {
     const result = await Effect.runPromise(program.pipe(Effect.provide(fullLayer)));
     const payload = (result as any).result;
     expect(payload.truncated).toBe(true);
-    expect(payload.content.length).toBe(20_000);
+    expect(payload.content.length).toBe(16_000);
   }, 15000);
 });

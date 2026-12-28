@@ -22,7 +22,12 @@
  * `content` field when the result is a whole-value read (a `mode` section
  * record is left as is). Pure: no I/O beyond `resolveScratchpadValue`.
  */
-import { resolveScratchpadValue } from "@reactive-agents/tools";
+import {
+  DEFAULT_RECALL_FULL_RETURN_CAP_CHARS,
+  RECALL_REF_PATTERN,
+  healRecallArgs,
+  resolveScratchpadValue,
+} from "@reactive-agents/tools";
 
 /** Rough chars-per-token ratio used to turn a token window into a char budget. */
 const CHARS_PER_TOKEN = 4;
@@ -30,32 +35,56 @@ const CHARS_PER_TOKEN = 4;
 const RESERVED_WINDOW_SHARE = 0.25;
 /** Window assumed when the profile carries none (matches the tier profiles' 32K floor). */
 const DEFAULT_WINDOW_TOKENS = 32_768;
+/** Hard per-read chunk ceiling (matches recall tool's fullReturnCapChars). */
+export const MAX_RECALL_CHUNK_CHARS = DEFAULT_RECALL_FULL_RETURN_CAP_CHARS;
+/** Maximum share of remaining context a single recall chunk may consume. */
+export const RECALL_HEADROOM_SHARE = 0.5;
 /**
  * Smallest section a read returns when almost nothing fits, so a read always
  * makes progress. The header still states the true fit.
  */
 export const MIN_RECALL_SECTION_CHARS = 1000;
 
-/** A full (or sectioned) recall read: `recall(key, full: true[, start: N])`. */
+/** A full (or sectioned) recall read: `recall({"key": ..., "full": true[, "start": N, "maxChars": M]})`. */
 export interface RecallReadRequest {
   readonly key: string;
   readonly start: number;
+  readonly maxChars?: number;
 }
 
 /**
- * The read request when `args` is a full or sectioned recall READ (a key, no
- * `content` to write, no in-entry `query`), else undefined. Pure.
+ * The read request when `args` is a full or sectioned recall READ (a key or
+ * healed alias/content-as-key with read flags, no in-entry `query` or
+ * line/array slicing), else undefined. Pure.
  */
-export function recallReadRequest(args: unknown): RecallReadRequest | undefined {
+export function recallReadRequest(
+  args: unknown,
+  scratchpad?: ReadonlyMap<string, string>,
+): RecallReadRequest | undefined {
   if (typeof args !== "object" || args === null) return undefined;
-  const a = args as Record<string, unknown>;
-  if (typeof a.key !== "string" || a.key.length === 0) return undefined;
-  if (a.content !== undefined && a.content !== null) return undefined;
+  const a = healRecallArgs(args as Record<string, unknown>);
   if (typeof a.query === "string" && a.query.length > 0) return undefined;
+  if (a.lineStart !== undefined || a.arrayStart !== undefined) return undefined;
   const start = typeof a.start === "number" && Number.isFinite(a.start) ? Math.max(0, Math.floor(a.start)) : undefined;
+  const maxChars =
+    typeof a.maxChars === "number" && Number.isFinite(a.maxChars) && a.maxChars > 0
+      ? Math.floor(a.maxChars)
+      : undefined;
   const full = a.full === true || a.full === "true";
-  if (!full && start === undefined) return undefined;
-  return { key: a.key, start: start ?? 0 };
+  const hasReadFlag = full || start !== undefined || maxChars !== undefined;
+  if (!hasReadFlag) return undefined;
+
+  if (typeof a.key === "string" && a.key.length > 0) {
+    return { key: a.key, start: start ?? 0, ...(maxChars !== undefined ? { maxChars } : {}) };
+  }
+  if (
+    typeof a.content === "string" &&
+    a.content.length > 0 &&
+    (scratchpad?.has(a.content) || RECALL_REF_PATTERN.test(a.content))
+  ) {
+    return { key: a.content, start: start ?? 0, ...(maxChars !== undefined ? { maxChars } : {}) };
+  }
+  return undefined;
 }
 
 /**
@@ -119,7 +148,7 @@ export function shapeRecallRead(args: {
   /** Characters the conversation already holds ({@link conversationChars}). */
   readonly usedChars?: number;
 }): string | undefined {
-  const request = recallReadRequest(args.toolArgs);
+  const request = recallReadRequest(args.toolArgs, args.scratchpad);
   if (request === undefined) return undefined;
   const text = readSource(request.key, args.toolResult, args.scratchpad);
   if (text === undefined) return undefined;
@@ -130,15 +159,17 @@ export function shapeRecallRead(args: {
   }
   const rest = total - start;
   const fits = remainingContextChars(args.windowTokens, args.usedChars ?? 0);
-  // The minimum section can reach the end on its own: that is the rest, in full.
-  if (rest <= Math.max(fits, MIN_RECALL_SECTION_CHARS)) {
+  const headroomBudget = Math.max(MIN_RECALL_SECTION_CHARS, Math.floor(fits * RECALL_HEADROOM_SHARE));
+  const cap = Math.min(MAX_RECALL_CHUNK_CHARS, headroomBudget, request.maxChars ?? MAX_RECALL_CHUNK_CHARS);
+  if (rest <= cap) {
     const range = start === 0 ? `full content, ${total} chars` : `chars ${start}-${total} of ${total} (the rest of it)`;
     return `[recall "${key}": ${range}]\n${text.slice(start)}`;
   }
-  const end = start + Math.max(fits, MIN_RECALL_SECTION_CHARS);
+  const end = start + cap;
   return (
-    `[recall "${key}": ${total} chars; about ${fits} chars fit in the remaining context, ` +
-    `so this is chars ${start}-${end} of ${total}. Read the next section with ` +
-    `recall("${key}", full: true, start: ${end}).]\n${text.slice(start, end)}`
+    `[recall "${key}": ${total} chars; showing chars ${start}-${end} of ${total} ` +
+    `(${fits} chars fit in remaining context; capped at ${cap} to preserve headroom). ` +
+    `Next chunk: recall({"key": "${key}", "start": ${end}, "maxChars": ${cap}}) ` +
+    `or search with recall({"key": "${key}", "query": "<keywords>"}).]\n${text.slice(start, end)}`
   );
 }

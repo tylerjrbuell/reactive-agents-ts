@@ -715,6 +715,10 @@ export type { ResolveThenRetrieveOptions } from "./research/resolve-then-retriev
 
 // ─── Conductor's Suite Tools ───
 export {
+  DEFAULT_RECALL_FULL_RETURN_CAP_CHARS,
+  RECALL_KEY_ALIASES,
+  RECALL_REF_PATTERN,
+  healRecallArgs,
   recallTool,
   makeRecallHandler,
   type RecallConfig,

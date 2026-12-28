@@ -138,12 +138,12 @@ import { recallKeyVisibleInWindow } from "../../src/kernel/capabilities/reason/t
 describe("H2 — recall read-hint on scratchpad-backed refs", () => {
   const big = Array.from({ length: 400 }, (_, i) => ({ sha: `sha${i}`, msg: `commit message ${i}` }));
 
-  it("putWithRef (scratchpad key): summarize + preview advertise recall(\"<ref>\"", () => {
+  it("putWithRef (scratchpad key): summarize + preview advertise strict-JSON recall hint", () => {
     const s = new ResultStore();
     s.putWithRef("_tool_result_3", "github/list_commits", big);
-    expect(s.summarize("_tool_result_3")).toContain('recall("_tool_result_3"');
+    expect(s.summarize("_tool_result_3")).toContain('recall({"key": "_tool_result_3"');
     const p = s.preview("_tool_result_3", 500);
-    expect(p).toContain('recall("_tool_result_3"');
+    expect(p).toContain('recall({"key": "_tool_result_3"');
   });
 
   it("put (minted res_ ref): NO recall hint — recall cannot resolve it", () => {

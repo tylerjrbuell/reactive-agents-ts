@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach } from "bun:test";
 import { Effect, Ref } from "effect";
-import { makeRecallHandler, recallTool } from "../src/skills/recall.js";
+import {
+  DEFAULT_RECALL_FULL_RETURN_CAP_CHARS,
+  RECALL_KEY_ALIASES,
+  RECALL_REF_PATTERN,
+  healRecallArgs,
+  makeRecallHandler,
+  recallTool,
+} from "../src/skills/recall.js";
 import { validateToolInput } from "../src/validation/input-validator.js";
 
 let storeRef: Ref.Ref<Map<string, string>>;
@@ -301,14 +308,17 @@ describe("recall read mode", () => {
   // 2026-09-03: recall(full: true) was uncapped — a stored http-get result
   // measured live at 731K tokens for one fetched page rode out in a single
   // tool response, able to blow the model's context window in one call.
-  it("caps full: true at fullReturnCapChars (default 20_000), with an actionable hint", async () => {
+  it("caps full: true at fullReturnCapChars (default 16_000), with strict JSON pagination and query hints", async () => {
     const huge = "x".repeat(30_000);
     await Effect.runPromise(handler({ key: "huge", content: huge }));
     const result = await Effect.runPromise(handler({ key: "huge", full: true })) as any;
+    expect(DEFAULT_RECALL_FULL_RETURN_CAP_CHARS).toBe(16_000);
     expect(result.truncated).toBe(true);
-    expect(result.content.length).toBe(20_000);
-    expect(result.cappedAt).toBe(20_000);
-    expect(result.hint).toContain("recall(\"huge\"");
+    expect(result.content.length).toBe(16_000);
+    expect(result.cappedAt).toBe(16_000);
+    expect(result.hint).toContain('recall({"key": "huge", "start": 16000, "maxChars": 16000})');
+    expect(result.hint).toContain('recall({"key": "huge", "query": "<keywords>"})');
+    expect(result.hint).not.toContain('recall("huge"');
   });
 
   it("honors a custom fullReturnCapChars from config", async () => {
@@ -333,7 +343,9 @@ describe("recall read mode", () => {
 describe("recall list mode", () => {
   it("returns all entries with metadata", async () => {
     await Effect.runPromise(handler({ key: "a", content: "hello" }));
-    await Effect.runPromise(handler({ key: "_tool_result_1", content: "auto result" }));
+    await Effect.runPromise(
+      Ref.update(storeRef, (m) => new Map(m).set("_tool_result_1", "auto result")),
+    );
     const result = await Effect.runPromise(handler({})) as any;
     expect(result.totalEntries).toBe(2);
     const aEntry = result.entries.find((e: any) => e.key === "a");
@@ -563,5 +575,320 @@ describe("recall segmented retrieval", () => {
     expect(result.items[3].id).toBe(8);
     expect(result.totalItems).toBe(30);
     expect(result.nextArrayStart).toBe(9);
+  });
+});
+
+describe("recall key alias healing", () => {
+  const validateThenRun = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated)),
+    ) as Promise<any>;
+  const validateThenFail = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flip(Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated))),
+    ) as Promise<{ _tag: string; message: string }>;
+
+  beforeEach(() =>
+    Effect.runSync(
+      Ref.set(storeRef, new Map([["_tool_result_1", "alpha beta gamma"], ["res_deadbeef", "hex stored payload"]])),
+    ),
+  );
+
+  it("keeps recallTool.parameters at exactly 10 parameters (no alias params advertised)", () => {
+    expect(recallTool.parameters.length).toBe(10);
+    for (const alias of RECALL_KEY_ALIASES) {
+      expect(recallTool.parameters.some((p) => p.name === alias)).toBe(false);
+    }
+  });
+
+  it("heals all 6 closed key aliases through validateToolInput + handler (with and without other params)", async () => {
+    expect(RECALL_KEY_ALIASES).toEqual(["result_ref", "ref", "id", "name", "entry", "entry_key"]);
+    for (const alias of RECALL_KEY_ALIASES) {
+      const withFull = await validateThenRun({ [alias]: "_tool_result_1", full: true });
+      expect(withFull.key).toBe("_tool_result_1");
+      expect(withFull.content).toBe("alpha beta gamma");
+
+      const alone = await validateThenRun({ [alias]: "_tool_result_1" });
+      expect(alone.key).toBe("_tool_result_1");
+      expect(alone.content).toBe("alpha beta gamma");
+    }
+  });
+
+  it("heals all 6 closed key aliases in direct handler calls bypassing validateToolInput", async () => {
+    for (const alias of RECALL_KEY_ALIASES) {
+      const res = (await Effect.runPromise(handler({ [alias]: "res_deadbeef", full: true }))) as any;
+      expect(res.key).toBe("res_deadbeef");
+      expect(res.content).toBe("hex stored payload");
+    }
+  });
+
+  it("canonical key wins over alias and healRecallArgs does not mutate input", () => {
+    const raw: Record<string, unknown> = { result_ref: "_tool_result_1", full: true };
+    const healed = healRecallArgs(raw);
+    expect(healed).toEqual({ key: "_tool_result_1", full: true });
+    expect("result_ref" in healed).toBe(false);
+    expect(raw).toEqual({ result_ref: "_tool_result_1", full: true });
+
+    const both = healRecallArgs({ key: "res_deadbeef", result_ref: "_tool_result_1" });
+    expect(both.key).toBe("res_deadbeef");
+  });
+
+  it("rejects non-alias unknown keys like _tool_result_6 or bogus_key", async () => {
+    const e1 = await validateThenFail({ _tool_result_6: "full: true" });
+    expect(e1._tag).toBe("ToolValidationError");
+    const e2 = await validateThenFail({ bogus_key: "_tool_result_1" });
+    expect(e2._tag).toBe("ToolValidationError");
+  });
+});
+
+describe("recall content-as-key healing vs malformed write error", () => {
+  const validateThenRun = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated)),
+    ) as Promise<any>;
+  const validateThenFail = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flip(Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated))),
+    ) as Promise<{ _tag: string; message: string }>;
+
+  beforeEach(() =>
+    Effect.runSync(
+      Ref.set(
+        storeRef,
+        new Map([
+          ["_tool_result_3", "line0\nline1 match\nline2"],
+          ["res_01ab23cd", JSON.stringify(["a", "b", "c"])],
+          ["my-saved-note", "0123456789abcdefghij"],
+        ]),
+      ),
+    ),
+  );
+
+  it("heals content-as-key to READ when key is omitted, read flags are present, and content is a stored key or ref", async () => {
+    const byFull = await validateThenRun({ content: "_tool_result_3", full: true });
+    expect(byFull.key).toBe("_tool_result_3");
+    expect(byFull.content).toBe("line0\nline1 match\nline2");
+
+    const byQuery = await validateThenRun({ content: "_tool_result_3", query: "match" });
+    expect(byQuery.mode).toBe("in-entry-search");
+    expect(byQuery.key).toBe("_tool_result_3");
+    expect(byQuery.totalMatches).toBe(1);
+
+    const byStoredName = await validateThenRun({ content: "my-saved-note", start: 5, maxChars: 5 });
+    expect(byStoredName.mode).toBe("chars");
+    expect(byStoredName.content).toBe("56789");
+
+    const byArray = await validateThenRun({ content: "res_01ab23cd", arrayStart: 1, arrayCount: 2 });
+    expect(byArray.mode).toBe("array");
+    expect(byArray.items).toEqual(["b", "c"]);
+
+    // Matches RECALL_REF_PATTERN even when not yet in store -> clean found: false rather than write error.
+    expect(RECALL_REF_PATTERN.test("_tool_result_99")).toBe(true);
+    expect(RECALL_REF_PATTERN.test("res_cafe0123")).toBe(true);
+    expect(RECALL_REF_PATTERN.test("plain-text")).toBe(false);
+    const missingRef = await validateThenRun({ content: "res_cafe0123", full: true });
+    expect(missingRef).toEqual({ found: false, key: "res_cafe0123" });
+  });
+
+  it("preserves valid-JSON write error when content is sent without read flags or does not match a stored key/ref", async () => {
+    const noReadFlag = await validateThenFail({ content: "_tool_result_3" });
+    expect(noReadFlag._tag).toBe("ToolExecutionError");
+    expect(noReadFlag.message).toContain('recall({"key": "<name>", "content": "<text>"})');
+
+    const arbitraryWithFull = await validateThenFail({ content: "unsaved draft notes", full: true });
+    expect(arbitraryWithFull._tag).toBe("ToolExecutionError");
+    expect(arbitraryWithFull.message).toContain('recall({"key": "<name>", "content": "<text>"})');
+  });
+});
+
+describe("recall bounded caps and strict JSON pagination hints", () => {
+  const extractRecallJsonArgs = (hint: string): Array<Record<string, unknown>> => {
+    const matches = [...hint.matchAll(/recall\((\{[^)]+\})\)/g)];
+    return matches.map((m) => JSON.parse(m[1]!) as Record<string, unknown>);
+  };
+
+  it("caps start + maxChars reads at DEFAULT_RECALL_FULL_RETURN_CAP_CHARS (16000) and emits valid JSON hints", async () => {
+    const huge = "a".repeat(40_000);
+    await Effect.runPromise(handler({ key: "big_doc", content: huge }));
+
+    const result = (await Effect.runPromise(
+      handler({ key: "big_doc", start: 0, maxChars: 140_000 }),
+    )) as any;
+
+    expect(result.mode).toBe("chars");
+    expect(result.content.length).toBe(16_000);
+    expect(result.maxChars).toBe(16_000);
+    expect(result.nextStart).toBe(16_000);
+    expect(result.hasMore).toBe(true);
+    expect(typeof result.hint).toBe("string");
+
+    const parsedCalls = extractRecallJsonArgs(result.hint);
+    expect(parsedCalls).toContainEqual({ key: "big_doc", start: 16_000, maxChars: 16_000 });
+    expect(parsedCalls).toContainEqual({ key: "big_doc", query: "<keywords>" });
+  });
+
+  it("omits pagination hint in start + maxChars mode when hasMore is false", async () => {
+    await Effect.runPromise(handler({ key: "short_doc", content: "hello world" }));
+    const result = (await Effect.runPromise(
+      handler({ key: "short_doc", start: 0, maxChars: 100 }),
+    )) as any;
+    expect(result.hasMore).toBe(false);
+    expect(result.hint).toBeUndefined();
+  });
+
+  it("honors custom fullReturnCapChars in start + maxChars mode", async () => {
+    const capped = makeRecallHandler(storeRef, { fullReturnCapChars: 250 });
+    await Effect.runPromise(capped({ key: "blob", content: "z".repeat(1000) }));
+    const result = (await Effect.runPromise(
+      capped({ key: "blob", start: 100, maxChars: 9999 }),
+    )) as any;
+    expect(result.content.length).toBe(250);
+    expect(result.nextStart).toBe(350);
+    expect(result.hasMore).toBe(true);
+    const parsedCalls = extractRecallJsonArgs(result.hint);
+    expect(parsedCalls).toContainEqual({ key: "blob", start: 350, maxChars: 250 });
+  });
+
+  it("emits parseable strict JSON calls in full: true cap hint", async () => {
+    await Effect.runPromise(handler({ key: "giant", content: "q".repeat(25_000) }));
+    const result = (await Effect.runPromise(handler({ key: "giant", full: true }))) as any;
+    const parsedCalls = extractRecallJsonArgs(result.hint);
+    expect(parsedCalls).toContainEqual({ key: "giant", start: 16_000, maxChars: 16_000 });
+    expect(parsedCalls).toContainEqual({ key: "giant", query: "<keywords>" });
+  });
+});
+
+describe("recall res_<hex> direct and tokenized query reads", () => {
+  const validateThenRun = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated)),
+    ) as Promise<any>;
+
+  beforeEach(() =>
+    Effect.runSync(
+      Ref.set(
+        storeRef,
+        new Map([
+          [
+            "res_a1b2c3d4",
+            [
+              "Report Header: Quarterly Metrics",
+              "Region: us-west-2",
+              "Latency p99 dropped to 42ms after cache tuning",
+              "Throughput reached 12000 req/s",
+            ].join("\n"),
+          ],
+        ]),
+      ),
+    ),
+  );
+
+  it("reads res_<hex> directly by key and via result_ref alias", async () => {
+    const direct = await validateThenRun({ key: "res_a1b2c3d4", full: true });
+    expect(direct.key).toBe("res_a1b2c3d4");
+    expect(direct.content).toContain("Latency p99 dropped to 42ms");
+
+    const viaAlias = await validateThenRun({ result_ref: "res_a1b2c3d4", start: 0, maxChars: 32 });
+    expect(viaAlias.mode).toBe("chars");
+    expect(viaAlias.content).toBe("Report Header: Quarterly Metrics");
+  });
+
+  it("supports tokenized in-entry query and cross-entry query on res_<hex> entries", async () => {
+    const inEntry = await validateThenRun({ key: "res_a1b2c3d4", query: "latency cache 42ms" });
+    expect(inEntry.found).toBe(true);
+    expect(inEntry.mode).toBe("in-entry-search");
+    expect(inEntry.totalMatches).toBe(1);
+    expect(inEntry.matches[0].lineNumber).toBe(2);
+
+    const crossEntry = await validateThenRun({ query: "Throughput 12000" });
+    expect(crossEntry.totalMatches).toBe(1);
+    expect(crossEntry.matches[0].key).toBe("res_a1b2c3d4");
+  });
+});
+
+describe("recall overwrite protection and key+content+read-flags disambiguation (trace 01MAYP8G2HXMCAJQFG87RHWMQT)", () => {
+  const validateThenRun = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated)),
+    ) as Promise<any>;
+
+  const originalBody = "0123456789".repeat(3000); // 30,000 chars
+  const originalHex = "line0: alpha\nline1: target needle\nline2: omega";
+
+  beforeEach(() =>
+    Effect.runSync(
+      Ref.set(
+        storeRef,
+        new Map([
+          ["_tool_result_3", originalBody],
+          ["res_a1b2c3d4", originalHex],
+          ["my-note", "original user note with needle"],
+        ]),
+      ),
+    ),
+  );
+
+  it("treats key + stray content + read flags as READ without overwriting the stored entry", async () => {
+    // Exact trace shape from 01MAYP8G2HXMCAJQFG87RHWMQT.jsonl
+    const res = await validateThenRun({
+      key: "_tool_result_3",
+      content: '{"body": "",',
+      full: true,
+      start: 1000,
+      maxChars: 55_000,
+    });
+
+    expect(res.found).toBe(true);
+    expect(res.mode).toBe("chars");
+    expect(res.start).toBe(1000);
+    expect(res.content).toBe(originalBody.slice(1000, 1000 + DEFAULT_RECALL_FULL_RETURN_CAP_CHARS));
+    expect(res.content.length).toBe(DEFAULT_RECALL_FULL_RETURN_CAP_CHARS);
+
+    // Stored value must NOT have been overwritten by the stray content.
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect(store.get("_tool_result_3")).toBe(originalBody);
+
+    // Also works for custom keys when read flags (e.g. query) are present alongside stray content.
+    const queryRes = await validateThenRun({
+      key: "my-note",
+      content: "accidental echo",
+      query: "needle",
+    });
+    expect(queryRes.mode).toBe("in-entry-search");
+    expect(queryRes.totalMatches).toBe(1);
+    const storeAfterQuery = await Effect.runPromise(Ref.get(storeRef));
+    expect(storeAfterQuery.get("my-note")).toBe("original user note with needle");
+  });
+
+  it("refuses model write overwrites to reserved _tool_result_N and res_<hex> keys without mutating storeRef", async () => {
+    const r1 = await validateThenRun({
+      key: "_tool_result_3",
+      content: "clobbered content",
+    });
+    expect(r1.saved).toBe(false);
+    expect(r1.key).toBe("_tool_result_3");
+    expect(r1.error).toContain('recall({"key": "_tool_result_3", "full": true})');
+
+    const r2 = await validateThenRun({
+      key: "res_a1b2c3d4",
+      content: "clobbered hex content",
+    });
+    expect(r2.saved).toBe(false);
+    expect(r2.key).toBe("res_a1b2c3d4");
+    expect(r2.error).toContain('recall({"key": "res_a1b2c3d4", "full": true})');
+
+    // Original values remain untouched in storeRef.
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect(store.get("_tool_result_3")).toBe(originalBody);
+    expect(store.get("res_a1b2c3d4")).toBe(originalHex);
+
+    // Writing to a custom key without read flags still succeeds normally.
+    const r3 = await validateThenRun({
+      key: "my-note",
+      content: "updated user note",
+    });
+    expect(r3.saved).toBe(true);
+    const storeAfter = await Effect.runPromise(Ref.get(storeRef));
+    expect(storeAfter.get("my-note")).toBe("updated user note");
   });
 });

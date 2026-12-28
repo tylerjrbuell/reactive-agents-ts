@@ -131,7 +131,7 @@ describe("a cut string result names the call that returns the rest", () => {
     const cut = results[0]!.content;
     expect(typeof cut).toBe("string");
     const text = cut as string;
-    const m = /recall\("_tool_result_1", start: (\d+), maxChars: \d+\)/.exec(text);
+    const m = /recall\(\{"key": "_tool_result_1", "start": (\d+), "maxChars": \d+\}\)/.exec(text);
     expect(m).not.toBeNull();
     const start = Number(m![1]);
     // The shown head is exactly the file's first `start` chars: recall from
@@ -180,7 +180,7 @@ describe("native-FC call-time preview names the call that returns the rest", () 
     const { r, scratchpad } = await run(["file-read", "recall"]);
     expect(r.storedKey).toBe("_tool_result_1");
     expect(scratchpad.get("_tool_result_1")).toBe(FILE);
-    const m = /recall\("_tool_result_1", lineStart: (\d+), lineCount: 40\)/.exec(r.content);
+    const m = /recall\(\{"key":"_tool_result_1","lineStart":(\d+),"lineCount":40\}\)/.exec(r.content);
     expect(m).not.toBeNull();
     // The next line is the first one the preview did not show.
     const next = Number(m![1]);

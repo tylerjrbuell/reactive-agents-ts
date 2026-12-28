@@ -135,7 +135,7 @@ describe("gather-dedup - ledger flags + advisory nudge", () => {
 
   it("nudge hands back the prior ref via the ONE recall grammar (recall callable)", () => {
     const nudge = buildDedupNudge([{ toolName: "web-search", argsHash: "abc", priorRef: "_tool_result_1" }], true);
-    expect(nudge).toContain('recall("_tool_result_1", full: true)');
+    expect(nudge).toContain('recall({"key": "_tool_result_1", "full": true})');
   });
 
   it("truth item 3: without a callable recall the nudge never instructs a recall call", () => {

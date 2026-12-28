@@ -81,7 +81,7 @@ describe("flat object preview — noise keys dropped, salient first", () => {
       `[STORED: ${key} | http-get]\n` +
         "Type: Object(12 keys)\n" +
         Array.from({ length: 9 }, (_, i) => `  k${i}: ${`${i}`.repeat(40)}\n`).join("") +
-        `  — full object is stored. Use recall("${key}", start: 0, maxChars: 1200), recall("${key}", query: "keyword"), or | transform: for focused extraction.`,
+        `  — full object is stored. Use recall({"key":"${key}","start":0,"maxChars":1200}), recall({"key":"${key}","query":"keyword"}), or | transform: for focused extraction.`,
     );
     expect(orderObjectPreviewEntries(obj, 9).omitted).toBe(0);
   });

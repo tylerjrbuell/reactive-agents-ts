@@ -65,7 +65,7 @@ describe("truth item 3 — no recall instruction unless recall is callable", () 
 
   it("overflow preview, recall offered: pointer renders AND the gate keeps recall callable", () => {
     const req = projectOverflow([webSchema, recallSchema]);
-    expect(toolResultText(req.messages)).toContain('recall("_tool_result_1"');
+    expect(toolResultText(req.messages)).toContain('recall({"key": "_tool_result_1"');
     const gated = filterRecallByOverflow([webSchema, recallSchema], req.messages);
     expect(gated.map((s) => s.name)).toContain("recall");
   });
@@ -94,7 +94,7 @@ describe("truth item 3 — no recall instruction unless recall is callable", () 
   it("compaction stub, recall offered: pointer renders AND the gate recognizes the stub", () => {
     const out = compact({ messages: thread(), limitChars: 1000, resultInfo: info, recallCallable: true });
     const stub = out.messages.find((m) => typeof m.content === "string" && m.content.startsWith("[history compacted:"));
-    expect(stub!.content).toContain('recall("_tool_result_1", full: true)');
+    expect(stub!.content).toContain('recall({"key": "_tool_result_1", "full": true})');
     expect(recallKeyVisibleInWindow([{ role: "user", content: stub!.content }])).toBe(true);
     // a user message that merely mentions recall does not open the gate
     expect(recallKeyVisibleInWindow([{ role: "user", content: 'please recall("_tool_result_1")' }])).toBe(false);

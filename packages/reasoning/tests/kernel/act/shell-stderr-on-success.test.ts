@@ -217,7 +217,7 @@ describe("a compressed shell-execute observation still parses", () => {
           // One way to the rest, in the stdout part, and the whole text stored.
           expect(parsed.stdout).toContain("[shell-execute result — compressed preview]");
           expect(parsed.stdout).toContain(`full result stored as "${got.storedKey}"`);
-          expect(parsed.stdout.includes(`recall("${got.storedKey}"`)).toBe(recall);
+          expect(new RegExp(`recall\\((?:\\{"key"\\s*:\\s*)?"${got.storedKey}"`).test(parsed.stdout)).toBe(recall);
           expect(scratchpad.get(got.storedKey!)).toBe(whole.content);
           // Over budget, local and mid tiers swap the text for extracted facts.
           expect(got.content.length).toBeLessThanOrEqual(budget);

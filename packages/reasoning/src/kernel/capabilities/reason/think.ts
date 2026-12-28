@@ -39,7 +39,8 @@
  *
  * Imported from `react-kernel.ts` as the "thinking" phase.
  */
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
+import { currentScratchpadStore } from "@reactive-agents/tools";
 import { LLMService, resolveCapability as resolveModelCapability, selectAdapter } from "@reactive-agents/llm-provider";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
@@ -281,7 +282,15 @@ export function handleThinking(
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
     const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: withholdTools ? undefined : toolSurface.allocation?.spent });
-    const { request, trace } = meterText === undefined ? unmetered : requestAt(state, profile, meterText);
+    const { request, trace, spilledRefs } = meterText === undefined ? unmetered : requestAt(state, profile, meterText);
+    if (spilledRefs !== undefined && spilledRefs.size > 0) {
+      const spRef = yield* currentScratchpadStore;
+      yield* Ref.update(spRef, (m) => {
+        const next = new Map(m);
+        for (const [k, v] of spilledRefs) if (!next.has(k)) next.set(k, v);
+        return next;
+      });
+    }
     const systemPromptText: string = request.systemPrompt;
     const conversationMessages: LLMMessage[] = toLLMMessages(request.messages);
     // Stage F: each part toLLMMessages stubbed becomes a content-part-degraded trace fact.

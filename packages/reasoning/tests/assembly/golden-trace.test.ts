@@ -85,7 +85,7 @@ describe("golden trace — deterministic overflow projection", () => {
     // pin ("no recall hint") froze the disease: the gate scanned for
     // `recall("` while previews only ever emitted result_ref= — the
     // stored-evidence read path was structurally dead.
-    expect(tr.content).toContain(`recall("${STORED_KEY}"`);
+    expect(tr.content).toContain(`recall({"key": "${STORED_KEY}"`);
     // Bounded: a 126k-char result must not inline whole.
     expect(tr.content.length).toBeLessThan(126_000 / 2);
 

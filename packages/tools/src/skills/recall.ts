@@ -2,7 +2,43 @@ import { Effect, Ref } from "effect";
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError } from "../errors.js";
 import { looksLikeSpillMarker, resolveScratchpadValue } from "../scratchpad-spill.js";
+import { healParamNames } from "./arg-healing.js";
 import { currentScratchpadStore, resolveStore } from "./run-tool-stores.js";
+
+/** Default maximum characters returned by a single bounded recall read (`full` or `start`/`maxChars`). */
+export const DEFAULT_RECALL_FULL_RETURN_CAP_CHARS = 16_000;
+
+/** Closed list of parameter-name aliases healed onto `key` for `recall` calls. */
+export const RECALL_KEY_ALIASES = [
+  "result_ref",
+  "ref",
+  "id",
+  "name",
+  "entry",
+  "entry_key",
+] as const;
+
+/** Matches harness-generated recall entry keys (`_tool_result_N` or `res_<hex>`). */
+export const RECALL_REF_PATTERN = /^(_tool_result_\d+|res_[0-9a-f]+)$/;
+
+/**
+ * Heal closed key-parameter aliases (`result_ref`, `ref`, `id`, `name`,
+ * `entry`, `entry_key`) onto `key` when `key` is omitted, deleting the
+ * consumed alias from the returned copy so unknown-parameter validation
+ * does not reject it. Input is not mutated.
+ */
+export const healRecallArgs = (
+  raw: Readonly<Record<string, unknown>>,
+): Record<string, unknown> => {
+  const { args, healed } = healParamNames(raw, { key: RECALL_KEY_ALIASES });
+  for (const entry of healed) {
+    const arrowIdx = entry.indexOf("->");
+    if (arrowIdx > 0) {
+      delete args[entry.slice(0, arrowIdx)];
+    }
+  }
+  return args;
+};
 
 export interface RecallConfig {
   previewLength?: number;
@@ -28,10 +64,10 @@ export interface RecallConfig {
    * Hard ceiling on `recall(key, full: true)` in a single call. Without this,
    * a large stored entry (e.g. an http-get result — measured 731K raw tokens
    * for one fetched Wikipedia page) rides out uncapped in one tool response,
-   * able to blow the model's context window in a single call. Default 20,000
-   * chars (~6K tokens). Exceeding it doesn't fail the call — it returns the
+   * able to blow the model's context window in a single call. Default 16,000
+   * chars (~4K tokens). Exceeding it doesn't fail the call — it returns the
    * first `fullReturnCapChars` plus a hint pointing at segmented recall
-   * (start/maxChars or lineStart/lineCount) to read the rest.
+   * (start/maxChars or query search) to read the rest.
    */
   fullReturnCapChars?: number;
 }
@@ -143,48 +179,79 @@ export const makeRecallHandler =
   (explicitStoreRef?: Ref.Ref<Map<string, string>>, config?: RecallConfig) =>
   (args: Record<string, unknown>): Effect.Effect<unknown, ToolExecutionError> =>
     Effect.gen(function* () {
+      const healedArgs = healRecallArgs(args);
       const storeRef = yield* resolveStore(explicitStoreRef, currentScratchpadStore);
       const previewLength = config?.previewLength ?? 200;
       const autoFullThreshold = config?.autoFullThreshold ?? 300;
-      const fullReturnCapChars = config?.fullReturnCapChars ?? 20_000;
+      const fullReturnCapChars = config?.fullReturnCapChars ?? DEFAULT_RECALL_FULL_RETURN_CAP_CHARS;
       const maxEntries = config?.maxEntries;
       const maxTotalBytes = config?.maxTotalBytes;
 
-      const key = args.key as string | undefined;
-      const content = args.content as string | undefined;
-      const query = args.query as string | undefined;
-      const full = args.full as boolean | undefined;
-      const start = typeof args.start === "number" ? Math.max(0, Math.floor(args.start)) : undefined;
+      let key = healedArgs.key as string | undefined;
+      let content = healedArgs.content as string | undefined;
+      const query = healedArgs.query as string | undefined;
+      const full = healedArgs.full as boolean | undefined;
+      const start = typeof healedArgs.start === "number" ? Math.max(0, Math.floor(healedArgs.start)) : undefined;
       const maxCharsArg =
-        typeof args.maxChars === "number" ? Math.max(1, Math.floor(args.maxChars)) : undefined;
+        typeof healedArgs.maxChars === "number" ? Math.max(1, Math.floor(healedArgs.maxChars)) : undefined;
       const maxChars = maxCharsArg ?? previewLength;
       const lineStart =
-        typeof args.lineStart === "number" ? Math.max(0, Math.floor(args.lineStart)) : undefined;
+        typeof healedArgs.lineStart === "number" ? Math.max(0, Math.floor(healedArgs.lineStart)) : undefined;
       const lineCount =
-        typeof args.lineCount === "number" ? Math.max(1, Math.floor(args.lineCount)) : 40;
+        typeof healedArgs.lineCount === "number" ? Math.max(1, Math.floor(healedArgs.lineCount)) : 40;
       const arrayStart =
-        typeof args.arrayStart === "number" ? Math.max(0, Math.floor(args.arrayStart)) : undefined;
+        typeof healedArgs.arrayStart === "number" ? Math.max(0, Math.floor(healedArgs.arrayStart)) : undefined;
       const arrayCount =
-        typeof args.arrayCount === "number" ? Math.max(1, Math.floor(args.arrayCount)) : 20;
+        typeof healedArgs.arrayCount === "number" ? Math.max(1, Math.floor(healedArgs.arrayCount)) : 20;
+
+      const hasReadFlag =
+        full === true ||
+        start !== undefined ||
+        maxCharsArg !== undefined ||
+        query !== undefined ||
+        lineStart !== undefined ||
+        typeof healedArgs.lineCount === "number" ||
+        arrayStart !== undefined ||
+        typeof healedArgs.arrayCount === "number";
+
+      // When `key` is accompanied by read flags (`full`, `start`, `maxChars`,
+      // `query`, `lineStart`/`lineCount`, `arrayStart`/`arrayCount`) AND stray
+      // `content`, treat the call unambiguously as a READ so stray `content`
+      // never overwrites the stored entry (trace 01MAYP8G2HXMCAJQFG87RHWMQT).
+      if (key !== undefined && content !== undefined && hasReadFlag) {
+        content = undefined;
+      }
 
       // ── Write mode
       if (key !== undefined && content !== undefined) {
-        // Spill markers are harness-authored; a model-written one would point reads at arbitrary files.
-        if (looksLikeSpillMarker(content)) {
-          return { saved: false, key, error: "content may not begin with the reserved spill marker prefix" };
+        const writeKey = key;
+        const writeContent = content;
+        // Protect harness auto-stored keys (`_tool_result_N` / `res_<hex>`) from accidental overwrite.
+        if (RECALL_REF_PATTERN.test(writeKey)) {
+          return {
+            saved: false,
+            key: writeKey,
+            error:
+              `Key ${JSON.stringify(writeKey)} is a reserved auto-stored tool result and cannot be overwritten. ` +
+              `Read it with recall({"key": ${JSON.stringify(writeKey)}, "full": true}) or store your notes under a custom key name instead.`,
+          };
         }
-        const contentBytes = Buffer.byteLength(content, "utf8");
+        // Spill markers are harness-authored; a model-written one would point reads at arbitrary files.
+        if (looksLikeSpillMarker(writeContent)) {
+          return { saved: false, key: writeKey, error: "content may not begin with the reserved spill marker prefix" };
+        }
+        const contentBytes = Buffer.byteLength(writeContent, "utf8");
         if (maxTotalBytes !== undefined && contentBytes > maxTotalBytes) {
           return {
             saved: false,
-            key,
+            key: writeKey,
             error: `content size (${contentBytes} bytes) exceeds recall maxTotalBytes (${maxTotalBytes})`,
           };
         }
         const evicted = yield* Ref.modify(storeRef, (m): readonly [readonly string[], Map<string, string>] => {
           const next = new Map(m);
-          next.delete(key);
-          next.set(key, content);
+          next.delete(writeKey);
+          next.set(writeKey, writeContent);
 
           const evictedKeys: string[] = [];
           if (maxEntries !== undefined || maxTotalBytes !== undefined) {
@@ -195,7 +262,7 @@ export const makeRecallHandler =
               }
             }
             for (const candidateKey of next.keys()) {
-              if (candidateKey === key) break;
+              if (candidateKey === writeKey) break;
               const overEntries = maxEntries !== undefined && next.size > maxEntries;
               const overBytes = maxTotalBytes !== undefined && totalBytes > maxTotalBytes;
               if (!overEntries && !overBytes) break;
@@ -211,11 +278,24 @@ export const makeRecallHandler =
         });
         return {
           saved: true,
-          key,
-          bytes: content.length,
-          preview: content.slice(0, previewLength),
+          key: writeKey,
+          bytes: writeContent.length,
+          preview: writeContent.slice(0, previewLength),
           ...(evicted.length > 0 ? { evicted } : {}),
         };
+      }
+
+      const store = yield* Ref.get(storeRef);
+
+      // ── Content-as-key read healing: when a model passes the entry key under
+      // `content` alongside read flags, heal to READ mode if `content` matches
+      // a stored key or a harness ref (`_tool_result_N` / `res_<hex>`). Bare
+      // `{ content }` or non-matching text preserves the write error below.
+      if (key === undefined && typeof content === "string") {
+        if (hasReadFlag && (store.has(content) || RECALL_REF_PATTERN.test(content))) {
+          key = content;
+          content = undefined;
+        }
       }
 
       // ── Entry arguments without a key. `content`, `full` and the section
@@ -230,7 +310,7 @@ export const makeRecallHandler =
       let readHint: string | undefined;
       if (key === undefined && query === undefined) {
         const readArgs = ["start", "maxChars", "lineStart", "lineCount", "arrayStart", "arrayCount"].filter(
-          (name) => args[name] !== undefined && args[name] !== null,
+          (name) => healedArgs[name] !== undefined && healedArgs[name] !== null,
         );
         if (full === true) readArgs.unshift("full");
         if (content !== undefined) {
@@ -241,20 +321,18 @@ export const makeRecallHandler =
                 `Write: recall({"key": "<name>", "content": "<text>"}). ` +
                 `recall() with no arguments lists the stored entries.`,
               toolName: "recall",
-              input: args,
+              input: healedArgs,
             }),
           );
         }
         if (readArgs.length > 0) {
-          const section = readArgs.filter((name) => name !== "full").map((name) => `"${name}": ${String(args[name])}`);
+          const section = readArgs.filter((name) => name !== "full").map((name) => `"${name}": ${String(healedArgs[name])}`);
           const example = section.length > 0 ? section.join(", ") : `"full": true`;
           readHint =
             `${readArgs.join(", ")} read ONE stored entry, so pass its name as "key". No key was given, so this ` +
             `lists the entries instead. Read one: recall({"key": "<entry name from the list>", ${example}}).`;
         }
       }
-
-      const store = yield* Ref.get(storeRef);
 
       // ── Search mode
       if (query !== undefined && key === undefined) {
@@ -331,8 +409,10 @@ export const makeRecallHandler =
 
         // Character-range mode for large binary-ish / dense text payloads
         if (start !== undefined) {
-          const segment = value.slice(start, start + maxChars);
+          const boundedMaxChars = Math.min(maxChars, fullReturnCapChars);
+          const segment = value.slice(start, start + boundedMaxChars);
           const nextStart = start + segment.length;
+          const hasMore = nextStart < value.length;
           return {
             found: true,
             key,
@@ -341,8 +421,16 @@ export const makeRecallHandler =
             totalChars: value.length,
             start,
             maxChars: segment.length,
-            hasMore: nextStart < value.length,
+            hasMore,
             nextStart,
+            ...(hasMore
+              ? {
+                  hint:
+                    `Showing chars ${start}-${nextStart} of ${value.length}. ` +
+                    `Continue with recall({"key": ${JSON.stringify(key)}, "start": ${nextStart}, "maxChars": ${fullReturnCapChars}}) ` +
+                    `or search with recall({"key": ${JSON.stringify(key)}, "query": "<keywords>"}).`,
+                }
+              : {}),
           };
         }
 
@@ -440,9 +528,9 @@ export const makeRecallHandler =
               cappedAt: fullReturnCapChars,
               hint:
                 `Full content is ${value.length} chars — exceeds the ${fullReturnCapChars}-char ` +
-                `safety cap for one recall(full: true) call, showing the first ${fullReturnCapChars}. ` +
-                `Read the rest with recall("${key}", start: ${fullReturnCapChars}, maxChars: N) or ` +
-                `recall("${key}", lineStart: N, lineCount: N).`,
+                `safety cap for one recall({"key": ${JSON.stringify(key)}, "full": true}) call, showing the first ${fullReturnCapChars}. ` +
+                `Read the rest with recall({"key": ${JSON.stringify(key)}, "start": ${fullReturnCapChars}, "maxChars": ${fullReturnCapChars}}) ` +
+                `or search with recall({"key": ${JSON.stringify(key)}, "query": "<keywords>"}).`,
             };
           }
           return { key, content: value, bytes: value.length, truncated: false };
