@@ -29,9 +29,16 @@
  * stand-down), so `guard: "act-or-answer"` events stay a count of activations.
  */
 import type { ReasoningStep } from "../../../types/index.js";
+import type { KernelInput, KernelState } from "../../state/kernel-state.js";
+import type { RequirementBasis } from "../../contract/requirement-basis.js";
 import { looksLikeHonestDecline } from "../decide/abstention-detection.js";
 import { isToolGateRefusal } from "../../utils/observation-helpers.js";
+import { deliverableTextOf } from "./assistant-turn.js";
+import { unresolvedThoughtSet } from "../reflect/unresolved-steps.js";
+import { missingRequired } from "../verify/requirement-state.js";
+import { executedOutcomes } from "../../loop/runner-helpers/tool-health.js";
 const PERMANENT_ERROR = /\bENOENT\b|no such file|not found|does not exist|\b404\b/i;
+const MIN_FAILED_CALLS = 2;
 
 /** Guard name of the event a stand-down emits (activations keep `act-or-answer`). */
 export const ACT_OR_ANSWER_STAND_DOWN = "act-or-answer-stand-down";
@@ -108,4 +115,86 @@ export function adaptiveStandDown(
   if (abstentionSupported(reply, steps)) return "abstention-supported";
   if (isDeliverableDraft(reply, outstanding, steps)) return "deliverable-draft";
   return undefined;
+}
+
+export interface HonestDecline {
+  readonly text: string;
+  readonly missing: readonly string[];
+}
+
+function callsDropped(state: KernelState, at: number): boolean {
+  if ((state.meta.pendingNativeToolCalls?.length ?? 0) === 0) return false;
+  return !state.steps.slice(at + 1).some((s) => s.type === "action");
+}
+
+function latestTextAfterEvidence(state: KernelState): string | undefined {
+  const shaped = unresolvedThoughtSet(state.steps);
+  for (let i = state.steps.length - 1; i >= 0; i--) {
+    const step = state.steps[i]!;
+    if (step.type === "observation" && step.metadata?.observationResult?.success === true) return undefined;
+    if (step.type !== "thought" || shaped.has(step)) continue;
+    if ((step.metadata?.assistantTurn?.callIds.length ?? 0) > 0 && !callsDropped(state, i)) continue;
+    const text = deliverableTextOf(step).trim();
+    if (text.length > 0) return text;
+  }
+  return undefined;
+}
+
+function failedWithPermanentError(state: KernelState, tool: string): boolean {
+  let seen = false;
+  for (const step of state.steps) {
+    if (step.type !== "observation") continue;
+    const result = step.metadata?.observationResult;
+    if (result?.toolName !== tool || result.success !== false) continue;
+    if (!PERMANENT_ERROR.test(step.content)) return false;
+    seen = true;
+  }
+  return seen;
+}
+
+function neverSucceededAmong(state: KernelState, missing: readonly string[]): readonly string[] | undefined {
+  if (missing.length === 0) return undefined;
+  const outcomes = executedOutcomes(state.steps);
+  for (const tool of missing) {
+    const mine = outcomes.filter((o) => o.toolName === tool);
+    if (mine.some((o) => o.success)) return undefined;
+    const needed = mine.length >= 1 && failedWithPermanentError(state, tool) ? 1 : MIN_FAILED_CALLS;
+    if (mine.length < needed) return undefined;
+  }
+  return missing;
+}
+
+/** Deterministic honest-decline resolution when every missing required tool has only ever failed. */
+export function honestDeclineOf(
+  state: KernelState,
+  input: KernelInput,
+  outstanding: readonly string[],
+  basis?: readonly RequirementBasis[],
+): HonestDecline | undefined {
+  const rawMissing = missingRequired(state.evidence, input.requiredTools ?? [], input.requiredToolQuantities);
+  const missing = neverSucceededAmong(state, rawMissing);
+  if (missing === undefined || outstanding.length === 0) return undefined;
+  const text = latestTextAfterEvidence(state);
+  if (text === undefined) return undefined;
+  const blocks = (item: string, i: number): boolean =>
+    !missing.some((tool) => item.includes(`\`${tool}\``)) && basis?.[i] !== "heuristic";
+  if (outstanding.some(blocks)) return undefined;
+  return looksLikeHonestDecline(text) ? { text, missing } : undefined;
+}
+
+/** True when outstanding required tools have already failed and the model's reply is an honest decline. */
+export function declineSettlesOutstanding(
+  state: KernelState,
+  input: KernelInput,
+  outstanding: readonly string[],
+  text?: string,
+): boolean {
+  const missing = neverSucceededAmong(
+    state,
+    missingRequired(state.evidence, input.requiredTools ?? [], input.requiredToolQuantities),
+  );
+  if (missing === undefined || outstanding.length === 0) return false;
+  if (!outstanding.every((item) => missing.includes(item))) return false;
+  const said = text?.trim() ? text : latestTextAfterEvidence(state);
+  return said !== undefined && looksLikeHonestDecline(said);
 }

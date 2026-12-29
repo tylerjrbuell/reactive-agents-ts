@@ -35,6 +35,7 @@ import {
   shouldSynthesizeAbstention,
   withAttemptSummary,
 } from "./abstention-synthesis.js";
+import { decideGiveUpGate } from "./give-up-answer.js";
 import {
   capStatusToEnvelope,
   honestEnvelopeMetadata,
@@ -369,14 +370,41 @@ export function finalizeStrategyResult(
         : finalBase;
 
     const resolvedText = typeof resolved.output === "string" ? resolved.output : "";
-    const abstained = rawTerminatedBy === "abstained";
+    const giveUpDecision = decideGiveUpGate({
+      text: resolvedText,
+      settled: resolved.status === "failed" || rawTerminatedBy === "abstained",
+      rawTerminal,
+      steps: params.steps,
+      toolsVisible: params.toolsVisible,
+      requiredToolCount: requiredTools.length,
+      posture: envelope.rails.posture,
+      task: envelope.rails.currentTurnText ?? envelope.policy.actionTask,
+    });
+    const giveUpAbstain = giveUpDecision.fires && giveUpDecision.giveUpArm;
+    const gated = giveUpAbstain
+      ? buildStrategyResult({
+          ...params,
+          output: resolvedText,
+          status: "abstained",
+          extraMetadata: {
+            ...armExtraMetadata,
+            terminatedBy: "abstained",
+            ...(params.extraMetadata?.["rawTerminatedBy"] !== undefined
+              ? { rawTerminatedBy: "abstained" }
+              : {}),
+            abstention: { reason: resolvedText, missing: [] as string[] },
+          },
+        })
+      : resolved;
+
+    const abstained = giveUpAbstain || rawTerminatedBy === "abstained";
     const budgetStopped =
       params.extraMetadata?.["budgetTerminalPartial"] === true ||
       (stopReason !== undefined && deriveTerminalAuthority({ terminatedBy: stopReason }) === "budget");
     const userStopped = !abstained && !paused && isUserStopReason(stopReason);
     const strategyDecision = strategyDeliveryDecision(
       params,
-      { paused, abstained, budgetStopped: budgetStopped || userStopped, status: resolved.status },
+      { paused, abstained, budgetStopped: budgetStopped || userStopped, status: gated.status },
       resolvedText,
     );
     const decisionEnvelope = deliverableDecisionEnvelope(
@@ -389,15 +417,15 @@ export function finalizeStrategyResult(
       strategyDecisionCoverage(strategyDecision),
       userStopped ? userStopEnvelope(stopReason) : { completionStatus: "completed" },
     ]);
-    const cappedStatus = abstained ? resolved.status : capStatusToEnvelope(resolved.status, coverage);
+    const cappedStatus = abstained ? gated.status : capStatusToEnvelope(gated.status, coverage);
     const finalResult =
-      cappedStatus === resolved.status && !((decisionRefused || userStopped) && !abstained)
-        ? resolved
+      cappedStatus === gated.status && !((decisionRefused || userStopped) && !abstained)
+        ? gated
         : buildStrategyResult({
             ...params,
-            output: resolved.output,
+            output: gated.output,
             status: cappedStatus,
-            error: resolved.error ?? params.error,
+            error: gated.error ?? params.error,
             extraMetadata: { ...armExtraMetadata, ...honestEnvelopeMetadata(coverage) },
           });
 
@@ -449,7 +477,7 @@ export function finalizeStrategyResult(
             ? "gate-verdict"
             : userStopped
               ? "user-stop"
-              : cappedStatus !== resolved.status
+              : cappedStatus !== gated.status
                 ? "contract-coverage"
                 : enforced
                   ? (action.failure !== undefined ? "action-grounding" : "fabrication-guard")
@@ -469,10 +497,13 @@ export function finalizeStrategyResult(
     ];
 
     const rawFromExtra = params.extraMetadata?.["rawTerminatedBy"] ?? params.extraMetadata?.["terminatedBy"];
-    const outcomeMeta: TerminalOutcomeMeta = params.kernelMeta ?? {
+    const baseOutcomeMeta: TerminalOutcomeMeta = params.kernelMeta ?? {
       ...(typeof rawFromExtra === "string" ? { terminatedBy: rawFromExtra } : {}),
       ...(strategyDecision !== undefined ? { deliverableDecision: strategyDecision } : {}),
     };
+    const outcomeMeta: TerminalOutcomeMeta = giveUpAbstain
+      ? { ...baseOutcomeMeta, terminatedBy: "abstained" }
+      : baseOutcomeMeta;
     const strategyAccepted = !abstained && typeof params.extraMetadata?.[ANSWER_ACCEPTED_MARKER] === "string";
     const outcomeArm = authorityArm ?? (strategyAccepted ? STRATEGY_ACCEPTED_AUTHORITY : undefined);
     const terminalOutcome: TerminalOutcome = {

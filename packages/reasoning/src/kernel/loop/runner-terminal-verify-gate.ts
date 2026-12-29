@@ -7,8 +7,11 @@
  */
 import { Effect } from "effect";
 import type { LogEvent } from "@reactive-agents/observability";
-import type { LLMService } from "@reactive-agents/llm-provider";
+import { LLMService } from "@reactive-agents/llm-provider";
+import { harnessSynthesisDeliverable } from "@reactive-agents/core";
 import type { TaskIntent } from "../../kernel/capabilities/comprehend/task-intent.js";
+import { runTerminalSynthesis } from "./terminal-synthesis.js";
+import { buildSynthesisPrompt } from "./output-synthesis.js";
 import { authorityOf } from "../../kernel/capabilities/decide/authority.js";
 import { makeStep } from "../../kernel/capabilities/sense/step-utils.js";
 import { guardDisabled } from "../../harness-config.js";
@@ -29,10 +32,15 @@ import {
   type KernelRunOptions,
 } from "../../kernel/state/kernel-state.js";
 import {
+  collectValidatedObservations,
+  commitDeliverable,
+} from "./runner-helpers/deliverable.js";
+import {
   deliverableEvidenceVerified,
   failedCheckReason,
   finalizeDeliverableDecision,
   rejectedCandidate,
+  type RejectedCandidate,
 } from "./runner-helpers/deliverable-decision.js";
 
 /** Run the terminal verifier gate over a finalized `state`. */
@@ -55,6 +63,7 @@ export function runTerminalVerifierGate(args: {
     const {
       verifier,
       effectiveInput,
+      taskIntent,
       currentOptions,
       emitLog,
       isAwaitingApproval,
@@ -80,36 +89,88 @@ export function runTerminalVerifierGate(args: {
       return state;
     }
 
-    const verifiedContent = state.output;
-    const verdict = yield* verifyAndEmit({
+    const buildTerminalVerifyContext = (content: string) => ({
+      action: "final-answer" as const,
+      content,
+      actionSuccess: true,
+      task: effectiveInput.task,
+      priorSteps: state.steps,
+      requiredTools: effectiveInput.requiredTools,
+      relevantTools: effectiveInput.relevantTools,
+      toolsUsed: state.toolsUsed,
+      availableUserTools: (effectiveInput.availableToolSchemas ?? []).map((t) => t.name),
+      catalogToolNames: (args.currentInput?.allToolSchemas ?? effectiveInput.allToolSchemas ?? []).map((t) => t.name),
+      identifierGrounding: identifierGroundingOfRun(state, effectiveInput),
+      terminal: true,
+      grounding: effectiveInput.grounding,
+      fabricationGuard: effectiveInput.fabricationGuard,
+      unverifiedExecutionClaimOff: guardDisabled(effectiveInput.harness, "unverified_execution_claim"),
+      scratchpad: state.scratchpad,
+      posture: effectiveInput.posture,
+      deliveryScope: effectiveInput.deliveryScope,
+      terminatedBy: state.meta.terminatedBy,
+    });
+
+    let verifiedContent = state.output;
+    let verdict = yield* verifyAndEmit({
       verifier,
-      context: {
-        action: "final-answer" as const,
-        content: verifiedContent,
-        actionSuccess: true,
-        task: effectiveInput.task,
-        priorSteps: state.steps,
-        requiredTools: effectiveInput.requiredTools,
-        relevantTools: effectiveInput.relevantTools,
-        toolsUsed: state.toolsUsed,
-        availableUserTools: (effectiveInput.availableToolSchemas ?? []).map((t) => t.name),
-        catalogToolNames: (args.currentInput?.allToolSchemas ?? effectiveInput.allToolSchemas ?? []).map((t) => t.name),
-        identifierGrounding: identifierGroundingOfRun(state, effectiveInput),
-        terminal: true,
-        grounding: effectiveInput.grounding,
-        fabricationGuard: effectiveInput.fabricationGuard,
-        unverifiedExecutionClaimOff: guardDisabled(effectiveInput.harness, "unverified_execution_claim"),
-        scratchpad: state.scratchpad,
-        posture: effectiveInput.posture,
-        deliveryScope: effectiveInput.deliveryScope,
-        terminatedBy: state.meta.terminatedBy,
-      },
+      context: buildTerminalVerifyContext(verifiedContent),
       taskId,
       iteration: state.iteration,
       onJudgmentRef: (ref) => {
         state = transitionState(state, { meta: { ...state.meta, completionJudgmentRef: ref } });
       },
     });
+
+    const rejectedCandidates: RejectedCandidate[] = [];
+    if (
+      state.status === "done" &&
+      state.output &&
+      !verdict.verified &&
+      verdict.checks.find((c) => !c.passed)?.name === "scaffold-leak"
+    ) {
+      const observations = collectValidatedObservations(state);
+      const rawForSynthesis =
+        observations.length > 0
+          ? observations.map((o) => `[${o.toolName}] ${o.content}`).join("\n\n---\n\n")
+          : state.output;
+      const llmOpt = yield* Effect.serviceOption(LLMService);
+      if (llmOpt._tag === "Some") {
+        const repairGuidance =
+          "Your previous answer was rejected because it described the structure of the tool result instead of synthesizing the actual values. Use the concrete fields (titles, scores, names, numbers) from the tool observations above and produce the answer the user requested. Do not describe the data, present it.";
+        const repairPrompt =
+          `${buildSynthesisPrompt(rawForSynthesis, taskIntent.format, effectiveInput.task, taskIntent)}\n\n${repairGuidance}`;
+        const { content: repairedContent } = yield* runTerminalSynthesis(llmOpt.value, {
+          prompt: repairPrompt,
+          traceContext: { taskId, iteration: state.iteration },
+        });
+        if (repairedContent && repairedContent.trim().length > 0) {
+          rejectedCandidates.push(rejectedCandidate(state, failedCheckReason(verdict)));
+          state = commitDeliverable(
+            state,
+            harnessSynthesisDeliverable([], undefined, repairedContent),
+          );
+          verifiedContent = repairedContent;
+          verdict = yield* verifyAndEmit({
+            verifier,
+            context: buildTerminalVerifyContext(repairedContent),
+            taskId,
+            iteration: state.iteration,
+            onJudgmentRef: (ref) => {
+              state = transitionState(state, { meta: { ...state.meta, completionJudgmentRef: ref } });
+            },
+          });
+          yield* emitLog({
+            _tag: "warning",
+            message: verdict.verified
+              ? "The answer echoed internal scaffolding, so it was rebuilt from the tool data."
+              : "The answer echoed internal scaffolding; rebuilding it from the tool data did not pass verification either.",
+            context: `[scaffold-leak-repair] re-verified=${verdict.verified} ${verdict.summary}`,
+            timestamp: new Date(),
+          });
+        }
+      }
+    }
 
     let accepted = verdict.verified;
     let harnessAuthoredVerified = false;
@@ -201,7 +262,7 @@ export function runTerminalVerifierGate(args: {
               ? "harness-authored-verified-artifact"
               : "advisory-softfail")
         : failedCheckReason(verdict),
-      rejected: [],
+      rejected: rejectedCandidates,
       ...(finalRejected ? { finalRejected } : {}),
       verifier: {
         verified: verdict.verified,

@@ -21,6 +21,7 @@ import type { TerminalExtraMeta } from "../state/terminal-authority.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { deliverableTextOf } from "../capabilities/reason/assistant-turn.js";
+import { honestDeclineOf } from "../capabilities/reason/act-or-answer-adaptive.js";
 import { unresolvedThoughtSet } from "../capabilities/reflect/unresolved-steps.js";
 import { answerTurnReaskDue } from "../capabilities/reason/unresolved-tool-call.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
@@ -418,6 +419,23 @@ export function proposeExit(args: {
     const classified = classifyContractOutstanding(state, args.input, deliverableToContent(judged));
     const outstandingBasis = basisOfOutstanding(outstanding, classified, unavailableLines);
     const unmeetableOnly = unavailableLines.length > 0 && outstanding.every((item) => unavailableLines.includes(item));
+    const decline =
+      proposal.proposedBy === "model" ? undefined : honestDeclineOf(state, args.input, outstanding, outstandingBasis);
+    if (decline !== undefined) {
+      const record: ExitGateRecord = { proposedBy: proposal.proposedBy, gateDecision: "accept", reason: "honest_decline", outstanding };
+      if (proposal.guardEvent !== undefined) {
+        yield* emitGuardFired({ taskId: args.taskId, iteration: state.iteration, ...proposal.guardEvent, outcome: "terminate" });
+      }
+      yield* emitDisposition(args.taskId, state, record);
+      return disposed(
+        "accept",
+        endOnProposal(state, {
+          reason: "abstained",
+          deliverable: modelSynthesisDeliverable({ type: "thought", content: decline.text, iteration: state.iteration }),
+          extraMeta: { ...(proposal.extraMeta ?? {}), terminalSite: "honest-decline", abstention: { reason: decline.text, missing: decline.missing } },
+        }),
+      );
+    }
     const history = gateHistory(state.steps, args.maxIterations);
     const reaskDue = answerTurnReaskDue(history);
     const answerOnly = classified.blocking.length === 0 && unavailableLines.length === 0;

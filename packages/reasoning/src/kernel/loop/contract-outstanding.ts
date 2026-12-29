@@ -5,6 +5,14 @@
 import type { KernelInput, KernelState } from "../state/kernel-state.js";
 import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
 import { describeUnmet } from "../capabilities/verify/post-conditions.js";
+import {
+  attemptedToolNames,
+  describeUnbackedClaim,
+  succeededToolNames,
+} from "../capabilities/verify/claimed-actions.js";
+import { unbackedToolResultClaims } from "../capabilities/verify/claimed-tool-results.js";
+import { identifierGroundingOfRun } from "../capabilities/verify/claimed-identifiers.js";
+import { resolveFabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
 import { deliveryConditions } from "../contract/declared-deliverables.js";
 import { blocksTerminal, type RequirementBasis } from "../contract/requirement-basis.js";
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
@@ -41,7 +49,8 @@ export function classifyContractOutstanding(
       blocking.push({ text, basis });
     }
   };
-  for (const tool of missingRequiredToolsForInput(state, input)) {
+  const missing = missingRequiredToolsForInput(state, input);
+  for (const tool of missing) {
     add(`call the \`${tool}\` tool`, "declared");
   }
   const conditions = deliveryConditions(state.meta) ?? [];
@@ -63,6 +72,17 @@ export function classifyContractOutstanding(
       if (c.kind === "SideEffectLanded") continue;
       const basis: RequirementBasis = c.kind === "ToolCalled" ? "declared" : "evidence";
       add(itemOf(describeUnmet([c])), basis);
+    }
+  }
+  if (resolveFabricationGuardMode(input.fabricationGuard) !== "off") {
+    const tools = (input.availableToolSchemas ?? []).map((t) => t.name).filter((t) => !missing.includes(t));
+    const catalog = (input.allToolSchemas ?? []).map((t) => t.name).filter((t) => !missing.includes(t));
+    const attempted = attemptedToolNames(state.steps);
+    const known = [...catalog, ...tools, ...[...attempted].filter((t) => !missing.includes(t))];
+    const definitions = [...(input.availableToolSchemas ?? []), ...(input.allToolSchemas ?? [])];
+    const grounding = identifierGroundingOfRun(state, input);
+    for (const c of unbackedToolResultClaims(output, known, succeededToolNames(state.steps), grounding)) {
+      add(describeUnbackedClaim({ phrase: c.phrase, tools: [c.tool], kind: "tool-result" }, definitions), "evidence");
     }
   }
   return { blocking, advisory };
