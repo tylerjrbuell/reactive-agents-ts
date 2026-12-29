@@ -145,6 +145,11 @@ export interface CortexOp<I, O> {
   /** When true, this op may be proposed as an interactive Offer Card via `--offer` / `offer: true`. */
   readonly offerable?: boolean;
   /**
+   * When true, this non-read op (such as audited peer messaging) is advertised and permitted
+   * under `read-only` posture without widening unrelated write or destructive ops.
+   */
+  readonly allowInReadOnly?: boolean;
+  /**
    * Optional semantic validation invoked at BOTH `offer: true` and execute time.
    * Return a single-line human-readable error string when invalid, or `undefined` when valid.
    */
@@ -167,6 +172,7 @@ export function defineCortexOp<I, O>(op: CortexOp<I, O>): AnyCortexOp {
     ...(op.mcpName !== undefined ? { mcpName: op.mcpName } : {}),
     ...(op.mcpTitle !== undefined ? { mcpTitle: op.mcpTitle } : {}),
     ...(op.offerable === true ? { offerable: true } : {}),
+    ...(op.allowInReadOnly === true ? { allowInReadOnly: true } : {}),
     ...(op.validate !== undefined ? { validate: (rawInput: unknown) => op.validate!(rawInput as I) } : {}),
     run: (deps, rawInput) => op.run(deps, rawInput as I),
   };

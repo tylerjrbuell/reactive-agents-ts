@@ -60,11 +60,8 @@ import { withSettingsVerifyCommand } from "./verify-command.js";
 import { buildGatewayFleetTool, withCortexToolName, type GatewayFleetTool } from "./gateway-fleet-tool.js";
 import type { CortexOpDeps } from "../ops/types.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
-import {
-  classifyGatewayRunResult,
-  extractGatewayRunErrorMessage,
-  type GatewayRunCompletedOutcome,
-} from "./gateway-run-outcome.js";
+import { classifyGatewayRunResult, extractGatewayRunErrorMessage, type GatewayRunCompletedOutcome } from "./gateway-run-outcome.js";
+import { emitResourceChanged } from "./resource-events.js";
 import {
   GatewayLiveRuns,
   settleGatewayRun,
@@ -600,7 +597,7 @@ export class GatewayProcessManager {
     source: GatewayRunSource = "cron",
   ): Promise<{ runId: string; agentId: string } | null> {
     const proc = this.processes.get(agentId);
-    if (proc) proc.running = true;
+    if (proc) { proc.running = true; emitResourceChanged("autonomics", "update", agentId); }
 
     let config = normalizeCortexAgentConfig(configRaw);
     const runId = generateTaskId();
@@ -765,7 +762,7 @@ export class GatewayProcessManager {
         .finally(() => {
           shellLease?.end();
           unwatchLive();
-          if (proc) proc.running = false;
+          if (proc) { proc.running = false; emitResourceChanged("autonomics", "update", agentId); }
           // Paused (awaiting-approval / awaiting-interaction) runs keep agent + subscription until resolved.
           if (paused) { this.liveRuns.remove(runId); return; }
           void costSettled.then(() => { onDispose(); return agent.dispose(); }).catch((err) => {

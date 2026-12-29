@@ -299,10 +299,25 @@ export async function wakeBotHomeChat(
     const early = await Promise.race([outcome, new Promise<"running">((r) => setTimeout(() => r("running"), 0))]);
     if (early === "running") {
       delivery = "woken";
-      // The turn ended: anything queued behind it (worker reports, other peers) is next.
+      // The turn already started (`delivery = "woken"`): a later non-busy rejection must NOT fall
+      // back to `append()` (which would append a duplicate unprocessed peer turn). Log cleanly and
+      // still drain any wakes queued behind this turn.
       void outcome.then(async (res) => {
-        if (res.failed) failed(res.err);
-        else await finish(res);
+        if (res.failed) {
+          if (isChatBusyRefusal(res.err)) {
+            queue();
+            getBotWorkerWakeupService()?.requestDrain(botId, { busy: true });
+          } else {
+            cortexLog("warn", "peer-message-wakeup", "home chat wake turn failed after wake", {
+              botId,
+              sessionId,
+              error: String(res.err),
+            });
+            getBotWorkerWakeupService()?.requestDrain(botId);
+          }
+        } else {
+          await finish(res);
+        }
       });
     } else if (early.failed) {
       delivery = failed(early.err);

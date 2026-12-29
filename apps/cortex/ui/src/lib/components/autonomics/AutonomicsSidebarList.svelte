@@ -335,7 +335,11 @@
                   </span>
                 {/if}
                 {#if unread}
-                  <span data-testid="sidebar-bot-unread-{bot.id}" use:tooltip={`${unreadChipLabel(unread)}${unread.last.name ? ` · ${unread.last.name}` : ""}`}>
+                  <span
+                    class="daemon-unread inline-flex shrink-0 items-center"
+                    data-testid="sidebar-bot-unread-{bot.id}"
+                    use:tooltip={`${unreadChipLabel(unread)}${unread.last.name ? ` · ${unread.last.name}` : ""}`}
+                  >
                     <Badge tone={unread.last.status === "failed" ? "bad" : "accent"}>{unread.count}</Badge>
                   </span>
                 {/if}
@@ -556,6 +560,11 @@
     display: inline-flex;
     align-items: center;
     color: var(--cortex-accent);
+    flex-shrink: 0;
+  }
+  .daemon-unread {
+    display: inline-flex;
+    align-items: center;
     flex-shrink: 0;
   }
   .tree-children {

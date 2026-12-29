@@ -2,31 +2,43 @@
  * Helpers for extracting and safely notifying post-run outcomes from
  * {@link GatewayProcessManager} one-shot `agent.run()` executions.
  */
+import { isUserStopResult, type RunCompletionLike } from "@reactive-agents/ui-core";
 import { cortexLog, formatErrorDetails } from "../cortex-log.js";
 
 /** Post-run outcome delivered to `GatewayProcessManager.fireTrigger(..., { onRunCompleted })`. */
 export interface GatewayRunCompletedOutcome {
   readonly runId: string;
   readonly agentId: string;
-  readonly status: "completed" | "failed";
+  readonly status: "completed" | "failed" | "stopped";
   readonly output?: string;
   readonly error?: string;
   readonly durationMs?: number;
-  /** How the loop ended (`max_iterations`, `final_answer`, ...), when the result says. */
+  /** How the loop ended (`max_iterations`, `final_answer`, `user-stop`, ...), when the result says. */
   readonly terminatedBy?: string;
   /** Total tokens the run spent, when the result reports it. */
   readonly tokensUsed?: number;
 }
 
-/** How a finished `agent.run()` result reads: ended well, ended badly, or paused for a person. */
+/** How a finished `agent.run()` result reads: ended well, stopped by user, ended badly, or paused for a person. */
 export interface GatewayRunClassification {
-  readonly status: "completed" | "failed" | "paused";
+  readonly status: "completed" | "failed" | "stopped" | "paused";
   readonly output?: string;
   /** The exact failure reason; present iff `status === "failed"`. */
   readonly error?: string;
   readonly terminatedBy?: string;
   readonly tokensUsed?: number;
 }
+
+/** Loop endings that mean the user explicitly stopped or terminated the run. */
+const STOPPED_TERMINATIONS: ReadonlySet<string> = new Set([
+  "user-stop",
+  "user_stop",
+  "user-stopped",
+  "user_stopped",
+  "terminate",
+  "stopped",
+  "cancelled",
+]);
 
 /** Loop endings that mean the agent did NOT deliver an answer. */
 const FAILED_TERMINATIONS: ReadonlySet<string> = new Set([
@@ -38,10 +50,11 @@ const FAILED_TERMINATIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Truthfully classify an `agent.run()` result. A run that hit `max_iterations`, reported
- * `success: false`, `outcome: "failed"`, an `error`, or ended on a failure termination is `failed`
- * with the exact reason: never `completed`. A result paused for approval or a question is `paused`
- * (no delivery until it is resolved and finishes).
+ * Truthfully classify an `agent.run()` result. A run stopped by the user (`terminatedBy: "user-stop"`,
+ * `status: "stopped"`, or a `user-stopped` stop record) is `stopped` — never `failed` or `completed`.
+ * A run that hit `max_iterations`, reported `success: false`, `outcome: "failed"`, an `error`, or ended
+ * on a failure termination is `failed` with the exact reason: never `completed`. A result paused for
+ * approval or a question is `paused` (no delivery until it is resolved and finishes).
  */
 export function classifyGatewayRunResult(result: unknown): GatewayRunClassification {
   const r = (result && typeof result === "object" ? result : {}) as {
@@ -49,12 +62,14 @@ export function classifyGatewayRunResult(result: unknown): GatewayRunClassificat
     readonly status?: unknown;
     readonly outcome?: unknown;
     readonly terminatedBy?: unknown;
+    readonly reason?: unknown;
     readonly error?: unknown;
     readonly abstention?: { readonly reason?: unknown } | null;
     readonly metadata?: { readonly tokensUsed?: unknown } | null;
   };
   const output = extractGatewayRunOutput(result);
   const terminatedBy = typeof r.terminatedBy === "string" && r.terminatedBy !== "" ? r.terminatedBy : undefined;
+  const reason = typeof r.reason === "string" && r.reason !== "" ? r.reason : undefined;
   const tokens = r.metadata?.tokensUsed;
   const tokensUsed = typeof tokens === "number" && Number.isFinite(tokens) ? tokens : undefined;
   const extras = {
@@ -64,6 +79,19 @@ export function classifyGatewayRunResult(result: unknown): GatewayRunClassificat
   };
   if (r.status === "awaiting-approval" || r.status === "awaiting-interaction") {
     return { status: "paused", ...extras };
+  }
+  const stoppedByTermination =
+    (terminatedBy !== undefined && STOPPED_TERMINATIONS.has(terminatedBy)) ||
+    (reason !== undefined && STOPPED_TERMINATIONS.has(reason));
+  if (
+    r.status === "stopped" ||
+    r.status === "cancelled" ||
+    r.outcome === "stopped" ||
+    r.outcome === "cancelled" ||
+    stoppedByTermination ||
+    isUserStopResult(r as RunCompletionLike)
+  ) {
+    return { status: "stopped", ...extras };
   }
   const explicitError = typeof r.error === "string" && r.error.trim() !== "" ? r.error.trim() : undefined;
   const failedByTermination = terminatedBy !== undefined && FAILED_TERMINATIONS.has(terminatedBy);

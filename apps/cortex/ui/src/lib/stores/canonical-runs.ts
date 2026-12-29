@@ -15,6 +15,7 @@
  * NEVER regress it back to `"running"`.
  */
 import { writable } from "svelte/store";
+import { isUserStopResult, type RunCompletionLike } from "@reactive-agents/ui-core";
 import type { BotAutonomousRunCard } from "../bot-home-chat.js";
 import type { RunAssessmentResult } from "../run-assessment.js";
 
@@ -35,6 +36,8 @@ export interface CanonicalRunRecord {
   readonly triggerLabel?: string;
   readonly errorMessage?: string;
   readonly awaitingApproval?: boolean;
+  /** True when a live WebSocket terminal event settled this run in the current session. */
+  readonly settledLive?: boolean;
 }
 
 const TERMINAL_STATUSES = new Set(["completed", "failed", "stopped", "cancelled", "error"]);
@@ -116,6 +119,9 @@ function mergeRecord(
       isTerminalRunStatus(status)
         ? false
         : patch.awaitingApproval ?? (status === "awaiting-approval" ? true : prev?.awaitingApproval ?? false),
+    ...(patch.settledLive !== undefined || prev?.settledLive !== undefined
+      ? { settledLive: patch.settledLive ?? prev?.settledLive }
+      : {}),
   };
 }
 
@@ -198,6 +204,7 @@ function createCanonicalRunsStore() {
       for (const r of runs) {
         next[r.runId] = mergeRecord(next[r.runId], {
           runId: r.runId,
+          ...(r.agentId ? { agentId: r.agentId } : {}),
           status: r.status,
           startedAt: r.startedAt,
           ...(r.completedAt != null ? { completedAt: r.completedAt } : {}),
@@ -263,20 +270,45 @@ function createCanonicalRunsStore() {
     const num = (v: unknown): number | undefined =>
       typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
+    if (ev.type === "run-started" || ev.type === "AgentStarted" || ev.type === "AgentConnected") {
+      upsert({
+        runId,
+        ...(ev.agentId ? { agentId: ev.agentId } : {}),
+        status: "running",
+        startedAt: ts,
+      });
+      return;
+    }
+
     if (ev.type === "run-completed" || ev.type === "AgentCompleted") {
       const success = p.success;
+      const terminatedBy = typeof p.terminatedBy === "string" ? p.terminatedBy : undefined;
+      const reason = typeof p.reason === "string" ? p.reason : undefined;
+      const isStopped =
+        terminatedBy === "user-stop" ||
+        terminatedBy === "user_stop" ||
+        terminatedBy === "user-stopped" ||
+        terminatedBy === "terminate" ||
+        reason === "user-stop" ||
+        reason === "terminate" ||
+        reason === "stopped" ||
+        isUserStopResult(p as RunCompletionLike);
       const statusRaw =
         typeof p.status === "string"
           ? p.status
           : success === false
-            ? "failed"
+            ? isStopped
+              ? "stopped"
+              : "failed"
             : "completed";
       const errMsg =
-        typeof p.errorMessage === "string" && p.errorMessage.trim()
-          ? p.errorMessage.trim()
-          : typeof p.error === "string" && p.error.trim()
-            ? p.error.trim()
-            : undefined;
+        statusRaw === "stopped"
+          ? undefined
+          : typeof p.errorMessage === "string" && p.errorMessage.trim()
+            ? p.errorMessage.trim()
+            : typeof p.error === "string" && p.error.trim()
+              ? p.error.trim()
+              : undefined;
       const summaryText =
         typeof p.summary === "string" && p.summary.trim() ? p.summary.trim() : undefined;
       upsert({
@@ -299,19 +331,53 @@ function createCanonicalRunsStore() {
         ...(summaryText !== undefined ? { summary: summaryText } : {}),
         ...(errMsg !== undefined ? { errorMessage: errMsg } : {}),
         awaitingApproval: false,
+        settledLive: true,
+      });
+      return;
+    }
+
+    if (ev.type === "run-stopped" || ev.type === "AgentStopped" || ev.type === "AgentTerminated" || ev.type === "ExecutionCancelled") {
+      upsert({
+        runId,
+        ...(ev.agentId ? { agentId: ev.agentId } : {}),
+        status: "stopped",
+        completedAt: ts,
+        awaitingApproval: false,
+        settledLive: true,
+      });
+      return;
+    }
+
+    if (ev.type === "run-failed" || ev.type === "TaskFailed") {
+      const errMsg =
+        typeof p.errorMessage === "string" && p.errorMessage.trim()
+          ? p.errorMessage.trim()
+          : typeof p.error === "string" && p.error.trim()
+            ? p.error.trim()
+            : undefined;
+      upsert({
+        runId,
+        ...(ev.agentId ? { agentId: ev.agentId } : {}),
+        status: "failed",
+        completedAt: ts,
+        ...(errMsg !== undefined ? { errorMessage: errMsg } : {}),
+        awaitingApproval: false,
+        settledLive: true,
       });
       return;
     }
 
     if (ev.type === "run-aborted" || ev.type === "AgentAborted") {
       const reason = typeof p.reason === "string" ? p.reason : undefined;
+      const isStopped = reason === "user-stop" || reason === "terminate" || reason === "stopped";
       upsert({
         runId,
         ...(ev.agentId ? { agentId: ev.agentId } : {}),
-        status: reason === "user-stop" || reason === "stopped" ? "stopped" : "failed",
+        status: isStopped ? "stopped" : "failed",
         completedAt: ts,
-        ...(reason ? { errorMessage: reason } : {}),
+        ...(!isStopped && reason ? { errorMessage: reason } : {}),
         awaitingApproval: false,
+        settledLive: true,
       });
       return;
     }

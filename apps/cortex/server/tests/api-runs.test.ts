@@ -5,7 +5,8 @@ import { Effect, Layer, Ref } from "effect";
 import { applySchema } from "../db/schema.js";
 import { upsertRun, updateRunStats } from "../db/queries.js";
 import { CortexStoreServiceLive } from "../services/store-service.js";
-import { CortexRunnerService, type LaunchParams } from "../services/runner-service.js";
+import { CortexRunnerService, launchParamsToBuildParams, type LaunchParams } from "../services/runner-service.js";
+import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { CortexIngestService, CortexIngestServiceLive } from "../services/ingest-service.js";
 import { CortexEventBridgeLive } from "../services/event-bridge.js";
 import type { AgentEvent } from "@reactive-agents/core";
@@ -282,6 +283,64 @@ describe("POST /api/runs — expanded launch params", () => {
     expect(captured.params?.minIterations).toBe(3);
     expect(captured.params?.temperature).toBe(0.4);
     expect(captured.params?.maxTokens).toBe(2000);
+
+    const buildParams = launchParamsToBuildParams(captured.params!, "test", []);
+    expect(buildParams.minIterations).toBe(3);
+    const agentConfig = cortexParamsToAgentConfig(buildParams);
+    expect(agentConfig.execution?.minIterations).toBe(3);
+  });
+
+  it("validates minIterations boundaries and rejects invalid values on POST /api/runs", async () => {
+    const captured = { params: null as LaunchParams | null };
+    const db = new Database(":memory:");
+    const app = makeCapApp(db, captured);
+
+    // Boundary: 0 means disabled/unset — accepted and omitted from LaunchParams & BuildCortexAgentParams.
+    const zeroRes = await app.handle(
+      new Request("http://localhost/api/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "Run", minIterations: 0 }),
+      }),
+    );
+    expect(zeroRes.status).toBe(200);
+    expect(captured.params?.minIterations).toBeUndefined();
+    expect(launchParamsToBuildParams({ prompt: "Run", minIterations: 0 }, "test", []).minIterations).toBeUndefined();
+    expect(launchParamsToBuildParams({ prompt: "Run", minIterations: -2 }, "test", []).minIterations).toBeUndefined();
+    expect(launchParamsToBuildParams({ prompt: "Run", minIterations: Number.NaN }, "test", []).minIterations).toBeUndefined();
+
+    // Invalid: negative integer -> 400
+    const negRes = await app.handle(
+      new Request("http://localhost/api/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "Run", minIterations: -1 }),
+      }),
+    );
+    expect(negRes.status).toBe(400);
+    expect(((await negRes.json()) as { error: string }).error).toContain("minIterations");
+
+    // Invalid: non-integer -> 400
+    const floatRes = await app.handle(
+      new Request("http://localhost/api/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "Run", minIterations: 1.5 }),
+      }),
+    );
+    expect(floatRes.status).toBe(400);
+    expect(((await floatRes.json()) as { error: string }).error).toContain("minIterations");
+
+    // Invalid: minIterations > maxIterations -> 400
+    const exceedRes = await app.handle(
+      new Request("http://localhost/api/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "Run", minIterations: 10, maxIterations: 5 }),
+      }),
+    );
+    expect(exceedRes.status).toBe(400);
+    expect(((await exceedRes.json()) as { error: string }).error).toContain("maxIterations");
   });
 
   it("passes systemPrompt and agentName to runner", async () => {

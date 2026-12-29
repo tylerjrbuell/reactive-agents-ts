@@ -9,10 +9,11 @@ import {
   CORTEX_SYSTEM_LINE,
   CORTEX_TOOL_NAME,
   closestOpIds,
+  isReadOnlyAllowedOp,
   levenshteinDistance,
   makeCortexChatTool,
 } from "../ops/cortex-chat-tool.js";
-import { CORTEX_OPS, listCortexOps } from "../ops/registry.js";
+import { CORTEX_OPS } from "../ops/registry.js";
 import {
   CORTEX_SKILL_CATALOG_MAX_TOKENS,
   composeChatControlExtensions,
@@ -57,18 +58,26 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
     expect(resolveToolEffect(tool.definition, {})).toBe("unknown");
   });
 
-  it("Offer-Truthfulness Invariant: read-only posture advertises ONLY read ops and fails closed on writes", async () => {
+  it("Offer-Truthfulness Invariant: read-only posture advertises read ops + allowInReadOnly peer messaging and fails closed on state-mutating writes", async () => {
     const { deps } = fixture();
     const tool = makeCortexChatTool(deps, { posture: "read-only" });
-    const readOps = listCortexOps({ effect: "read" });
-    const nonReadOps = CORTEX_OPS.filter((o) => o.effect !== "read");
+    const allowedInReadOnly = CORTEX_OPS.filter(isReadOnlyAllowedOp);
+    const deniedInReadOnly = CORTEX_OPS.filter((o) => !isReadOnlyAllowedOp(o));
 
     expect(toolEffect(tool.definition)).toBe("read");
     const opParam = tool.definition.parameters.find((p) => p.name === "op");
-    expect(opParam?.enum).toEqual(readOps.map((o) => o.id));
-    for (const nonRead of nonReadOps) {
-      expect(opParam?.enum).not.toContain(nonRead.id);
-      expect(tool.definition.description).not.toContain(nonRead.id);
+    expect(opParam?.enum).toEqual(allowedInReadOnly.map((o) => o.id));
+    expect(opParam?.enum).toContain("peer.send");
+    expect(opParam?.enum).toContain("peer.reply");
+    expect(resolveToolEffect(tool.definition, { op: "peer.send" })).toBe("read");
+    expect(resolveToolEffect(tool.definition, { op: "peer.reply" })).toBe("read");
+    expect(resolveToolEffect(tool.definition, { op: "team.delegate" })).toBe("write");
+    expect(resolveToolEffect(tool.definition, { op: "autonomic.create" })).toBe("write");
+    expect(resolveToolEffect(tool.definition, { op: "autonomic.delete" })).toBe("destructive");
+
+    for (const denied of deniedInReadOnly) {
+      expect(opParam?.enum).not.toContain(denied.id);
+      expect(tool.definition.description).not.toContain(denied.id);
     }
 
     const writeErr = await Effect.runPromise(
@@ -77,11 +86,51 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
     expect(writeErr._tag).toBe("ToolExecutionError");
     expect(writeErr.message).toContain("read-only");
 
+    const delegateErr = await Effect.runPromise(
+      Effect.flip(tool.handler({ op: "team.delegate", input: { botId: "x", task: "do work" } })),
+    );
+    expect(delegateErr._tag).toBe("ToolExecutionError");
+    expect(delegateErr.message).toContain("read-only");
+
     const destErr = await Effect.runPromise(
       Effect.flip(tool.handler({ op: "autonomic.delete", input: { id: "x" } })),
     );
     expect(destErr._tag).toBe("ToolExecutionError");
     expect(destErr.message).toContain("read-only");
+  });
+
+  it("allows peer.send execution under read-only posture without widening other write ops", async () => {
+    const { deps } = fixture();
+    const autoTool = makeCortexChatTool(deps, { posture: "auto" });
+    await Effect.runPromise(
+      autoTool.handler({
+        op: "autonomic.create",
+        input: { id: "ro-sender", name: "RO Sender", prompt: "Observe", provider: "test" },
+      }),
+    );
+    await Effect.runPromise(
+      autoTool.handler({
+        op: "autonomic.create",
+        input: { id: "ro-target", name: "RO Target", prompt: "Handle", provider: "test" },
+      }),
+    );
+
+    const roTool = makeCortexChatTool(deps, { posture: "read-only" });
+    const sent = (await Effect.runPromise(
+      roTool.handler({
+        op: "peer.send",
+        input: {
+          fromBotId: "ro-sender",
+          toBotId: "ro-target",
+          kind: "status",
+          message: "Read-only observer reporting health status.",
+          awaitReply: false,
+        },
+      }),
+    )) as { applied: boolean; messageId: string; delivery: string };
+    expect(sent.applied).toBe(true);
+    expect(typeof sent.messageId).toBe("string");
+    expect(sent.delivery).toBe("appended");
   });
 
   it("Item 267 healing: unknown op fails with ToolExecutionError and top-3 Levenshtein suggestions", async () => {

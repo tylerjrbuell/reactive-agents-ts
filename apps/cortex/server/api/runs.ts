@@ -110,7 +110,9 @@ export function runBodyToLaunchParams(b: Static<typeof RunConfigBody>, workspace
     ...(b.strategy         ? { strategy:         b.strategy }         : {}),
     ...(b.temperature != null ? { temperature:   b.temperature }      : {}),
     ...(b.maxIterations    ? { maxIterations:    b.maxIterations }    : {}),
-    ...(b.minIterations    ? { minIterations:    b.minIterations }    : {}),
+    ...(typeof b.minIterations === "number" && Number.isFinite(b.minIterations) && b.minIterations > 0
+      ? { minIterations: b.minIterations }
+      : {}),
     ...(b.systemPrompt     ? { systemPrompt:     b.systemPrompt }     : {}),
     ...(b.agentName        ? { agentName:        b.agentName }        : {}),
     ...(b.maxTokens        ? { maxTokens:        b.maxTokens }        : {}),
@@ -198,6 +200,22 @@ export const runsRouter = (
       "/",
       async ({ body, set, headers }) => {
         const b: Static<typeof RunConfigBody> = body;
+        if (b.minIterations !== undefined) {
+          if (!Number.isFinite(b.minIterations) || !Number.isInteger(b.minIterations) || b.minIterations < 0) {
+            set.status = 400;
+            return { error: "minIterations must be a non-negative integer." };
+          }
+          if (
+            b.minIterations > 0 &&
+            typeof b.maxIterations === "number" &&
+            Number.isFinite(b.maxIterations) &&
+            b.maxIterations > 0 &&
+            b.minIterations > b.maxIterations
+          ) {
+            set.status = 400;
+            return { error: "minIterations cannot exceed maxIterations." };
+          }
+        }
         const ws = typeof b.workspace === "string" && b.workspace.trim() !== "" ? checkWorkspaceDir(b.workspace) : undefined;
         if (ws && !ws.ok) {
           set.status = 400;

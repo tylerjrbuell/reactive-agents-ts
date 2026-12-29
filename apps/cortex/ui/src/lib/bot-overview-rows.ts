@@ -5,6 +5,7 @@
 import type { AutonomicEntry } from "./autonomics.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import {
+  isTerminalRunStatus,
   resolveCanonicalAutonomousRun,
   type CanonicalRunRecord,
 } from "./stores/canonical-runs.js";
@@ -31,19 +32,35 @@ export function reconcileBotAutonomousRuns(
 }
 
 /**
- * Reconcile a bot's `processRunning` flag when every previously-active autonomous
- * run snapshot has already settled to a terminal status in `canonicalRunsStore`.
+ * Reconcile a bot's `processRunning` flag against live `canonicalRunsStore` records and
+ * autonomous run snapshots so incoming WebSocket lifecycle events immediately clear stale
+ * `Running` badges (or reflect newly started runs) without waiting for a manual refresh.
  */
 export function reconcileBotOverviewEntry(
   entry: AutonomicEntry,
   rawRuns: readonly BotAutonomousRunCard[],
   reconciledRuns: readonly BotAutonomousRunCard[],
+  canonicalRuns?: Readonly<Record<string, CanonicalRunRecord>>,
 ): AutonomicEntry {
+  const botCanonical = canonicalRuns
+    ? Object.values(canonicalRuns).filter((r) => r.agentId === entry.id)
+    : [];
+  const hasActiveReconciled = reconciledRuns.some((r) => ACTIVE_RUN_STATUSES.has(r.status));
+  const hasActiveCanonical = botCanonical.some((r) => ACTIVE_RUN_STATUSES.has(r.status));
+
+  if (hasActiveReconciled || hasActiveCanonical) {
+    return entry.processRunning ? entry : { ...entry, processRunning: true };
+  }
+
   if (!entry.processRunning) return entry;
   const hadActiveRaw = rawRuns.some((r) => ACTIVE_RUN_STATUSES.has(r.status));
-  if (!hadActiveRaw) return entry;
-  const hasActiveReconciled = reconciledRuns.some((r) => ACTIVE_RUN_STATUSES.has(r.status));
-  return hasActiveReconciled ? entry : { ...entry, processRunning: false };
+  const settledLiveCanonical = botCanonical.some(
+    (r) => r.settledLive === true && isTerminalRunStatus(r.status),
+  );
+  if (hadActiveRaw || settledLiveCanonical) {
+    return { ...entry, processRunning: false };
+  }
+  return entry;
 }
 
 /** Split autonomous runs into `In progress` vs `Completed` (including failed/partial). */

@@ -16,6 +16,7 @@ import { defineTool, ToolExecutionError, type DefinedTool } from "@reactive-agen
 import {
   CORTEX_SKILL_NAME,
   CORTEX_TOOL_NAME,
+  type AnyCortexOp,
   type CortexOpDeps,
   type CortexOpError,
 } from "./types.js";
@@ -203,11 +204,17 @@ function buildToolDescription(isReadOnly: boolean): string {
     : "Inspect and manage Cortex control-plane resources. Pass op from enum and optional input; destructive ops require approval.";
 }
 
+/** Whether an op is advertised and executable under `read-only` posture. */
+export function isReadOnlyAllowedOp(op: AnyCortexOp): boolean {
+  return op.effect === "read" || op.allowInReadOnly === true;
+}
+
 /**
  * Build the single registry-projected in-chat `cortex` tool.
  *
  * - Per-call `effectOf` looks up `getCortexOp(args.op)?.effect ?? "unknown"`.
- * - Under `read-only` posture, advertises only `effect === "read"` ops and denies non-read ops.
+ * - Under `read-only` posture, advertises only `effect === "read"` ops (plus explicit
+ *   `allowInReadOnly` peer messaging ops) and denies unrelated write/destructive ops.
  * - Unknown ops, schema errors, and op failures fail via `ToolExecutionError` (never `{ ok: false }`).
  */
 export function makeCortexChatTool(
@@ -216,7 +223,9 @@ export function makeCortexChatTool(
 ): DefinedTool {
   const posture: ToolPosture = opts?.posture ?? "auto";
   const isReadOnly = posture === "read-only";
-  const advertisedOps = isReadOnly ? listCortexOps({ effect: "read" }) : listCortexOps();
+  const advertisedOps = isReadOnly
+    ? listCortexOps().filter(isReadOnlyAllowedOp)
+    : listCortexOps();
   const advertisedIds = advertisedOps.map((op) => op.id);
   const advertisedSet = new Set<string>(advertisedIds);
 
@@ -230,6 +239,7 @@ export function makeCortexChatTool(
       const op = getCortexOp(String(args?.op ?? "").trim());
       if (!op) return "unknown";
       if (args?.offer === true && op.offerable === true) return "read";
+      if (isReadOnly && op.allowInReadOnly === true) return "read";
       return op.effect;
     },
     handler: (args): Effect.Effect<unknown, ToolExecutionError> => {
@@ -304,7 +314,7 @@ export function makeCortexChatTool(
         });
       }
 
-      if (isReadOnly && op.effect !== "read") {
+      if (isReadOnly && !isReadOnlyAllowedOp(op)) {
         return Effect.fail(
           new ToolExecutionError({
             message: `Op "${op.id}" has effect "${op.effect}" and is denied under read-only posture. Use a read-only op instead.`,

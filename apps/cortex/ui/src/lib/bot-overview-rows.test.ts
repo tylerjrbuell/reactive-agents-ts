@@ -185,4 +185,49 @@ describe("bot-overview-rows", () => {
     expect(reconciledFailed[0]?.status).toBe("failed");
     expect(reconciledFailed[0]?.summary).toBe("Rate limit exceeded");
   });
+
+  test("P2-2: live WS canonical run updates immediately reconcile entry.processRunning even when rawRuns is empty", () => {
+    const staleEntry = {
+      id: "bot-ws-1",
+      name: "Live Bot",
+      status: "active",
+      processRunning: true,
+      summary: { pendingGateCount: 0, needsYouCount: 0, pendingWaitCount: 0 },
+    } as unknown as AutonomicEntry;
+
+    // Live WS AgentStopped settles the run -> clears stale Running badge immediately without rawRuns refresh
+    const canonicalStopped: Record<string, CanonicalRunRecord> = {
+      "run-live-1": {
+        runId: "run-live-1",
+        agentId: "bot-ws-1",
+        status: "stopped",
+        startedAt: 1_000,
+        completedAt: 2_500,
+        tokensUsed: 0,
+        toolCalls: 0,
+        iterations: 1,
+        settledLive: true,
+      },
+    };
+    const cleared = reconcileBotOverviewEntry(staleEntry, [], [], canonicalStopped);
+    expect(cleared.processRunning).toBe(false);
+    expect(autonomicStatusBadge(cleared).label).toBe("Active");
+
+    // Live WS AgentStarted activates Running immediately on an idle entry
+    const idleEntry = { ...staleEntry, processRunning: false } as AutonomicEntry;
+    const canonicalStarted: Record<string, CanonicalRunRecord> = {
+      "run-live-2": {
+        runId: "run-live-2",
+        agentId: "bot-ws-1",
+        status: "running",
+        startedAt: 3_000,
+        tokensUsed: 0,
+        toolCalls: 0,
+        iterations: 0,
+      },
+    };
+    const started = reconcileBotOverviewEntry(idleEntry, [], [], canonicalStarted);
+    expect(started.processRunning).toBe(true);
+    expect(autonomicStatusBadge(started).label).toBe("Running");
+  });
 });
