@@ -209,12 +209,19 @@ export function formatPopoverElapsed(ms: number): string {
   return `${h}h ${String(rm).padStart(2, "0")}m`;
 }
 
-function toneForStatus(status: string): PopoverStatusTone {
-  if (LIVE_STATUSES.has(status)) return "running";
+/** Statuses that end a run; anything else on a child is still in flight. */
+const SETTLED_STATUSES = new Set(["completed", "done", "failed", "error", "timed_out", "stopped", "cancelled"]);
+
+/** A child is live while its status is not settled (so a status the UI does not know never reads as idle). */
+const isLiveChildStatus = (status: string): boolean => !SETTLED_STATUSES.has(status);
+
+/** Tone for a row; an `active` row that is not settled or waiting on the user always reads as running. */
+function toneForStatus(status: string, active = false): PopoverStatusTone {
   if (status === "completed" || status === "done") return "done";
   if (status === "failed" || status === "error" || status === "timed_out") return "failed";
   if (status === "waiting" || status === "awaiting-approval" || status === "paused") return "attention";
-  if (status === "stopped") return "stopped";
+  if (status === "stopped" || status === "cancelled") return "stopped";
+  if (active || LIVE_STATUSES.has(status)) return "running";
   return "idle";
 }
 
@@ -287,17 +294,24 @@ export function floatingRunningSummary(input: {
     }
   }
 
+  // A worker is live when its own status says so, or its child (matched by canonical runId) is still in flight.
+  const isWorkerLive = (w: BotWorkerRecord): boolean => {
+    if (LIVE_STATUSES.has(w.status)) return true;
+    const child = subAgentByWorkerId.get(w.id);
+    return child !== undefined && isLiveChildStatus(child.status) && !SETTLED_STATUSES.has(w.status) && w.status !== "waiting";
+  };
+
   // Sort workers: running/waiting first, then most recently active (cap recent list to 8).
   const sortedWorkers = [...workers].sort((a, b) => {
-    const aLive = LIVE_STATUSES.has(a.status) ? 0 : a.status === "waiting" ? 1 : 2;
-    const bLive = LIVE_STATUSES.has(b.status) ? 0 : b.status === "waiting" ? 1 : 2;
+    const aLive = isWorkerLive(a) ? 0 : a.status === "waiting" ? 1 : 2;
+    const bLive = isWorkerLive(b) ? 0 : b.status === "waiting" ? 1 : 2;
     if (aLive !== bLive) return aLive - bLive;
     return b.lastActiveAt - a.lastActiveAt;
   });
 
   for (const w of sortedWorkers.slice(0, 8)) {
     const sa = subAgentByWorkerId.get(w.id);
-    const active = LIVE_STATUSES.has(w.status);
+    const active = isWorkerLive(w);
     const isWaitingForParent = waitingWorkerIds.has(w.id);
     const elapsedMs = active
       ? now - w.createdAt
@@ -314,7 +328,7 @@ export function floatingRunningSummary(input: {
       kind: "worker",
       name: w.name || w.slug,
       status: w.status,
-      tone: isWaitingForParent && !active ? "attention" : toneForStatus(w.status),
+      tone: isWaitingForParent && !active ? "attention" : toneForStatus(w.status, active),
       active,
       elapsedLabel: formatPopoverElapsed(elapsedMs),
       summary: isWaitingForParent ? `${withAttempts} · Wakes parent on done` : withAttempts,
@@ -328,7 +342,7 @@ export function floatingRunningSummary(input: {
   const standaloneSubAgents = subAgents.filter((sa) => !matchedSubAgentKeys.has(sa.key));
   for (const sa of standaloneSubAgents.slice(0, 8)) {
     const needsApproval = pendingSubAgentNames.has(sa.name);
-    const active = !needsApproval && LIVE_STATUSES.has(sa.status);
+    const active = !needsApproval && isLiveChildStatus(sa.status);
     if (active) runningStandaloneSubAgents += 1;
     const elapsedMs =
       sa.startedAt > 0
@@ -344,7 +358,7 @@ export function floatingRunningSummary(input: {
       kind: "subagent",
       name: sa.name,
       status: needsApproval ? "awaiting-approval" : sa.status,
-      tone: needsApproval ? "attention" : toneForStatus(sa.status),
+      tone: needsApproval ? "attention" : toneForStatus(sa.status, active),
       active,
       elapsedLabel: formatPopoverElapsed(elapsedMs),
       summary: needsApproval ? "Paused — waiting on you" : withAttempts,
@@ -437,7 +451,7 @@ export function floatingRunningSummary(input: {
     };
   });
 
-  const runningWorkers = workers.filter((w) => LIVE_STATUSES.has(w.status)).length;
+  const runningWorkers = workers.filter(isWorkerLive).length;
   const runningAgentCount =
     runningWorkers + runningStandaloneSubAgents + liveAutonomousCount + activeLegCount;
   const pausedApprovalCount = agentRows.filter((r) => r.needsApproval === true).length;

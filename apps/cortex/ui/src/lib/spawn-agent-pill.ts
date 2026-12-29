@@ -629,38 +629,3 @@ export function formatSpawnLoopObservation(
   }
   return null;
 }
-
-/** Synthesize `ChatSubAgent` records from `spawn-agent` / `spawn-agents` tool calls not yet present in `turn.subAgents` so the unified `Agents` popover and pill drill-in sheet work cleanly. */
-export function syntheticSubAgentsFromToolCalls(
-  toolCalls: readonly ChatToolCall[] | undefined,
-  existingSubAgents: readonly ChatSubAgent[] | undefined,
-): readonly ChatSubAgent[] {
-  if (!toolCalls || toolCalls.length === 0) return [];
-  const existing = existingSubAgents ?? [];
-  const pills = spawnAgentPillsFromToolCalls(toolCalls, existing);
-  const out: ChatSubAgent[] = [];
-  for (const pill of pills) {
-    if (pill.subAgentKey !== undefined) continue;
-    const key = pill.childId ?? pill.id;
-    if (existing.some((sa) => sa.key === key || sa.name === pill.name)) continue;
-    if (out.some((sa) => sa.key === key || sa.name === pill.name)) continue;
-    out.push({
-      key,
-      name: pill.name,
-      depth: 1,
-      status: pill.status === "failed" ? "failed" : pill.status === "done" ? "done" : "running",
-      ...(pill.status === "failed" ? { reason: pill.errorDetail ?? pill.summary } : {}),
-      startedAt: Date.now() - (pill.elapsedMs ?? 0),
-      ...(pill.status === "done" || pill.status === "failed" ? { endedAt: Date.now() } : {}),
-      turn: {
-        id: 0,
-        role: "assistant",
-        content: pill.status === "failed" ? "" : pill.summary,
-        tokensUsed: pill.tokens ?? 0,
-        ts: Date.now(),
-        streaming: pill.status === "running",
-      },
-    });
-  }
-  return out;
-}

@@ -319,6 +319,36 @@ export const resolveSpawningContext = (
   Effect.map(currentRunContext, (ctx) => ctx ?? rootContext(`run-${crypto.randomUUID().slice(0, 8)}`, parentAgentId));
 
 /**
+ * The tool policy a child runs under, for both sub-agent kinds: the parent's
+ * policy narrowed by `access`, with the parent's TrustGrantStore (the ambient
+ * one, else the policy's own) narrowed to the child's `permits` and workspace.
+ */
+export const deriveChildToolPolicy = (
+  parentToolPolicy: ParentSafetyRails["parentToolPolicy"],
+  access: SubAgentToolAccess,
+  permits: ((name: string) => boolean) | undefined,
+) =>
+  Effect.gen(function* () {
+    const ambientStore = yield* Effect.serviceOption(TrustGrantStore);
+    const parentGrantStore = ambientStore._tag === "Some" ? ambientStore.value : parentToolPolicy?.trustGrantStore;
+    const workspaceRoot = yield* currentFileRoot;
+    const childBasePolicy = narrowChildToolPolicy(parentToolPolicy, { access });
+    const trustGrantStore =
+      parentGrantStore !== undefined
+        ? narrowChildTrustGrantStore(parentGrantStore, {
+            ...(childBasePolicy?.posture !== undefined ? { childPosture: childBasePolicy.posture } : {}),
+            access,
+            ...(permits !== undefined ? { permits } : {}),
+            ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
+          })
+        : undefined;
+    return narrowChildToolPolicy(parentToolPolicy, {
+      access,
+      ...(trustGrantStore !== undefined ? { trustGrantStore } : {}),
+    });
+  });
+
+/**
  * A sub-agent that was started, or refused before it started. `await` settles
  * with its result and never fails; `handle` controls the live child (absent
  * for a refusal, which started nothing).
@@ -588,26 +618,7 @@ export const startSubAgentTask = (
         hasSpawnTools: registerChildSpawn && !childHasNoTools,
       }),
     );
-    const parentGrantStoreOpt = yield* Effect.serviceOption(TrustGrantStore);
-    const parentGrantStore =
-      parentGrantStoreOpt._tag === "Some"
-        ? parentGrantStoreOpt.value
-        : deps.parentToolPolicy?.trustGrantStore;
-    const parentWorkspaceRoot = yield* currentFileRoot;
-    const childBasePolicy = narrowChildToolPolicy(deps.parentToolPolicy, { access });
-    const narrowedGrantStore =
-      parentGrantStore !== undefined
-        ? narrowChildTrustGrantStore(parentGrantStore, {
-            ...(childBasePolicy?.posture !== undefined ? { childPosture: childBasePolicy.posture } : {}),
-            access,
-            permits,
-            ...(parentWorkspaceRoot !== undefined ? { workspaceRoot: parentWorkspaceRoot } : {}),
-          })
-        : undefined;
-    const childToolPolicy = narrowChildToolPolicy(deps.parentToolPolicy, {
-      access,
-      ...(narrowedGrantStore !== undefined ? { trustGrantStore: narrowedGrantStore } : {}),
-    });
+    const childToolPolicy = yield* deriveChildToolPolicy(deps.parentToolPolicy, access, permits);
 
     const subRuntime = createLightRuntime({
       agentId,

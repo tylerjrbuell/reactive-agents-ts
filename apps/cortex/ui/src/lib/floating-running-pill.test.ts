@@ -8,6 +8,7 @@ import {
   steerAutonomousRun,
 } from "./floating-running-pill.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
+import type { BotWorkerRecord } from "./bot-workers.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
 import type { BackgroundProcessWire } from "./stores/process-watcher.js";
 import type { ChatSubAgent } from "./sub-agent-view.js";
@@ -333,5 +334,81 @@ describe("floating-running-pill", () => {
     expect(out.agentRows[0]?.needsApproval).toBe(true);
     expect(out.agentRows[0]?.tone).toBe("attention");
     expect(out.agentRows[0]?.summary).toBe("Paused — waiting on you");
+  });
+
+  describe("child rows keyed by canonical child runId", () => {
+    const worker = (over: Partial<BotWorkerRecord>): BotWorkerRecord => ({
+      id: "w-1",
+      parentBotId: "bot-1",
+      name: "Researcher",
+      slug: "researcher",
+      sessionId: "s-1",
+      status: "running",
+      provider: "anthropic",
+      model: null,
+      toolPosture: "explicit",
+      costUsd: 0,
+      createdAt: 1_000,
+      lastActiveAt: 1_000,
+      subAgentId: "child-run-1",
+      ...over,
+    });
+    const liveChild = (key: string): ChatSubAgent => ({
+      key,
+      name: "Researcher",
+      depth: 1,
+      status: "running",
+      startedAt: 1_000,
+      turn: { id: 1, role: "assistant", content: "", tokensUsed: 0, ts: 1_000 } as ChatSubAgent["turn"],
+    });
+
+    test("an active child whose worker row lags (idle) renders running, never idle", () => {
+      const out = floatingRunningSummary({
+        autonomousRuns: [],
+        delegationBatches: [],
+        workers: [worker({ status: "idle" })],
+        subAgents: [liveChild("child-run-1")],
+        now: 5_000,
+      });
+      expect(out.agentRows).toHaveLength(1);
+      expect(out.agentRows[0]?.active).toBe(true);
+      expect(out.agentRows[0]?.tone).toBe("running");
+      expect(out.runningAgentCount).toBe(1);
+    });
+
+    test("a non-terminal status unknown to the UI renders running when the row is active", () => {
+      const out = floatingRunningSummary({
+        autonomousRuns: [],
+        delegationBatches: [],
+        workers: [],
+        subAgents: [{ ...liveChild("child-run-2"), status: "executing" as ChatSubAgent["status"] }],
+        canonicalRuns: {},
+        now: 5_000,
+      });
+      expect(out.agentRows[0]?.active).toBe(true);
+      expect(out.agentRows[0]?.tone).toBe("running");
+    });
+
+    test("a continued child (same runId, new attempt) updates one row in place", () => {
+      const first = worker({ id: "w-1", status: "completed", attempts: 1, lastActiveAt: 2_000 });
+      const second = worker({
+        id: "w-2",
+        status: "running",
+        createdAt: 3_000,
+        lastActiveAt: 3_000,
+        continuedFrom: "child-run-1",
+        subAgentId: "child-run-1",
+      });
+      const out = floatingRunningSummary({
+        autonomousRuns: [],
+        delegationBatches: [],
+        workers: [first, second],
+        subAgents: [liveChild("child-run-1")],
+        now: 5_000,
+      });
+      expect(out.agentRows).toHaveLength(1);
+      expect(out.agentRows[0]?.tone).toBe("running");
+      expect(out.agentRows[0]?.active).toBe(true);
+    });
   });
 });

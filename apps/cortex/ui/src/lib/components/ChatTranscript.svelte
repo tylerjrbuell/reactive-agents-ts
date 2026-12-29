@@ -15,7 +15,6 @@
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
   import {
     spawnAgentPillsFromToolCalls,
-    syntheticSubAgentsFromToolCalls,
     type SpawnAgentPillView,
   } from "$lib/spawn-agent-pill.js";
   import { mergeLiveTurnApprovals } from "$lib/floating-running-pill.js";
@@ -125,12 +124,7 @@
     readonly openWorker: (workerId: string) => void;
   }
   const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
-  const allTurnSubAgents = $derived(
-    collapseSubAgentLineage([
-      ...(turn.subAgents ?? []),
-      ...syntheticSubAgentsFromToolCalls(turn.toolCalls, turn.subAgents),
-    ]),
-  );
+  const allTurnSubAgents = $derived(collapseSubAgentLineage([...(turn.subAgents ?? [])]));
   const pendingSubAgentNames = $derived(
     new Set($pendingApprovals.map((a) => a.subAgent).filter((s): s is string => Boolean(s))),
   );
