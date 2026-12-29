@@ -17,6 +17,7 @@ import { transitionState, type KernelHooks, type KernelState } from "../../state
 import type { ReasoningStep } from "../../../types/index.js";
 import { blockedCallSteps, NOT_EXECUTED_OUTCOME } from "../../utils/observation-helpers.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
+import { MCP_SCHEMA_CIRCUIT_BREAKER_GUARD } from "./mcp-schema-circuit-breaker.js";
 
 /** The `guard-fired` name of a refusal from a guard that does not name itself (a custom `Guard`). */
 export const UNNAMED_GUARD = "tool_guard";
@@ -41,6 +42,7 @@ const REPLACED_BY_GUARD: Readonly<Record<string, ToolCallReplacedReason>> = {
   // Refuses an identical repeat of a write that already succeeded.
   side_effect_guard: "duplicate-refusal",
   repetition_guard: "repetition-guard",
+  [MCP_SCHEMA_CIRCUIT_BREAKER_GUARD]: "repetition-guard",
   write_before_read_guard: "write-before-read",
   // Refuses a tool the run's input lists as blocked (`blockedTools`).
   blocked_guard: "tool-policy",

@@ -7,6 +7,7 @@ import type { MemoryTidyPolicy } from "@reactive-agents/memory";
 import { Effect, Schema } from "effect";
 import {
   deleteMcpServer,
+  getMcpServer,
   listCachedToolsForServers,
   listMcpServers,
   parseMcpConfig,
@@ -58,6 +59,11 @@ const ToggleMcpInput = Schema.Struct({
 
 const McpNameInput = Schema.Struct({
   name: Schema.String.annotations({ description: "Saved MCP server name." }),
+});
+
+const McpTestInput = Schema.Struct({
+  serverId: optStr("Saved MCP server ID from mcp.list. Provide serverId or name."),
+  name: optStr("Saved MCP server name. Provide serverId or name."),
 });
 
 const ListSkillsInput = Schema.Struct({
@@ -240,10 +246,14 @@ export const WORKSPACE_OPS: readonly AnyCortexOp[] = [
 
   defineCortexOp({
     id: "mcp.test",
-    summary: "Test connectivity and list discovered tools for a saved MCP server.",
+    summary: "Test connectivity and list discovered tools for a saved MCP server by serverId or name.",
     effect: "read",
-    input: McpNameInput,
+    input: McpTestInput,
     output: Schema.Unknown,
+    validate: (input) =>
+      input.serverId?.trim() || input.name?.trim()
+        ? undefined
+        : 'Missing "serverId" or "name" (expected non-empty string).',
     run: (deps, input) =>
       Effect.gen(function* () {
         if (!deps.testMcpServer) {
@@ -252,11 +262,24 @@ export const WORKSPACE_OPS: readonly AnyCortexOp[] = [
           );
         }
         const tester = deps.testMcpServer;
-        const name = yield* requireTrimmed(input.name, "name");
-        const row = findMcpRowByName(deps.db, name);
+        const serverId = input.serverId?.trim() ?? "";
+        const name = input.name?.trim() ?? "";
+        if (!serverId && !name) {
+          return yield* Effect.fail(
+            new CortexOpError({
+              message: 'Missing "serverId" or "name" (expected non-empty string).',
+              code: "invalid-params",
+              protocolInvalidParams: true,
+            }),
+          );
+        }
+        const identifier = serverId || name;
+        const row = serverId
+          ? getMcpServer(deps.db, serverId)
+          : findMcpRowByName(deps.db, name);
         if (!row) {
           return yield* Effect.fail(
-            new CortexOpError({ message: `MCP server "${name}" not found.`, code: "not-found" }),
+            new CortexOpError({ message: `MCP server "${identifier}" not found.`, code: "not-found" }),
           );
         }
         const res = yield* Effect.tryPromise({
@@ -265,10 +288,10 @@ export const WORKSPACE_OPS: readonly AnyCortexOp[] = [
         });
         if (!res) {
           return yield* Effect.fail(
-            new CortexOpError({ message: `MCP server "${name}" not found.`, code: "not-found" }),
+            new CortexOpError({ message: `MCP server "${identifier}" not found.`, code: "not-found" }),
           );
         }
-        return { name: row.name, ...res };
+        return { serverId: row.server_id, name: row.name, ...res };
       }),
   }),
 

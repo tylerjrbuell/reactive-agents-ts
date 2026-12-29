@@ -69,6 +69,7 @@ const SUBCAUSE_DESCRIPTIONS: ReadonlyMap<string, string> = new Map([
   ["provider-error/output-budget-exhausted", "The provider stopped at the output token limit before any visible content, even after the harness raised the limit once"],
   ["plan-posture-veto/give-up-gate", "Plan mode limited the tools, then the give-up gate failed the plan-mode answer as an abstention"],
   ["plan-posture-veto/exit-gate", "Plan mode limited the tools, then the exit gate refused the plan for work only the withheld tools could do"],
+  ["stall-no-progress/thinking-runaway", "The model spent its output budget reasoning without producing an answer or tool call, even after bounded recovery retries"],
   ["success-with-warning/tolerated-partial", "Shipped as a success, but the run itself recorded the work as partial"],
 ]);
 
@@ -163,7 +164,10 @@ const CAUSE_ACTIONS: Readonly<Record<FailureCause, ActionRule>> = {
   ],
   "wrong-tool-arg": () => ["Check the first failing call's arguments against the tool's schema and description."],
   "stall-after-work": () => ["Check the work already produced: the task may have been done, or its finish condition unclear."],
-  "stall-no-progress": () => ["Check that the visible tools can make progress on the task: the run produced nothing before it stalled."],
+  "stall-no-progress": (sub) =>
+    sub === "thinking-runaway"
+      ? ["The model spent its output budget on reasoning without producing an answer or tool call (even after recovery retries with thinking off): try a model with stronger instruction following, lower its thinking budget, or simplify the task."]
+      : ["Check that the visible tools can make progress on the task: the run produced nothing before it stalled."],
   "loop-after-work": () => ["Check that the tool results told the model the work was done: it repeated itself after real work."],
   "bookkeeping-loop": () => ["Check that the task's own tools were visible: most calls went to bookkeeping tools."],
   "verifier-reject": (sub) =>

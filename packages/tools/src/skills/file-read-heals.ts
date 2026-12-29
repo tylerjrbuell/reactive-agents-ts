@@ -15,6 +15,8 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
+import { isWithinRoot } from "./file-root.js";
+
 /** One entry of a directory listing (list-directory's `entries` shape). */
 export interface DirectoryEntry {
   readonly name: string;
@@ -115,4 +117,61 @@ export function decodeFileText(buf: Buffer, requested: unknown): DecodedText {
   }
   const text = buf.toString(encoding);
   return { text: encoding === "utf16le" ? text.replace(/^﻿/, "") : text };
+}
+
+/** Maximum number of nearby entries included in a file-read ENOENT hint. */
+export const MAX_NEARBY_ENTRIES = 10;
+
+/**
+ * Find up to `maxEntries` codepoint-sorted file/directory names in the nearest
+ * existing parent directory of `resolved` strictly within `confinedRoot`.
+ *
+ * Confinement guarantees:
+ * - Never walks above `confinedRoot` (separator-aware `isWithinRoot` check).
+ * - Never lists a directory whose realpath escapes `realpath(confinedRoot)`.
+ * - Returns `undefined` when no existing in-root directory has entries.
+ */
+export async function nearbyEntriesHint(
+  resolved: string,
+  confinedRoot: string,
+  maxEntries: number = MAX_NEARBY_ENTRIES,
+): Promise<string | undefined> {
+  const normalizedRoot = path.resolve(confinedRoot);
+  const realRoot = await fs.realpath(normalizedRoot).catch(() => undefined);
+  if (realRoot === undefined) return undefined;
+
+  let dir = path.dirname(path.resolve(resolved));
+  const rootForWalk = isWithinRoot(normalizedRoot, dir)
+    ? normalizedRoot
+    : isWithinRoot(realRoot, dir)
+      ? realRoot
+      : undefined;
+  if (rootForWalk === undefined) return undefined;
+
+  while (isWithinRoot(rootForWalk, dir)) {
+    const stat = await fs.stat(dir).catch(() => undefined);
+    if (stat?.isDirectory() === true) {
+      const realDir = await fs.realpath(dir).catch(() => undefined);
+      if (realDir === undefined || !isWithinRoot(realRoot, realDir)) {
+        return undefined;
+      }
+      const dirents = await fs.readdir(dir, { withFileTypes: true }).catch(() => undefined);
+      if (dirents === undefined || dirents.length === 0) return undefined;
+
+      const names = dirents
+        .map((d) => (d.isDirectory() ? `${d.name}/` : d.name))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+      const total = names.length;
+      const shown = names.slice(0, maxEntries);
+      const relDir = path.relative(rootForWalk, dir) || ".";
+      const countNote = total > maxEntries ? ` (showing ${maxEntries} of ${total})` : "";
+      return `Nearby in "${relDir}"${countNote}: ${shown.join(", ")}`;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+
+  return undefined;
 }

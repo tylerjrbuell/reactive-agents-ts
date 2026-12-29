@@ -185,4 +185,48 @@ describe("rax-diagnose attribute", () => {
       rmSync(offlineDir, { recursive: true, force: true });
     }
   });
+
+  it("attributes terminatedBy=thinking_runaway cleanly in cause and attribute commands", async () => {
+    const runawayDir = mkdtempSync(join(tmpdir(), "attribute-runaway-"));
+    try {
+      const runawayPath = join(runawayDir, "runaway.jsonl");
+      writeFileSync(
+        runawayPath,
+        run("RUNAWAY1", "ollama", [
+          {
+            kind: "guard-fired",
+            iter: 1,
+            guard: "runaway_recovery",
+            outcome: "block",
+            reason: "post-runaway-no-escalate",
+            metadata: { cause: "post-runaway-no-escalate", contentChars: 8000, toolCallCount: 0, outputTokens: 2048, recoveryCount: 2, exhausted: true },
+          },
+          completed("failure", "thinking_runaway", false),
+        ]),
+      );
+
+      const causeJson = await captured(() => causeCommand(runawayPath, { json: true }));
+      expect(JSON.parse(causeJson)).toMatchObject({
+        runId: "RUNAWAY1",
+        cause: "stall-no-progress",
+        subCause: "thinking-runaway",
+        confidence: "decisive",
+        attribution: {
+          verdict: "model",
+          reason: "model:stall-no-progress",
+          cause: "stall-no-progress/thinking-runaway",
+        },
+      });
+
+      const attrJson = await captured(() => attributeCommand(runawayPath, { json: true }));
+      expect(JSON.parse(attrJson)).toMatchObject({
+        runId: "RUNAWAY1",
+        verdict: "model",
+        reason: "model:stall-no-progress",
+        cause: "stall-no-progress/thinking-runaway",
+      });
+    } finally {
+      rmSync(runawayDir, { recursive: true, force: true });
+    }
+  });
 });

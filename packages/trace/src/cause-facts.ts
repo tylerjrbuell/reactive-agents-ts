@@ -24,6 +24,7 @@ import type {
   LedgerEntryTraceEvent,
   LLMExchangeEvent,
   EvalGradedEvent,
+  HarnessSignalInjectedEvent,
 } from "./events.js";
 
 /** True for a harness bookkeeping tool (not work on the task). */
@@ -87,6 +88,10 @@ export interface Facts {
   readonly llmError?: { readonly event: TraceEvent; readonly errorClass: string; readonly message: string };
   /** Last deterministic grader verdict appended to the trace (`eval-graded`). */
   readonly grade?: EvalGradedEvent;
+  /** Last exhausted `runaway_recovery` block guard. */
+  readonly runawayGuard?: GuardFiredEvent;
+  /** Last `thinking-runaway` block signal. */
+  readonly runawaySignal?: HarnessSignalInjectedEvent;
 }
 
 /** An ordered cause rule: a {@link Verdict} or `undefined`. */
@@ -120,8 +125,16 @@ export function gatherFacts(trace: Trace): Facts {
   const terminatedBy =
     completed?.terminatedBy ?? str(tdMeta, "terminatedBy") ?? terminalDecision?.reason ?? lastSnap?.terminatedBy;
   const grade = ev.filter((e): e is EvalGradedEvent => e.kind === "eval-graded").at(-1);
+  const runawayGuard = guards
+    .filter((g) => g.guard === "runaway_recovery" && g.outcome === "block" && metaOf(g)["exhausted"] === true)
+    .at(-1);
+  const runawaySignal = ev
+    .filter((e): e is HarnessSignalInjectedEvent => e.kind === "harness-signal-injected" && e.origin === "thinking-runaway" && e.signalKind === "block")
+    .at(-1);
   return {
     ...(grade !== undefined ? { grade } : {}),
+    ...(runawayGuard !== undefined ? { runawayGuard } : {}),
+    ...(runawaySignal !== undefined ? { runawaySignal } : {}),
     ev,
     started: ev.find((e): e is RunStartedEvent => e.kind === "run-started"),
     completed,

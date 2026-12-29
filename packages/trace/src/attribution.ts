@@ -729,7 +729,7 @@ const ruleHadEvidence: Rule = ({ f, first }) => {
  */
 const ruleCompletenessBlind: Rule = ({ f, targets, divergences }) => {
   if (f.grade === undefined || f.grade.passed || f.abstained || f.completed === undefined) return undefined;
-  if (HARNESS_STOP.test(f.terminatedBy ?? "") || f.outstanding.length > 0) return undefined;
+  if (HARNESS_STOP.test(f.terminatedBy ?? "") || f.terminatedBy === "thinking_runaway" || f.outstanding.length > 0) return undefined;
   const blind = targets.filter((t, i) =>
     t.kind === "file" && t.source === "grader-check" && divergences[i] === undefined &&
     !f.knownFiles.some((ref) => ref === t.ref || refMatcher(ref)(t.ref)));
