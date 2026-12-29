@@ -482,6 +482,11 @@ export interface BotInboxBotSummary {
   readonly attentionCount: number;
   readonly activeCount: number;
   readonly pendingWaitCount: number;
+  /** Pending `DecisionGate`s owned by this bot's work items (a subset of `attentionCount`). */
+  readonly pendingGateCount: number;
+  /** Timestamp and outcome of this bot's newest `StimulusEvaluated`, or `null` when none. */
+  readonly lastStimulusAt: number | null;
+  readonly lastStimulusOutcome: StimulusOutcome | null;
   readonly lastUpdatedAt: number | null;
 }
 
@@ -517,6 +522,8 @@ export function summarizeLeftRail(
       ungatedNeedsYouCount: number;
       activeCount: number;
       pendingWaitCount: number;
+      lastStimulusAt: number | null;
+      lastStimulusOutcome: StimulusOutcome | null;
       lastUpdatedAt: number | null;
     }
   >();
@@ -532,6 +539,8 @@ export function summarizeLeftRail(
         ungatedNeedsYouCount: 0,
         activeCount: 0,
         pendingWaitCount: 0,
+        lastStimulusAt: null,
+        lastStimulusOutcome: null,
         lastUpdatedAt: null,
       };
       buckets.set(agentId, bucket);
@@ -581,6 +590,19 @@ export function summarizeLeftRail(
     if (bucket) bucket.pendingWaitCount += 1;
   }
 
+  // Same owner rule as the server projection: the work item's agent, else `metadata.agentId`.
+  for (const stim of projection.stimuli) {
+    const metaAgent = stim.metadata?.agentId;
+    const owner =
+      (stim.workItemId ? itemById.get(stim.workItemId)?.agentId : undefined) ??
+      (typeof metaAgent === "string" ? metaAgent : undefined);
+    const bucket = owner ? ensureBucket(owner) : null;
+    if (bucket && (bucket.lastStimulusAt === null || stim.timestamp > bucket.lastStimulusAt)) {
+      bucket.lastStimulusAt = stim.timestamp;
+      bucket.lastStimulusOutcome = stim.outcome;
+    }
+  }
+
   const bots: BotInboxBotSummary[] = [...buckets.entries()]
     .map(([agentId, b]) => ({
       agentId,
@@ -588,6 +610,9 @@ export function summarizeLeftRail(
       attentionCount: b.pendingGateCount + b.ungatedNeedsYouCount,
       activeCount: b.activeCount,
       pendingWaitCount: b.pendingWaitCount,
+      pendingGateCount: b.pendingGateCount,
+      lastStimulusAt: b.lastStimulusAt,
+      lastStimulusOutcome: b.lastStimulusOutcome,
       lastUpdatedAt: b.lastUpdatedAt,
     }))
     .sort((a, b) => {

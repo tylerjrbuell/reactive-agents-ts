@@ -17,6 +17,7 @@
   import { THEME_OPTIONS, parseTheme } from "$lib/theme.js";
   import { providerModelsLink } from "$lib/provider-links.js";
   import { keyRowLabelOf } from "$lib/provider-keys.js";
+  import { FAST_OLLAMA_MODEL_HELP, fastOllamaModelWarning } from "$lib/fast-ollama-model.js";
   import { CHOOSE_MODEL_LABEL, seedDefaultModel } from "$lib/settings-model.js";
   import {
     aboutVersionsOf,
@@ -52,6 +53,7 @@
 
   // Local copy bound to the form; Save writes it (without Appearance) to the shared store.
   let localSettings = $state<CortexSettings>({ ...DEFAULTS });
+  const fastModelWarning = $derived(fastOllamaModelWarning(localSettings.fastOllamaModel));
   let saved = $state(false);
   let notifPermission = $state<NotificationPermission | "unsupported">("default");
   let serverHealth = $state<"checking" | "online" | "offline">("checking");
@@ -380,13 +382,14 @@
           <OllamaEndpointRow bind:value={localSettings.ollamaEndpoint} onapplied={checkProviderHealth} />
           <SettingsRow label="Fast Ollama model" for="settings-fast-ollama-model">
             {#snippet help()}
-              Optional small local Ollama model used by Answer-for-me judgment fallback when no TypeSafe key is configured. Leave blank to use the session model.
+              {FAST_OLLAMA_MODEL_HELP}
+              {#if fastModelWarning}<span class="st-warn" role="alert"> {fastModelWarning}</span>{/if}
             {/snippet}
             {#snippet control()}
               <Input
                 id="settings-fast-ollama-model"
                 mono
-                placeholder="e.g. qwen3:4b or nimble"
+                placeholder="e.g. nimble"
                 maxlength={256}
                 bind:value={localSettings.fastOllamaModel}
               />
@@ -589,6 +592,7 @@
   .st-posture-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
   .st-ok { color: var(--cortex-ok); }
   .st-bad { color: var(--cortex-bad); }
+  .st-warn { color: var(--cortex-warn); }
   .st-data { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-2xs); }
   .st-help-action { display: block; margin-top: 6px; }
   .st-range { display: flex; align-items: center; gap: 10px; width: 100%; }

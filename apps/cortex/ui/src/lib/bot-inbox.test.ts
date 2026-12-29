@@ -347,7 +347,28 @@ describe("bot-inbox UI helpers", () => {
         // resolved gate should not count
         mkGate("g-done", "w-a2", "answered"),
       ],
-      stimuli: [],
+      stimuli: [
+        {
+          evaluationId: "e1",
+          ruleId: "r1",
+          entityKey: "k",
+          stateHash: "h",
+          outcome: "deduped",
+          reason: "same",
+          timestamp: 7000,
+          workItemId: "w-c1",
+        },
+        {
+          evaluationId: "e2",
+          ruleId: "r1",
+          entityKey: "k",
+          stateHash: "h2",
+          outcome: "fired",
+          reason: "changed",
+          timestamp: 8000,
+          metadata: { agentId: "bot-gamma" },
+        },
+      ],
       warnings: [],
       readOnly: true,
     };
@@ -364,6 +385,9 @@ describe("bot-inbox UI helpers", () => {
         attentionCount: 2,
         activeCount: 0,
         pendingWaitCount: 0,
+        pendingGateCount: 1,
+        lastStimulusAt: null,
+        lastStimulusOutcome: null,
         lastUpdatedAt: 5000,
       },
       {
@@ -372,6 +396,9 @@ describe("bot-inbox UI helpers", () => {
         attentionCount: 0,
         activeCount: 1,
         pendingWaitCount: 0,
+        pendingGateCount: 0,
+        lastStimulusAt: 8000,
+        lastStimulusOutcome: "fired",
         lastUpdatedAt: 6000,
       },
       {
@@ -380,6 +407,9 @@ describe("bot-inbox UI helpers", () => {
         attentionCount: 0,
         activeCount: 1,
         pendingWaitCount: 0,
+        pendingGateCount: 0,
+        lastStimulusAt: null,
+        lastStimulusOutcome: null,
         lastUpdatedAt: 3000,
       },
       {
@@ -388,6 +418,9 @@ describe("bot-inbox UI helpers", () => {
         attentionCount: 0,
         activeCount: 0,
         pendingWaitCount: 0,
+        pendingGateCount: 0,
+        lastStimulusAt: null,
+        lastStimulusOutcome: null,
         lastUpdatedAt: null,
       },
     ]);
@@ -476,6 +509,9 @@ describe("bot-inbox UI helpers", () => {
         attentionCount: 0,
         activeCount: 0,
         pendingWaitCount: 1,
+        pendingGateCount: 0,
+        lastStimulusAt: null,
+        lastStimulusOutcome: null,
         lastUpdatedAt: now - 5_000,
       },
     ]);

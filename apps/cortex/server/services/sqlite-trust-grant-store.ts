@@ -14,7 +14,6 @@ import { Effect, Layer, Option } from "effect";
 import {
   TrustGrantError,
   TrustGrantStore,
-  WORKSPACE_TRUST_TARGET,
   canonicalizeWorkspaceRoot,
   generateTrustGrantId,
   normalizePathTrustTarget,
@@ -243,23 +242,23 @@ const prunePersistedSessionWorkspaceGrantsOnce = (db: CortexDb): void => {
   prunedEphemeralWorkspaceDbs.add(db);
   try {
     db.prepare(
-      `DELETE FROM cortex_trust_grants WHERE scope = 'session' AND target = ?`,
-    ).run(WORKSPACE_TRUST_TARGET);
+      `DELETE FROM cortex_trust_grants WHERE scope = 'session'`,
+    ).run();
   } catch {
     /* ignore if schema not yet initialized on a bare handle */
   }
 };
 
-const isEphemeralWorkspaceGrant = (scope: TrustScope, target: string): boolean =>
-  scope === "session" && target === WORKSPACE_TRUST_TARGET;
+const isEphemeralScope = (scope: TrustScope): boolean => scope === "session";
 
 /**
- * True for grants this store keeps in memory only (session-scoped workspace trust,
- * e.g. `$HOME` or `sessionOnly`). They never reach `cortex_trust_grants` and vanish
- * on Cortex restart; the wire layer flags them `ephemeral: true` so Settings can say so.
+ * True for grants this store keeps in memory only: every `session`-scoped grant (workspace
+ * trust for `$HOME` or `sessionOnly`, and chat approvals scoped to the session). They never
+ * reach `cortex_trust_grants` and vanish on Cortex restart; the wire layer flags them
+ * `ephemeral: true` so Settings can say so.
  */
 export const isEphemeralTrustGrant = (grant: Pick<TrustGrant, "scope" | "target">): boolean =>
-  isEphemeralWorkspaceGrant(grant.scope, grant.target);
+  isEphemeralScope(grant.scope);
 
 /** Construct a SQLite-backed {@link TrustGrantStoreService} over the Cortex database. */
 export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService {
@@ -563,7 +562,7 @@ export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService 
             ? now + input.ttlMs
             : undefined;
       return yield* Effect.sync(() =>
-        isEphemeralWorkspaceGrant(input.scope, canonicalTarget)
+        isEphemeralScope(input.scope)
           ? upsertEphemeral(input, canonicalWorkspaceRoot, canonicalTarget, now, effectiveExpiresAt)
           : upsertTx(input, canonicalWorkspaceRoot, canonicalTarget, now, effectiveExpiresAt),
       );
@@ -610,7 +609,7 @@ export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService 
       const out: TrustGrant[] = [];
       for (const r of rows) {
         const grant = rowToGrant(r);
-        if (isEphemeralWorkspaceGrant(grant.scope, grant.target)) continue;
+        if (isEphemeralScope(grant.scope)) continue;
         if (!includeExpired && isGrantExpiredOrExhausted(grant, now)) continue;
         out.push(grant);
       }
