@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Effect, Ref } from "effect";
 import * as fs from "node:fs/promises";
 import { existsSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 
 import { grepHandler } from "../src/skills/grep.js";
@@ -19,7 +19,12 @@ import {
 } from "../src/skills/file-operations.js";
 import { isWithinRoot } from "../src/skills/file-root.js";
 import { makeRecallHandler } from "../src/skills/recall.js";
-import { resolveScratchpadValue, setScratchpadBounded } from "../src/scratchpad-spill.js";
+import {
+  defaultSpillBaseDir,
+  resolveRunSpillDir,
+  resolveScratchpadValue,
+  setScratchpadBounded,
+} from "../src/scratchpad-spill.js";
 
 let base: string;
 let root: string;
@@ -124,9 +129,10 @@ describe("M1 — file tools resolve symlinks before confining", () => {
 
 describe("H1 — recall cannot read arbitrary files through a spill marker", () => {
   const NAMESPACE = "test-sandbox-escapes";
-  const SPILL_ROOT = path.join(homedir() || ".", ".reactive-agents", "spill", NAMESPACE);
+  const SPILL_ROOT = resolveRunSpillDir(NAMESPACE)!;
+  const RUN_DIR = path.join(defaultSpillBaseDir(), ".rax", "runs", NAMESPACE);
   afterAll(() => {
-    if (existsSync(SPILL_ROOT)) rmSync(SPILL_ROOT, { recursive: true, force: true });
+    if (existsSync(RUN_DIR)) rmSync(RUN_DIR, { recursive: true, force: true });
   });
 
   const secret = () => path.join(outside, "s.txt");

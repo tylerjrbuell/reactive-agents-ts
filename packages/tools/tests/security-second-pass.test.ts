@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import * as fs from "node:fs/promises";
-import { statSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
@@ -16,7 +16,7 @@ import { commandMatchesRules } from "../src/skills/shell-command-rules.js";
 import { buildHostShellEnv } from "../src/skills/shell-host-process.js";
 import { shellExecuteHandler } from "../src/skills/shell-execution.js";
 import { httpGetHandler, readCappedText, withoutCredentialHeaders } from "../src/skills/http-client.js";
-import { setScratchpadBounded } from "../src/scratchpad-spill.js";
+import { defaultSpillBaseDir, setScratchpadBounded } from "../src/scratchpad-spill.js";
 import type { PinnedTransport } from "@reactive-agents/runtime-shim";
 
 describe("M3 — approval command rules see through wrappers and git global options", () => {
@@ -86,12 +86,17 @@ describe("M6 — host tokens reach only a shell granted the matching tool", () =
 describe("spill files are owner-only", () => {
   it("creates the spill dir 0700 and file 0600", () => {
     const ns = `sec-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const pad = new Map<string, string>();
-    setScratchpadBounded(pad, "_tool_result_1", "x".repeat(50), ns, 1);
-    const marker = pad.get("_tool_result_1")!;
-    const file = /^\[SPILLED_TO_DISK:(.+)\]$/.exec(marker)![1]!;
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    const runDir = path.join(defaultSpillBaseDir(), ".rax", "runs", ns);
+    try {
+      const pad = new Map<string, string>();
+      setScratchpadBounded(pad, "_tool_result_1", "x".repeat(50), ns, 1);
+      const marker = pad.get("_tool_result_1")!;
+      const file = /^\[SPILLED_TO_DISK:(.+)\]$/.exec(marker)![1]!;
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    } finally {
+      rmSync(runDir, { recursive: true, force: true });
+    }
   });
 });
 

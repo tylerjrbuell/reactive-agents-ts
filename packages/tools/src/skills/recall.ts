@@ -1,7 +1,7 @@
 import { Effect, Ref } from "effect";
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError } from "../errors.js";
-import { looksLikeSpillMarker, resolveScratchpadValue } from "../scratchpad-spill.js";
+import { looksLikeSpillMarker, resolveScratchpadValueFrom } from "../scratchpad-spill.js";
 import { healParamNames } from "./arg-healing.js";
 import { currentScratchpadStore, resolveStore } from "./run-tool-stores.js";
 
@@ -70,6 +70,11 @@ export interface RecallConfig {
    * (start/maxChars or query search) to read the rest.
    */
   fullReturnCapChars?: number;
+  /**
+   * Optional base directory for resolving spilled scratchpad markers
+   * (`<baseDir>/.rax/runs/<runId>/obs/`). Defaults to `process.cwd()`.
+   */
+  spillBaseDir?: string;
 }
 
 export const recallTool: ToolDefinition = {
@@ -341,7 +346,7 @@ export const makeRecallHandler =
 
         const matches = [...store.entries()]
           .map(([k, raw]) => {
-            const v = resolveScratchpadValue(raw);
+            const v = resolveScratchpadValueFrom(raw, config?.spillBaseDir);
             const lower = v.toLowerCase();
             let score = 0;
             for (const term of terms) {
@@ -361,7 +366,7 @@ export const makeRecallHandler =
       if (key !== undefined) {
         const rawValue = store.get(key);
         if (rawValue === undefined) return { found: false, key };
-        const value = resolveScratchpadValue(rawValue);
+        const value = resolveScratchpadValueFrom(rawValue, config?.spillBaseDir);
 
         // JSON array slice mode for large structured payloads
         if (arrayStart !== undefined) {
@@ -539,12 +544,15 @@ export const makeRecallHandler =
       }
 
       // ── List mode
-      const entries = [...store.entries()].map(([k, v]) => ({
-        key: k,
-        bytes: v.length,
-        preview: v.slice(0, 100),
-        type: k.startsWith("_") ? "auto" : "agent",
-      }));
+      const entries = [...store.entries()].map(([k, raw]) => {
+        const v = resolveScratchpadValueFrom(raw, config?.spillBaseDir);
+        return {
+          key: k,
+          bytes: v.length,
+          preview: v.slice(0, 100),
+          type: k.startsWith("_") ? "auto" : "agent",
+        };
+      });
       const listing = { entries, totalEntries: entries.length, totalBytes: entries.reduce((s, e) => s + e.bytes, 0) };
       // Hint first: it must not sit below a long entry list.
       return readHint === undefined ? listing : { hint: readHint, ...listing };
