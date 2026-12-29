@@ -106,4 +106,46 @@ describe("evaluateToolPolicy & toolPolicyFromInput — canonical ToolService MCP
     const policy = toolPolicyFromInput({ allowedTools: ["load_mcp_server"] }, undefined, patterns);
     expect(evaluateToolPolicy("demo-mcp/search", policy)).toEqual({ blocked: false });
   });
+
+  it("admits <server>/* for live source:'mcp' proxy tools when listMCPServers() is empty (subagent proxy)", async () => {
+    const proxyToolService: LiveToolSource = {
+      listMCPServers: () => Effect.succeed([]),
+      listTools: (filter) =>
+        filter?.source === "mcp"
+          ? Effect.succeed([{ name: "airbnb/airbnb_search" }])
+          : Effect.succeed([]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(proxyToolService));
+    expect([...patterns]).toEqual(["airbnb/*"]);
+    const policy = toolPolicyFromInput({ allowedTools: ["file-read", "load_mcp_server"] }, undefined, patterns);
+    expect(evaluateToolPolicy("airbnb/airbnb_search", policy)).toEqual({ blocked: false });
+    expect(evaluateToolPolicy("other-mcp/search", policy).blocked).toBe(true);
+  });
+
+  it("excludes disconnected/errored servers in listMCPServers() even when stale tools appear in listTools({ source: 'mcp' })", async () => {
+    const staleToolService: LiveToolSource = {
+      listMCPServers: () =>
+        Effect.succeed([
+          { name: "demo-mcp", status: "disconnected", tools: [] },
+          { name: "broken-mcp", status: "error", tools: [] },
+          { name: "live-mcp", status: "connected", tools: ["ping"] },
+        ]),
+      listTools: () =>
+        Effect.succeed([
+          { name: "demo-mcp/search" },
+          { name: "broken-mcp/ping" },
+          { name: "live-mcp/ping" },
+          { name: "proxy-mcp/lookup" },
+        ]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(staleToolService));
+    expect([...patterns].sort()).toEqual(["live-mcp/*", "proxy-mcp/*"]);
+    const policy = toolPolicyFromInput({ allowedTools: ["load_mcp_server"] }, undefined, patterns);
+    expect(evaluateToolPolicy("demo-mcp/search", policy).blocked).toBe(true);
+    expect(evaluateToolPolicy("broken-mcp/ping", policy).blocked).toBe(true);
+    expect(evaluateToolPolicy("live-mcp/ping", policy)).toEqual({ blocked: false });
+    expect(evaluateToolPolicy("proxy-mcp/lookup", policy)).toEqual({ blocked: false });
+  });
 });

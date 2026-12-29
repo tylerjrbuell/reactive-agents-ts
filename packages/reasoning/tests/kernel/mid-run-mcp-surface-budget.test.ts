@@ -93,8 +93,8 @@ describe("hydrated server tools reach the surface through the allocator", () => 
   });
 
   it("nothing joins without a connected MCP server in ToolService", async () => {
+    expect(universeOf(await run([], {}, []))).not.toContain("qaecho/tool_0");
     for (const servers of [
-      [],
       [{ name: "qaecho", status: "disconnected" as const }],
       [{ name: "qaecho", status: "error" as const }],
     ]) {
@@ -103,7 +103,11 @@ describe("hydrated server tools reach the surface through the allocator", () => 
   });
 
   it("only the loaded server's tools join", async () => {
-    const r = await run(CONNECTED_QAECHO, {}, [...serverTools(1), ...serverTools(1, "other")]);
+    const r = await run(
+      [...CONNECTED_QAECHO, { name: "other", status: "disconnected" }],
+      {},
+      [...serverTools(1), ...serverTools(1, "other")],
+    );
     expect(universeOf(r)).toContain("qaecho/tool_0");
     expect(universeOf(r)).not.toContain("other/tool_0");
   });

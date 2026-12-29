@@ -90,16 +90,19 @@ describe("refreshLiveCatalog", () => {
     expect(schemas[0]!.description).toBe("read");
   });
 
-  it("boundary: a live MCP tool whose server is not connected in ToolService stays out of the catalog", async () => {
-    const tNotListed = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
+  it("boundary: live proxy MCP tools join when listMCPServers is empty, while disconnected/errored servers stay out", async () => {
+    const tProxy = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
     await run(
-      tNotListed,
+      tProxy,
       cfgWith(
         () => Effect.succeed([MCP]),
         () => Effect.succeed([]),
       ),
     );
-    expect(tNotListed.currentInput.allToolSchemas).toBe(BASE);
+    expect((tProxy.currentInput.allToolSchemas ?? []).map((s) => s.name)).toEqual([
+      "file-read",
+      "qaecho/echo_stamp",
+    ]);
 
     const tDisconnected = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
     await run(
@@ -110,6 +113,16 @@ describe("refreshLiveCatalog", () => {
       ),
     );
     expect(tDisconnected.currentInput.allToolSchemas).toBe(BASE);
+
+    const tErrored = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
+    await run(
+      tErrored,
+      cfgWith(
+        () => Effect.succeed([MCP]),
+        () => Effect.succeed([{ name: "qaecho", status: "error" }]),
+      ),
+    );
+    expect(tErrored.currentInput.allToolSchemas).toBe(BASE);
   });
 
   it("regression: no-op when load_mcp_server is not in toolsUsed", async () => {

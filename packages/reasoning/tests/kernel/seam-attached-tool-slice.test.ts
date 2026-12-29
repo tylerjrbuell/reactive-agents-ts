@@ -66,6 +66,8 @@ interface Setup {
   readonly loaded?: readonly string[];
   /** Servers reported as connected by ToolService (e.g. pre-attached at Turn 0). */
   readonly connected?: readonly string[];
+  /** Servers reported as disconnected by ToolService. */
+  readonly disconnected?: readonly string[];
   /** Whether `load_mcp_server` is in `state.toolsUsed` (defaults to true for existing cases). */
   readonly usedLoadMcpServer?: boolean;
   /** Tools the run already called successfully. */
@@ -111,10 +113,17 @@ const surfaceOf = async (s: Setup) => {
         tools: [],
         status: "connected" as const,
       }));
+      const disconnectedServers = [...new Set(s.disconnected ?? [])].map((name) => ({
+        name,
+        version: "1.0.0",
+        transport: "stdio" as const,
+        tools: [],
+        status: "disconnected" as const,
+      }));
       return yield* resolveThinkToolSurface({ state, context }).pipe(
         Effect.provideService(ToolService, {
           ...ts,
-          listMCPServers: () => Effect.succeed(connectedServers),
+          listMCPServers: () => Effect.succeed([...connectedServers, ...disconnectedServers]),
         }),
       );
     }).pipe(Effect.provide(createToolsLayer())),
@@ -176,7 +185,13 @@ describe("slice: pinned tools fill the budget", () => {
   });
 
   it("a tool that is only in the catalog gets nothing", async () => {
-    const r = await surfaceOf({ offered: LARGE, catalogOnly: server("other", 2), live: [...server("qaecho", 2), ...server("idle", 2)], loaded: ["qaecho"] });
+    const r = await surfaceOf({
+      offered: LARGE,
+      catalogOnly: server("other", 2),
+      live: [...server("qaecho", 2), ...server("idle", 2)],
+      loaded: ["qaecho"],
+      disconnected: ["idle"],
+    });
     expect(r.shape("qaecho", 2)).toBe("cc");
     expect(r.shape("other", 2)).toBe("--");
     expect(r.shape("idle", 2)).toBe("--");

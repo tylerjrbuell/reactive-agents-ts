@@ -35,42 +35,50 @@ export interface LiveToolSource {
 }
 
 /**
- * Canonical `<server>/*` patterns of MCP servers currently connected in
- * `ToolService`. Reads `listMCPServers()` when available (admitting only
- * servers whose status is `"connected"` or omitted), and falls back to
- * deriving `<server>/*` prefixes from `listTools({ source: "mcp" })` for
- * minimal mocks that do not implement `listMCPServers`.
+ * Canonical `<server>/*` patterns of MCP servers currently available in
+ * `ToolService`. Unions connected servers from `listMCPServers()` (status
+ * `"connected"` or omitted) with live proxy MCP tools from
+ * `listTools({ source: "mcp" })` (for child subagents that register parent MCP
+ * proxies without opening their own MCPClient connection), while excluding any
+ * server explicitly reported as disconnected or errored in `listMCPServers()`.
  */
 export const connectedMcpServerPatterns = (
   toolService: LiveToolSource | undefined,
 ): Effect.Effect<ReadonlySet<string>, never> => {
   if (toolService === undefined) return Effect.succeed(new Set<string>());
-  if (toolService.listMCPServers !== undefined) {
-    return toolService.listMCPServers().pipe(
-      Effect.map((servers): ReadonlySet<string> => {
-        const patterns = new Set<string>();
-        for (const s of servers) {
-          if (s.status !== undefined && s.status !== "connected") continue;
-          const trimmed = s.name.trim();
-          if (trimmed.length > 0) patterns.add(`${trimmed}/*`);
+  return Effect.gen(function* () {
+    const patterns = new Set<string>();
+    const excluded = new Set<string>();
+
+    if (toolService.listMCPServers !== undefined) {
+      const servers = yield* toolService
+        .listMCPServers()
+        .pipe(Effect.catchAllDefect(() => Effect.succeed([] as readonly { readonly name: string; readonly status?: string }[])));
+      for (const s of servers) {
+        const trimmed = s.name.trim();
+        if (trimmed.length === 0) continue;
+        if (s.status !== undefined && s.status !== "connected") {
+          excluded.add(trimmed);
+        } else {
+          patterns.add(`${trimmed}/*`);
         }
-        return patterns;
-      }),
-      Effect.catchAllDefect(() => Effect.succeed(new Set<string>() as ReadonlySet<string>)),
-    );
-  }
-  return toolService.listTools({ source: "mcp" }).pipe(
-    Effect.map((live): ReadonlySet<string> => {
-      const patterns = new Set<string>();
-      for (const t of live) {
-        const trimmed = t.name.trim();
-        const slash = trimmed.indexOf("/");
-        if (slash > 0) patterns.add(`${trimmed.slice(0, slash)}/*`);
       }
-      return patterns;
-    }),
-    Effect.catchAllDefect(() => Effect.succeed(new Set<string>() as ReadonlySet<string>)),
-  );
+    }
+
+    const live = yield* toolService
+      .listTools({ source: "mcp" })
+      .pipe(Effect.catchAllDefect(() => Effect.succeed([] as readonly { readonly name: string }[])));
+    for (const t of live) {
+      const trimmed = t.name.trim();
+      const slash = trimmed.indexOf("/");
+      if (slash > 0) {
+        const server = trimmed.slice(0, slash);
+        if (!excluded.has(server)) patterns.add(`${server}/*`);
+      }
+    }
+
+    return patterns as ReadonlySet<string>;
+  });
 };
 
 /**
