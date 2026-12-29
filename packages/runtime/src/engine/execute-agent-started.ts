@@ -85,6 +85,20 @@ export const publishAgentStarted = (
     const startedTaskClipped = startedTaskText.length > STARTED_TASK_CAP;
     const workspaceContext = yield* workspaceContextEnabled;
     const additionalRoots = yield* getRunSlot(additionalRootsSlot);
+    const rawContinuedFrom = task.metadata?.context?.["continuedFrom"];
+    const continuedFrom =
+      typeof rawContinuedFrom === "string" && rawContinuedFrom.length > 0
+        ? rawContinuedFrom
+        : undefined;
+    const isContinuation =
+      continuedFrom !== undefined || task.metadata?.context?.["isContinuation"] === true;
+    const continuationAttrs: {
+      readonly continuedFrom?: string;
+      readonly isContinuation?: true;
+    } = {
+      ...(continuedFrom !== undefined ? { continuedFrom } : {}),
+      ...(isContinuation ? { isContinuation: true as const } : {}),
+    };
     yield* eb.publish({
       _tag: "AgentStarted",
       taskId: ctx.taskId,
@@ -119,10 +133,9 @@ export const publishAgentStarted = (
           ...(calibration !== undefined ? { calibration } : {}),
           ...(calibrationResolution !== undefined ? { calibrationResolution } : {}),
         }),
-        ...(typeof task.metadata?.context?.["continuedFrom"] === "string"
-          ? { continuedFrom: task.metadata.context["continuedFrom"] }
-          : {}),
+        ...(continuedFrom !== undefined ? { continuedFrom } : {}),
       },
+      ...continuationAttrs,
       ...(rc?.runId ? { runId: rc.runId } : {}),
       ...(rc?.rootRunId ? { rootRunId: rc.rootRunId } : {}),
       ...(rc?.parentRunId ? { parentRunId: rc.parentRunId } : {}),

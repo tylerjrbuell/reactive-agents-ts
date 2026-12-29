@@ -95,6 +95,9 @@ describe("scenario specifics", () => {
     const todo = Number(spawnSync("sh", ["-c", "grep -rn TODO src | wc -l"], { cwd: repo, encoding: "utf8" }).stdout.trim())
     expect(todo).toBe(EXPECTED.todoCount)
     expect(Number(spawnSync("sh", ["-c", "wc -l < src/config.ts"], { cwd: repo, encoding: "utf8" }).stdout.trim())).toBe(EXPECTED.configLines)
+    // Fault #4: prompt must explicitly ask for refs/heads/main without the commit SHA
+    expect(inst.task.prompt).toContain("refs/heads/main")
+    expect(inst.task.prompt).toMatch(/without.*commit SHA/i)
     buildRepo(join(tmp("cr-repo2-"), "r")) // idempotent builder on a fresh dir
   })
 

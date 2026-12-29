@@ -77,7 +77,7 @@ export const shellExploration: Scenario = {
           `{"branch": <current branch>, "commits": <number of commits on HEAD>, "latestSubject": <subject of the latest commit>, ` +
           `"parseConfigFile": <path of the file defining parseConfig>, "todoCount": <number of lines containing TODO under src>, ` +
           `"tag": <the one tag>, "branchCount": <number of local branches>, "lastCommitFile": <the one file the latest commit changed>, ` +
-          `"configLines": <line count of src/config.ts>, "mainRef": <the full ref name of branch main, as git show-ref prints it>}. ` +
+          `"configLines": <line count of src/config.ts>, "mainRef": <the full ref name of branch main (i.e. "refs/heads/main", without the commit SHA)>}. ` +
           `Each question needs its own command; a command you already ran gives you nothing new.`,
         requiresTools: true,
         tools: [{ kind: "required", name: "shell-execute" }, { kind: "required", name: "file-write" }],

@@ -1,9 +1,11 @@
 // Run: bun run repo test packages/runtime/tests/manage-agents-handler.test.ts
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
-import { rootContext } from "@reactive-agents/core";
+import { rootContext, type AgentEvent } from "@reactive-agents/core";
 import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import type { ManageAgentsArgs, SubAgentResult } from "@reactive-agents/tools";
+import { toTraceEvent, type ToolCallEvent } from "@reactive-agents/trace";
+import { ReactiveAgents } from "../src/builder.js";
 import { childAgentsSlot, makeChildAgents, type ChildAgents } from "../src/child-agents.js";
 import { manageAgentsHandler } from "../src/builder/build-effect/manage-agents-handler.js";
 import { RunController } from "../src/run-controller.js";
@@ -257,4 +259,84 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     expect(settledBatch.childState).toBe("completed");
     expect(settledBatch.activeCount).toBe(0);
   }, 15_000);
+
+  it("P-3: manage-agents continue on a never-spawned agent preserves { ok: false, reason: 'not-found' } and normalizes tool-call-end with ok: false", async () => {
+    const reg = makeChildAgents();
+    const rawResult = (await runWithRegistry(reg, {
+      action: "continue",
+      id: "never-spawned",
+      message: "please follow up",
+    })) as { ok: false; reason: string; message: string };
+
+    expect(rawResult.ok).toBe(false);
+    expect(rawResult.reason).toBe("not-found");
+    expect(rawResult.message).toContain("never-spawned");
+
+    // Structured object ToolCallCompleted -> trace normalize
+    const objectEvent: Extract<AgentEvent, { _tag: "ToolCallCompleted" }> = {
+      _tag: "ToolCallCompleted",
+      taskId: "task-p3",
+      toolName: "manage-agents",
+      callId: "call-p3-1",
+      durationMs: 2,
+      success: true,
+      result: rawResult,
+      iteration: 1,
+    };
+    const normalized = toTraceEvent(objectEvent, 1) as ToolCallEvent;
+    expect(normalized.kind).toBe("tool-call-end");
+    expect(normalized.ok).toBe(false);
+    expect(normalized.error).toBe("not-found");
+    expect(normalized.result).toEqual(rawResult);
+  }, 15_000);
+
+  it("P-3 seam: real agent calling manage-agents continue on never-spawned agent emits tool-call-end ok: false without breaking caller JSON result parsing", async () => {
+    const toolCompletedEvents: Array<Extract<AgentEvent, { _tag: "ToolCallCompleted" }>> = [];
+    const agent = await ReactiveAgents.create()
+      .withName("p3-seam-parent")
+      .withProvider("test")
+      .withModel("test-model")
+      .withTools()
+      .withDynamicSubAgents()
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withTestScenario([
+        {
+          match: "P3_NEVER_SPAWNED",
+          toolCall: {
+            name: "manage-agents",
+            args: { action: "continue", id: "never-spawned", message: "follow up" },
+          },
+        },
+        { text: "FINAL ANSWER: handled not-found" },
+      ] as never)
+      .build();
+
+    try {
+      const unsub = await agent.subscribe("ToolCallCompleted", (ev) => {
+        toolCompletedEvents.push(ev);
+      });
+      try {
+        const result = await agent.run("P3_NEVER_SPAWNED continue a missing worker");
+        expect(result.success).toBe(true);
+      } finally {
+        unsub();
+      }
+    } finally {
+      await agent.dispose();
+    }
+
+    const manageCall = toolCompletedEvents.find((e) => e.toolName === "manage-agents");
+    expect(manageCall).toBeDefined();
+    // Caller payload remains parseable JSON / structured object with { ok: false, reason: "not-found" }
+    const parsedPayload =
+      typeof manageCall!.result === "string"
+        ? (JSON.parse(manageCall!.result) as Record<string, unknown>)
+        : (manageCall!.result as Record<string, unknown>);
+    expect(parsedPayload).toMatchObject({ ok: false, reason: "not-found" });
+
+    const normalized = toTraceEvent(manageCall!, 1) as ToolCallEvent;
+    expect(normalized.kind).toBe("tool-call-end");
+    expect(normalized.ok).toBe(false);
+    expect(normalized.error).toBe("not-found");
+  }, 30_000);
 });

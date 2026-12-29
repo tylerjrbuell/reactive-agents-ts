@@ -83,6 +83,7 @@ export const recallTool: ToolDefinition = {
     "Your working memory for this run. Four modes: " +
     "WRITE — recall(key, content) stores notes, plans, and findings you want to keep across steps; " +
     "READ — recall(key) retrieves a stored entry (compact preview by default, full: true for complete content; " +
+    "recall(key, query=...) searches matching lines inside that entry by case-insensitive substring or regex; " +
     "start/maxChars and the other section arguments also need key); " +
     "SEARCH — recall(query=...) finds entries by keyword when you don't remember the key name; " +
     "LIST — recall() with no args shows all stored entries with sizes and previews. " +
@@ -103,7 +104,8 @@ export const recallTool: ToolDefinition = {
     {
       name: "query",
       type: "string",
-      description: "Keyword search across all stored entries. Triggers search mode.",
+      description:
+        "With key: case-insensitive substring or regex line search within that entry (returns matching lines, totalMatches, truncated). Without key: keyword search across all stored entries.",
       required: false,
     },
     {
@@ -144,6 +146,36 @@ const SHORT_QUERY_STOPWORDS = new Set([
 ]);
 
 const WRAP_PUNCTUATION_RE = /^[,.;:!?()[\]{}"'`]+|[,.;:!?()[\]{}"'`]+$/g;
+
+/** Regex metacharacters that indicate a query should be attempted as a regular expression. */
+const RECALL_REGEX_META_RE = /[\\^$.*+?()[\]{}|]/;
+/** Rejects nested quantifiers (e.g. `(a+)+`, `(.*)*`) to guard against catastrophic backtracking. */
+const RECALL_NESTED_QUANTIFIER_RE = /(\+|\*|\{\d+,?\d*\})\s*\)?\s*(\+|\*|\{\d+,?\d*\})/;
+const RECALL_MAX_REGEX_QUERY_LENGTH = 256;
+const RECALL_IN_ENTRY_MAX_MATCHES = 50;
+
+/**
+ * Compile `query` as a case-insensitive `RegExp` when it contains regex syntax
+ * and passes basic safety bounds. Returns `undefined` for plain keyword queries,
+ * unsafe/overlong patterns, or invalid regex syntax so callers fall back safely
+ * to literal substring / tokenized search.
+ */
+const compileSafeRecallRegex = (query: string): RegExp | undefined => {
+  const trimmed = query.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > RECALL_MAX_REGEX_QUERY_LENGTH ||
+    !RECALL_REGEX_META_RE.test(trimmed) ||
+    RECALL_NESTED_QUANTIFIER_RE.test(trimmed)
+  ) {
+    return undefined;
+  }
+  try {
+    return new RegExp(trimmed, "i");
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * Split a recall search query into deduplicated lowercase search tokens.
@@ -439,17 +471,40 @@ export const makeRecallHandler =
           };
         }
 
-        // In-entry keyword search mode (key + query)
+        // In-entry line search mode (key + query): supports case-insensitive
+        // regex (with safe fallback to literal/tokenized substring matching),
+        // bounded by both line count and fullReturnCapChars.
         if (query !== undefined) {
-          const q = query.toLowerCase().trim();
-          if (!q) return { found: true, key, mode: "in-entry-search", matches: [], totalMatches: 0 };
+          const trimmedQuery = query.trim();
+          const q = trimmedQuery.toLowerCase();
+          if (!q) {
+            return {
+              found: true,
+              key,
+              mode: "in-entry-search",
+              query,
+              matches: [],
+              totalMatches: 0,
+              truncated: false,
+            };
+          }
+
+          const compiledRegex = compileSafeRecallRegex(trimmedQuery);
           const terms = tokenizeRecallQuery(query);
-          if (terms.length === 0) {
-            return { found: true, key, mode: "in-entry-search", matches: [], totalMatches: 0 };
+          if (compiledRegex === undefined && terms.length === 0) {
+            return {
+              found: true,
+              key,
+              mode: "in-entry-search",
+              query,
+              matches: [],
+              totalMatches: 0,
+              truncated: false,
+            };
           }
 
           const normalizedPhrase = q.replace(/\s+/g, " ");
-          const exactPhraseBoost = terms.length + 1;
+          const exactPhraseBoost = Math.max(terms.length, 1) + 1;
           const lines = value.split("\n");
 
           const scored: Array<{
@@ -463,30 +518,73 @@ export const makeRecallHandler =
           for (let idx = 0; idx < lines.length; idx++) {
             const line = lines[idx]!;
             const lower = line.toLowerCase();
-            const matchedTerms: string[] = [];
-            for (const term of terms) {
-              if (lower.includes(term)) matchedTerms.push(term);
-            }
             const exactPhrase = lower.includes(q) || lower.includes(normalizedPhrase);
-            if (matchedTerms.length === 0 && !exactPhrase) continue;
-            const score = matchedTerms.length + (exactPhrase ? exactPhraseBoost : 0);
-            scored.push({ lineNumber: idx, line, score, matchedTerms, exactPhrase });
+            if (compiledRegex !== undefined) {
+              const regexMatched = compiledRegex.test(line);
+              if (!regexMatched && !exactPhrase) continue;
+              const score = (regexMatched ? 1 : 0) + (exactPhrase ? exactPhraseBoost : 0);
+              scored.push({
+                lineNumber: idx,
+                line,
+                score,
+                matchedTerms: regexMatched ? [trimmedQuery] : [],
+                exactPhrase,
+              });
+            } else {
+              const matchedTerms: string[] = [];
+              for (const term of terms) {
+                if (lower.includes(term)) matchedTerms.push(term);
+              }
+              if (matchedTerms.length === 0 && !exactPhrase) continue;
+              const score = matchedTerms.length + (exactPhrase ? exactPhraseBoost : 0);
+              scored.push({ lineNumber: idx, line, score, matchedTerms, exactPhrase });
+            }
           }
 
           scored.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
 
-          const limited = scored.slice(0, 50);
+          const candidateCap = scored.slice(0, RECALL_IN_ENTRY_MAX_MATCHES);
+          const selected: Array<{
+            readonly lineNumber: number;
+            readonly line: string;
+            readonly score: number;
+            readonly matchedTerms: readonly string[];
+            readonly exactPhrase: boolean;
+          }> = [];
+          let usedChars = 0;
+          let charTruncated = false;
+
+          for (const item of candidateCap) {
+            if (selected.length === 0 && item.line.length > fullReturnCapChars) {
+              // Always return at least one match when totalMatches > 0, clipped to the char cap.
+              const clipped = `${item.line.slice(0, fullReturnCapChars)}…`;
+              selected.push({ ...item, line: clipped });
+              usedChars += clipped.length;
+              charTruncated = true;
+              break;
+            }
+            if (usedChars + item.line.length > fullReturnCapChars) {
+              charTruncated = true;
+              break;
+            }
+            selected.push(item);
+            usedChars += item.line.length;
+          }
+
           // Deduplicate +/-1 context lines across returned matches: never repeat a
-          // returned match line or a neighbor already attached to an earlier match.
-          const emittedLines = new Set<number>(limited.map((m) => m.lineNumber));
-          const matches = limited.map((m) => {
+          // returned match line or a neighbor already attached to an earlier match,
+          // and keep context within the remaining char budget.
+          const emittedLines = new Set<number>(selected.map((m) => m.lineNumber));
+          const matches = selected.map((m) => {
             const context: Array<{ readonly lineNumber: number; readonly line: string }> = [];
             for (const neighborIdx of [m.lineNumber - 1, m.lineNumber + 1]) {
               if (neighborIdx < 0 || neighborIdx >= lines.length) continue;
               if (emittedLines.has(neighborIdx)) continue;
               const neighborLine = lines[neighborIdx]!;
               if (neighborLine.trim().length === 0) continue;
+              if (usedChars + neighborLine.length > fullReturnCapChars) continue;
               emittedLines.add(neighborIdx);
+              usedChars += neighborLine.length;
               context.push({ lineNumber: neighborIdx, line: neighborLine });
             }
             return {
@@ -506,7 +604,7 @@ export const makeRecallHandler =
             query,
             matches,
             totalMatches: scored.length,
-            truncated: scored.length > limited.length,
+            truncated: scored.length > selected.length || charTruncated,
           };
         }
 

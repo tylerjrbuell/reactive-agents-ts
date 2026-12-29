@@ -114,6 +114,7 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
           header,
           previewChars: spillCfg.previewChars,
           ...(c.spillover !== undefined ? { target: c.spillover } : {}),
+          ...(pointer !== undefined ? { recallKey: ev.ref, recallCallable } : {}),
         });
         content = out.content;
         previews++;

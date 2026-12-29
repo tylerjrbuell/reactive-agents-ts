@@ -132,6 +132,16 @@ export interface RunStartedEvent extends TraceEventBase {
    * existed; readers treat absent as `"user"`.
    */
   readonly origin?: string
+  /**
+   * True when this run continues an existing agent/run rather than spawning a
+   * fresh one. Additive optional: absent on fresh runs and older traces.
+   */
+  readonly isContinuation?: boolean
+  /**
+   * Identifier of the agent or prior run this run continues from. Additive
+   * optional: absent on fresh runs and older traces.
+   */
+  readonly continuedFrom?: string
 }
 
 /**

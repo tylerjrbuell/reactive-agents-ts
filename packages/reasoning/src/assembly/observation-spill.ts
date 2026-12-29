@@ -3,6 +3,7 @@ import {
   runSpillRelativePath,
   writeRunSpillFile,
 } from "@reactive-agents/tools";
+import { renderRecallHint } from "./ref-grammar.js";
 import type { ObservationSpillTrace } from "./trace.js";
 
 /** Where a run's spilled observations go: `<baseDir>/.rax/runs/<runId>/obs/<seq>.txt`. */
@@ -23,6 +24,10 @@ export interface SpillRequest {
   readonly previewChars: number;
   /** Absent (no run id) or unusable: the preview carries no path claim. */
   readonly target?: SpillTarget;
+  /** Recallable storage key for this observation, when available. */
+  readonly recallKey?: string;
+  /** True when `recall` is on the model's callable tool surface this turn. */
+  readonly recallCallable?: boolean;
 }
 
 export interface SpillOutcome {
@@ -84,11 +89,15 @@ export function spillRelativePath(runId: string, obsSeq: number): string | undef
  * known to exist; on no run id or an I/O failure it says the text was not stored.
  */
 export function spillObservation(req: SpillRequest): SpillOutcome {
-  const { raw, toolName, obsSeq, header, previewChars, target } = req;
+  const { raw, toolName, obsSeq, header, previewChars, target, recallKey, recallCallable } = req;
   const chars = Array.from(raw).length;
   const bytes = Buffer.byteLength(raw, "utf8");
   const { head, tail, elided } = headTailPreview(raw, previewChars);
   const body = elided === 0 ? head : `${head}\n[... ${elided} chars elided ...]\n${tail}`;
+  const queryHint =
+    recallKey !== undefined && recallCallable === true
+      ? renderRecallHint(recallKey, "query")
+      : undefined;
 
   const rel = target !== undefined ? runSpillRelativePath(target.runId, obsSeq) : undefined;
   const absPath = target !== undefined ? resolveRunSpillPath(target.runId, obsSeq, target.baseDir) : undefined;
@@ -97,10 +106,19 @@ export function spillObservation(req: SpillRequest): SpillOutcome {
       ? writeRunSpillFile(target.runId, obsSeq, raw, { baseDir: target.baseDir, skipIfSameSize: true })
       : undefined;
   if (written === undefined) {
-    return { content: `${header}\n${body}\n[not stored: ${chars} chars / ${bytes} bytes]` };
+    const inspect = queryHint !== undefined ? `; inspect via ${queryHint}` : "";
+    return {
+      content: `${header}\n${body}\n[not stored: ${chars} chars / ${bytes} bytes — truncated preview; do NOT guess or fabricate unseen values${inspect}]`,
+    };
   }
+  const inspect =
+    queryHint !== undefined
+      ? `inspect via ${queryHint} or read ${written.relPath}`
+      : `read ${written.relPath}`;
   return {
-    content: `${header}\n${body}\nrestore: ${written.relPath}; ${chars} chars / ${written.bytes} bytes`,
+    content:
+      `${header}\n${body}\nrestore: ${written.relPath}; ${chars} chars / ${written.bytes} bytes\n` +
+      `[truncated preview — do NOT guess or fabricate unseen values; ${inspect}]`,
     spill: { obsSeq, toolName, path: written.relPath, bytes: written.bytes, chars, previewChars },
   };
 }

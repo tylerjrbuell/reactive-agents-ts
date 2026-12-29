@@ -86,6 +86,8 @@ export const targetWritten = (entity: string): TargetWrittenCondition => ({
 export interface PostConditionResult {
   readonly met: readonly PostCondition[];
   readonly unmet: readonly PostCondition[];
+  /** Conditions attempted and refused by harness policy or path guard (not met, excused from unmet). */
+  readonly refused?: readonly PostCondition[];
 }
 
 export interface VerifyOptions {
