@@ -197,7 +197,9 @@ describe("floating-running-pill", () => {
     expect(pillSrc).toContain('data-testid="floating-popover-agents-section"');
     expect(pillSrc).toContain('data-testid="floating-popover-divider"');
     expect(pillSrc).toContain('data-testid="floating-popover-processes-section"');
+    expect(pillSrc).toMatch(/class="pop-row"\s+data-testid="floating-process-row"/);
     expect(pillSrc).toContain("FloatingProcessRow");
+    expect(procRowSrc).toContain('class="proc-row" data-testid="floating-process-row"');
     expect(procRowSrc).toContain('data-testid="process-log-viewer-');
     expect(procRowSrc).toContain('data-testid="process-stop-btn-');
     expect(procRowSrc).toContain("fetchProcessOutput");

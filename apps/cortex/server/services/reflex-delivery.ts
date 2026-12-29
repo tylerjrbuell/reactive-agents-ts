@@ -40,7 +40,7 @@ export interface TriggerFireOverrides {
 export interface ReflexRunCompletedOutcome {
   readonly runId: string;
   readonly agentId: string;
-  readonly status: "completed" | "failed";
+  readonly status: "completed" | "failed" | "stopped";
   readonly output?: string;
   readonly error?: string;
   readonly durationMs?: number;
@@ -343,6 +343,7 @@ export async function routeReflexDelivery(params: {
   readonly runId: string | null;
   readonly outputText?: string | null | undefined;
   readonly errorText: string | null;
+  readonly stopped?: boolean | undefined;
   readonly durationMs?: number | undefined;
   readonly tokensUsed?: number | undefined;
   readonly terminatedBy?: string | undefined;
@@ -400,7 +401,7 @@ export async function routeReflexDelivery(params: {
       botId: trigger.autonomicId,
       name: trigger.name,
       source: "reflex",
-      status: isAlert ? "failed" : "completed",
+      status: isAlert ? "failed" : params.stopped ? "stopped" : "completed",
       error: errorText,
       output: outputText,
       durationMs,
@@ -514,6 +515,7 @@ export async function executeAndDeliverReflex(params: {
               runId: outcome.runId || null,
               outputText: outcome.output ?? null,
               errorText: outcome.status === "failed" ? (outcome.error ?? "Run failed") : null,
+              ...(outcome.status === "stopped" ? { stopped: true } : {}),
               ...(outcome.durationMs !== undefined ? { durationMs: outcome.durationMs } : {}),
               ...(outcome.tokensUsed !== undefined ? { tokensUsed: outcome.tokensUsed } : {}),
               ...(outcome.terminatedBy !== undefined ? { terminatedBy: outcome.terminatedBy } : {}),

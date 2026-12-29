@@ -104,4 +104,10 @@ describe("Bot Workspace Orca-style 3-pane structure & invariants", () => {
       expect(src).not.toMatch(/<[a-z][a-z0-9-]*\b[^>]*\btitle=/);
     }
   });
+
+  it("renders sidebar-bot-unread-{id} with inline-flex to prevent sidebar badge misalignment", () => {
+    const sidebar = readFileSync(resolve(COMPONENT_DIR, "AutonomicsSidebarList.svelte"), "utf8");
+    expect(sidebar).toMatch(/class="[^"]*\binline-flex\b[^"]*"\s+data-testid="sidebar-bot-unread-\{bot\.id\}"/);
+    expect(sidebar).toMatch(/\.daemon-unread\s*\{[^}]*display:\s*inline-flex;/);
+  });
 });

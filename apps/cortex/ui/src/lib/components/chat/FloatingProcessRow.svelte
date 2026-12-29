@@ -62,7 +62,7 @@
 </script>
 
 <li class="proc-item" data-testid="floating-process-row-{row.id}" data-status={row.status}>
-  <div class="proc-row">
+  <div class="proc-row" data-testid="floating-process-row">
     <span class="proc-dot">
       <Status tone={row.tone} label={row.status} dotOnly />
     </span>

@@ -57,7 +57,7 @@
   const autonomousRuns = $derived(reconcileBotAutonomousRuns(rawAutonomousRuns, canonicalRuns));
   const rawEntry = $derived(context?.entry ?? null);
   const entry = $derived(
-    rawEntry ? reconcileBotOverviewEntry(rawEntry, rawAutonomousRuns, autonomousRuns) : null,
+    rawEntry ? reconcileBotOverviewEntry(rawEntry, rawAutonomousRuns, autonomousRuns, canonicalRuns) : null,
   );
   const statusBadge = $derived(entry ? autonomicStatusBadge(entry) : null);
   const postureText = $derived(entry ? postureLabel(entry.policySummary, entry.toolPosture) : "");
@@ -221,18 +221,20 @@
       <ul class="ov-rows">
         {#each completedSlice.visible as run (run.runId)}
           {@const failed = run.status === "failed" || run.status === "error"}
+          {@const stopped = run.status === "stopped" || run.status === "cancelled"}
           <li>
             <button
               type="button"
               class="ov-row"
               data-testid="overview-run-row-{run.runId}"
+              data-run-status={run.status}
               onclick={() => onInspectRun(run)}
             >
               <span
-                class="ov-icon {failed ? 'ov-tone-bad' : 'ov-tone-ok'}"
+                class="ov-icon {failed ? 'ov-tone-bad' : stopped ? 'ov-tone-muted' : 'ov-tone-ok'}"
                 aria-hidden="true"
               >
-                <Icon name={failed ? "alert-circle" : "check-circle"} size="sm" />
+                <Icon name={failed ? "alert-circle" : stopped ? "stop" : "check-circle"} size="sm" />
               </span>
               <span class="ov-row-title" use:tooltip={runRowTitle(run)}>{runRowTitle(run)}</span>
               <span class="ov-row-time">{formatCompactAge(run.completedAt ?? run.startedAt)}</span>
@@ -501,6 +503,9 @@
   }
   .ov-tone-bad {
     color: var(--cortex-bad);
+  }
+  .ov-tone-muted {
+    color: var(--cortex-text-3);
   }
   .ov-row-title {
     flex: 1 1 auto;

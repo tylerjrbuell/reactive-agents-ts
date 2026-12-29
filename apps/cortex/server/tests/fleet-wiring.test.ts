@@ -275,6 +275,54 @@ describe("fleet ops live wiring", () => {
       expect(listQueuedWakes(db, "beta").length).toBe(1);
       expect(getChatTurns(db, home("beta")).length).toBe(0);
     });
+
+    it("does not append a duplicate unprocessed turn when runner rejects asynchronously after 'woken'", async () => {
+      let rejectTurn!: (err: Error) => void;
+      installPeerTurnRunner(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectTurn = reject;
+          }),
+      );
+      const delivery = await wakeBotHomeChat(
+        db,
+        "beta",
+        peerAgentMessage({
+          messageId: "peer_async_fail",
+          correlationId: "peer_async_fail",
+          senderBotId: "alpha",
+          recipientBotId: "beta",
+          kind: "handoff",
+          header: "[Peer handoff from alpha]",
+          body: "Process the release notes.",
+        }),
+      );
+      expect(delivery).toBe("woken");
+      rejectTurn(new Error("LLM provider timeout mid-turn"));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(getChatTurns(db, home("beta")).length).toBe(0);
+    });
+
+    it("still falls back to append when runner rejects immediately before 'woken'", async () => {
+      installPeerTurnRunner(async () => {
+        throw new Error("runner unavailable");
+      });
+      const delivery = await wakeBotHomeChat(
+        db,
+        "beta",
+        peerAgentMessage({
+          messageId: "peer_sync_fail",
+          correlationId: "peer_sync_fail",
+          senderBotId: "alpha",
+          recipientBotId: "beta",
+          kind: "status",
+          header: "[Peer status from alpha]",
+          body: "Fallback check.",
+        }),
+      );
+      expect(delivery).toBe("appended");
+      expect(getChatTurns(db, home("beta")).length).toBe(1);
+    });
   });
 
   describe("autonomous-run cortex tool", () => {
@@ -294,15 +342,20 @@ describe("fleet ops live wiring", () => {
       expect(buildGatewayFleetTool(undefined, { role: "orchestrator" }, "auto")).toBeUndefined();
     });
 
-    it("filters the tool by posture: read-only advertises read ops only", () => {
+    it("filters the tool by posture: read-only advertises read ops plus peer messaging and hides state-mutating writes", () => {
       const auto = buildGatewayFleetTool(fixture.deps, { role: "orchestrator" }, "auto");
       const readOnly = buildGatewayFleetTool(fixture.deps, { role: "orchestrator" }, "read-only");
       const autoOps = auto?.tool.definition.parameters.find((p) => p.name === "op")?.enum ?? [];
       const readOnlyOps = readOnly?.tool.definition.parameters.find((p) => p.name === "op")?.enum ?? [];
       expect(autoOps).toContain("peer.send");
-      expect(readOnlyOps).not.toContain("peer.send");
+      expect(autoOps).toContain("team.delegate");
+      expect(readOnlyOps).toContain("peer.send");
+      expect(readOnlyOps).toContain("peer.reply");
       expect(readOnlyOps).toContain("team.list");
-      expect(readOnly?.tool.definition.description).not.toContain("peer.send");
+      expect(readOnlyOps).not.toContain("team.delegate");
+      expect(readOnlyOps).not.toContain("autonomic.create");
+      expect(readOnlyOps).not.toContain("autonomic.delete");
+      expect(readOnlyOps).not.toContain("lab.save");
     });
 
     it("reaches the build params: extraTools, hasWorkerTools prompt and the tool allowlist; a plain Bot is unchanged", () => {

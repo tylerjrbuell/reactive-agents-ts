@@ -45,6 +45,43 @@ describe("classifyGatewayRunResult", () => {
     expect(classifyGatewayRunResult({ status: "awaiting-approval", output: "" }).status).toBe("paused");
     expect(classifyGatewayRunResult({ status: "awaiting-interaction" }).status).toBe("paused");
   });
+  test("P2-1: user-stop classifies truthfully as stopped, never failed or completed", () => {
+    const byTerminated = classifyGatewayRunResult({
+      output: "partial work",
+      success: false,
+      terminatedBy: "user-stop",
+      metadata: { tokensUsed: 18 },
+    });
+    expect(byTerminated.status).toBe("stopped");
+    expect(byTerminated.error).toBeUndefined();
+    expect(byTerminated.output).toBe("partial work");
+    expect(byTerminated.terminatedBy).toBe("user-stop");
+
+    const byStopRecord = classifyGatewayRunResult({
+      output: "",
+      success: false,
+      stop: { kind: "user-stopped" },
+    });
+    expect(byStopRecord.status).toBe("stopped");
+    expect(byStopRecord.error).toBeUndefined();
+
+    const byStatus = classifyGatewayRunResult({ status: "stopped", output: "" });
+    expect(byStatus.status).toBe("stopped");
+
+    const reportText = formatAutonomousRunReport({
+      runId: "run-stop-1",
+      botId: "bot-a",
+      name: "Nightly scan",
+      source: "manual",
+      status: "stopped",
+      output: "partial work",
+      terminatedBy: "user-stop",
+    });
+    expect(reportText).toContain("was stopped");
+    expect(reportText).not.toContain("FAILED");
+    expect(reportText).not.toContain("Alert:");
+    expect(reportText).not.toContain("completed");
+  });
 });
 
 describe("settleGatewayRun", () => {

@@ -102,7 +102,7 @@
     reconcileBotAutonomousRuns(autonomousRuns, canonicalRuns),
   );
   const reconciledEntry = $derived(
-    reconcileBotOverviewEntry(entry, autonomousRuns, reconciledAutonomousRuns),
+    reconcileBotOverviewEntry(entry, autonomousRuns, reconciledAutonomousRuns, canonicalRuns),
   );
 
   const selectedWorkerId = $derived($page.url.searchParams.get("workerId")?.trim() || null);

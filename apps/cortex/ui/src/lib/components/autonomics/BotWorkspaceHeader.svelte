@@ -21,6 +21,8 @@
     postureLabel,
     type AutonomicEntry,
   } from "$lib/autonomics.js";
+  import { reconcileBotOverviewEntry } from "$lib/bot-overview-rows.js";
+  import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
   import {
     workerCanResume,
     workerStatusLabel,
@@ -74,9 +76,11 @@
     onToggleWorkerStop,
   }: Props = $props();
 
-  const activeProvider = $derived(activeWorker?.provider ?? entry.provider ?? "");
+  const canonicalRuns = $derived($canonicalRunsStore);
+  const reconciledEntry = $derived(reconcileBotOverviewEntry(entry, [], [], canonicalRuns));
+  const activeProvider = $derived(activeWorker?.provider ?? reconciledEntry.provider ?? "");
 
-  const statusBadge = $derived(autonomicStatusBadge(entry));
+  const statusBadge = $derived(autonomicStatusBadge(reconciledEntry));
   const modelText = $derived(entry.model?.trim() || entry.provider?.trim() || "Default");
   const postureText = $derived(postureLabel(entry.policySummary, entry.toolPosture));
   const modelTooltip = $derived.by(() => {

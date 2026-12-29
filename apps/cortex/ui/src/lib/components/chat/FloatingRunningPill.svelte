@@ -271,11 +271,12 @@
               </div>
               <ul class="pop-list">
                 {#each summary.agentRows as row (row.id)}
-                  <li>
+                  <li data-testid="floating-worker-row-{row.id}">
                     <button
                       type="button"
                       class="pop-row"
-                      data-testid="floating-worker-row-{row.id}"
+                      data-testid="floating-process-row"
+                      data-row-id={row.id}
                       data-kind={row.kind}
                       onclick={() => handleSelectRow(row)}
                     >

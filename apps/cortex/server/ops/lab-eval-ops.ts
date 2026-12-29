@@ -13,6 +13,7 @@ import {
   updateGatewayAgent,
 } from "../db/queries.js";
 import { evaluateEvalSetGate } from "../services/eval-gate.js";
+import { parseToolPosture } from "../services/tool-posture.js";
 import {
   CortexOpError,
   UnknownRecordSchema,
@@ -31,6 +32,19 @@ const ListLabAgentsInput = Schema.Struct({
   type: optStr("Optional agent type filter: ad-hoc or gateway."),
   limit: optNum("Maximum agents to return (default 20, max 50)."),
 });
+
+const VALID_TOOL_POSTURES = "read-only, require-approval, edits-only, auto, answer-for-me, explicit";
+
+/** Validate `config.toolPosture` when supplied on `lab.save`; returns a plain-prose error or `undefined`. */
+function validateLabSaveConfig(config: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  if (!config || !Object.hasOwn(config, "toolPosture") || config.toolPosture === undefined) {
+    return undefined;
+  }
+  if (parseToolPosture(config.toolPosture) === undefined) {
+    return `Invalid "config.toolPosture" value "${String(config.toolPosture)}". Expected one of: ${VALID_TOOL_POSTURES}.`;
+  }
+  return undefined;
+}
 
 const SaveLabAgentInput = Schema.Struct({
   agentId: optStr("Optional existing agentId to update; omit to create a new saved agent."),
@@ -101,9 +115,20 @@ export const LAB_EVAL_OPS: readonly AnyCortexOp[] = [
     offerable: true,
     input: SaveLabAgentInput,
     output: UnknownRecordSchema,
+    validate: (input) => validateLabSaveConfig(input.config),
     run: (deps, input) =>
       Effect.gen(function* () {
         const name = yield* requireTrimmed(input.name, "name");
+        const configError = validateLabSaveConfig(input.config);
+        if (configError) {
+          return yield* Effect.fail(
+            new CortexOpError({
+              message: configError,
+              code: "invalid-params",
+              protocolInvalidParams: true,
+            }),
+          );
+        }
         const type = input.type ?? "ad-hoc";
         const configJson = JSON.stringify(input.config ?? {});
         const existingId = input.agentId?.trim();

@@ -70,6 +70,42 @@ describe("run transcript reducer", () => {
     expect(runTranscriptTurn(s).cancelled).toBe(true);
   });
 
+  it("P2-1: maps user-stop on AgentCompleted and AgentAborted to cancelled (Stopped), distinct from failed and completed", () => {
+    const completedByUserStop = hydrateRunTranscript("r-stop-1", [
+      ...MID_RUN,
+      ev(9, "AgentCompleted", { success: false, terminatedBy: "user-stop", totalIterations: 2 }),
+    ]);
+    const stopTurn1 = runTranscriptTurn(completedByUserStop);
+    expect(stopTurn1.cancelled).toBe(true);
+    expect(stopTurn1.runFailed).toBeUndefined();
+    expect(stopTurn1.streaming).toBe(false);
+
+    const abortedByUserStop = hydrateRunTranscript("r-stop-2", [
+      ...MID_RUN,
+      ev(9, "AgentAborted", { reason: "user-stop", iteration: 2 }),
+    ]);
+    const stopTurn2 = runTranscriptTurn(abortedByUserStop);
+    expect(stopTurn2.cancelled).toBe(true);
+    expect(stopTurn2.runFailed).toBeUndefined();
+
+    const abortedByError = hydrateRunTranscript("r-fail-1", [
+      ...MID_RUN,
+      ev(9, "AgentAborted", { reason: "timeout" }),
+    ]);
+    const failTurn = runTranscriptTurn(abortedByError);
+    expect(failTurn.cancelled).toBeUndefined();
+    expect(failTurn.runFailed).toMatchObject({ ending: "failed", error: "timeout" });
+
+    const completedOk = hydrateRunTranscript("r-ok-1", [
+      ...MID_RUN,
+      ev(9, "AgentCompleted", { success: true, output: "Done" }),
+    ]);
+    const okTurn = runTranscriptTurn(completedOk);
+    expect(okTurn.cancelled).toBeUndefined();
+    expect(okTurn.runFailed).toBeUndefined();
+    expect(okTurn.content).toBe("Done");
+  });
+
   it("shows steers visibly, replacing the optimistic row when the server event lands", () => {
     let s = hydrateRunTranscript("r1", MID_RUN);
     s = addOptimisticSteer(s, "  focus on tests ", 10);

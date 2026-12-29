@@ -145,4 +145,46 @@ describe("canonicalRunsStore — split-truth terminal state sync (Item 344)", ()
       expect(resolved.summary.toLowerCase()).not.toContain("in progress");
     }
   });
+
+  test("P2-1 & P2-2: reconciles user-stop, AgentStopped, AgentStarted, and TaskFailed WS events truthfully", () => {
+    canonicalRunsStore.reset();
+    canonicalRunsStore.reconcileEvent({
+      type: "AgentStarted",
+      runId: "run-ws-1",
+      agentId: "bot-ws",
+      ts: 1_000,
+    });
+    expect(get(canonicalRunsStore)["run-ws-1"]?.status).toBe("running");
+    expect(get(canonicalRunsStore)["run-ws-1"]?.agentId).toBe("bot-ws");
+
+    canonicalRunsStore.reconcileEvent({
+      type: "AgentCompleted",
+      runId: "run-ws-1",
+      agentId: "bot-ws",
+      ts: 2_000,
+      payload: { success: false, terminatedBy: "user-stop" },
+    });
+    expect(get(canonicalRunsStore)["run-ws-1"]?.status).toBe("stopped");
+    expect(get(canonicalRunsStore)["run-ws-1"]?.settledLive).toBe(true);
+
+    canonicalRunsStore.reconcileEvent({
+      type: "AgentStopped",
+      runId: "run-ws-2",
+      agentId: "bot-ws",
+      ts: 3_000,
+    });
+    expect(get(canonicalRunsStore)["run-ws-2"]?.status).toBe("stopped");
+    expect(get(canonicalRunsStore)["run-ws-2"]?.settledLive).toBe(true);
+
+    canonicalRunsStore.reconcileEvent({
+      type: "TaskFailed",
+      runId: "run-ws-3",
+      agentId: "bot-ws",
+      ts: 4_000,
+      payload: { error: "upstream 500" },
+    });
+    expect(get(canonicalRunsStore)["run-ws-3"]?.status).toBe("failed");
+    expect(get(canonicalRunsStore)["run-ws-3"]?.errorMessage).toBe("upstream 500");
+    expect(get(canonicalRunsStore)["run-ws-3"]?.settledLive).toBe(true);
+  });
 });

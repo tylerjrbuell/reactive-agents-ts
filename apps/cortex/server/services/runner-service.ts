@@ -209,7 +209,9 @@ export function launchParamsToBuildParams(
     ...(typeof params.thinking === "boolean" ? { thinking: params.thinking } : {}),
     ...(params.strategy ? { strategy: params.strategy } : {}),
     ...(params.maxIterations != null ? { maxIterations: params.maxIterations } : {}),
-    ...(params.minIterations != null ? { minIterations: params.minIterations } : {}),
+    ...(typeof params.minIterations === "number" && Number.isFinite(params.minIterations) && params.minIterations > 0
+      ? { minIterations: params.minIterations }
+      : {}),
     ...(params.systemPrompt ? { systemPrompt: params.systemPrompt } : {}),
     ...(params.taskContext ? { taskContext: params.taskContext } : {}),
     ...(params.healthCheck != null ? { healthCheck: params.healthCheck } : {}),

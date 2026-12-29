@@ -85,6 +85,7 @@ export function runStatusTone(status: string): InboxBadgeTone {
 export function runStatusLabel(status: string): string {
   if (status === "completed") return "Completed";
   if (status === "failed" || status === "error") return "Failed";
+  if (status === "stopped" || status === "cancelled") return "Stopped";
   if (status === "live" || status === "running") return "Running";
   if (status === "paused") return "Paused";
   if (status === "abstained") return "Abstained";

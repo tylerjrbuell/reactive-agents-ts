@@ -38,7 +38,7 @@ export interface AutonomousRunReport {
   /** Trigger / worker / schedule name shown to the reader. */
   readonly name: string;
   readonly source: AutonomousRunSource;
-  readonly status: "completed" | "failed";
+  readonly status: "completed" | "failed" | "stopped";
   /** Exact failure reason; required when `status === "failed"`. */
   readonly error?: string | null | undefined;
   readonly output?: string | null | undefined;
@@ -69,7 +69,7 @@ export interface AutonomousRunNotification {
   readonly botId: string;
   readonly sessionId: string;
   readonly runId: string | null;
-  readonly status: "completed" | "failed";
+  readonly status: "completed" | "failed" | "stopped";
   readonly source: AutonomousRunSource;
   readonly name: string;
   readonly delivery: "woke" | "persisted" | "queued";
@@ -112,6 +112,10 @@ export function formatAutonomousRunReport(report: AutonomousRunReport): string {
     const ended = report.terminatedBy ? ` [${report.terminatedBy}]` : "";
     const partial = output.length > 0 ? `\n\nPartial output:\n${clip(output)}` : "";
     return `Alert: ${label} "${report.name}" FAILED${ended}${factText}.\nReason: ${reason}${partial}${detail}`;
+  }
+  if (report.status === "stopped") {
+    const partial = output.length > 0 ? `\n\nPartial output:\n${clip(output)}` : "";
+    return `${label} "${report.name}" was stopped${factText}.${partial}${detail}`;
   }
   if (output.length > 0) return `${label} "${report.name}" completed${factText}:\n\n${clip(output)}${detail}`;
   return `${label} "${report.name}" completed with no output text${factText}.${detail}`;
@@ -189,7 +193,7 @@ export async function deliverAutonomousRun(params: {
 }): Promise<AutonomousRunDeliveryResult> {
   const { db, report, runSessionTurn } = params;
   const delivery: AutonomousRunDeliveryTarget = params.delivery ?? { target: "home-chat", letAutonomicReact: false };
-  if (delivery.target === "silent-unless-alert" && report.status === "completed") {
+  if (delivery.target === "silent-unless-alert" && (report.status === "completed" || report.status === "stopped")) {
     return { mode: "skipped", reason: "silent-success" };
   }
   const targetBotId = delivery.targetBotId?.trim() || report.botId;

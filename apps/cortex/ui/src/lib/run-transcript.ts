@@ -9,7 +9,9 @@
 import {
   foldTurnTrace,
   initialTurnTrace,
+  isUserStopResult,
   visibleIterations,
+  type RunCompletionLike,
   type TurnTraceState,
   type UiStreamEvent,
 } from "@reactive-agents/ui-core";
@@ -54,6 +56,26 @@ const STEER_APPLIED = new Set(["UserSteeringApplied", "SteeringApplied"]);
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+const USER_STOP_REASONS = new Set([
+  "user-stop",
+  "user_stop",
+  "user-stopped",
+  "user_stopped",
+  "terminate",
+  "stopped",
+  "cancelled",
+]);
+
+function isUserStopPayload(p: Readonly<Record<string, unknown>>): boolean {
+  const terminatedBy = str(p.terminatedBy);
+  const reason = str(p.reason);
+  const status = str(p.status);
+  if (terminatedBy !== undefined && USER_STOP_REASONS.has(terminatedBy)) return true;
+  if (reason !== undefined && USER_STOP_REASONS.has(reason)) return true;
+  if (status === "stopped" || status === "cancelled") return true;
+  return isUserStopResult(p as RunCompletionLike);
+}
 
 /** The empty transcript of `runId`. */
 export function initialRunTranscript(runId: string): RunTranscriptState {
@@ -128,6 +150,13 @@ export function uiEventsOfRunEvent(e: RunTranscriptEvent): readonly UiStreamEven
       }];
     }
     case "AgentCompleted": {
+      if (p.success === false && isUserStopPayload(p)) {
+        return [{
+          _tag: "StreamCancelled",
+          reason: str(p.reason) ?? str(p.terminatedBy) ?? "Stopped",
+          iterationsCompleted: num(p.totalIterations) ?? num(p.iteration) ?? 0,
+        }];
+      }
       const failed = p.success === false;
       const output = str(p.output) ?? str(p.result) ?? str(p.finalAnswer) ?? "";
       return [{
@@ -142,7 +171,11 @@ export function uiEventsOfRunEvent(e: RunTranscriptEvent): readonly UiStreamEven
       }];
     }
     case "TaskFailed":
+      return [{ _tag: "StreamError", cause: str(p.error) ?? str(p.reason) ?? "Run failed" }];
     case "AgentAborted":
+      if (isUserStopPayload(p)) {
+        return [{ _tag: "StreamCancelled", reason: str(p.reason) ?? "Stopped", iterationsCompleted: num(p.iteration) ?? 0 }];
+      }
       return [{ _tag: "StreamError", cause: str(p.error) ?? str(p.reason) ?? "Run failed" }];
     case "AgentStopped":
     case "AgentTerminated":

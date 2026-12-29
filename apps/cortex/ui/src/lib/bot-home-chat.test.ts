@@ -39,6 +39,9 @@ describe("bot-home-chat UI helpers", () => {
     expect(runStatusLabel("completed")).toBe("Completed");
     expect(runStatusTone("failed")).toBe("bad");
     expect(runStatusLabel("failed")).toBe("Failed");
+    expect(runStatusTone("stopped")).toBe("neutral");
+    expect(runStatusLabel("stopped")).toBe("Stopped");
+    expect(runStatusLabel("cancelled")).toBe("Stopped");
     expect(runStatusTone("live")).toBe("accent");
     expect(runStatusLabel("live")).toBe("Running");
     expect(runStatusTone("paused")).toBe("warn");
