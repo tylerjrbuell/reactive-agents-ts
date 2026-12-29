@@ -32,8 +32,9 @@ function toToolSchemas(raw: readonly unknown[]): readonly ToolSchema[] {
 }
 
 /**
- * Assemble the system prompt: Environment block + persona + tool reference + goal
- * (+ remaining steps + optional RULES).
+ * Assemble the system prompt: Environment block + persona + tool reference
+ * (+ skills + optional RULES). It carries no per-turn text (no goal), so it is
+ * byte-immutable across the iterations and chat turns of a run.
  *
  * Ported from legacy `buildStaticContext`/`buildSystemPrompt` (which curate()
  * supplied and the RA_ASSEMBLY flip dropped when project() became default):
@@ -52,7 +53,6 @@ function toToolSchemas(raw: readonly unknown[]): readonly ToolSchema[] {
  */
 export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   const h = c.harness ?? resolveHarnessConfig();
-  const goal = c.log.byKind("goal").at(-1)?.text ?? "";
   // Each part is recorded with its section as it is built (context attribution,
   // §8): `parts` is the rendered order, `named` the same texts labelled.
   const parts: string[] = [];
@@ -76,7 +76,7 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
       : undefined;
   add(
     "persona",
-    buildSystemPrompt(goal, c.persona.system || undefined, c.capability.tier, schemas.length > 0, orientation),
+    buildSystemPrompt("", c.persona.system || undefined, c.capability.tier, schemas.length > 0, orientation),
   );
   // Dialect-blindness fix (2026-08-05): a native-FC model reads its tools from
   // the FC `tools` array — the in-prompt tool reference is a redundant SECOND
@@ -87,7 +87,7 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
     add(
       "tool-index",
       buildToolReference(
-        goal,
+        "",
         schemas,
         c.tools.requiredTools,
         c.tools.detail,
@@ -119,8 +119,12 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
     }
     add("skills", skillParts.join("\n"));
   }
-  const renderedGoal = c.systemGoal ?? goal;
-  if (renderedGoal) add("goal", `\nGoal: ${renderedGoal}`);
+  // G7: the `Goal:` line is NOT rendered here. A session-chat turn changes the
+  // goal, so a Goal line in the system prompt breaks the byte prefix (system,
+  // then every prior message) on each turn. It renders in the request tail
+  // (`volatile-tail.ts`). Decision: moved always, not only for chat, because a
+  // run-constant goal cannot be told from a per-turn one at this stage. Gate:
+  // tests/assembly/g7-byte-prefix-stability.test.ts
   // F10: the standing frame and the remaining-steps line used to be pushed
   // here. They change every iteration, and everything in this string is inside
   // Anthropic's cached system block, so emitting them here invalidated the
@@ -135,6 +139,6 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   return {
     ...c,
     systemPrompt,
-    trace: recordContextParts(pushStage(c.trace, "systemPrompt", "env+persona+tools+goal"), named),
+    trace: recordContextParts(pushStage(c.trace, "systemPrompt", "env+persona+tools"), named),
   };
 };

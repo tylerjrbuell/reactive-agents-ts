@@ -51,8 +51,11 @@ describe("AssemblyTrace is single-source and order-faithful to the request", () 
     const { request, trace } = project(
       fromKernelState(state, CONTEXT_PROFILES.mid, { system: "sys" }, { schemas: [{ name: "github/list_commits" }] }),
     );
-    const reqRoles = request.messages.map((m) => m.role);
+    // The request-only tail (volatile-tail.ts) is not a persisted turn, so it
+    // is not in the trace; everything before it is, 1:1.
+    const reqRoles = request.messages.slice(0, -1).map((m) => m.role);
     const traceRoles = trace.messages.map((m) => m.role);
+    expect(request.messages.at(-1)!.role).toBe("user");
     expect(traceRoles).toEqual(reqRoles);
   });
 
@@ -67,6 +70,6 @@ describe("AssemblyTrace is single-source and order-faithful to the request", () 
     const { request, trace } = project(
       fromKernelState(state, CONTEXT_PROFILES.mid, { system: "sys" }, { schemas: [{ name: "github/list_commits" }] }),
     );
-    expect(trace.messages.length).toBe(request.messages.length);
+    expect(trace.messages.length).toBe(request.messages.length - 1); // minus the request-only tail
   });
 });

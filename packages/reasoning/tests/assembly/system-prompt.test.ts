@@ -5,12 +5,15 @@ import { ResultStore } from "../../src/assembly/result-store.js";
 import { resolveCapability } from "../../src/assembly/capability.js";
 import { emptyTrace } from "../../src/assembly/trace.js";
 
-it("renders persona + goal, and NOT the remaining post-conditions (F10)", () => {
+it("renders persona, and NOT the goal (G7) or the remaining post-conditions (F10)", () => {
   const cap = resolveCapability({ window: 15360, outputBudget: 2000, dialect: "native-fc", tier: "local" });
   const log = new EventLog().append({ kind: "goal", text: "fetch and write" }).append({ kind: "goal_state", remaining: ["write_file"] });
   const c = systemPromptStage({ log, capability: cap, store: new ResultStore(), persona: { system: "You are an agent." }, tools: { schemas: [] }, systemPrompt: "", messages: [], toolSchemas: [], trace: emptyTrace(cap) });
   expect(c.systemPrompt).toContain("You are an agent.");
-  expect(c.systemPrompt).toContain("fetch and write");
+  // G7: the goal changes per chat turn, so it rides in the request tail
+  // (volatile-tail.ts), never in the byte-stable system prompt.
+  expect(c.systemPrompt).not.toContain("fetch and write");
+  expect(c.systemPrompt).not.toContain("Goal:");
   // F10: `Remaining steps:` changes every iteration, so it may not live inside
   // the cached system block. volatileTailStage renders it into the message tail
   // instead — pinned end-to-end by tests/assembly/volatile-placement.test.ts.

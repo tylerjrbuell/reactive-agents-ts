@@ -212,7 +212,8 @@ describe("volatileTailStage places the meter line", () => {
     const plain = project({ ...bare, resourceMeter: undefined });
     const metered = project(bare);
     expect(metered.request.messages.length).toBe(plain.request.messages.length);
-    expect(lastText(bare).endsWith(`${HARNESS_STATUS_LABEL}\n${METER}`)).toBe(true);
+    // The goal line (G7) opens the tail; the meter is its last line.
+    expect(lastText(bare)).toBe(`${HARNESS_STATUS_LABEL}\nGoal: Say hi.\n${METER}`);
   });
 
   it("never touches the system prompt (cache prefix) and is recorded inside the standing-frame part", () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { fromKernelState } from "../../src/assembly/from-kernel-state.js";
 import { project } from "../../src/assembly/project.js";
+import { HARNESS_STATUS_LABEL, endsWithHarnessStatus, isRequestTailText } from "../../src/kernel/state/guidance-channel.js";
 import type { KernelState } from "../../src/kernel/state/kernel-state.js";
 
 const HISTORY = "User: earlier question about tulips\nAssistant: tulips are bulbs";
@@ -28,31 +29,54 @@ const firstUser = (r: ReturnType<typeof render>): string => {
   return typeof m?.content === "string" ? m.content : JSON.stringify(m?.content);
 };
 
-describe("system prompt Goal carries only the current turn", () => {
-  it("history task + currentTurnText: prompt has the turn not the history; first user message has both", () => {
+// G7: the `Goal:` line rides in the trailing request-only message, never in the
+// system prompt (a chat turn changes it, which would break the byte prefix).
+const tail = (r: ReturnType<typeof render>): string => {
+  const m = r.messages.at(-1);
+  return typeof m?.content === "string" ? m.content : JSON.stringify(m?.content);
+};
+
+describe("goal-only request tail rides unlabeled", () => {
+  it("only the Goal line: no harness-status label, recognised as the request tail by the shared predicate", () => {
+    const text = tail(render(TASK, TURN));
+    expect(text).toBe(`Goal: ${TURN}`);
+    expect(text).not.toContain(HARNESS_STATUS_LABEL);
+    expect(isRequestTailText(text)).toBe(true);
+    expect(endsWithHarnessStatus([{ role: "user", content: text }])).toBe(true);
+  });
+
+  it("a labelled tail (frame section, remaining step or meter, pinned in resource-meter.test.ts) is still recognised", () => {
+    expect(isRequestTailText(`${HARNESS_STATUS_LABEL}\nGoal: x\nRemaining steps: a`)).toBe(true);
+    expect(isRequestTailText("Fix the build.")).toBe(false);
+  });
+});
+
+describe("request-tail Goal carries only the current turn", () => {
+  it("history task + currentTurnText: tail has the turn not the history; first user message has both", () => {
     const r = render(TASK, TURN);
-    expect(r.systemPrompt).toContain(`Goal: ${TURN}`);
-    expect(r.systemPrompt).not.toContain("tulips");
+    expect(tail(r)).toContain(`Goal: ${TURN}`);
+    expect(tail(r)).not.toContain("tulips");
+    expect(r.systemPrompt).not.toContain("Goal:");
     expect(firstUser(r)).toContain("tulips");
     expect(firstUser(r)).toContain(TURN);
   });
 
   it("no currentTurnText: byte-equal to baseline (full goal)", () => {
     const r = render(TASK);
-    expect(r.systemPrompt).toContain(`Goal: ${TASK}`);
+    expect(tail(r)).toContain(`Goal: ${TASK}`);
     const blank = render(TASK, "   ");
-    expect(blank.systemPrompt).toBe(r.systemPrompt);
+    expect(tail(blank)).toBe(tail(r));
   });
 
   it("currentTurnText not contained in task: full goal fallback", () => {
     const r = render(TASK, "something unrelated");
-    expect(r.systemPrompt).toBe(render(TASK).systemPrompt);
+    expect(tail(r)).toBe(tail(render(TASK)));
   });
 
   it("plan posture still frames the current-turn goal", () => {
     const r = render(TASK, TURN, "plan");
-    expect(r.systemPrompt).toBe(render(TASK, undefined, "plan").systemPrompt.replace(TASK, TURN));
-    expect(r.systemPrompt).not.toContain("tulips");
+    expect(tail(r)).toBe(tail(render(TASK, undefined, "plan")).replace(TASK, TURN));
+    expect(tail(r)).not.toContain("tulips");
   });
 
   it("system prompt byte-equal across two iterations (cache prefix stable)", () => {

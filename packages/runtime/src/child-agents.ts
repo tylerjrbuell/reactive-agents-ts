@@ -19,6 +19,7 @@ import type {
   BackgroundChildrenJoiner,
   BackgroundChildrenJoinItem,
   BackgroundChildrenJoinResult,
+  KernelMessage,
 } from "@reactive-agents/reasoning";
 import type { SteeringReceipt } from "./engine/steering-queue.js";
 import type { RunController, RunStatus } from "./run-controller.js";
@@ -62,9 +63,6 @@ export interface ChildAgentHandle extends Omit<ChildAgentInfo, "status"> {
 /** How many finished children a registry remembers (oldest evicted first). */
 export const MAX_FINISHED_CHILDREN = 32;
 
-/** Maximum characters of prior conversation history included in a continuation prompt. */
-export const MAX_CONTINUATION_HISTORY_CHARS = 6_000;
-
 const CONTINUATION_PREFIX = "Continuing prior sub-agent task:";
 
 /**
@@ -83,70 +81,56 @@ export const stripContinuationPrefixes = (task: string): string => {
   return current;
 };
 
-/** Strip `<style>`/`<script>` blocks and HTML tags, collapsing excess whitespace. */
-const stripHtmlNoise = (text: string): string =>
-  text
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+const SEED_ROLES: ReadonlySet<string> = new Set(["user", "assistant", "tool_result"]);
 
-/** Format a bounded, prefix-deduplicated continuation task prompt for a child sub-agent. */
-export const formatContinuationTask = (
-  originalTask: string,
+/**
+ * Seed a continued child's run with its own prior thread. The snapshot's
+ * kernel messages ride unmodified (so the child's static system prompt and the
+ * exact message prefix stay byte-identical and its KV prefix cache hits) and
+ * the follow-up is appended as the final user turn. Nothing is flattened to
+ * text and the root task is not rewritten.
+ *
+ * When the snapshot holds no usable message thread (only a result summary, or
+ * a thread that no longer starts at the goal turn), a minimal seed is built
+ * instead: root task, the previous result as an assistant turn, the follow-up.
+ */
+export const buildContinuationSeed = (
+  rootTask: string,
   snapshot: ChildHistorySnapshot,
   followUpMessage: string,
-): string => {
-  const rootTask = stripContinuationPrefixes(snapshot.originalTask ?? originalTask);
-  const rawLines: string[] = [];
-  if (snapshot.messages && snapshot.messages.length > 0) {
-    for (const m of snapshot.messages.slice(-16)) {
-      const role = typeof m["role"] === "string" ? m["role"] : "message";
-      const raw =
-        typeof m["content"] === "string"
-          ? m["content"]
-          : m["content"] !== undefined
-            ? JSON.stringify(m["content"])
-            : "";
-      const cleaned = stripHtmlNoise(raw);
-      if (cleaned.length > 0) {
-        rawLines.push(`[${role}]: ${cleaned.slice(0, 1_200)}`);
-      }
-    }
-  } else if (snapshot.resultSummary && snapshot.resultSummary.trim().length > 0) {
-    const cleaned = stripHtmlNoise(snapshot.resultSummary);
-    if (cleaned.length > 0) {
-      rawLines.push(`[previous-result]: ${cleaned.slice(0, 2_000)}`);
-    }
+): { readonly messages: readonly KernelMessage[]; readonly replayed: boolean } => {
+  const followUp: KernelMessage = { role: "user", content: followUpMessage };
+  const raw: readonly unknown[] = snapshot.messages ?? [];
+  const isSeedable = (m: unknown): m is KernelMessage =>
+    typeof m === "object" &&
+    m !== null &&
+    "role" in m &&
+    typeof m.role === "string" &&
+    SEED_ROLES.has(m.role) &&
+    "content" in m;
+  const thread = raw.filter(isSeedable);
+  const summary = snapshot.resultSummary?.trim() ?? "";
+  // Prior turns carry `sessionTurn: true`: the assembly renders them as the
+  // carried thread in order and treats the one unmarked user turn (the
+  // follow-up) as the current goal. Unmarked, the follow-up would be dropped.
+  const carried = (m: KernelMessage): KernelMessage => ({ ...m, sessionTurn: true });
+  if (thread.length > 0 && thread.length === raw.length && thread[0]?.role === "user") {
+    // A checkpoint can end before the final answer turn; close it with the
+    // result so the follow-up answers something. Appended AFTER the exact prefix.
+    const closing: readonly KernelMessage[] =
+      thread[thread.length - 1]?.role !== "assistant" && summary.length > 0
+        ? [carried({ role: "assistant", content: summary })]
+        : [];
+    return { messages: [...thread.map(carried), ...closing, followUp], replayed: true };
   }
-
-  // Keep most recent lines within MAX_CONTINUATION_HISTORY_CHARS.
-  const boundedLines: string[] = [];
-  let totalChars = 0;
-  for (let i = rawLines.length - 1; i >= 0; i -= 1) {
-    const line = rawLines[i]!;
-    const sep = boundedLines.length > 0 ? 1 : 0;
-    if (totalChars + sep + line.length > MAX_CONTINUATION_HISTORY_CHARS) {
-      if (boundedLines.length === 0) {
-        boundedLines.unshift(line.slice(0, MAX_CONTINUATION_HISTORY_CHARS));
-      }
-      break;
-    }
-    boundedLines.unshift(line);
-    totalChars += sep + line.length;
-  }
-
-  const priorContext =
-    boundedLines.length > 0
-      ? `Prior conversation history:\n${boundedLines.join("\n")}\n\n`
-      : "";
-  return (
-    `${CONTINUATION_PREFIX} ${rootTask}\n\n` +
-    priorContext +
-    `Follow-up request from parent:\n${followUpMessage}`
-  );
+  return {
+    messages: [
+      carried({ role: "user", content: rootTask }),
+      ...(summary.length > 0 ? [carried({ role: "assistant", content: summary })] : []),
+      followUp,
+    ],
+    replayed: false,
+  };
 };
 
 /** Lightweight resumable history snapshot retained for a finished sub-agent. */

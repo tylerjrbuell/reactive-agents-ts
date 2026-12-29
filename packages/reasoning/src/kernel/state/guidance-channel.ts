@@ -274,16 +274,44 @@ export const asHarnessStatus = (text: string): string => `${HARNESS_STATUS_LABEL
 const LABEL_LINE = `${HARNESS_STATUS_LABEL}\n`;
 
 /**
+ * Opens the goal line of the request tail. A tail holding ONLY this line (no
+ * frame sections, remaining steps or meter) rides unlabeled to save tokens;
+ * this prefix is then how the tail is recognised ({@link isRequestTailText}).
+ */
+export const GOAL_LINE_PREFIX = "Goal: ";
+
+/**
+ * True when a user message's `text` is a request tail the harness rewrites each
+ * iteration: the labelled tail, or the unlabeled goal-only tail. The ONE test
+ * `endsWithHarnessStatus`, `joinRequestTail` and the G7 prefix checker share.
+ */
+export const isRequestTailText = (text: string): boolean =>
+  text.startsWith(HARNESS_STATUS_LABEL) || text.startsWith(GOAL_LINE_PREFIX);
+
+/** The last message's text when it is a user message, else undefined. */
+const lastUserText = (thread: readonly LLMMessage[]): string | undefined => {
+  const last = thread[thread.length - 1];
+  return last?.role === "user" ? messageContentToString(last.content) : undefined;
+};
+
+/**
  * True when `thread` ends with a user message that already carries the
- * harness-status label (the request tail). The label counts only as its own
- * line (at the start of the message or after a newline), so a task or tool
- * text that merely quotes it mid-line does not suppress the real label.
+ * harness-status label. The label counts only as its own line (at the start of
+ * the message or after a newline), so a task or tool text that merely quotes it
+ * mid-line does not suppress the real label.
+ */
+const endsWithLabel = (thread: readonly LLMMessage[]): boolean => {
+  const text = lastUserText(thread);
+  return text !== undefined && (text.startsWith(LABEL_LINE) || text.includes(`\n${LABEL_LINE}`));
+};
+
+/**
+ * True when `thread` ends with the request tail: a labelled user message, or the
+ * unlabeled goal-only tail (the `GOAL_LINE_PREFIX` test of {@link isRequestTailText}).
  */
 export const endsWithHarnessStatus = (thread: readonly LLMMessage[]): boolean => {
-  const last = thread[thread.length - 1];
-  if (last?.role !== "user") return false;
-  const text = messageContentToString(last.content);
-  return text.startsWith(LABEL_LINE) || text.includes(`\n${LABEL_LINE}`);
+  const text = lastUserText(thread);
+  return endsWithLabel(thread) || (text !== undefined && text.startsWith(GOAL_LINE_PREFIX));
 };
 
 /**
@@ -297,8 +325,12 @@ export const endsWithHarnessStatus = (thread: readonly LLMMessage[]): boolean =>
  * `folded` says which happened, so a caller attributing the bytes sent reads
  * the decision made here instead of recomputing it.
  *
+ * A goal-only tail is unlabeled, so guidance does NOT fold into it (that would
+ * strip the guidance's label, and the guidance would read as the user): it is
+ * appended as its own labelled message, and the goal tail stays out of `stable`.
+ *
  * `stable` is how many leading request messages repeat byte-for-byte from one
- * iteration to the next: the thread without its trailing labelled request tail
+ * iteration to the next: the thread without its trailing request tail
  * (the standing frame, which is rewritten every iteration, alone or merged into
  * the message it ends with), so the whole thread when it carries none. The
  * appended or folded `tail` is never stable either. It is the prompt-cache
@@ -315,7 +347,7 @@ export function joinRequestTail(
   if (
     head === undefined || last === undefined || last.role !== "user" ||
     head.role !== "user" || typeof head.content !== "string" || !head.content.startsWith(LABEL_LINE) ||
-    !endsWithHarnessStatus(thread)
+    !endsWithLabel(thread)
   ) {
     return { messages: [...thread, ...tail], folded: false, stable };
   }

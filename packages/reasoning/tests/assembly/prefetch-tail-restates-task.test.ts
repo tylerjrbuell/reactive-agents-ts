@@ -86,8 +86,10 @@ describe("the request tail after input prefetch", () => {
   it("a model-authored tool call (same thread shape) keeps the standalone tail", () => {
     const { role, text, count } = lastTurn(stateWith(undefined));
     expect(role).toBe("user");
-    expect(text.startsWith(`${HARNESS_STATUS_LABEL}\nOutstanding requirements:`)).toBe(true);
-    expect(text).not.toContain(TASK);
+    // G7: a model-authored thread carries the turn goal first in the tail; only
+    // the prefetch (restateTask) tail leaves it out, its marker covers the task.
+    expect(text.startsWith(`${HARNESS_STATUS_LABEL}\nGoal: ${TASK}\n`)).toBe(true);
+    expect(text).toContain("Outstanding requirements:");
     expect(count).toBe(4);
   });
 });

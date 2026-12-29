@@ -9,7 +9,7 @@ import type { TestTurn } from "@reactive-agents/llm-provider";
 import { ReactiveAgents } from "../src/builder.js";
 import {
   childAgentsSlot,
-  formatContinuationTask,
+  buildContinuationSeed,
   makeChildAgents,
   stripContinuationPrefixes,
 } from "../src/child-agents.js";
@@ -206,7 +206,7 @@ describe("1. In-place subagent continuation", () => {
     await registry.close().pipe(Effect.runPromise);
   }, 30_000);
 
-  it("bounds continuation history and strips raw HTML/CSS noise", async () => {
+  it("replays continuation history verbatim and falls back to a minimal seed", async () => {
     const registry = makeChildAgents();
     const ctx = rootContext("parent-html-bound", "parent");
     const deps = makeDeps({
@@ -234,20 +234,27 @@ describe("1. In-place subagent continuation", () => {
     const noisyHtml =
       `<html><head><style>${".cls { color: red; margin: 0; }\n".repeat(400)}</style></head>` +
       `<body><div class="card">${"<span>Listing $199/night Austin TX</span>".repeat(400)}</div></body></html>`;
-    const formatted = formatContinuationTask(
-      "Continuing prior sub-agent task: Continuing prior sub-agent task: HTML_INIT scrape page",
+    // Continuation replays the prior thread verbatim (no flattening, no HTML
+    // stripping). A snapshot with no usable thread falls back to a minimal seed.
+    const seed = buildContinuationSeed(
+      stripContinuationPrefixes(
+        "Continuing prior sub-agent task: Continuing prior sub-agent task: HTML_INIT scrape page",
+      ),
       {
         messages: [
           { role: "tool", content: noisyHtml },
           { role: "assistant", content: noisyHtml },
         ],
+        resultSummary: "initial done",
       },
       "HTML_CONT extract prices",
     );
-    expect(formatted.length).toBeLessThan(6_600);
-    expect(formatted).not.toContain("<style>");
-    expect(formatted).not.toContain(".cls { color: red");
-    expect((formatted.match(/Continuing prior sub-agent task:/g) ?? []).length).toBe(1);
+    expect(seed.replayed).toBe(false);
+    expect(seed.messages).toEqual([
+      { role: "user", content: "HTML_INIT scrape page", sessionTurn: true },
+      { role: "assistant", content: "initial done", sessionTurn: true },
+      { role: "user", content: "HTML_CONT extract prices" },
+    ]);
     expect(
       stripContinuationPrefixes(
         "Continuing prior sub-agent task: Continuing prior sub-agent task: Find stays",

@@ -135,6 +135,18 @@ describe("stable prefix: joinRequestTail reports the messages the tail leaves un
     expect(joinRequestTail(framed, [{ role: "user", content: "forced tool line" }]).stable).toBe(2);
   });
 
+  it("a thread ending with the unlabeled goal-only tail: the goal tail is not stable, guidance is appended as its own labelled message", () => {
+    const goalOnly: LLMMessage[] = [
+      { role: "user", content: "task" },
+      { role: "user", content: "Goal: task" },
+    ];
+    const out = joinRequestTail(goalOnly, [guidance]);
+    expect(out.stable).toBe(1);
+    expect(out.folded).toBe(false);
+    expect(out.messages).toEqual([...goalOnly, guidance]);
+    expect(joinRequestTail(goalOnly, []).stable).toBe(1);
+  });
+
   it("folded: the last thread message carries the tail, so it is not stable (thread length - 1)", () => {
     const labelled: LLMMessage[] = [
       { role: "user", content: "task" },
@@ -152,8 +164,8 @@ describe("stable prefix: the think call sends stableMessageCount", () => {
   it("a later think request carries the thread before the rewritten tail as stable, and that prefix never changes between iterations", async () => {
     const { requests } = await run({ iterations: 4, requiredTools: ["file-read"] });
     expect(requests.length).toBeGreaterThanOrEqual(3);
-    // Iteration 0: msg[0] is never mutated by standing-frame outstanding requirements, so msg[0] is stable from Turn 0.
-    expect(requests[0]!.messages).toHaveLength(1);
+    // Iteration 0: msg[0] is never mutated by the request tail (the goal line rides in its own trailing message, G7), so msg[0] is stable from Turn 0.
+    expect(requests[0]!.messages).toHaveLength(2);
     expect(requests[0]!.stableMessageCount).toBe(1);
     // Later iterations: the trailing labelled frame is the only rewritten message.
     for (const req of requests.slice(1)) {

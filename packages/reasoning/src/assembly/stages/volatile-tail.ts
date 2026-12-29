@@ -1,7 +1,7 @@
 import type { AssemblyCtx } from "../assembly-ctx.js";
 import { pushStage, recordContextParts } from "../trace.js";
 import { renderStandingFrame, type StandingFrameSection } from "../standing-frame.js";
-import { asHarnessStatus } from "../../kernel/state/guidance-channel.js";
+import { asHarnessStatus, GOAL_LINE_PREFIX } from "../../kernel/state/guidance-channel.js";
 import { ownRowsOpen } from "../../kernel/capabilities/reflect/checklist-reminder.js";
 
 /**
@@ -37,9 +37,9 @@ import { ownRowsOpen } from "../../kernel/capabilities/reflect/checklist-reminde
  */
 export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   const remaining = c.log.byKind("goal_state").at(-1)?.remaining ?? [];
-  // Never mutate msg[0] with outstanding requirements on Turn 0: merging an
-  // ephemeral standing frame into the sole opening user turn causes msg[0] to
-  // change on Turn 1 once an assistant/tool_result follows, busting KV cache.
+  // Turn 0 keeps its outstanding-requirements suppression (behavior carried
+  // over unchanged; the tail no longer merges into msg[0], so it is no longer
+  // needed for the byte prefix and is a candidate for removal after an ablation).
   const isTurnZero = c.iteration === 0 && c.messages.length === 1 && c.messages[0]?.role === "user";
   const frame = renderStandingFrame({
     priorContext: c.priorContext,
@@ -53,6 +53,13 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   });
 
   const parts: string[] = [];
+  // G7: the goal of THIS turn rides here, never in the cached system prompt or
+  // an earlier message: a session-chat turn changes it, which would break the
+  // byte prefix. `systemGoal` is the current-turn text when the task inlines
+  // the chat history. After input prefetch (`restateTask`) the tail's marker
+  // already points at the request, so the goal is not repeated there.
+  const goal = c.systemGoal ?? c.log.byKind("goal").at(-1)?.text ?? "";
+  if (goal && c.restateTask !== true) parts.push(`${GOAL_LINE_PREFIX}${goal}`);
   const standingSections: StandingFrameSection[] = [];
   for (const s of frame.sections) {
     parts.push(s.text);
@@ -79,15 +86,19 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   // just noise, so it is stripped; every byte after it is unchanged.
   // The tail is harness-written: it opens with the harness-status label so a
   // model does not read it as the user speaking (guidance-channel.ts).
-  const text = asHarnessStatus(parts.join("\n").replace(/^\n+/, ""));
+  // A goal-only tail (no frame, remaining steps or meter) rides unlabeled: the
+  // shared `GOAL_LINE_PREFIX` test in guidance-channel.ts still marks it as the
+  // rewritten request tail.
+  const body = parts.join("\n").replace(/^\n+/, "");
+  const goalOnly = parts.length === 1 && body.startsWith(GOAL_LINE_PREFIX);
+  const text = goalOnly ? body : asHarnessStatus(body);
   const messages = appendToTail(c.messages, text, c.restateTask === true);
-
   return {
     ...c,
     messages,
     standingSections,
-    // Context attribution (§8): the tail rides inside the last message, so the
-    // kernel subtracts this part from that message's section.
+    // Context attribution (§8): the tail is its own trailing message; the
+    // kernel finds this text in that message and sizes it as standing-frame.
     trace: recordContextParts(
       pushStage(c.trace, "volatileTail", `${standingSections.length} frame section(s) + ${remaining.length} remaining${meter !== undefined ? " + meter" : ""}`),
       [{ section: "standing-frame", text }],
@@ -96,15 +107,13 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
 };
 
 /**
- * Append volatile text to the end of the message list.
- *
- * Merges into the trailing message when that message is already a `user` turn,
- * rather than appending a second consecutive user message — some providers
- * reject or silently coalesce consecutive same-role turns. A trailing
- * `tool_result` (a distinct role in this representation, `types.ts:5`) or an
- * assistant turn gets a fresh trailing `user` message instead, which is the
- * shape the provider adapters expect after a tool round-trip. With `goal`
- * (prefetch, no model turn yet) that fresh user turn restates the task first.
+ * Append volatile text to the end of the message list as its own request-only
+ * `user` message, never merged into an existing turn (G7: a prior message must
+ * stay byte-identical across iterations, or the provider's KV cache prefills
+ * from scratch). The same shape already follows every tool round-trip and the
+ * guidance tail (`joinRequestTail`), so the provider adapters already take a
+ * trailing `user` turn after a `user` turn. With `restateTask` (prefetch, no
+ * model turn yet) that user turn restates the task first.
  */
 const PREFETCHED_TAIL_MARKER = "[Prefetched inputs above; answer the user's request]";
 
@@ -114,18 +123,6 @@ function appendToTail(
   restateTask = false,
 ): AssemblyCtx["messages"] {
   const list = [...messages];
-  const last = list[list.length - 1];
-
-  if (last && last.role === "user") {
-    // Typed parts (Plan 9 Phase 4): a parts turn gains a trailing text part
-    // whose text equals the string form's suffix (contentText joins with "").
-    const content =
-      typeof last.content === "string"
-        ? `${last.content}\n\n${text}`
-        : [...last.content, { type: "text" as const, text: `\n\n${text}` }];
-    list[list.length - 1] = { ...last, content };
-    return list;
-  }
 
   if (restateTask) {
     list.push({ role: "user", content: `${PREFETCHED_TAIL_MARKER}\n\n${text}` });

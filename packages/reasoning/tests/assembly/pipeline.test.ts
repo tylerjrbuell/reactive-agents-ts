@@ -25,5 +25,7 @@ it("end-to-end: 50-commit overflow → summary+ref in request, full data in stor
   expect(tr.content).not.toContain("[STORED:");
   expect(store.materialize(ref, "bullets").split("\n").length).toBe(50); // full data recoverable system-side
   expect(trace.tools).toContain("write_result_to_file");
-  expect(request.systemPrompt).toContain("write all 50");
+  // G7: the goal is request-tail text, not part of the cached system prompt.
+  expect(request.systemPrompt).not.toContain("write all 50");
+  expect(JSON.stringify(request.messages.at(-1)!.content)).toContain("Goal: write all 50");
 });

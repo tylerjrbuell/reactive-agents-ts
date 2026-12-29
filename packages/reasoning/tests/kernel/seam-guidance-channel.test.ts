@@ -389,7 +389,7 @@ describe("guidance channel — per-turn accounting in think", () => {
   it("records the sent Guidance: message's deterministic token estimate and kinds", async () => {
     const pending: PendingGuidance = { requiredToolsPending: ["web-search"], errorRecovery: "Try another query." };
     const { out, last } = await runThink(state0(pending));
-    // The sent message (and so its accounting) opens with the harness-status label line.
+    // The goal-only tail is unlabeled, so the guidance rides as its own labelled message (G7) and the accounting counts the label.
     const expectedText = asHarnessStatus(renderedText(pending)!);
     expect(last).toEqual({ role: "user", content: expectedText });
     const expectedTokens = Effect.runSync(estimateTokenCount([{ role: "user", content: expectedText }]));
