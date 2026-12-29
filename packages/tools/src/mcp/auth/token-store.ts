@@ -26,8 +26,8 @@ import {
   stat,
   unlink,
 } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import type { MCPTokenStore, StoredMcpCredentials } from "./types.js";
 
 const DIR_MODE = 0o700;
@@ -36,24 +36,26 @@ const FILE_MODE = 0o600;
 const UNSAFE_MODE_MASK = 0o077;
 
 /** Default file-store directory — matches the `~/.reactive-agents/<...>` convention. */
-export const DEFAULT_MCP_AUTH_DIR = join(homedir(), ".reactive-agents", "mcp-auth");
+export const DEFAULT_MCP_AUTH_DIR = join(resolveReactiveAgentsHome({}), "mcp-auth");
 
-/** Env var that overrides {@link DEFAULT_MCP_AUTH_DIR} for every file store built without a `dir`. */
+/** Env var that overrides {@link resolveMcpAuthDir} for every file store built without a `dir`. */
 export const MCP_AUTH_DIR_ENV = "REACTIVE_AGENTS_MCP_AUTH_DIR";
 
 /**
  * The directory a file store built without a `dir` uses:
  * `REACTIVE_AGENTS_MCP_AUTH_DIR` when set and non-empty, else
- * {@link DEFAULT_MCP_AUTH_DIR}. Read at call time, not import time, so a test
- * preload (or a host app) can redirect stored logins away from the real home
- * directory. Bun caches `os.homedir()` at process start, so pointing `HOME`
- * elsewhere after start does not move the default; this override does.
+ * `join(resolveReactiveAgentsHome(env), "mcp-auth")` (which honors
+ * `REACTIVE_AGENTS_HOME`, then `HOME`/`USERPROFILE`, then `os.homedir()`).
+ * Read at call time, not import time, so a test preload or host app can
+ * redirect stored logins away from the real home directory.
  */
 export function resolveMcpAuthDir(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  const override = env[MCP_AUTH_DIR_ENV];
-  return override !== undefined && override.length > 0 ? override : DEFAULT_MCP_AUTH_DIR;
+  const override = env[MCP_AUTH_DIR_ENV]?.trim();
+  return override !== undefined && override.length > 0
+    ? override
+    : join(resolveReactiveAgentsHome(env), "mcp-auth");
 }
 
 /**

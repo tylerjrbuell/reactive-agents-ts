@@ -24,6 +24,7 @@ export {
   makeFileApprovalStore,
   buildApprovalKey,
   DEFAULT_MCP_APPROVALS_PATH,
+  resolveMcpApprovalsPath,
 } from "./approval-store.js";
 export type { MCPApprovalRecord } from "./approval-store.js";
 

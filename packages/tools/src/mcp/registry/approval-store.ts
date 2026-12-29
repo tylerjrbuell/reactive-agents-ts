@@ -17,12 +17,24 @@
  */
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Context, Data, Effect, Layer } from "effect";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 
 /** Default file-store path — matches the `~/.reactive-agents/<...>` convention. */
-export const DEFAULT_MCP_APPROVALS_PATH = join(homedir(), ".reactive-agents", "mcp-approvals");
+export const DEFAULT_MCP_APPROVALS_PATH = join(resolveReactiveAgentsHome({}), "mcp-approvals");
+
+/**
+ * Resolve the file path an approval store built without an explicit `path`
+ * uses: `join(resolveReactiveAgentsHome(env), "mcp-approvals")`. Read at call
+ * time, not import time, so `REACTIVE_AGENTS_HOME` or `HOME` overrides
+ * redirect persisted approvals away from the real home directory.
+ */
+export function resolveMcpApprovalsPath(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  return join(resolveReactiveAgentsHome(env), "mcp-approvals");
+}
 
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
@@ -83,42 +95,51 @@ const isEnoent = (err: unknown): boolean =>
 
 /**
  * Builds an `MCPApprovalStore` implementation backed by a single JSON file
- * at `path`. Every fs access is wrapped in `Effect.tryPromise` — no raw
- * `await`/`fs` calls at call sites.
+ * at `path` (default {@link resolveMcpApprovalsPath}, resolved at call time).
+ * Every fs access is wrapped in `Effect.tryPromise` — no raw `await`/`fs`
+ * calls at call sites.
  */
 export const makeFileApprovalStore = (
-  path: string = DEFAULT_MCP_APPROVALS_PATH,
+  path?: string,
 ): Context.Tag.Service<typeof MCPApprovalStore> => {
-  const readAll = Effect.tryPromise({
-    try: async (): Promise<ApprovalsFile> => {
-      try {
-        const raw = await readFile(path, "utf8");
-        return JSON.parse(raw) as ApprovalsFile;
-      } catch (err) {
-        if (isEnoent(err)) return {};
-        throw err;
-      }
-    },
-    catch: (cause) =>
-      new MCPApprovalStoreError({
-        message: `Failed to read MCP approval store at "${path}"`,
-        cause,
-      }),
-  });
+  const resolvePath = (): string => path ?? resolveMcpApprovalsPath();
 
-  const writeAll = (data: ApprovalsFile): Effect.Effect<void, MCPApprovalStoreError> =>
-    Effect.tryPromise({
-      try: async () => {
-        await mkdir(dirname(path), { recursive: true, mode: DIR_MODE });
-        const tmpPath = `${path}.tmp-${randomBytes(6).toString("hex")}`;
-        await writeFile(tmpPath, JSON.stringify(data, null, 2), { mode: FILE_MODE });
-        await rename(tmpPath, path);
+  const readAll = Effect.suspend(() => {
+    const targetPath = resolvePath();
+    return Effect.tryPromise({
+      try: async (): Promise<ApprovalsFile> => {
+        try {
+          const raw = await readFile(targetPath, "utf8");
+          return JSON.parse(raw) as ApprovalsFile;
+        } catch (err) {
+          if (isEnoent(err)) return {};
+          throw err;
+        }
       },
       catch: (cause) =>
         new MCPApprovalStoreError({
-          message: `Failed to write MCP approval store at "${path}"`,
+          message: `Failed to read MCP approval store at "${targetPath}"`,
           cause,
         }),
+    });
+  });
+
+  const writeAll = (data: ApprovalsFile): Effect.Effect<void, MCPApprovalStoreError> =>
+    Effect.suspend(() => {
+      const targetPath = resolvePath();
+      return Effect.tryPromise({
+        try: async () => {
+          await mkdir(dirname(targetPath), { recursive: true, mode: DIR_MODE });
+          const tmpPath = `${targetPath}.tmp-${randomBytes(6).toString("hex")}`;
+          await writeFile(tmpPath, JSON.stringify(data, null, 2), { mode: FILE_MODE });
+          await rename(tmpPath, targetPath);
+        },
+        catch: (cause) =>
+          new MCPApprovalStoreError({
+            message: `Failed to write MCP approval store at "${targetPath}"`,
+            cause,
+          }),
+      });
     });
 
   return MCPApprovalStore.of({
@@ -139,7 +160,8 @@ export const makeFileApprovalStore = (
   });
 };
 
-/** Live `MCPApprovalStore` layer, persisted at `path` (default `~/.reactive-agents/mcp-approvals`). */
+/** Live `MCPApprovalStore` layer, persisted at `path` (default {@link resolveMcpApprovalsPath}). */
 export const MCPApprovalStoreLive = (
-  path: string = DEFAULT_MCP_APPROVALS_PATH,
-): Layer.Layer<MCPApprovalStore> => Layer.succeed(MCPApprovalStore, makeFileApprovalStore(path));
+  path?: string,
+): Layer.Layer<MCPApprovalStore> =>
+  Layer.sync(MCPApprovalStore, () => makeFileApprovalStore(path));
