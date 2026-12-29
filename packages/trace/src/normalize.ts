@@ -67,6 +67,22 @@ type ContextEconomyFields = {
 
 const nonEmpty = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const parseStructuredFailure = (v: unknown): Record<string, unknown> | undefined => {
+  if (isRecord(v)) return v.ok === false ? v : undefined;
+  if (typeof v !== "string") return undefined;
+  const trimmed = v.trim();
+  if (!trimmed.startsWith("{")) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return isRecord(parsed) && parsed.ok === false ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** `{ llmCallId }` when the raw event carries a non-empty one, else `{}`. */
 const llmCallIdOf = (raw: object): { readonly llmCallId?: string } => {
   const id = nonEmpty((raw as ContextEconomyFields).llmCallId);
@@ -105,7 +121,14 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         // (core `AgentStarted` type + runtime emit are a follow-up); absent
         // ⇒ execute, and the trace stays byte-identical to before.
         posture?: string
+        // Additive, optional (P-5): explicit continuation identity for child
+        // runs resumed via `manage-agents continue` (or equivalent).
+        isContinuation?: unknown
+        continuedFrom?: unknown
       }
+      const configRecord = raw.config ?? {}
+      const continuedFrom = nonEmpty(corr.continuedFrom) ?? nonEmpty(configRecord.continuedFrom)
+      const isContinuation = continuedFrom !== undefined || corr.isContinuation === true
       const ev: RunStartedEvent = {
         kind: "run-started",
         runId: raw.taskId,
@@ -125,11 +148,13 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         // The resolved harness config the emitter stamped (`{ mechanisms,
         // builder, env }`); posture folds in additively. Absent ⇒ `{}` as before.
         config: {
-          ...(raw.config ?? {}),
+          ...configRecord,
           ...(corr.posture === "plan" ? { posture: corr.posture } : {}),
         },
         ...(raw.origin !== undefined ? { origin: raw.origin } : {}),
         ...(raw.taskTruncated === true ? { taskTruncated: true } : {}),
+        ...(isContinuation ? { isContinuation: true } : {}),
+        ...(continuedFrom !== undefined ? { continuedFrom } : {}),
       }
       return ev
     }
@@ -515,6 +540,17 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         }
       }
       const r = raw.result !== undefined ? truncate(raw.result) : undefined
+      // P-3: structured `{ ok: false }` tool results (object or JSON-stringified,
+      // e.g. `manage-agents continue` returning `{ ok: false, reason: "not-found" }`)
+      // represent a tool-level failure even when the tool handler resolved without
+      // throwing. Record `ok: false` and derive `error` from `result.error ?? result.reason`
+      // when `raw.error` is absent, while keeping `result` intact for caller parsing.
+      const structuredFailure = parseStructuredFailure(raw.result)
+      const derivedError =
+        raw.error ||
+        (structuredFailure
+          ? (nonEmpty(structuredFailure.error) ?? nonEmpty(structuredFailure.reason))
+          : undefined)
       const ev: ToolCallEvent = {
         kind: "tool-call-end",
         runId: raw.taskId,
@@ -523,10 +559,10 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         seq,
         toolName: raw.toolName,
         durationMs: raw.durationMs,
-        ok: raw.success,
+        ok: structuredFailure ? false : raw.success,
         ...(raw.args !== undefined ? { args: raw.args } : {}),
         ...(r ? { result: r.value, resultTruncated: r.truncated || raw.resultTruncated === true } : {}),
-        ...(raw.error ? { error: raw.error } : {}),
+        ...(derivedError ? { error: derivedError } : {}),
         ...llmCallIdOf(raw),
         ...(raw.notExecuted === true ? { notExecuted: true } : {}),
         ...(raw.failureKind !== undefined ? { failureKind: raw.failureKind } : {}),

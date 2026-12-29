@@ -326,6 +326,8 @@ const SCHEMA_BY_KIND: { readonly [K in TraceEvent["kind"]]: Schema.Schema<EventO
     taskTruncated: opt(Bool),
     config: Rec,
     origin: opt(Str),
+    isContinuation: opt(Bool),
+    continuedFrom: opt(Str),
   }),
   "run-completed": S.Struct({
     ...base,

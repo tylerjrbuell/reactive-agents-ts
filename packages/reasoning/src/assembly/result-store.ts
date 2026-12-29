@@ -162,6 +162,10 @@ export class ResultStore {
       const pointer = s.recallable
         ? recallHintIfCallable(ref, mode, opts?.recallCallable ?? true, contiguous ? start : 0)
         : undefined;
+      const queryPointer = s.recallable
+        ? recallHintIfCallable(ref, "query", opts?.recallCallable ?? true)
+        : undefined;
+      const searchHint = queryPointer !== undefined ? ` Search with ${queryPointer}.` : "";
       const readHint =
         pointer === undefined
           ? ""
@@ -172,9 +176,9 @@ export class ResultStore {
               : ` Read it whole with ${pointer}.`;
       return (
         `\n\n[content truncated — ${fullText.length} chars total; full data held ` +
-        `system-side as result_ref="${ref}". Summarize from the sections shown above; ` +
+        `system-side as result_ref="${ref}". Do NOT guess or fabricate values outside the visible preview; ` +
         actHint +
-        `Do not retype it.${readHint}]`
+        `Do not retype it.${searchHint}${readHint}]`
       );
     };
     // Size the body against a footer whose offset has at least as many digits

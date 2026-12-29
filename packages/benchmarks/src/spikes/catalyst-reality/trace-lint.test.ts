@@ -128,18 +128,82 @@ describe("recovered error failing the run", () => {
   it("happy: failed run whose error was never recovered", () => {
     expect(rules([toolEnd("file-write", { path: "a" }, { ok: false, error: "x" }), gate, completed({ status: "failure" })])).toEqual([])
   })
+  it("happy: refused outside-root write followed by successful ./report.md write is NOT a recovered error (Fault #3)", () => {
+    const e = [
+      toolEnd("file-write", { path: "/outside-root/notes.md", content: "x" }, { ok: false, error: "outside root" }),
+      toolEnd("file-write", { path: "./report.md", content: "ok" }, {}),
+      gate,
+      completed({ status: "failure", terminatedBy: "exit_gate" }),
+    ]
+    expect(rules(e)).toEqual([])
+  })
+  it("happy: failed shell command followed by a different successful shell command is NOT a recovered error (Fault #3)", () => {
+    const e = [
+      toolEnd("shell-execute", { command: "git show-ref refs/heads/main" }, { ok: false, error: "blocked" }),
+      toolEnd("shell-execute", { command: "git tag --list" }, {}),
+      gate,
+      completed({ status: "failure", terminatedBy: "exit_gate" }),
+    ]
+    expect(rules(e)).toEqual([])
+  })
   it("happy: successful run with a recovered error", () => {
     expect(rules([toolEnd("file-write", { path: "a" }, { ok: false, error: "x" }), toolEnd("file-write", { path: "a" }, {}), completed()])).toEqual([])
   })
 })
 
 describe("duplicate continuation rows", () => {
-  const child = (id: string, task: string): TraceEvent => ev("run-started", { parentRunId: "root", task, origin: "subagent" }, id)
+  const child = (id: string, task: string, extra: Record<string, unknown> = {}): TraceEvent =>
+    ev("run-started", { parentRunId: "root", task, origin: "subagent", ...extra }, id)
   const spawn = (names: string[]): TraceEvent => toolEnd("spawn-agents", { tasks: names.map((name) => ({ name, task: `do ${name}` })) })
-  const cont = (id: string): TraceEvent => toolEnd("manage-agents", { action: "continue", id, message: "again" })
+  const cont = (id: string, extra: Record<string, unknown> = {}): TraceEvent =>
+    toolEnd("manage-agents", { action: "continue", id, message: "again" }, extra)
 
   it("happy: two spawned, one continued in place -> three child runs", () => {
     expect(rules([spawn(["a", "b"]), child("c1", "do a"), child("c2", "do b"), cont("a"), child("c3", "do a + follow-up")])).toEqual([])
+  })
+  it("happy: explicit continuation identity matching its continue call", () => {
+    expect(
+      rules([
+        spawn(["a", "b"]),
+        child("c1", "do a"),
+        child("c2", "do b"),
+        cont("a"),
+        child("c3", "do a + follow-up", { isContinuation: true, continuedFrom: "a" }),
+      ]),
+    ).toEqual([])
+  })
+  it("happy: explicit continuation referencing prior child runId while continue used agent name", () => {
+    expect(
+      rules([
+        spawn(["a"]),
+        child("c1", "do a"),
+        cont("a"),
+        child("c2", "do a + follow-up", { isContinuation: true, continuedFrom: "c1" }),
+      ]),
+    ).toEqual([])
+  })
+  it("violation: two explicit continuations for the same target when only one continue targeted it (even if another target was continued)", () => {
+    expect(
+      rules([
+        spawn(["a", "b"]),
+        child("c1", "do a"),
+        child("c2", "do b"),
+        cont("a"),
+        cont("b"),
+        child("c3", "follow-up 1", { isContinuation: true, continuedFrom: "a" }),
+        child("c4", "follow-up 2", { isContinuation: true, continuedFrom: "a" }),
+      ]),
+    ).toEqual(["duplicate-continuation"])
+  })
+  it("violation: explicit continuation with no successful continue call (failed continue)", () => {
+    expect(
+      rules([
+        spawn(["a"]),
+        child("c1", "do a"),
+        cont("a", { ok: false, error: "not-found", result: { ok: false, reason: "not-found" } }),
+        child("c2", "follow-up", { isContinuation: true, continuedFrom: "a" }),
+      ]),
+    ).toEqual(["duplicate-continuation"])
   })
   it("happy: a child run whose parent is not in view cannot be judged (no false positive)", () => {
     expect(rules([child("c1", "orphan")])).toEqual([])

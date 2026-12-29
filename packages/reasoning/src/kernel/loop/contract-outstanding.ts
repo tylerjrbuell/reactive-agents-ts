@@ -16,7 +16,8 @@ import { resolveFabricationGuardMode } from "../capabilities/verify/evidence-gro
 import { deliveryConditions } from "../contract/declared-deliverables.js";
 import { blocksTerminal, type RequirementBasis } from "../contract/requirement-basis.js";
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
-import { isExcusedUpstreamRequiredTool } from "./upstream-tool-fallback.js";
+import { isCallerExplicitRequiredTool, isExcusedUpstreamRequiredTool } from "./upstream-tool-fallback.js";
+import { isPolicyRefusedToolCall } from "../capabilities/verify/policy-refused.js";
 
 /** One outstanding contract item and what entitles it to block. */
 export interface BasedItem {
@@ -55,7 +56,11 @@ export function classifyContractOutstanding(
   }
   const conditions = deliveryConditions(state.meta) ?? [];
   if (conditions.length > 0) {
-    const { unmet } = verifyDelivery(conditions, { steps: state.steps, output, ledger: state.ledger });
+    const { unmet, refused } = verifyDelivery(conditions, { steps: state.steps, output, ledger: state.ledger });
+    for (const c of refused ?? []) {
+      const note = `policy-refused: ${itemOf(describeUnmet([c]))}`;
+      if (!advisory.includes(note)) advisory.push(note);
+    }
     for (const c of unmet) {
       if (
         c.kind === "ToolCalled" &&
@@ -67,6 +72,16 @@ export function classifyContractOutstanding(
           taskContract: input.taskContract,
         })
       ) {
+        continue;
+      }
+      if (
+        c.kind === "ToolCalled" &&
+        !(input.requiredTools ?? []).includes(c.tool) &&
+        !isCallerExplicitRequiredTool(c.tool, input.taskContract, state.meta.runContract) &&
+        isPolicyRefusedToolCall(c.tool, state.steps, state.ledger)
+      ) {
+        const note = `policy-refused: ${itemOf(describeUnmet([c]))}`;
+        if (!advisory.includes(note)) advisory.push(note);
         continue;
       }
       if (c.kind === "SideEffectLanded") continue;

@@ -760,6 +760,11 @@ export const startSubAgentTask = (
         }
       }
 
+      const continuedFrom =
+        typeof t.continueId === "string" && t.continueId.length > 0
+          ? t.continueId
+          : undefined;
+      const isContinuation = t.isContinuation === true || continuedFrom !== undefined;
       const taskObj: Task = {
         id: childTaskId,
         agentId: Schema.decodeSync(AgentId)(agentId),
@@ -772,7 +777,12 @@ export const startSubAgentTask = (
         // attributable to this parent and correlated in the trace tree.
         metadata: {
           tags: [],
-          context: { parentAgentId, runContext: childCtx },
+          context: {
+            parentAgentId,
+            runContext: childCtx,
+            ...(continuedFrom !== undefined ? { continuedFrom } : {}),
+            ...(isContinuation ? { isContinuation: true } : {}),
+          },
         },
         createdAt: new Date(),
       };

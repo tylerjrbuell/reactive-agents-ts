@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Effect, Ref } from "effect";
 import {
   DEFAULT_RECALL_FULL_RETURN_CAP_CHARS,
@@ -8,6 +11,7 @@ import {
   makeRecallHandler,
   recallTool,
 } from "../src/skills/recall.js";
+import { setScratchpadBounded } from "../src/scratchpad-spill.js";
 import { validateToolInput } from "../src/validation/input-validator.js";
 
 let storeRef: Ref.Ref<Map<string, string>>;
@@ -890,5 +894,205 @@ describe("recall overwrite protection and key+content+read-flags disambiguation 
     expect(r3.saved).toBe(true);
     const storeAfter = await Effect.runPromise(Ref.get(storeRef));
     expect(storeAfter.get("my-note")).toBe("updated user note");
+  });
+});
+
+describe("recall(key, query) regex, literal fallback, bounded char cap, and spilled-to-disk entries", () => {
+  it("documents in-entry substring/regex line search in recallTool description and query parameter", () => {
+    expect(recallTool.description).toMatch(/recall\(key,\s*query=/i);
+    expect(recallTool.description).toMatch(/regex/i);
+    const queryParam = recallTool.parameters.find((p) => p.name === "query");
+    expect(queryParam?.description).toMatch(/with key/i);
+    expect(queryParam?.description).toMatch(/regex/i);
+  });
+
+  it("supports case-insensitive regex line matching on in-memory entries", async () => {
+    const ledger = [
+      "INV-2026-01 | region=east | amount=100",
+      "INV-2026-04 | region=west | amount=1250",
+      "INV-2026-05 | region=north | amount=300",
+      "inv-2026-09 | region=west | amount=850",
+      "TOTAL: 2500 USD",
+      "subtotal: 2100 USD",
+    ].join("\n");
+    await Effect.runPromise(handler({ key: "ledger", content: ledger }));
+
+    const alt = (await Effect.runPromise(
+      handler({ key: "ledger", query: "INV-2026-(04|09)" }),
+    )) as {
+      found: boolean;
+      mode: string;
+      matches: Array<{ lineNumber: number; line: string }>;
+      totalMatches: number;
+      truncated: boolean;
+    };
+    expect(alt.found).toBe(true);
+    expect(alt.mode).toBe("in-entry-search");
+    expect(alt.totalMatches).toBe(2);
+    expect(alt.truncated).toBe(false);
+    expect(alt.matches.map((m) => m.lineNumber)).toEqual([1, 3]);
+
+    const anchored = (await Effect.runPromise(
+      handler({ key: "ledger", query: "^TOTAL:\\s*\\d+" }),
+    )) as {
+      matches: Array<{ lineNumber: number; line: string }>;
+      totalMatches: number;
+      truncated: boolean;
+    };
+    expect(anchored.totalMatches).toBe(1);
+    expect(anchored.truncated).toBe(false);
+    expect(anchored.matches[0]?.lineNumber).toBe(4);
+    expect(anchored.matches[0]?.line).toBe("TOTAL: 2500 USD");
+  });
+
+  it("safely falls back to literal substring matching when query is an invalid regex", async () => {
+    const log = [
+      "2026-12-01 INFO startup complete",
+      "2026-12-01 WARN parser hit [unclosed bracket token",
+      "2026-12-01 ERROR failed parsing foo(bar payload",
+    ].join("\n");
+    await Effect.runPromise(handler({ key: "errlog", content: log }));
+
+    const r1 = (await Effect.runPromise(
+      handler({ key: "errlog", query: "[unclosed" }),
+    )) as { found: boolean; totalMatches: number; truncated: boolean; matches: Array<{ lineNumber: number }> };
+    expect(r1.found).toBe(true);
+    expect(r1.totalMatches).toBe(1);
+    expect(r1.truncated).toBe(false);
+    expect(r1.matches[0]?.lineNumber).toBe(1);
+
+    const r2 = (await Effect.runPromise(
+      handler({ key: "errlog", query: "foo(bar" }),
+    )) as { found: boolean; totalMatches: number; truncated: boolean; matches: Array<{ lineNumber: number }> };
+    expect(r2.found).toBe(true);
+    expect(r2.totalMatches).toBe(1);
+    expect(r2.truncated).toBe(false);
+    expect(r2.matches[0]?.lineNumber).toBe(2);
+  });
+
+  it("returns explicit truncated: false on no-match and empty queries", async () => {
+    await Effect.runPromise(handler({ key: "doc", content: "alpha\nbeta\ngamma" }));
+
+    const noMatch = (await Effect.runPromise(
+      handler({ key: "doc", query: "nonexistent-needle" }),
+    )) as { found: boolean; mode: string; matches: unknown[]; totalMatches: number; truncated: boolean };
+    expect(noMatch).toEqual({
+      found: true,
+      key: "doc",
+      mode: "in-entry-search",
+      query: "nonexistent-needle",
+      matches: [],
+      totalMatches: 0,
+      truncated: false,
+    });
+
+    const empty = (await Effect.runPromise(
+      handler({ key: "doc", query: "   " }),
+    )) as { found: boolean; mode: string; matches: unknown[]; totalMatches: number; truncated: boolean };
+    expect(empty.found).toBe(true);
+    expect(empty.totalMatches).toBe(0);
+    expect(empty.truncated).toBe(false);
+  });
+
+  it("bounds in-entry-search output by both line cap (50) and char cap (fullReturnCapChars)", async () => {
+    // 1. Line cap: 80 matching lines -> capped at 50, totalMatches: 80, truncated: true
+    const manyLines = Array.from({ length: 80 }, (_, i) => `row-${i}: needle`).join("\n");
+    await Effect.runPromise(handler({ key: "many", content: manyLines }));
+    const manyRes = (await Effect.runPromise(
+      handler({ key: "many", query: "needle" }),
+    )) as { matches: unknown[]; totalMatches: number; truncated: boolean };
+    expect(manyRes.totalMatches).toBe(80);
+    expect(manyRes.matches.length).toBe(50);
+    expect(manyRes.truncated).toBe(true);
+
+    // 2. Char cap: 20 matching lines of ~120 chars each under fullReturnCapChars: 350
+    const longLines = Array.from({ length: 20 }, (_, i) => `record-${i}: needle ${"x".repeat(100)}`).join("\n");
+    const cappedHandler = makeRecallHandler(storeRef, { fullReturnCapChars: 350 });
+    await Effect.runPromise(cappedHandler({ key: "long", content: longLines }));
+    const charRes = (await Effect.runPromise(
+      cappedHandler({ key: "long", query: "needle" }),
+    )) as {
+      matches: Array<{ line: string; context?: Array<{ line: string }> }>;
+      totalMatches: number;
+      truncated: boolean;
+    };
+    expect(charRes.totalMatches).toBe(20);
+    expect(charRes.truncated).toBe(true);
+    expect(charRes.matches.length).toBeGreaterThanOrEqual(1);
+    expect(charRes.matches.length).toBeLessThan(20);
+    const totalReturnedChars = charRes.matches.reduce(
+      (sum, m) => sum + m.line.length + (m.context?.reduce((c, ctx) => c + ctx.line.length, 0) ?? 0),
+      0,
+    );
+    expect(totalReturnedChars).toBeLessThanOrEqual(351);
+
+    // 3. Single oversized matching line still returns 1 truncated match rather than empty matches
+    const singleHuge = `needle ${"z".repeat(1000)}`;
+    await Effect.runPromise(cappedHandler({ key: "single-huge", content: singleHuge }));
+    const hugeRes = (await Effect.runPromise(
+      cappedHandler({ key: "single-huge", query: "needle" }),
+    )) as { matches: Array<{ line: string }>; totalMatches: number; truncated: boolean };
+    expect(hugeRes.totalMatches).toBe(1);
+    expect(hugeRes.truncated).toBe(true);
+    expect(hugeRes.matches.length).toBe(1);
+    expect(hugeRes.matches[0]!.line.length).toBeLessThanOrEqual(351);
+  });
+
+  it("supports recall(key, query), recall(query), and recall(key) on spilled-to-disk entries", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "recall-spill-query-"));
+    try {
+      const spilledPayload = [
+        ...Array.from({ length: 40 }, (_, i) => `ITEM-${String(i).padStart(3, "0")} | status=ok | cost=${i * 10}`),
+        "ITEM-041 | status=FLAGGED | cost=9999 | code=ALPHA-77",
+        ...Array.from({ length: 40 }, (_, i) => `ITEM-${String(i + 42).padStart(3, "0")} | status=ok | cost=${i * 5}`),
+        "GRAND_TOTAL: 42150 USD",
+      ].join("\n");
+
+      const rawMap = new Map<string, string>();
+      const writeRes = setScratchpadBounded(rawMap, "_tool_result_1", spilledPayload, "run-spill-test", 1, tempDir);
+      expect(writeRes.spilled.length).toBe(1);
+      expect(rawMap.get("_tool_result_1")).toMatch(/^\[SPILLED_TO_DISK:/);
+
+      const spilledRef = await Effect.runPromise(Ref.make(rawMap));
+      const spilledHandler = makeRecallHandler(spilledRef, { spillBaseDir: tempDir });
+
+      // Substring query on spilled entry
+      const subRes = (await Effect.runPromise(
+        spilledHandler({ key: "_tool_result_1", query: "flagged" }),
+      )) as { found: boolean; mode: string; matches: Array<{ line: string }>; totalMatches: number; truncated: boolean };
+      expect(subRes.found).toBe(true);
+      expect(subRes.mode).toBe("in-entry-search");
+      expect(subRes.totalMatches).toBe(1);
+      expect(subRes.truncated).toBe(false);
+      expect(subRes.matches[0]?.line).toContain("ALPHA-77");
+
+      // Regex query on spilled entry
+      const rxRes = (await Effect.runPromise(
+        spilledHandler({ key: "_tool_result_1", query: "(ALPHA-\\d+|^GRAND_TOTAL:)" }),
+      )) as { matches: Array<{ line: string }>; totalMatches: number; truncated: boolean };
+      expect(rxRes.totalMatches).toBe(2);
+      expect(rxRes.truncated).toBe(false);
+      expect(rxRes.matches.map((m) => m.line)).toEqual([
+        "ITEM-041 | status=FLAGGED | cost=9999 | code=ALPHA-77",
+        "GRAND_TOTAL: 42150 USD",
+      ]);
+
+      // Backward-compatible cross-entry recall(query) on spilled entry
+      const crossRes = (await Effect.runPromise(
+        spilledHandler({ query: "GRAND_TOTAL 42150" }),
+      )) as { totalMatches: number; matches: Array<{ key: string }> };
+      expect(crossRes.totalMatches).toBe(1);
+      expect(crossRes.matches[0]?.key).toBe("_tool_result_1");
+
+      // Backward-compatible recall(key) preview on spilled entry
+      const previewRes = (await Effect.runPromise(
+        spilledHandler({ key: "_tool_result_1" }),
+      )) as { key: string; preview: string; truncated: boolean };
+      expect(previewRes.key).toBe("_tool_result_1");
+      expect(previewRes.truncated).toBe(true);
+      expect(previewRes.preview).toContain("ITEM-000");
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

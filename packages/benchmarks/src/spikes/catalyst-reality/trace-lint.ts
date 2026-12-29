@@ -48,7 +48,7 @@ export interface LintOptions {
 
 /** What the trace cannot say, so a reader does not mistake a proxy for a field. */
 export const LINT_LIMITS: ReadonlyArray<string> = [
-  "No trace field records a continuation's identity (run-started carries no continuedFrom): duplicate-continuation compares child run-started counts to spawn/continue tool calls.",
+  "Legacy traces without run-started.isContinuation/continuedFrom fall back to comparing child run-started counts to spawn/continue tool calls.",
   "No trace field marks a path-guard refusal: path-guard-git-ref matches a blocked shell call whose command names refs/(heads|tags|remotes)/ and whose refusal text mentions a path.",
   "The recall JS-hint error text is not defined in packages/tools/src/skills/recall.ts: recall-js-hint matches JS-looking recall arguments and error text naming JavaScript.",
   "A user-stop terminal_status_override is excluded by its reason, as cause.ts does.",
@@ -179,6 +179,18 @@ function pathGuardGitRef(events: ReadonlyArray<TraceEvent>): LintViolation[] {
     .map((t) => ({ rule: "path-guard-git-ref" as const, runId: t.runId, seq: t.seq, detail: `a path guard refused a git ref: ${asText(t.args).slice(0, 120)}` }))
 }
 
+const PRIMARY_TARGET_KEYS = ["path", "file", "filePath", "url", "command", "cmd", "id", "agentId", "key", "name"] as const
+
+/** Primary target argument for matching a failing tool call to its recovery (e.g. path, file, url, command, id). */
+export function primaryTargetArg(args: unknown): string | undefined {
+  if (!isRec(args)) return undefined
+  for (const k of PRIMARY_TARGET_KEYS) {
+    const v = args[k]
+    if (typeof v === "string" && v.trim().length > 0) return v.trim()
+  }
+  return undefined
+}
+
 /** A failed run whose every failing tool later succeeded: the error was recovered, the run still failed. */
 function recoveredErrorFailedRun(events: ReadonlyArray<TraceEvent>): LintViolation[] {
   const out: LintViolation[] = []
@@ -192,10 +204,24 @@ function recoveredErrorFailedRun(events: ReadonlyArray<TraceEvent>): LintViolati
     const ends = toolEnds(events).filter((t) => t.runId === rc.runId)
     const failing = ends.filter(failed)
     if (failing.length === 0) continue
-    const recovered = failing.every((f) => ends.some((o) => o.toolName === f.toolName && o.seq > f.seq && !failed(o)))
+    const recovered = failing.every((f) => {
+      const fTarget = primaryTargetArg(f.args)
+      return ends.some((o) => {
+        if (o.toolName !== f.toolName || o.seq <= f.seq || failed(o)) return false
+        return fTarget === undefined || primaryTargetArg(o.args) === fTarget
+      })
+    })
     if (recovered) out.push({ rule: "recovered-error-failed-run", runId: rc.runId, seq: rc.seq, detail: `run failed (${rc.terminatedBy ?? "?"}) though every failing tool call was later redone successfully` })
   }
   return out
+}
+
+const continueTargetOf = (args: Record<string, unknown>): string | undefined => {
+  for (const k of ["id", "agentId", "name"] as const) {
+    const v = args[k]
+    if (typeof v === "string" && v.trim().length > 0) return v.trim()
+  }
+  return undefined
 }
 
 /** Child run-started rows per parent run vs the spawn / continue calls that can justify them. */
@@ -208,18 +234,57 @@ function duplicateContinuations(events: ReadonlyArray<TraceEvent>): LintViolatio
     // A child file linted without its parent's file cannot be judged: no spawn calls are in view.
     if (!events.some((e) => e.runId === parent)) continue
     const calls = toolEnds(events).filter((t) => t.runId === parent)
-    let allowed = 0
+    let spawnAllowed = 0
+    let continueAllowed = 0
+    const continueAllowedByTarget = new Map<string, number>()
     const names: string[] = []
     for (const t of calls) {
       const a = isRec(t.args) ? t.args : {}
-      if (t.toolName === "spawn-agent") { allowed += 1; if (typeof a["name"] === "string") names.push(a["name"]) }
+      if (t.toolName === "spawn-agent") { spawnAllowed += 1; if (typeof a["name"] === "string") names.push(a["name"]) }
       if (t.toolName === "spawn-agents" && Array.isArray(a["tasks"])) {
-        allowed += a["tasks"].length
+        spawnAllowed += a["tasks"].length
         for (const x of a["tasks"]) if (isRec(x) && typeof x["name"] === "string") names.push(x["name"])
       }
-      if (t.toolName === "manage-agents" && a["action"] === "continue" && t.ok !== false) allowed += 1
+      if (t.toolName === "manage-agents" && a["action"] === "continue" && t.ok !== false) {
+        continueAllowed += 1
+        const target = continueTargetOf(a)
+        if (target !== undefined) continueAllowedByTarget.set(target, (continueAllowedByTarget.get(target) ?? 0) + 1)
+      }
     }
-    if (kids.length > allowed) out.push({ rule: "duplicate-continuation", runId: parent, detail: `${kids.length} child runs started but only ${allowed} spawn/continue calls account for them` })
+    const hasExplicit = kids.some((k) => k.isContinuation !== undefined || k.continuedFrom !== undefined)
+    if (hasExplicit) {
+      const continuations = kids.filter((k) => k.isContinuation === true || k.continuedFrom !== undefined)
+      const spawns = kids.filter((k) => k.isContinuation !== true && k.continuedFrom === undefined)
+      if (spawns.length > spawnAllowed) {
+        out.push({ rule: "duplicate-continuation", runId: parent, detail: `${spawns.length} spawned child runs started but only ${spawnAllowed} spawn calls account for them` })
+      }
+      let targetDuplicateFlagged = false
+      const byTarget = new Map<string, RunStartedEvent[]>()
+      for (const k of continuations) {
+        if (k.continuedFrom !== undefined) byTarget.set(k.continuedFrom, [...(byTarget.get(k.continuedFrom) ?? []), k])
+      }
+      const maxPerTarget = [...continueAllowedByTarget.values()].reduce((m, n) => Math.max(m, n), 0)
+      for (const [target, targetKids] of byTarget) {
+        const directAllowed = continueAllowedByTarget.get(target)
+        const limit = directAllowed !== undefined ? directAllowed : Math.max(maxPerTarget, continueAllowed === 0 ? 0 : 1)
+        if (targetKids.length > limit) {
+          targetDuplicateFlagged = true
+          const extra = targetKids[limit]
+          out.push({
+            rule: "duplicate-continuation",
+            runId: parent,
+            ...(extra !== undefined ? { seq: extra.seq } : {}),
+            detail: `${targetKids.length} continuation child runs started for "${target}" but only ${limit} continue call(s) account for them`,
+          })
+        }
+      }
+      if (!targetDuplicateFlagged && continuations.length > continueAllowed) {
+        out.push({ rule: "duplicate-continuation", runId: parent, detail: `${continuations.length} continuation child runs started but only ${continueAllowed} continue calls account for them` })
+      }
+    } else {
+      const allowed = spawnAllowed + continueAllowed
+      if (kids.length > allowed) out.push({ rule: "duplicate-continuation", runId: parent, detail: `${kids.length} child runs started but only ${allowed} spawn/continue calls account for them` })
+    }
     const dupTask = kids.find((k, i) => kids.findIndex((o) => o.task === k.task) !== i)
     if (dupTask) out.push({ rule: "duplicate-continuation", runId: parent, seq: dupTask.seq, detail: "two child runs started with an identical task text" })
     const dupName = names.find((n, i) => names.indexOf(n) !== i)

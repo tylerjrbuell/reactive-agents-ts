@@ -49,19 +49,22 @@ export const isRecallableRef = (ref: string): boolean =>
 // ─── Recall pointer: mint + match (the H2 vocabulary, generalized) ────────────
 
 /** How a surfaced recall pointer tells the model to re-read the stored data. */
-export type RecallMode = "full" | "segment";
+export type RecallMode = "full" | "segment" | "query";
 
 /**
  * Render the canonical recall pointer for `ref`. THE ONE MINTER — every
  * `recall("…")` pointer the projector puts into a prompt comes from here, so the
  * gate matcher below always matches it (round-trip invariant).
- *   - "full"    → `recall("<ref>", full: true)`
- *   - "segment" → `recall("<ref>", start: <start>, maxChars: 2000)` (start defaults to 0)
+ *   - "full"    → `recall({"key": "<ref>", "full": true})`
+ *   - "segment" → `recall({"key": "<ref>", "start": <start>, "maxChars": 2000})` (start defaults to 0)
+ *   - "query"   → `recall({"key": "<ref>", "query": "<term>"})`
  */
 export const renderRecallHint = (ref: string, mode: RecallMode = "full", start = 0): string =>
   mode === "segment"
     ? `recall({"key": "${ref}", "start": ${start}, "maxChars": 2000})`
-    : `recall({"key": "${ref}", "full": true})`;
+    : mode === "query"
+      ? `recall({"key": "${ref}", "query": "<term>"})`
+      : `recall({"key": "${ref}", "full": true})`;
 
 /**
  * THE ONE recall-instruction gate (truthfulness audit 2026-11-06, item 3).

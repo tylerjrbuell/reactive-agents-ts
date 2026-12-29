@@ -31,6 +31,7 @@ import {
   subAgentChildLedgerEntries,
   subAgentChildEnvelopes,
   setScratchpadBounded,
+  runSpillRelativePath,
 } from "@reactive-agents/tools";
 import type { ResultCompressionConfig, SubAgentChildEnvelope } from "@reactive-agents/tools";
 import { evaluateTransform } from "../../utils/tool-parsing.js";
@@ -47,6 +48,7 @@ import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
 import { compressOrDelegation, delegationChildFailed, renderChildResult } from "./delegation-result.js";
 import { shellObservationText } from "./shell-observation.js";
+import { formatNativeCompressedPreview } from "./compressed-preview-footer.js";
 
 // ── Result type ──────────────────────────────────────────────────────────────
 
@@ -796,46 +798,25 @@ export function executeNativeToolCall(
           const compressed = compressOrDelegation(r.result, content, toolCall.name, budget, previewItems, config.scratchpad, config.profile?.maxTokens);
           fidelity = compressed.fidelity;
           content = compressed.content;
+          let spilledPath: string | undefined;
           if (compressed.stored) {
             storedKey = compressed.stored.key;
             if (config.scratchpad) {
               spilled = setScratchpadBounded(config.scratchpad, compressed.stored.key, compressed.stored.value, sessionId).spilled;
+              if (spilled.some((entry) => entry.key === storedKey)) {
+                spilledPath = runSpillRelativePath(sessionId, storedKey);
+              }
             }
           }
 
-          // In FC mode, clean up the compressed content for native message format:
-          // replace the verbose [STORED: ...] header with a clean preview header
-          // and strip every recall/storage hint variant. 2026-08-16: this used to
-          // strip the hint then unconditionally re-add the exact same text two
-          // lines later — dead code, the strip never survived. Removed the re-add
-          // rather than the strip: grounding is no longer advisory-text-dependent
-          // now that the exit gate's unconsumed-evidence redirect
-          // (decide/termination-signals.ts) deterministically shows the full
-          // stored content before an answer is accepted, so
-          // this hint was never load-bearing for correctness — only for the
-          // model's (measured-unreliable) choice to call recall() proactively.
-          const previewLabel = compressed.continuation === undefined ? "complete preview" : "compressed preview";
-          content = content
-            .replace(/^\[STORED: [^\]]+\]\n?/m, `[${toolCall.name} result — ${previewLabel}]\n`)
-            .replace(/— use recall\((?:\{"key"\s*:\s*)?"[^"]+"[^\n]*/g, "")
-            .replace(/— call recall[^\n]*/g, "")
-            .replace(/— full text is stored[^\n]*/g, "")
-            .replace(/— full data is stored[^\n]*/g, "")
-            .replace(/— full object is stored[^\n]*/g, "")
-            .replace(/\n{3,}/g, "\n\n")
-            .trim();
-          if (compressed.continuation !== undefined) {
-            content = content.replace(/✓ Preview (?:covers|includes|is complete)[^\n]*/g, "").trim();
-          }
-          // A cut preview keeps ONE way to the rest (`CompressResult.continuation`;
-          // trace 01M94N20KBZXPEPF9SWPAXRF0A: with no key the model re-read files
-          // through code-execute). `recall` is named only when it is in the toolbox.
-          if (compressed.continuation !== undefined && storedKey !== undefined) {
-            content +=
-              config.exposedToolNames?.has("recall") === true
-                ? `\n[preview only; full result stored as "${storedKey}". Read the rest with ${compressed.continuation}]`
-                : `\n[preview only; full result stored as "${storedKey}"]`;
-          }
+          content = formatNativeCompressedPreview({
+            toolName: toolCall.name,
+            content,
+            continuation: compressed.continuation,
+            storedKey,
+            recallExposed: config.exposedToolNames?.has("recall") === true,
+            spilledPath,
+          });
           // Last, so a shell result still ends with its stderr section and exit code.
           if (compressed.finish !== undefined) content = compressed.finish(content);
         }

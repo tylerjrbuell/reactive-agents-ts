@@ -13,6 +13,7 @@
 import type { ReasoningStep } from "../../../types/index.js";
 import type { RunLedger } from "../../ledger/run-ledger.js";
 import { nodeFileExists } from "./file-truth.js";
+import { isPolicyRefusedCondition } from "./policy-refused.js";
 import {
   verify,
   type PostCondition,
@@ -50,9 +51,17 @@ export function verifyDelivery(
   conditions: readonly PostCondition[],
   evidence: DeliveryEvidence,
 ): PostConditionResult {
-  return verify(conditions, evidence.steps, {
+  const result = verify(conditions, evidence.steps, {
     output: evidence.output ?? "",
     ledger: evidence.ledger,
     fileExists: evidence.fileExists ?? nodeFileExists,
   });
+  if (result.unmet.length === 0) return result;
+  const unmet: PostCondition[] = [];
+  const refused: PostCondition[] = [];
+  for (const c of result.unmet) {
+    if (isPolicyRefusedCondition(c, evidence.steps, evidence.ledger)) refused.push(c);
+    else unmet.push(c);
+  }
+  return refused.length > 0 ? { met: result.met, unmet, refused } : result;
 }

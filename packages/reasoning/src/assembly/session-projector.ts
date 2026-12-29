@@ -558,7 +558,9 @@ export function projectSession(input: SessionProjectionInput): SessionProjection
         if (entry.spilloverPath !== undefined) {
           const { head, tail, elided } = headTailPreview(text, resolved.spilloverPreviewChars);
           const body = elided === 0 ? head : `${head}\n[... ${elided} chars elided ...]\n${tail}`;
-          projectedContent = `${header}\n${body}\nrestore: ${entry.spilloverPath}; ${rawChars} chars`;
+          projectedContent =
+            `${header}\n${body}\nrestore: ${entry.spilloverPath}; ${rawChars} chars\n` +
+            `[truncated preview — do NOT guess or fabricate unseen values; read ${entry.spilloverPath}]`;
           spillovers.push({
             callId: entry.toolCallId,
             toolName: entry.toolName,
