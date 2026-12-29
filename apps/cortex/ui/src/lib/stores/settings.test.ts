@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { DEFAULTS, mergeSettings, settings, type CortexSettings } from "./settings.js";
 import { syncAfterSettingsToolCall } from "./chat-stream.js";
+import { FAST_OLLAMA_MODEL_HELP, fastOllamaModelWarning } from "../fast-ollama-model.js";
 
 describe("CortexSettings", () => {
   it("DEFAULTS includes theme for layout / persisted UI preference", () => {
@@ -27,6 +28,17 @@ describe("CortexSettings", () => {
     const src = readFileSync(new URL("../../routes/settings/+page.svelte", import.meta.url), "utf8");
     expect(src).toContain("localSettings.fastOllamaModel");
     expect(src).toContain("settings-fast-ollama-model");
+  });
+
+  it("fast Ollama model copy and validation match the server judgment fallback", () => {
+    for (const ok of ["", "  ", "nimble", "clef-flash", "acme/Clef:latest"]) {
+      expect(fastOllamaModelWarning(ok)).toBeNull();
+    }
+    // The server's decision endpoint rejects general chat models; the placeholder must not suggest one.
+    expect(fastOllamaModelWarning("qwen3:4b")).toContain("not a System-1 decision model");
+    expect(FAST_OLLAMA_MODEL_HELP).not.toContain("qwen3");
+    // Explicit value beats a TypeSafe key on the server, so the copy must not say "when no key".
+    expect(FAST_OLLAMA_MODEL_HELP).not.toContain("when no TypeSafe key");
   });
 
   it("DEFAULTS enables UI tooltips (opt-out in settings)", () => {

@@ -76,12 +76,12 @@
         updatedAt: bot.lastUpdatedAt,
         summary: {
           workItemCount: bot.workItemCount,
-          pendingGateCount: 0,
+          pendingGateCount: bot.pendingGateCount,
           pendingWaitCount: bot.pendingWaitCount,
           activeCount: bot.activeCount,
           needsYouCount: bot.attentionCount,
-          lastStimulusAt: null,
-          lastStimulusOutcome: null,
+          lastStimulusAt: bot.lastStimulusAt,
+          lastStimulusOutcome: bot.lastStimulusOutcome,
           lastUpdatedAt: bot.lastUpdatedAt,
         },
       });

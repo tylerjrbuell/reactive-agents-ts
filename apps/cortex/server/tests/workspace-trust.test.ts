@@ -8,6 +8,7 @@ import { HOME_FOLDER_TRUST_NOTICE } from "@reactive-agents/core";
 import { applySchema } from "../db/schema.js";
 import { trustRouter } from "../api/trust.js";
 import { getCortexOp } from "../ops/registry.js";
+import { makeSqliteTrustGrantStore } from "../services/sqlite-trust-grant-store.js";
 import type { CortexOpDeps } from "../ops/types.js";
 
 const tempDirs: string[] = [];
@@ -313,6 +314,40 @@ describe("Cortex Workspace Trust ops & /api/trust/workspaces routes (Item 355)",
     expect(finalList.count).toBe(1);
     expect(rowCount()).toBe(1);
 
+    db.close();
+  });
+
+  it("keeps non-workspace scope=session chat approvals in memory only and flags them ephemeral on the wire", async () => {
+    const db = makeMemoryDb();
+    const deps = { db } as unknown as CortexOpDeps;
+    const store = makeSqliteTrustGrantStore(db);
+    const listOp = getCortexOp("trust.list")!;
+    const rowCount = (): number =>
+      (db.prepare("SELECT COUNT(*) AS n FROM cortex_trust_grants").get() as { n: number }).n;
+
+    const grant = await Effect.runPromise(
+      store.upsert({ scope: "session", scopeOwnerId: "chat-1", target: "mcp:docs:*", effectCeiling: "read" }),
+    );
+    expect(rowCount()).toBe(0);
+
+    const list = (await Effect.runPromise(listOp.run(deps, {}))) as {
+      grants: Array<{ id: string; ephemeral?: boolean }>;
+    };
+    expect(list.grants.find((g) => g.id === grant.id)?.ephemeral).toBe(true);
+
+    // A pre-fix row left in SQLite is pruned on the next boot (a fresh handle models restart).
+    const legacy = new Database(":memory:");
+    applySchema(legacy);
+    legacy
+      .prepare(
+        `INSERT INTO cortex_trust_grants (id, scope, scope_owner_id, target, created_at, updated_at, calls_used, cost_used)
+         VALUES ('tg_legacy', 'session', 'chat-1', 'mcp:docs:*', 1, 1, 0, 0)`,
+      )
+      .run();
+    makeSqliteTrustGrantStore(legacy);
+    expect((legacy.prepare("SELECT COUNT(*) AS n FROM cortex_trust_grants").get() as { n: number }).n).toBe(0);
+
+    legacy.close();
     db.close();
   });
 

@@ -97,21 +97,13 @@ describe("P1-1: ChatApprovals grant deduplication", () => {
     expect(forwardedGrants).toHaveLength(1);
     expect(forwardedGrants[0]?.scopeOwnerId).toBe(sessionId);
 
-    const rows = db
-      .prepare(`SELECT id, scope, scope_owner_id, workspace_root, target FROM cortex_trust_grants`)
-      .all() as Array<{
-      id: string;
-      scope: string;
-      scope_owner_id: string;
-      workspace_root: string;
-      target: string;
-    }>;
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.scope).toBe("session");
-    expect(rows[0]?.scope_owner_id).toBe(sessionId);
-    expect(rows[0]?.workspace_root).toBe("");
-    expect(rows[0]?.target).toBe("tool:demo-write");
+    // Session-scoped chat grants are in-memory only (never SQLite); dedup means exactly one.
+    const rowCount = (db.prepare(`SELECT COUNT(*) AS n FROM cortex_trust_grants`).get() as { n: number }).n;
+    expect(rowCount).toBe(0);
+    const grants = await Effect.runPromise(store.list({ scope: "session" }));
+    expect(grants).toHaveLength(1);
+    expect(grants[0]?.scopeOwnerId).toBe(sessionId);
+    expect(grants[0]?.target).toBe("tool:demo-write");
 
     // Ensure TrustGrantStore service tag import is used to verify type compatibility
     expect(TrustGrantStore).toBeDefined();
