@@ -59,13 +59,8 @@ describe("1: the resourceMeter switch and thinHarness()", () => {
 
   it("thinHarness() sets exactly the default-on scaffolding switches off", () => {
     expect(thinHarness()).toEqual({
-      budgetAnswerTurn: false,
-      parallelToolHint: false,
       inputPrefetch: false,
-      autoTick: false,
-      bookkeepingRefund: false,
       planToolCatalog: false,
-      finalTurnThinking: "off",
     });
     // A fresh object each call: a caller's mutation never leaks into the next.
     expect(thinHarness()).not.toBe(thinHarness());
@@ -75,13 +70,8 @@ describe("1: the resourceMeter switch and thinHarness()", () => {
     delete process.env.RA_RESOURCE_METER;
     const h = resolveHarnessConfig(thinHarness());
     expect("resourceMeter" in h).toBe(false);
-    expect("budgetAnswerTurn" in h).toBe(false);
-    expect("parallelToolHint" in h).toBe(false);
     expect("inputPrefetch" in h).toBe(false);
     expect("planToolCatalog" in h).toBe(false);
-    expect("finalTurnThinking" in h).toBe(false);
-    expect(h.autoTick).toBe(false);
-    expect(h.bookkeepingRefund).toBe(false);
     // Spread then override: the documented way to add the meter.
     expect(resolveHarnessConfig({ ...thinHarness(), resourceMeter: true }).resourceMeter).toBe(true);
   });

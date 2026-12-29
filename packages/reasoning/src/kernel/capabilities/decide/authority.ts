@@ -70,7 +70,7 @@ const AUTHORITY_BY_ACTOR: Readonly<Record<string, AuthorityClass>> = {
   "pending-batch": "deterministic", // the run ended with model tool calls that never ran
   "unread-results-synthesis": "deterministic", // the answering pass ended with tool results no think read (strategies/substrate/unread-results.ts)
   "plan-budget": "deterministic", // the iteration budget was sized from the seeded plan at run start (plan-budget.ts)
-  "bookkeeping-refund": "deterministic", // a todo-only round on a seeded plan run did not count against maxIterations (iterate-bookkeeping-refund-seam.ts)
+  "bookkeeping-refund": "deterministic", // a round of only refused duplicate calls did not count against maxIterations (iterate-refusal-refund-seam.ts)
   "act-or-answer": "deterministic", // no-call turn while required tools / tool conditions are outstanding
   "model-escalation": "deterministic", // the run moved to a stronger model on a concrete distress signal (loop/model-escalation-seam.ts)
   "input-prefetch": "deterministic", // the harness read a task-named existing input before the first model call (act/input-prefetch.ts)

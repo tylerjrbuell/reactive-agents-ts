@@ -1,4 +1,5 @@
 import type { TrustGrantReceiptSummary } from "./trust-grant.js";
+import type { CheckEvaluationResult, CheckVerdict } from "./check.js";
 
 /**
  * TrustReceipt v1 — graded evidence about HOW an answer was produced.
@@ -158,6 +159,10 @@ export interface TrustReceipt {
    * must treat absent as "unverified", never as "clean".
    */
   readonly verifierVerdict?: string;
+  /** Deterministic 3-state Check verdict when evaluated; absent when no Check ran. */
+  readonly checkVerdict?: CheckVerdict;
+  /** Full deterministic Check evaluation result when evaluated; absent when no Check ran. */
+  readonly checkResult?: CheckEvaluationResult;
   /**
    * The answer was REPLAYED, not produced by this run — a semantic-cache hit.
    * Absent on every ordinary run, so existing receipts are byte-identical.
@@ -378,6 +383,10 @@ export function computeTrustReceipt(input: {
    * stays byte-identical.
    */
   readonly reportsToolGap?: boolean;
+  /** Optional deterministic 3-state Check verdict; `"verified"` is required for `"tool-grounded"`. */
+  readonly checkVerdict?: CheckVerdict;
+  /** Optional full deterministic Check evaluation result (its `verdict` supplies `checkVerdict` when omitted). */
+  readonly checkResult?: CheckEvaluationResult;
   readonly now: number;
 }): TrustReceipt {
   const ok = input.toolCalls.filter((tc) => tc.ok).length;
@@ -397,38 +406,26 @@ export function computeTrustReceipt(input: {
     (tc) => tc.ok && tc.empty !== true && !RECEIPT_PLUMBING_TOOLS.has(tc.name),
   );
 
+  const effectiveCheckVerdict = input.checkVerdict ?? input.checkResult?.verdict;
+
   const verdict = ((): TrustReceipt["verdict"] => {
     if (input.abstained) return "abstained";
     if (!input.success) return "failed";
-    // A DECLARED deliverable the ledger scan could not verify is an objective
-    // hole in the evidence trail — the run cannot be "tool-grounded" while a
-    // promised artifact is missing, no matter what the model claimed
-    // (goalAchieved: true does not outrank a missing file). Deterministic
-    // authority: the flag comes from the RunContract × step-ledger scan
-    // (computeDeliverableReport), not from any model judgment. Measured
-    // 2026-07-11 (gemma4 reflexion 01KX99T53WSFS1TW08KAHR89SR): ./show.md
-    // reported produced:false while this function certified `tool-grounded`
-    // @0.8 beside success:true — deliverables was attached to the receipt one
-    // field away from a verdict that never read it.
+    // A declared deliverable the ledger scan could not verify is an objective
+    // hole in the evidence trail; goalAchieved: true does not outrank it.
     if (input.deliverables?.some((d) => !d.produced)) return "partially-grounded";
-    // The terminal verifier REJECTED the shipped answer (scaffold leak,
-    // harness parrot, mid-thought continuation, fabricated measurement, a
-    // failed grounding check the user opted into). Since 2026-07-12 the
-    // verifier runs at the result boundary for EVERY path, so this field has
-    // a writer outside the react kernel. A rejected answer is never
-    // "tool-grounded" no matter how many tools ran. Cap only — the verdict
-    // moves DOWN, and `pass` still raises confidence below.
+    // The terminal verifier rejected the shipped answer: cap only, never raise.
     if (input.verifierVerdict === "reject" || input.verifierVerdict === "escalate") {
       return "partially-grounded";
     }
-    // An open tool failure AND no claim of completion. Either alone is
-    // ordinary; together they are the fabrication signature (see JSDoc).
+    // An open tool failure AND no claim of completion is the fabrication signature.
     if (unresolvedFailures > 0 && input.goalAchieved !== true) return "partially-grounded";
-    // A call that succeeded and returned nothing backs no answer. Measured
-    // 2026-12-25 (run 01MAPYS429QMCSF0Y6KEWPWT3Y): the only call came back
-    // empty, the model invented an order status, and `ok > 0` certified it
-    // `tool-grounded` @0.9.
-    if (returnedContent && input.goalAchieved !== false) return "tool-grounded";
+    // "tool-grounded" needs a deterministic `verified` Check AND a call that
+    // returned content. A tool call plus a verifier `pass` alone no longer
+    // certifies it (the old 0.9 fabrication inflation).
+    if (effectiveCheckVerdict === "verified" && returnedContent && input.goalAchieved !== false) {
+      return "tool-grounded";
+    }
     if (input.toolCalls.length > 0) return "partially-grounded";
     return "ungrounded";
   })();
@@ -440,11 +437,11 @@ export function computeTrustReceipt(input: {
       case "failed":
         return 0.95;
       case "tool-grounded":
-        return input.verifierVerdict === "pass" ? 0.9 : 0.8;
+        return 0.9;
       case "partially-grounded":
         return 0.6;
       case "ungrounded":
-        return 0.8;
+        return 0.6;
     }
   })();
 
@@ -456,6 +453,8 @@ export function computeTrustReceipt(input: {
     toolCallStats: { ok, failed },
     ...(input.terminatedBy !== undefined ? { terminatedBy: input.terminatedBy } : {}),
     ...(input.verifierVerdict !== undefined ? { verifierVerdict: input.verifierVerdict } : {}),
+    ...(effectiveCheckVerdict !== undefined ? { checkVerdict: effectiveCheckVerdict } : {}),
+    ...(input.checkResult !== undefined ? { checkResult: input.checkResult } : {}),
     ...(input.forkedFrom !== undefined ? { forkedFrom: input.forkedFrom } : {}),
     ...(input.deliverables !== undefined && input.deliverables.length > 0
       ? { deliverables: input.deliverables }

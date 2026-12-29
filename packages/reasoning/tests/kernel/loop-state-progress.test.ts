@@ -24,6 +24,8 @@ import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import type { KernelInput, KernelRunOptions } from "../../src/kernel/state/kernel-state.js";
 import { assess } from "../../src/kernel/assessment/assess.js";
+import { changesTrackedState } from "../../src/kernel/assessment/progress-arbiter.js";
+import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import { appendEntries } from "../../src/kernel/ledger/run-ledger.js";
 import { makeRunContract } from "../../src/testing/kernel-fixtures.js";
 import { detectLoopPattern } from "../../src/kernel/capabilities/reflect/loop-detector.js";
@@ -374,5 +376,53 @@ describe("plan-execute long-horizon: 32 scripted steps end success", () => {
     );
     expect(result.status).toBe("completed");
     expect(result.output).toContain(`${id(STEPS)} done`);
+  });
+});
+
+describe("recall reads are state-tracking: new ranges credit, repeats and misses do not", () => {
+  it("changesTrackedState credits new recall ranges, rejects identical repeats and misses", () => {
+    const chunk1 = "lines 1-50 of 500:\nalpha beta gamma";
+    const chunk2 = "lines 51-100 of 500:\ndelta epsilon zeta";
+    expect(changesTrackedState("recall", true, chunk1, undefined)).toBe(true);
+    expect(changesTrackedState("recall", true, chunk2, chunk1)).toBe(true);
+    expect(changesTrackedState("recall", true, chunk1, chunk1)).toBe(false);
+    expect(changesTrackedState("recall", true, '{"found":false,"key":"_tool_result_9"}', undefined)).toBe(false);
+  });
+
+  it("assess and the loop detector credit distinct recall ranges but still catch identical repeats", () => {
+    const contract = makeRunContract({ requirements: [], deliverables: [] });
+    const steps: ReasoningStep[] = [];
+    let ledger = appendEntries([], []);
+    for (let i = 0; i < 5; i++) {
+      const id = `rec-${i}`;
+      const body = `chunk ${i}: lines ${i * 100 + 1}-${(i + 1) * 100} unique-data-${i}`;
+      steps.push(makeStep("action", `recall(_tool_result_1, start=${i * 1000})`, {
+        toolCall: { id, name: "recall", arguments: { key: "_tool_result_1", start: i * 1000 } },
+      }));
+      steps.push(makeStep("observation", body, {
+        toolCallId: id,
+        observationResult: makeObservationResult("recall", true, body),
+      }));
+      expect(detectLoopPattern(steps, 2, 50, 50)).toBeNull();
+      ledger = appendEntries(ledger, [
+        { kind: "tool-invocation", iteration: i + 1, toolName: "recall", args: { key: "_tool_result_1", start: i * 1000 }, toolCallId: id },
+        { kind: "tool-result", iteration: i + 1, toolName: "recall", success: true, preview: body, toolCallId: id },
+      ]);
+      const a = assess(contract, ledger, { iteration: i + 1, maxIterations: 30, tokensUsed: 0, costUsd: 0 });
+      expect(a.evidenceDelta).toBe(1);
+    }
+
+    const repeats: ReasoningStep[] = [];
+    for (let i = 0; i < 4; i++) {
+      const id = `rep-${i}`;
+      repeats.push(makeStep("action", "recall(_tool_result_1, start=0)", {
+        toolCall: { id, name: "recall", arguments: { key: "_tool_result_1", start: 0 } },
+      }));
+      repeats.push(makeStep("observation", "same identical chunk", {
+        toolCallId: id,
+        observationResult: makeObservationResult("recall", true, "same identical chunk"),
+      }));
+    }
+    expect(detectLoopPattern(repeats, 2, 50, 50)?.pattern.id).toBe("a");
   });
 });

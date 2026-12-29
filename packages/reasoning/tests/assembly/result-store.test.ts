@@ -167,3 +167,22 @@ describe("H2 — recall read-hint on scratchpad-backed refs", () => {
     ).toBe(false);
   });
 });
+
+describe("ResultStore.preview — exact line range, nextOffset and full size", () => {
+  it("reports lines 1-b of n, nextOffset, chars and UTF-8 bytes for a 7202-line output", () => {
+    const bigText = Array.from({ length: 7202 }, (_, i) => `L${String(i + 1).padStart(4, "0")}:entry-value-123456`).join("\n");
+    const totalBytes = Buffer.byteLength(bigText, "utf8");
+    const store = new ResultStore();
+    store.putWithRef("_tool_result_1", "file-read", bigText);
+
+    const preview = store.preview("_tool_result_1", 800);
+    const markerIdx = preview.indexOf(" …\n\n[content truncated");
+    expect(markerIdx).toBeGreaterThan(0);
+    const visiblePrefix = preview.slice(0, markerIdx);
+
+    expect(preview).toContain(`lines 1-${visiblePrefix.split("\n").length} of 7202`);
+    expect(preview).toContain(`nextOffset=${visiblePrefix.length}`);
+    expect(preview).toContain(`${bigText.length} chars`);
+    expect(preview).toContain(`${totalBytes} bytes`);
+  });
+});

@@ -30,14 +30,14 @@ SEARCH_DIR="$ROOT/packages/reasoning/src"
 
 # The direct control-forcing primitives. A CALL to either outside the sanctioned
 # home + grandfathered set is a new un-reconciled control decision.
-PRIMITIVES='applyStrategySwitch\(|decideForcedAbstention\('
+PRIMITIVES='decideForcedAbstention\('
 
 # The primitives' own definitions are NOT forcing calls — they are the actuator
 # and the decision function the resolver drives. Skip the definition lines so the
 # guard matches CALLS only. (This also hardens the guard: a stray CALL added
 # inside a definition file is still caught, whereas a blanket file-level
 # grandfather would have missed it.)
-DEFINITIONS='export function (applyStrategySwitch|decideForcedAbstention)\('
+DEFINITIONS='export function decideForcedAbstention\('
 
 # The control plane home — the ONE sanctioned owner of control-action decisions
 # (the resolver, the proposal emitters, and the in-loop abstain derivation).
@@ -58,7 +58,6 @@ ALLOWED_FILES=(
 # runner.ts calls decideForcedAbstention ×1). These are the true one-per-PR
 # ratchet target.
 GRANDFATHERED=(
-  "kernel/loop/turn-guard-operations.ts"            # dispatcher switch seam — 2 applyStrategySwitch calls (loop-detected seam, resolver-gated)
   "kernel/loop/runner.ts"                           # §7.5 post-loop forced abstention — 1 decideForcedAbstention call
 )
 

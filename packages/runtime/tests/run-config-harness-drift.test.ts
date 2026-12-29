@@ -86,42 +86,36 @@ describe("run-started.config harness drift", () => {
     expect(snap.mechanisms.ignoredGuardIds).toEqual([]);
   });
 
-  test("finalTurnThinking, inputPrefetch, recallFromStart and adaptive actOrAnswer record their resolved state", () => {
-    for (const k of ["RA_FINAL_TURN_THINKING", "RA_INPUT_PREFETCH", "RA_RECALL_FROM_START", "RA_ACT_OR_ANSWER"]) {
+  test("inputPrefetch, recallFromStart and adaptive actOrAnswer record their resolved state", () => {
+    for (const k of ["RA_INPUT_PREFETCH", "RA_RECALL_FROM_START", "RA_ACT_OR_ANSWER"]) {
       prior[k] = process.env[k];
       delete process.env[k];
     }
-    // No config, no env: final-turn thinking and input prefetch are on by
-    // default (adaptive gate 2026-12-02); recall-from-start stays opt-in.
+    // No config, no env: input prefetch is on by default (adaptive gate
+    // 2026-12-02); recall-from-start stays opt-in.
     const byDefault = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
-    expect(byDefault.mechanisms.finalTurnThinking).toBe("adaptive");
     expect(byDefault.mechanisms.inputPrefetch).toBe(true);
     expect(byDefault.mechanisms.recallFromStart).toBe(false);
-    // The env switches turn both off.
-    process.env.RA_FINAL_TURN_THINKING = "off";
+    // The env switch turns it off.
     process.env.RA_INPUT_PREFETCH = "0";
     const envOff = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
-    expect(envOff.mechanisms.finalTurnThinking).toBe("off");
     expect(envOff.mechanisms.inputPrefetch).toBe(false);
-    delete process.env.RA_FINAL_TURN_THINKING;
     delete process.env.RA_INPUT_PREFETCH;
-    // Explicit config turns both off without env.
+    // Explicit config turns it off without env.
     const configOff = buildRunConfigSnapshot({
       config: makeRuntimeConfig({
-        reasoningOptions: { harness: { finalTurnThinking: "off", inputPrefetch: false } },
+        reasoningOptions: { harness: { inputPrefetch: false } },
       } as Partial<ReactiveAgentsConfig>),
       provider: "test", model: "m", lean: false, env: {},
     });
-    expect(configOff.mechanisms.finalTurnThinking).toBe("off");
     expect(configOff.mechanisms.inputPrefetch).toBe(false);
     const config: ReactiveAgentsConfig = makeRuntimeConfig({
       reasoningOptions: {
-        harness: { actOrAnswer: "adaptive", finalTurnThinking: "adaptive", inputPrefetch: true, recallFromStart: true },
+        harness: { actOrAnswer: "adaptive", inputPrefetch: true, recallFromStart: true },
       },
     } as Partial<ReactiveAgentsConfig>);
     const on = buildRunConfigSnapshot({ config, provider: "test", model: "m", lean: false, env: {} });
     expect(on.mechanisms.actOrAnswer).toBe("adaptive");
-    expect(on.mechanisms.finalTurnThinking).toBe("adaptive");
     expect(on.mechanisms.inputPrefetch).toBe(true);
     expect(on.mechanisms.recallFromStart).toBe(true);
   });
@@ -211,32 +205,15 @@ describe("run-started.config harness drift", () => {
     });
   });
 
-  // parallelToolHint is default ON (calibration-gated) since v0.19.0; the
-  // record must name the resolved state, not the raw config field.
-  test("parallelToolHint records its resolved state (default on)", () => {
-    prior.RA_PARALLEL_TOOL_HINT = process.env.RA_PARALLEL_TOOL_HINT;
-    delete process.env.RA_PARALLEL_TOOL_HINT;
-    const snap = (harness?: HarnessConfig) =>
-      buildRunConfigSnapshot({
-        config: makeRuntimeConfig(
-          (harness ? { reasoningOptions: { harness } } : {}) as Partial<ReactiveAgentsConfig>,
-        ),
-        provider: "test",
-        model: "m",
-        lean: false,
-        env: {},
-      }).mechanisms.parallelToolHint;
-    expect(snap()).toBe(true);
-    expect(snap({ parallelToolHint: false })).toBe(false);
-    expect(snap({ parallelToolHint: "always" })).toBe("always");
-    process.env.RA_PARALLEL_TOOL_HINT = "off";
-    expect(snap()).toBe(false);
-    process.env.RA_PARALLEL_TOOL_HINT = "0";
-    expect(snap()).toBe(false);
-    process.env.RA_PARALLEL_TOOL_HINT = "always";
-    expect(snap()).toBe("always");
-    // Explicit config beats the env.
-    expect(snap({ parallelToolHint: false })).toBe(false);
+  // The retired flags stay accepted as no-ops and are not recorded as mechanisms.
+  test("retired no-op flags are not recorded as mechanisms", () => {
+    const snap = buildRunConfigSnapshot({
+      config: makeRuntimeConfig({ reasoningOptions: { harness: EVERY_FIELD } } as Partial<ReactiveAgentsConfig>),
+      provider: "test", model: "m", lean: false, env: {},
+    });
+    for (const k of ["finalTurnThinking", "parallelToolHint", "budgetAnswerTurn", "autoTick", "bookkeepingRefund"]) {
+      expect(Object.keys(snap.mechanisms)).not.toContain(k);
+    }
   });
 });
 

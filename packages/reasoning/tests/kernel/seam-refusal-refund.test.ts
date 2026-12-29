@@ -16,8 +16,8 @@ import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { DUPLICATE_REFUSAL_TAG } from "../../src/kernel/capabilities/act/guard.js";
-import { bookkeepingRefundsIssued } from "../../src/kernel/loop/iterate-bookkeeping-refund-seam.js";
 import {
+  bookkeepingRefundsIssued,
   consecutiveRefusalRefunds,
   MAX_CONSECUTIVE_REFUSAL_REFUNDS,
   proposeRefusalRefund,
@@ -40,7 +40,6 @@ const options = (max = 14): KernelRunOptions => makeKernelRunOptions({ maxIterat
 const stateOf = (steps: ReasoningStep[], iteration = 3): KernelState => makeKernelState({ status: "thinking", iteration, steps } as never);
 const args = (round: ReasoningStep[], prior: ReasoningStep[] = [], over: Partial<Parameters<typeof proposeRefusalRefund>[0]> = {}) => ({
   state: stateOf([...prior, ...round]),
-  input: makeKernelInput({ task: "t" }),
   options: options(),
   roundSteps: round,
   iterationAtPassStart: 2,
@@ -55,13 +54,12 @@ describe("proposeRefusalRefund", () => {
     expect(r!.state.steps.at(-1)?.type).toBe("harness_signal");
   });
 
-  it("nothing changes: a call that ran, a mixed round, another refusal, no call, a think pass, the switch off, a finished run", () => {
+  it("nothing changes: a call that ran, a mixed round, another refusal, no call, a think pass, a finished run", () => {
     expect(proposeRefusalRefund(args(ran("a")))).toBeUndefined();
     expect(proposeRefusalRefund(args([...refused("d1"), ...ran("a")]))).toBeUndefined();
     expect(proposeRefusalRefund(args(otherRefusal("o1")))).toBeUndefined();
     expect(proposeRefusalRefund(args([]))).toBeUndefined();
     expect(proposeRefusalRefund(args(refused("d1"), [], { iterationAtPassStart: 3 }))).toBeUndefined();
-    expect(proposeRefusalRefund(args(refused("d1"), [], { input: makeKernelInput({ task: "t", harness: { bookkeepingRefund: false } } as Partial<KernelInput>) }))).toBeUndefined();
     expect(proposeRefusalRefund({ ...args(refused("d1")), state: makeKernelState({ status: "done", iteration: 3, steps: refused("d1") } as never) })).toBeUndefined();
   });
 });
@@ -74,7 +72,7 @@ describe("refusal refund bound", () => {
     for (let n = 0; n < 10; n++) {
       const round = refused(`d${n}`);
       const withRound = { ...state, iteration: state.iteration + 1, steps: [...state.steps, ...round] };
-      const r = proposeRefusalRefund({ state: withRound, input: makeKernelInput({ task: "t" }), options: opts, roundSteps: round, iterationAtPassStart: state.iteration });
+      const r = proposeRefusalRefund({ state: withRound, options: opts, roundSteps: round, iterationAtPassStart: state.iteration });
       state = r?.state ?? withRound;
       opts = r?.options ?? opts;
       if (r !== undefined) granted++;

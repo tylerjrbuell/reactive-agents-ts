@@ -254,6 +254,88 @@ function collectSedScripts(command: string): Map<string, number> {
   return counts;
 }
 
+const AWK_PROGRAMS: ReadonlySet<string> = new Set(["awk", "gawk", "mawk", "nawk"]);
+
+/**
+ * Collect leading-slash tokens inside `awk`/`gawk`/`mawk`/`nawk` program
+ * strings (the arg after `-e`/`--source`, or the first non-flag positional
+ * program arg when no `-f`/`--file`/`-e`/`--source` is given), counted per
+ * occurrence so regexes like `'/"region": "emea"/{...}'` are not misread as
+ * outside-root paths while file operands and `-f` script files stay confined.
+ */
+function collectAwkScripts(command: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  const recordProgram = (prog: string | undefined): void => {
+    if (prog === undefined) return;
+    for (const raw of pathCandidateTokens(prog)) {
+      const tok = unwrapToken(raw);
+      if (tok.startsWith("/") && !tok.includes("..")) {
+        counts.set(tok, (counts.get(tok) ?? 0) + 1);
+      }
+    }
+  };
+  for (const seg of splitCommandSegments(command)) {
+    const words = shellWords(seg);
+    let idx = 0;
+    while (idx < words.length && ["if", "then", "else", "elif", "do", "while", "until", "!", "{"].includes(words[idx]!)) idx++;
+    const prog = words[idx]?.split("/").pop();
+    if (prog === undefined || !AWK_PROGRAMS.has(prog)) continue;
+    let hasExplicitScript = false;
+    for (let i = idx + 1; i < words.length; i++) {
+      const w = words[i]!;
+      if (w === "--") {
+        if (!hasExplicitScript) recordProgram(words[i + 1]);
+        break;
+      }
+      if (w === "-e" || w === "--source") {
+        hasExplicitScript = true;
+        recordProgram(words[++i]);
+        continue;
+      }
+      if (w.startsWith("--source=")) {
+        hasExplicitScript = true;
+        recordProgram(w.slice("--source=".length));
+        continue;
+      }
+      if (w === "-f" || w === "--file") {
+        hasExplicitScript = true;
+        i++; // skip script file path (must stay confined)
+        continue;
+      }
+      if (w.startsWith("--file=")) {
+        hasExplicitScript = true;
+        continue;
+      }
+      if (w === "-F" || w === "-v" || w === "--field-separator" || w === "--assign") {
+        i++; // skip separator or variable assignment value
+        continue;
+      }
+      if (w.startsWith("--")) continue;
+      if (w.startsWith("-") && w.length > 1) {
+        const flags = w.slice(1);
+        const eIdx = flags.indexOf("e");
+        const fIdx = flags.indexOf("f");
+        if (eIdx !== -1 && (fIdx === -1 || eIdx < fIdx)) {
+          hasExplicitScript = true;
+          recordProgram(eIdx === flags.length - 1 ? words[++i] : flags.slice(eIdx + 1));
+          continue;
+        }
+        if (fIdx !== -1) {
+          hasExplicitScript = true;
+          if (fIdx === flags.length - 1) i++;
+          continue;
+        }
+        const valIdx = [...flags].findIndex((c) => c === "F" || c === "v");
+        if (valIdx !== -1 && valIdx === flags.length - 1) i++;
+        continue;
+      }
+      if (!hasExplicitScript) recordProgram(w);
+      break;
+    }
+  }
+  return counts;
+}
+
 /**
  * Collect safe `/tmp/...` scratch tokens from output redirects (`> /tmp/x`),
  * `mkdir` positional targets, and scoped read-program (`SHELL_READ_PROGRAMS`)
@@ -405,6 +487,7 @@ export function checkShellPaths(
   }
   const ghApiEndpoints = collectGhApiEndpoints(tilde.command);
   const sedScripts = collectSedScripts(tilde.command);
+  const awkScripts = collectAwkScripts(tilde.command);
   const tmpScratchTokens = collectTmpScratchTokens(tilde.command);
   for (const raw of pathCandidateTokens(tilde.command)) {
     const token = unwrapToken(raw);
@@ -419,6 +502,11 @@ export function checkShellPaths(
       const remainingSed = sedScripts.get(token) ?? 0;
       if (remainingSed > 0) {
         sedScripts.set(token, remainingSed - 1);
+        continue;
+      }
+      const remainingAwk = awkScripts.get(token) ?? 0;
+      if (remainingAwk > 0) {
+        awkScripts.set(token, remainingAwk - 1);
         continue;
       }
       const remainingTmp = tmpScratchTokens.get(token) ?? 0;

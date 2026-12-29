@@ -3,7 +3,10 @@ import { Effect, Ref } from "effect";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withFileRoot } from "../src/skills/file-root.js";
 import {
+  DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES,
+  defaultSpillBaseDir,
   isSafeSpillSegment,
   resolveRunSpillDir,
   resolveRunSpillPath,
@@ -247,5 +250,44 @@ describe("recall() resolution of canonical spilled entries", () => {
     expect(listed.entries[0]!.bytes).toBe(payload.length);
     expect(listed.entries[0]!.preview).toContain("Header: Canonical Spillover Report");
     expect(listed.entries[0]!.preview).not.toContain("[SPILLED_TO_DISK:");
+  });
+});
+
+describe("default spill base = active fileRoot; single entries over 16 KB spill", () => {
+  it("defaultSpillBaseDir() returns the active fileRoot instead of process.cwd()", () => {
+    const dir = withFileRoot(baseDir, () => defaultSpillBaseDir());
+    expect(dir).toBe(baseDir);
+    expect(dir).not.toBe(process.cwd());
+  });
+
+  it("spills one entry > 16 KB under fileRoot and resolves it back", () => {
+    const payload = "x".repeat(16_385);
+    const scratchpad = new Map<string, string>();
+    const res = withFileRoot(baseDir, () => setScratchpadBounded(scratchpad, "_tool_result_1", payload, NAMESPACE));
+    expect(res.spilled).toEqual([{ key: "_tool_result_1", chars: payload.length }]);
+
+    const expectedPath = resolveRunSpillPath(NAMESPACE, "_tool_result_1", baseDir)!;
+    expect(scratchpad.get("_tool_result_1")).toBe(`[SPILLED_TO_DISK:${expectedPath}]`);
+    expect(existsSync(expectedPath)).toBe(true);
+    expect(expectedPath.startsWith(baseDir)).toBe(true);
+    expect(withFileRoot(baseDir, () => resolveScratchpadValue(scratchpad.get("_tool_result_1")!))).toBe(payload);
+  });
+
+  it("keeps entries <= 16 KB in memory under the default threshold", () => {
+    const payload = "y".repeat(16_384);
+    const scratchpad = new Map<string, string>();
+    const res = withFileRoot(baseDir, () => setScratchpadBounded(scratchpad, "_tool_result_2", payload, NAMESPACE));
+    expect(res.spilled).toEqual([]);
+    expect(scratchpad.get("_tool_result_2")).toBe(payload);
+  });
+
+  it("an explicit thresholdBytes disables the 16 KB single-entry rule", () => {
+    const payload = "z".repeat(20_000);
+    const scratchpad = new Map<string, string>();
+    const res = withFileRoot(baseDir, () =>
+      setScratchpadBounded(scratchpad, "_tool_result_3", payload, NAMESPACE, DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES - 1, baseDir),
+    );
+    expect(res.spilled).toEqual([]);
+    expect(scratchpad.get("_tool_result_3")).toBe(payload);
   });
 });

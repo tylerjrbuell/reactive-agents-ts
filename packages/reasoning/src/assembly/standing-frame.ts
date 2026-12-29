@@ -9,19 +9,13 @@
 // module is the SINGLE place that renders the run's STANDING FRAME — the context
 // that persists across the loop and (crucially) across a strategy switch:
 //
-//   1. priorContext  — carried context from BEFORE this kernel pass (switch
-//                      handoffs folded by strategy-switch, ToT selected-approach,
-//                      reflexion hints, memory bootstrap). This RETIRES the H1
+//   1. priorContext  — carried context from BEFORE this kernel pass (ToT
+//                      selected-approach, reflexion hints, memory bootstrap).
+//                      This RETIRES the H1
 //                      hotfix (audit 03-F1): the priorContext block was a
 //                      provisional patch on the systemPromptStage seam; it is now
 //                      a first-class projector responsibility.
-//   2. handoff       — strategy-switch handoffs read FROM THE LEDGER (audit
-//                      03-F5: the carried handoff summary lived in state but never
-//                      reached the prompt via the DAG source of truth). This is
-//                      the one DELIBERATE output addition D1 makes — dormant until
-//                      a `handoff` ledger entry exists, so every pre-D1 render is
-//                      byte-identical.
-//   3. outstanding   — contract.outstanding rendered as the standing goal frame
+//   2. outstanding   — contract.outstanding rendered as the standing goal frame
 //                      (spec §3 "outstanding requirements rendered"). Gated behind
 //                      the long-horizon profile (lift-gate discipline, matching
 //                      A2/E3): the DEFAULT profile is byte-identical to today.
@@ -36,14 +30,14 @@
 // plain readonly array, filtered inline (no value import from kernel/ledger).
 
 import type { RunContract } from "../kernel/contract/run-contract.js";
-import type { RunLedger, HandoffEntry } from "../kernel/ledger/run-ledger.js";
+import type { RunLedger } from "../kernel/ledger/run-ledger.js";
 import type { RunAssessment, RunPhase } from "../kernel/assessment/assess.js";
 
 // ─── Rendered-section provenance (the traceability half of the contract) ──────
 
 /** A rendered standing-frame section + the ledger/contract refs it derives from. */
 export interface StandingFrameSection {
-  readonly name: "priorContext" | "handoff" | "outstanding";
+  readonly name: "priorContext" | "outstanding";
   /** The EXACT prompt part text (pushed verbatim into the system prompt). */
   readonly text: string;
   /** Provenance: the ledger/contract refs this section was rendered from. */
@@ -164,10 +158,6 @@ export function selectProfile(input: StandingFrameInput): ProjectionProfile {
  */
 const MAX_OUTSTANDING_ITEMS = 8;
 
-function handoffEntries(ledger: RunLedger | undefined): readonly HandoffEntry[] {
-  return (ledger ?? []).filter((e): e is HandoffEntry => e.kind === "handoff");
-}
-
 /**
  * Ids of requirements this run has already satisfied.
  *
@@ -259,21 +249,7 @@ export function renderStandingFrame(input: StandingFrameInput): StandingFrame {
     });
   }
 
-  // 2. handoff — rendered FROM THE LEDGER (audit 03-F5). The deliberate D1
-  //    addition; dormant (no section) when the ledger carries no handoff.
-  const handoffs = handoffEntries(input.ledger);
-  if (handoffs.length > 0) {
-    const body = handoffs
-      .map((h) => `Prior strategy handoff (${h.from} → ${h.to}):\n${h.summary}`)
-      .join("\n\n");
-    sections.push({
-      name: "handoff",
-      text: `\n${body}`,
-      refs: handoffs.map((h) => `ledger://handoff/${h.seq}`),
-    });
-  }
-
-  // 3. outstanding — the contract's outstanding requirements as the standing
+  // 2. outstanding — the contract's outstanding requirements as the standing
   //    goal frame. W4.4: shown whenever a contract exists (CONTRACT_PROFILE);
   //    phase emphasis still only under the long-horizon profile. Bounded to
   //    MAX_OUTSTANDING_ITEMS with a `(+K more)` overflow marker.

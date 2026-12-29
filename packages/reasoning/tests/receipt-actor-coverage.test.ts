@@ -19,7 +19,6 @@ import { Effect, Layer, Stream } from "effect";
 import { deriveInterventionsFromSteps } from "@reactive-agents/core";
 import { LLMService, TestLLMService, type StreamEvent, type TestTurn } from "@reactive-agents/llm-provider";
 import { NativeFCDriver } from "@reactive-agents/tools";
-import { applyStrategySwitch } from "../src/kernel/loop/runner-helpers/strategy-switch.js";
 import { resolveDetectedLoop } from "../src/kernel/loop/runner-helpers/loop-resolution.js";
 import { runStallDeliverableStep } from "../src/kernel/loop/runner-helpers/stall-deliverable.js";
 import { defaultVerifier } from "../src/kernel/capabilities/verify/verifier.js";
@@ -45,38 +44,6 @@ import {
 } from "../src/testing/kernel-fixtures.js";
 
 const options = makeKernelRunOptions({ strategy: "reactive", kernelType: "reactive", maxIterations: 8 });
-
-// ── 1. STRATEGY SWITCH (model-grade) ─────────────────────────────────────────
-
-describe("actor coverage — strategy-switch", () => {
-  const hooks = makeKernelHooks();
-  const input = makeKernelInput({ task: "t", requiredTools: [] });
-  const context = makeKernelContext({ input });
-
-  it("applyStrategySwitch records a model-grade strategy-switch intervention — MUTATION PIN", async () => {
-    // Mutation tripwire: delete the intervention-carrying step append in
-    // strategy-switch.ts → this find() goes undefined → red.
-    const result = await Effect.runPromise(
-      applyStrategySwitch({
-        state: initialKernelState(options),
-        currentInput: input,
-        context,
-        options,
-        hooks,
-        triedStrategies: ["reactive"],
-        switchCount: 0,
-        fromStrategy: "reactive",
-        toStrategy: "plan-execute",
-        failureReason: "loop detected",
-      }),
-    );
-    const iv = deriveInterventionsFromSteps(result.state.steps);
-    const sw = iv.find((i) => i.actor === "strategy-switch");
-    expect(sw).toBeDefined();
-    expect(sw?.authorityClass).toBe("model-grade");
-    expect(sw?.evidence).toContain("plan-execute");
-  });
-});
 
 // ── 4. NUDGES — recovery-steering (deterministic) ────────────────────────────
 

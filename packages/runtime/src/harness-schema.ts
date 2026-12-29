@@ -74,16 +74,7 @@ export const HarnessConfigSchema = Schema.Struct({
    * verdict was OPT-IN, not default-on. (`RA_COMPACT_CALL_CONSTRAINTS=1`)
    */
   compactCallConstraints: Schema.optional(Schema.Boolean),
-  /**
-   * Budget answer turn. Default on: when the run holds validated tool
-   * evidence, no tool work is outstanding and only the answer is missing, the
-   * last think call the iteration budget allows ships with no tools, so the
-   * model writes the answer instead of a tool call nobody answers. A verified
-   * reply ends the run as the model's own final answer; the harness never
-   * writes it. Default on since 2026-11-19 (owner decision; the ablation
-   * measured +1.9pp over 3 tiers, within noise). Set `false` (or
-   * `RA_BUDGET_ANSWER_TURN=0`) to turn it off.
-   */
+  /** @deprecated No-op. The budget answer turn flag was retired (Path C Wave 3a); the key is still accepted so existing configs load. */
   budgetAnswerTurn: Schema.optional(Schema.Boolean),
   /**
    * Lean thinking. Opt-in: on a thinking model, a tool-selection turn (tools
@@ -109,34 +100,11 @@ export const HarnessConfigSchema = Schema.Struct({
    * `RA_PLAN_BUDGET=1` turns it on; explicit config beats the env.
    */
   planBudget: Schema.optional(Schema.Boolean),
-  /**
-   * Auto-tick: the harness marks todo rows done from tool evidence, so the
-   * model spends no turn on the bookkeeping. On a seeded-plan run, a step whose
-   * tool hint names a tool that just succeeded (and that no other unchecked
-   * step names) is marked done. On a list the model wrote itself, each
-   * successful call ticks one open row whose hint names that tool (the
-   * in-progress row first, else the earliest). At the end of the run, rows the
-   * ledger evidences are closed with provenance. Default ON; `false` or
-   * `RA_AUTO_TICK=0` turns it off.
-   */
+  /** @deprecated No-op. The auto-tick flag was retired (Path C Wave 3a); the key is still accepted so existing configs load. */
   autoTick: Schema.optional(Schema.Boolean),
-  /**
-   * Bookkeeping refund: a round that only called `todo` does not count against
-   * `maxIterations`. Seeded-plan runs: at most half the budget is refunded. A
-   * list the model wrote itself: at most 2 refunds per pass and 4 per run.
-   * Default ON; `false` or `RA_BOOKKEEPING_REFUND=0` turns it off.
-   */
+  /** @deprecated No-op. The bookkeeping refund flag was retired (Path C Wave 3a); the key is still accepted so existing configs load. */
   bookkeepingRefund: Schema.optional(Schema.Boolean),
-  /**
-   * Parallel tool hint: a short prompt line telling the model it may make
-   * independent tool calls together in one reply. `true` shows it only when
-   * the model's calibration rates parallel calls `reliable`; `"always"` shows
-   * it whatever the calibration says; `false` turns it off. Default ON
-   * (calibration-gated, as `true`) since v0.19.0: owner decision on efficiency
-   * evidence (equal pass rate, about 37% fewer turns, 33-39% fewer billed
-   * tokens on the 2026-11-18 speedups ablation). Env:
-   * `RA_PARALLEL_TOOL_HINT=0` (or `off`) turns it off, `=always` forces it.
-   */
+  /** @deprecated No-op. The parallel tool hint flag was retired (Path C Wave 3a); the key is still accepted so existing configs load. */
   parallelToolHint: Schema.optional(Schema.Union(Schema.Boolean, Schema.Literal("always"))),
   /**
    * Resource meter: each iteration's request ends with one short line (at
@@ -178,13 +146,7 @@ export const HarnessConfigSchema = Schema.Struct({
       ),
     }),
   ),
-  /**
-   * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model, the
-   * answer-only final iteration is requested with thinking off; tools and the
-   * output budget stay. Default `"adaptive"` (adaptive gate 2026-12-02,
-   * wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md). `"off"` never
-   * changes a request: set it here or `RA_FINAL_TURN_THINKING=off` to turn it off.
-   */
+  /** @deprecated No-op. The final-turn thinking flag was retired (Path C Wave 3a); the key is still accepted so existing configs load. */
   finalTurnThinking: Schema.optional(Schema.Literal("adaptive", "off")),
   /**
    * Full tool-schema fill. `"adaptive"`: the tool-schema allocator upgrades the

@@ -13,16 +13,18 @@
 // 3. Unlabeled Python runs as Python and says so; a missing library names
 //    what is available.
 import { afterAll, describe, expect, it } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { EventBusLive } from "@reactive-agents/core";
+import { EventBus, EventBusLive } from "@reactive-agents/core";
 import { codeExecuteHandler, codeExecuteToolFor } from "../src/skills/code-execution.js";
 import { withFileRoot } from "../src/skills/file-root.js";
+import { confinePath, fileReadHandler, fileWriteHandler } from "../src/skills/file-operations.js";
+import { createReadOnlyShellTool } from "../src/skills/scoped-shell.js";
 import { looksLikePython, resolveLanguage } from "../src/skills/code-language.js";
-import { failureKindOf } from "../src/tool-failure.js";
+import { ToolFailureKindSchema, failureKindOf } from "../src/tool-failure.js";
 import { ToolService, ToolServiceLive } from "../src/tool-service.js";
 
 interface CodeResult {
@@ -248,4 +250,64 @@ describe("code-execute language contract", () => {
     expect(r.error).toContain("Package 'surely-not-installed-pkg-xyz' is not installed");
     expect(r.error).toContain("Node.js and Bun built-in modules");
   });
+});
+
+describe("typed 'refused' failureKind (policy, path guard, write rejection)", () => {
+  it("ToolFailureKindSchema accepts 'refused'", () => {
+    expect(Schema.decodeUnknownSync(ToolFailureKindSchema)("refused")).toBe("refused");
+    expect(failureKindOf({ success: false, failureKind: "refused", error: "nope" })).toBe("refused");
+  });
+
+  it("shell-execute policy and path-guard refusals emit failureKind 'refused' through ToolService", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rax-d1-refused-"));
+    roots.push(root);
+    const roShell = createReadOnlyShellTool({ cwd: root, allowUnsafeCwd: true });
+    const events: Array<{ toolName?: string; failureKind?: string }> = [];
+    const layer = ToolServiceLive.pipe(Layer.provideMerge(EventBusLive));
+
+    const outputs = await Effect.gen(function* () {
+      const tools = yield* ToolService;
+      const bus = yield* EventBus;
+      const unsub = yield* bus.subscribe((ev) =>
+        Effect.sync(() => {
+          if (ev._tag === "Custom" && ev.type === "tools.executed") {
+            events.push(ev.payload as { toolName?: string; failureKind?: string });
+          }
+        }),
+      );
+      yield* tools.register(roShell.definition, roShell.handler);
+      const call = (command: string) =>
+        tools.execute({ toolName: "shell-execute", arguments: { command }, agentId: "agent-1", sessionId: "session-1" });
+      const policyDenied = yield* call("rm -rf /tmp/nonexistent");
+      const pathDenied = yield* call("cat /etc/passwd");
+      unsub();
+      return { policyDenied, pathDenied };
+    }).pipe(Effect.provide(layer), Effect.runPromise);
+
+    expect(outputs.policyDenied).toMatchObject({ success: false, failureKind: "refused" });
+    expect(outputs.pathDenied).toMatchObject({ success: false, failureKind: "refused" });
+    expect(events.filter((e) => e.toolName === "shell-execute").map((e) => e.failureKind)).toEqual([
+      "refused",
+      "refused",
+    ]);
+  }, 15000);
+
+  it("file-operations path-guard and write-rejection refusals carry failureKind 'refused'", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rax-d1-refused-"));
+    roots.push(root);
+    const confineErr = await withFileRoot(root, () => confinePath("/etc/passwd", "read").catch((e: unknown) => e));
+    expect(failureKindOf(confineErr)).toBe("refused");
+
+    const readErr = await withFileRoot(root, () =>
+      fileReadHandler({ path: "/etc/passwd" }).pipe(Effect.flip, Effect.runPromise),
+    );
+    expect(readErr._tag).toBe("ToolExecutionError");
+    expect(failureKindOf(readErr)).toBe("refused");
+
+    const writeErr = await withFileRoot(root, () =>
+      fileWriteHandler({ path: "bad.json", content: "not valid json" }).pipe(Effect.flip, Effect.runPromise),
+    );
+    expect(writeErr._tag).toBe("ToolExecutionError");
+    expect(failureKindOf(writeErr)).toBe("refused");
+  }, 15000);
 });

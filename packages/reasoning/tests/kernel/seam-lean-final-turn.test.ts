@@ -1,31 +1,15 @@
 // Run: bun test packages/reasoning/tests/kernel/seam-lean-final-turn.test.ts --timeout 20000
 //
 // Seam pin for kernel/capabilities/reason/answer-only-facts.ts — the live
-// deterministic helpers shared by `final-turn-thinking.ts` and `input-prefetch.ts`.
+// deterministic helpers used by `input-prefetch.ts`.
 import { describe, expect, it } from "bun:test";
 import {
-  isAnswerOnly,
   namedInputsExtractable,
   unreadNamedInputs,
   unreadProseInputs,
-  type AnswerOnlyFacts,
 } from "../../src/kernel/capabilities/reason/answer-only-facts.js";
 
-const BASE: AnswerOnlyFacts = {
-  declaresToolWork: true,
-  toolWorkSettled: true,
-  inputsRead: true,
-  actions: 1,
-};
-
 describe("answer-only-facts (pure)", () => {
-  it("isAnswerOnly holds only when tool work is declared, settled, and all inputs read", () => {
-    expect(isAnswerOnly(BASE)).toBe(true);
-    expect(isAnswerOnly({ ...BASE, declaresToolWork: false })).toBe(false);
-    expect(isAnswerOnly({ ...BASE, toolWorkSettled: false })).toBe(false);
-    expect(isAnswerOnly({ ...BASE, inputsRead: false })).toBe(false);
-  });
-
   it("unreadNamedInputs: names files no tool touched; write targets are not inputs", () => {
     const task = "Read a.json and b.json and add the counts.";
     const step = (type: string, content: string) => ({ type, content });

@@ -2,9 +2,8 @@
 //
 // Wave 4.1 (Item 315): thinHarness() vs default re-gate on local Ollama models
 // ($0.00 only). Tests whether the default-on scaffolding switches that
-// `thinHarness()` turns off (`budgetAnswerTurn`, `parallelToolHint`,
-// `inputPrefetch`, `autoTick`, `bookkeepingRefund`, `planToolCatalog`,
-// `finalTurnThinking: "off"`) earn their keep under the project Lift Rule:
+// `thinHarness()` turns off (`inputPrefetch`, `planToolCatalog`; five other
+// switches were retired in Path C Wave 3a) earn their keep under the project Lift Rule:
 //   >= 3pp accuracy lift AND <= 15% billed-token overhead, cross-tier.
 //
 // Two arms:

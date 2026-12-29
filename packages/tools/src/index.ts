@@ -25,7 +25,7 @@ export {
   FunctionCallingToolSchema,
 } from "./types.js";
 
-export { ToolFailureKindSchema, failureKindOf, type ToolFailureKind } from "./tool-failure.js";
+export { ToolFailureKindSchema, failureKindOf, withFailureKind, type ToolFailureKind } from "./tool-failure.js";
 
 export { preflightToolCall } from "./preflight.js";
 
@@ -176,6 +176,7 @@ export {
   RUN_SPILL_RUNS_DIR,
   RUN_SPILL_OBS_DIR,
   DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES,
+  DEFAULT_SINGLE_ENTRY_SPILL_THRESHOLD_BYTES,
   defaultSpillBaseDir,
   isSafeSpillSegment,
   runSpillRelativePath,

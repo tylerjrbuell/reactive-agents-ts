@@ -92,19 +92,16 @@ describe("runStream() public handle — TrustEvent integration", () => {
             expect(completedIdx).toBeGreaterThan(trustIdx);
 
             // Deterministic content on this scenario: one successful substantive
-            // tool call + a final answer → tool-grounded. The plumbing this
-            // comment anticipated LANDED on 2026-07-12: result-boundary
-            // verification runs the terminal verifier on every path and
-            // forwards its verdict to the receipt sites, so a clean answer
-            // carries verifierVerdict="pass" → confidence 0.9 (receipt.ts
-            // rule: pass raises confidence; reject/escalate caps the verdict).
-            expect(trust?.verdict).toBe("tool-grounded");
-            expect(trust?.confidence).toBe(0.9);
+            // tool call + a final answer, with no verified Check → partially-
+            // grounded at confidence 0.6 (a tool call plus verifier "pass" no
+            // longer certifies "tool-grounded"; receipt.ts needs a Check).
+            expect(trust?.verdict).toBe("partially-grounded");
+            expect(trust?.confidence).toBe(0.6);
 
             // Invariant 3 (Task 8 closure): the FULL receipt rides on
             // StreamCompleted — streamed runs are runs; "receipt on every run"
             // includes this path, not just the TrustEvent summary.
-            expect(completed?.receipt?.verdict).toBe("tool-grounded");
+            expect(completed?.receipt?.verdict).toBe("partially-grounded");
             // The verifier verdict reached the STREAM receipt too (the summary
             // TrustEvent carries only verdict+confidence by design).
             expect(completed?.receipt?.verifierVerdict).toBe("pass");
@@ -122,7 +119,7 @@ describe("runStream() public handle — TrustEvent integration", () => {
             const result = await AgentStream.collect(agent.runStream("echo hello"));
             // collect()'s doc says "equivalent to agent.run()" — that includes
             // result.receipt (this reconstruction dropped it before the fix).
-            expect(result.receipt?.verdict).toBe("tool-grounded");
+            expect(result.receipt?.verdict).toBe("partially-grounded");
             expect(result.receipt?.toolsUsed).toEqual(["echo-tool"]);
         } finally {
             await agent.dispose();
@@ -139,7 +136,7 @@ describe("runStream() public handle — TrustEvent integration", () => {
             for await (const event of agent.runStream("echo hello")) {
                 if (event._tag === "StreamCompleted") completed = event;
             }
-            expect(completed?.receipt?.verdict).toBe("tool-grounded");
+            expect(completed?.receipt?.verdict).toBe("partially-grounded");
             expect(completed?.receipt?.signature?.alg).toBe("ed25519");
             expect(await verifyReceipt(completed!.receipt!)).toBe(true);
         } finally {

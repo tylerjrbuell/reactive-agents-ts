@@ -13,7 +13,6 @@ import type { ContextProfile } from "../context/context-profile.js";
 import type { ToolSchema } from "../kernel/capabilities/attend/tool-formatting.js";
 import { reactKernel } from "../kernel/loop/react-kernel.js";
 import { runStrategy } from "./substrate/strategy-run.js";
-import { KERNEL_STRATEGY_CANDIDATES } from "../kernel/capabilities/reflect/strategy-ladder.js";
 import {
   type JudgedReasoningResult,
 } from "../kernel/capabilities/sense/finalize-result.js";
@@ -72,7 +71,7 @@ interface ReactiveInput {
   readonly builtinFloorTools?: readonly string[];
   /** Max redirects when required tools are missing (default: 2) */
   readonly maxRequiredToolRetries?: number;
-  /** Dynamic strategy switching configuration */
+  /** No-op since 0.22: retired by the Path C lever proof */
   readonly strategySwitching?: {
     readonly enabled: boolean;
     readonly maxSwitches?: number;
@@ -359,19 +358,6 @@ export const executeReactive = (
       providerName: input.providerName,
       taskCategory: input.taskCategory,
       temperature: kernelInput.temperature,
-      strategySwitching:
-        !disableExtras && input.strategySwitching
-          ? {
-              enabled: input.strategySwitching.enabled,
-              maxSwitches: input.strategySwitching.maxSwitches,
-              fallbackStrategy: input.strategySwitching.fallbackStrategy,
-              // W4.5 — the REAL registered kernel candidate set (single source:
-              // strategy-ladder). The kernel walks the deterministic ladder over
-              // these by default; the evaluator runs only for a custom
-              // (multi-candidate) set.
-              availableStrategies: KERNEL_STRATEGY_CANDIDATES,
-            }
-          : undefined,
     });
 
     yield* emitPhaseEnd({

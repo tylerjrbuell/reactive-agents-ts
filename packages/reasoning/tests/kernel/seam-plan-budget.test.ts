@@ -6,7 +6,7 @@
 //   planBudget              — the sizing arithmetic, hard cap, fits => undefined;
 //   proposePlanBudget       — seeded/unseeded/plan posture/opt-out/idempotent,
 //                             only UNCHECKED steps count, the signal step;
-//   refund interplay        — the refund cap stays on the ORIGINAL budget and
+//   refusal refund interplay — the refund cap stays on the ORIGINAL budget and
 //                             raise + refunds never pass the hard cap;
 //   resolver                — default OFF (absent), `planBudget:true` / RA_PLAN_BUDGET=1 on
 //                             (opt-in since 2026-11-19: +15-36% tokens, no lift);
@@ -16,7 +16,7 @@
 // The pins below opt in through `ON` unless they test the default.
 //
 // RED-ON-CUT: return undefined from proposePlanBudget (scripted run + raise pins
-// fail), drop the `planBudgetHardCap` check in proposeBookkeepingRefund (the
+// fail), drop the `planBudgetHardCap` check in proposeRefusalRefund (the
 // hard-cap pin fails), drop `options.configuredMaxIterations` from the refund
 // cap (the original-budget pin fails), drop the `harness.planBudget !== true`
 // gate (the default-off pins fail).
@@ -36,7 +36,9 @@ import {
   proposePlanBudget,
   proposePlanBudgetExtension,
 } from "../../src/kernel/loop/plan-budget.js";
-import { proposeBookkeepingRefund } from "../../src/kernel/loop/iterate-bookkeeping-refund-seam.js";
+import { proposeRefusalRefund } from "../../src/kernel/loop/iterate-refusal-refund-seam.js";
+import { DUPLICATE_REFUSAL_TAG } from "../../src/kernel/capabilities/act/guard.js";
+import { blockedCallSteps } from "../../src/kernel/utils/observation-helpers.js";
 import { seedInitialAdvisory, type AdvisorySeedItem } from "../../src/kernel/state/checklist-seed.js";
 import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { makeKernelInput, makeKernelRunOptions, makeKernelState } from "../../src/testing/kernel-fixtures.js";
@@ -55,6 +57,9 @@ const stateOf = (seed: readonly AdvisorySeedItem[], over: Partial<KernelState> =
 const inputOf = (seed: readonly AdvisorySeedItem[], over: Partial<KernelInput> = {}): KernelInput =>
   makeKernelInput({ task: "Execute the plan.", initialAdvisory: seed, harness: ON, ...over });
 const optionsOf = (max = 10): KernelRunOptions => makeKernelRunOptions({ maxIterations: max });
+/** One round of a single refused duplicate call (what the refusal refund reads). */
+const refusedRound = (id: string) =>
+  blockedCallSteps({ id, name: "get_range", arguments: { q: "same" } }, `prior result [${DUPLICATE_REFUSAL_TAG} Read b first.]`, true, { guard: true, toolUsed: true });
 
 describe("planBudget (arithmetic)", () => {
   it("18 unchecked steps vs 10: target steps + reserve (max(2, ceil(25%)) = 5) = 23 under the hard cap 30; stage 1 is halfway (17)", () => {
@@ -97,11 +102,11 @@ describe("proposePlanBudget", () => {
   it("meta.maxIterations (what progress events report) carries the effective bound, and a refund keeps it in step", () => {
     const r = proposePlanBudget(args())!;
     expect(r.state.meta.maxIterations).toBe(17);
-    const refunded = proposeBookkeepingRefund({
-      state: { ...r.state, iteration: 1 },
-      input: inputOf(seed),
+    const round = refusedRound("d-meta");
+    const refunded = proposeRefusalRefund({
+      state: { ...r.state, iteration: 1, steps: [...r.state.steps, ...round] },
       options: r.options,
-      toolsThisStep: ["todo"],
+      roundSteps: round,
       iterationAtPassStart: 0,
     });
     expect(refunded?.options.maxIterations).toBe(18);
@@ -166,12 +171,15 @@ describe("ReasoningIterationProgress reports the effective bound", () => {
   });
 });
 
-describe("bookkeeping refund after a plan raise", () => {
-  const drain = (start: { state: KernelState; options: KernelRunOptions }, input: KernelInput): number => {
+describe("refusal refund after a plan raise", () => {
+  /** Grant refusal refunds one refused round at a time (a real call between rounds resets the streak). */
+  const drain = (start: { state: KernelState; options: KernelRunOptions }, limit: number): { granted: number; options: KernelRunOptions } => {
     let { state, options } = start;
     let granted = 0;
-    for (let i = 0; i < 200; i++) {
-      const r = proposeBookkeepingRefund({ state, input, options, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
+    for (let i = 0; i < limit; i++) {
+      const round = refusedRound(`d-${i}`);
+      const withRound = { ...state, iteration: state.iteration + 1, steps: [...state.steps, ...round] };
+      const r = proposeRefusalRefund({ state: withRound, options, roundSteps: round, iterationAtPassStart: state.iteration });
       if (r === undefined) break;
       state = {
         ...r.state,
@@ -180,13 +188,13 @@ describe("bookkeeping refund after a plan raise", () => {
       options = r.options;
       granted++;
     }
-    return granted;
+    return { granted, options };
   };
 
   it("the refund cap stays on the ORIGINAL budget (half of 10) and the sum never passes the hard cap", () => {
     const seed = seedOf(18);
     const raised = proposePlanBudget({ state: stateOf(seed, { iteration: 1 }), input: inputOf(seed), options: optionsOf() })!;
-    expect(drain(raised, inputOf(seed))).toBe(5); // original 10 / 2, not 23 / 2
+    expect(drain(raised, 200).granted).toBe(5); // original 10 / 2, not 23 / 2
   });
 
   it("a 200-step seed: stage 1 (20) + refunds (5) stay under the hard cap (30), never above", () => {
@@ -194,17 +202,7 @@ describe("bookkeeping refund after a plan raise", () => {
     const raised = proposePlanBudget({ state: stateOf(seed, { iteration: 1 }), input: inputOf(seed), options: optionsOf() })!;
     expect(raised.options.maxIterations).toBe(20);
     expect(raised.options.planBudgetHardCap).toBe(30);
-    let { state, options } = raised;
-    for (let i = 0; i < 50; i++) {
-      const r = proposeBookkeepingRefund({ state, input: inputOf(seed), options, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
-      if (r === undefined) break;
-      state = {
-        ...r.state,
-        steps: [...r.state.steps, makeStep("action", "work({})", { toolCall: { id: `real-200-${i}`, name: "work", arguments: {} } })],
-      };
-      options = r.options;
-    }
-    expect(options.maxIterations).toBe(25);
+    expect(drain(raised, 50).options.maxIterations).toBe(25);
   });
 });
 

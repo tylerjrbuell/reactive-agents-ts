@@ -56,15 +56,9 @@ Plan-then-execute with a reviewable plan is separate from the `"plan-execute-ref
 ```ts
 // NOTE: strategy name is "plan-execute-reflect" — NOT "plan-execute"
 .withReasoning({ defaultStrategy: "plan-execute-reflect", maxIterations: 15 })
-
-// Auto-switch strategy when agent gets stuck (loop detected)
-.withReasoning({
-  defaultStrategy: "adaptive",
-  enableStrategySwitching: true,
-  maxStrategySwitches: 2,
-  fallbackStrategy: "plan-execute-reflect",  // deterministic fallback (no LLM call)
-})
 ```
+
+No automatic strategy switching: since 0.22 `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are accepted but have no effect, and a loop-detect result ends the run as a failure. Pick the strategy up front.
 
 ## Key patterns
 
@@ -96,15 +90,6 @@ await agent.run("Analyse the data and return the results as JSON with keys: summ
 
 The `FinalizedOutput` shape: `{ output, formatValidated, synthesized, source, validationReason? }` — available in `result.metadata`.
 
-### Observing strategy switches
-
-Subscribe to EventBus events to track strategy decisions:
-
-```ts
-agent.on("StrategySwitchEvaluated", (e) => console.log("Evaluating switch:", e));
-agent.on("StrategySwitched", (e) => console.log(`Switched ${e.from} -> ${e.to}: ${e.reason}`));
-```
-
 ## Builder API reference
 
 | Method | Key params | Default |
@@ -119,6 +104,6 @@ agent.on("StrategySwitched", (e) => console.log(`Switched ${e.from} -> ${e.to}: 
 - `"plan-execute"` throws `StrategyNotFoundError` — the correct name is `"plan-execute-reflect"`
 - `"reflexion"` is expensive — each iteration runs a self-critique LLM call; cap `maxIterations` at 6–8
 - `"tree-of-thought"` spawns multiple branches — multiply expected token cost by branch factor
-- `enableStrategySwitching: true` without `maxStrategySwitches` defaults to 1 — agent may not switch enough for complex tasks
+- `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are no-ops since 0.22: do not set them expecting a mid-run switch
 - `withRequiredTools` without `withTools` does nothing — tools must be enabled first
 - High `maxIterations` without `.withCostTracking()` can produce runaway costs on stuck agents

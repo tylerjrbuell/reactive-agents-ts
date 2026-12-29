@@ -12,8 +12,9 @@ const ORDINARY_TOOL_ERROR_RE =
 /** True when `text` describes a harness/path-guard policy refusal rather than an ordinary tool error. */
 export function isPolicyRefusalText(text: string | undefined): boolean {
   if (typeof text !== "string" || text.length === 0) return false;
+  if (EXTRA_POLICY_REFUSAL_RE.test(text)) return true;
   if (ORDINARY_TOOL_ERROR_RE.test(text)) return false;
-  return isPolicyDeniedToolError(text) || EXTRA_POLICY_REFUSAL_RE.test(text);
+  return isPolicyDeniedToolError(text);
 }
 
 interface ActionCall {
@@ -37,7 +38,7 @@ export function isPolicyRefusedWrite(
       if (r.success === true || r.toolCallId === undefined) continue;
       const inv = invocations.get(r.toolCallId);
       if (inv === undefined || !callWritesPath({ name: inv.name, arguments: inv.args }, target)) continue;
-      if (isPolicyRefusalText(r.preview)) return true;
+      if (r.refused === true || r.failureKind === "refused" || isPolicyRefusalText(r.preview)) return true;
     }
   }
   const calls = new Map<string, ActionCall>();
@@ -52,7 +53,7 @@ export function isPolicyRefusedWrite(
     const linkId = step.metadata?.toolCallId;
     const tc = typeof linkId === "string" ? calls.get(linkId) : undefined;
     if (tc?.name === undefined || !callWritesPath({ name: tc.name, arguments: tc.arguments }, target)) continue;
-    if (isPolicyRefusalText(step.content) || isPolicyRefusalText(obs.displayText)) {
+    if (obs.failureKind === "refused" || isPolicyRefusalText(step.content) || isPolicyRefusalText(obs.displayText)) {
       return true;
     }
   }
@@ -67,14 +68,14 @@ export function isPolicyRefusedToolCall(
 ): boolean {
   if (ledger !== undefined) {
     for (const r of executedToolResults(ledger)) {
-      if (r.toolName === toolName && r.success !== true && isPolicyRefusalText(r.preview)) return true;
+      if (r.toolName === toolName && r.success !== true && (r.refused === true || r.failureKind === "refused" || isPolicyRefusalText(r.preview))) return true;
     }
   }
   for (const step of steps) {
     if (step.type !== "observation") continue;
     const obs = step.metadata?.observationResult;
     if (obs?.toolName !== toolName || (obs.success === true && obs.notExecuted !== true)) continue;
-    if (isPolicyRefusalText(step.content) || isPolicyRefusalText(obs.displayText)) {
+    if (obs.failureKind === "refused" || isPolicyRefusalText(step.content) || isPolicyRefusalText(obs.displayText)) {
       return true;
     }
   }

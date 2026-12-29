@@ -255,20 +255,21 @@ GIANT_BAR=1000
 # 2026-12-22 withCostTracking store: builder/types.ts 1061->1060 (CostTrackingOptions example JSDoc condensed; +store field).
 # 2026-12-28 Catalyst 2 Wave B-1: execution-engine.ts 944->942 (2 dead imports removed), runner.ts 796->770 and kernel-state.ts 1249->1246 (deleted loop-guidance and heuristic-guard wiring).
 # 2026-12-29 chat history unify (wave 2c): reactive-agent.ts 1834->1832 (withHistoryBlock wiring deleted; chat history seeds as structured sessionMessages).
+# 2026-12-29 Path C wave 3a: runner.ts 770->768, iterate-pass.ts 235->230, kernel-state.ts 1246->1244 (six harness levers and auto strategy switch deleted).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1832"
   "runtime/src/chat/engine.ts:654"
   "runtime/src/builder.ts:2192"
   "runtime/src/execution-engine.ts:942"
   "reasoning/src/kernel/capabilities/decide/arbitrator.ts:794"
-  "reasoning/src/kernel/loop/runner.ts:770"
-  "reasoning/src/kernel/loop/iterate-pass.ts:235"
+  "reasoning/src/kernel/loop/runner.ts:768"
+  "reasoning/src/kernel/loop/iterate-pass.ts:230"
   "reasoning/src/strategies/plan-execute.ts:733"
   "benchmarks/src/runner.ts:937"
   "core/src/services/event-bus.ts:188"
   "runtime/src/runtime.ts:1094"
   "benchmarks/src/tasks/real-world.ts:1481"
-  "reasoning/src/kernel/state/kernel-state.ts:1246"
+  "reasoning/src/kernel/state/kernel-state.ts:1244"
   "llm-provider/src/providers/local.ts:1069"
   "runtime/src/builder/types.ts:1060"
   "llm-provider/src/types.ts:961"

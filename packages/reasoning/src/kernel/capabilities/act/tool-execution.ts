@@ -27,6 +27,7 @@ import { resolveEffectiveNumCtx, type ContextProfile } from "../../../context/co
 import { shapeRecallRead } from "../attend/recall-read.js";
 import {
   ToolNotFoundError,
+  currentFileRoot,
   subAgentResultForDisplay,
   subAgentChildLedgerEntries,
   subAgentChildEnvelopes,
@@ -566,6 +567,7 @@ export function executeToolCall(
           // for non-delegation results — no special-casing by callers.
           const childEnvelopes = subAgentChildEnvelopes(r.result);
 
+          const fileRoot = yield* currentFileRoot;
           // Pipe transform — evaluate in-process, inject only transformed result
           if (toolRequest.transform && (compressionConfig?.codeTransform ?? true)) {
             let parsed: unknown = normalized;
@@ -577,7 +579,7 @@ export function executeToolCall(
             const transformed = evaluateTransform(toolRequest.transform, parsed);
             if ((compressionConfig?.autoStore ?? true) && scratchpadStore) {
               const key = nextToolResultKey(scratchpadStore);
-              setScratchpadBounded(scratchpadStore, key, normalized, sessionId ?? "reasoning-session");
+              setScratchpadBounded(scratchpadStore, key, normalized, sessionId ?? "reasoning-session", undefined, fileRoot);
             }
             const isSuccess = resultOk && !transformed.startsWith("[Transform error:");
             return {
@@ -585,6 +587,7 @@ export function executeToolCall(
               observationResult: makeObservationResult(toolRequest.tool, isSuccess, transformed, {
                 delegatedToolsUsed,
                 ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}),
+                ...(!isSuccess && r.failureKind !== undefined ? { failureKind: r.failureKind } : {}),
               }),
               delegatedToolsUsed,
             } satisfies ToolExecutionResult;
@@ -601,6 +604,8 @@ export function executeToolCall(
               compressed.stored.key,
               compressed.stored.value,
               sessionId ?? "reasoning-session",
+              undefined,
+              fileRoot,
             );
           }
           const content = compressed.finish?.(compressed.content) ?? compressed.content;
@@ -615,6 +620,7 @@ export function executeToolCall(
             observationResult: makeObservationResult(toolRequest.tool, resultOk, content, {
               delegatedToolsUsed,
               ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}),
+              ...(!resultOk && r.failureKind !== undefined ? { failureKind: r.failureKind } : {}),
             }),
             delegatedToolsUsed,
             storedKey: compressed.stored?.key,
@@ -725,7 +731,7 @@ export function executeNativeToolCall(
     iteration?: number;
   },
 ): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills; notExecuted?: boolean; failureKind?: ToolCallFailureKind }, never> {
-  return toolService
+  return Effect.flatMap(currentFileRoot, (fileRoot) => toolService
     .execute({
       toolName: toolCall.name,
       arguments: toolCall.arguments,
@@ -795,14 +801,15 @@ export function executeNativeToolCall(
           // A recall read gets a window-bounded budget, not the per-result one (R1).
           const budget = toolResultBudget(toolCall.name, config.compression.budget ?? config.profile?.toolResultMaxChars ?? 800, config.profile?.maxTokens);
           const previewItems = config.compression.previewItems ?? config.profile?.toolResultPreviewItems ?? 5;
-          const compressed = compressOrDelegation(r.result, content, toolCall.name, budget, previewItems, config.scratchpad, config.profile?.maxTokens);
+          const spillReserve = config.scratchpad && budget > 500 && Buffer.byteLength(content, "utf8") > 16 * 1024 ? 140 : 0;
+          const compressed = compressOrDelegation(r.result, content, toolCall.name, budget - spillReserve, previewItems, config.scratchpad, config.profile?.maxTokens);
           fidelity = compressed.fidelity;
           content = compressed.content;
           let spilledPath: string | undefined;
           if (compressed.stored) {
             storedKey = compressed.stored.key;
             if (config.scratchpad) {
-              spilled = setScratchpadBounded(config.scratchpad, compressed.stored.key, compressed.stored.value, sessionId).spilled;
+              spilled = setScratchpadBounded(config.scratchpad, compressed.stored.key, compressed.stored.value, sessionId, undefined, fileRoot).spilled;
               if (spilled.some((entry) => entry.key === storedKey)) {
                 spilledPath = runSpillRelativePath(sessionId, storedKey);
               }
@@ -865,7 +872,7 @@ export function executeNativeToolCall(
           ...(isToolNotFound(e) ? { notExecuted: true } : {}),
         });
       }),
-    );
+    ));
 }
 
 // ── Deterministic observation fact extraction (zero LLM calls) ───────────────

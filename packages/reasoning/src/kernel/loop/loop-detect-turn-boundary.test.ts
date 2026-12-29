@@ -14,29 +14,23 @@
  * Pins:
  *   1. scripted think/act kernel: N-1 thought-only turns, then a tool-call turn
  *      that would cross the streak — the call executes, no switch fires.
- *   2. negative: pure thought-only turns still trigger the switch.
+ *   2. negative: pure thought-only turns still trip loop detection (strategy
+ *      auto-switching is retired, so the run fails instead of switching).
  *   3. real ReAct kernel (TestLLMService native FC + mock ToolService): same
  *      shape end-to-end — the scripted tool runs.
- *   4. observability: a switch that does fire with calls pending emits a
- *      `strategy_switch` guard-fired record carrying `pendingToolCalls`.
  */
 import { describe, expect, it } from "bun:test";
-import { Effect, Ref } from "effect";
+import { Effect } from "effect";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
-import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import { runKernel } from "./runner.js";
-import { applyStrategySwitch } from "./runner-helpers/strategy-switch.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../utils/observation-helpers.js";
 import {
-  initialKernelState,
-  noopHooks,
   transitionState,
   type KernelContext,
   type KernelState,
   type ThoughtKernel,
 } from "../state/kernel-state.js";
-import { makeKernelInput, makeKernelRunOptions } from "../../testing/kernel-fixtures.js";
 import { mockToolServiceLayer } from "../../testing/tool-service-mock.js";
 import { executeReactive } from "../../strategies/reactive.js";
 import { defaultReasoningConfig } from "../../types/config.js";
@@ -116,11 +110,12 @@ describe("loop detection waits for the turn's pending tool calls", () => {
     expect(result.output).toBe("analysis written");
   });
 
-  it("negative: pure thought-only turns still trigger the strategy switch", async () => {
+  it("negative: pure thought-only turns still trip loop detection (the run fails; no switch is made)", async () => {
     const executed = { count: 0 };
     const result = await runTurns(makeTurnKernel({ thoughtOnlyTurns: 0, neverAct: true }, executed));
     expect(executed.count).toBe(0);
-    expect(result.strategy).toBe("plan-execute-reflect");
+    expect(result.strategy).toBe("reactive");
+    expect(result.status).not.toBe("done");
   });
 });
 
@@ -169,43 +164,3 @@ describe("real ReAct kernel: thought-only turns then a native tool call", () => 
   });
 });
 
-describe("strategy switch records calls it would drop", () => {
-  const guardEvents = (state: KernelState) =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const events = yield* Ref.make<AgentEvent[]>([]);
-        const bus = yield* EventBus;
-        yield* bus.on("GuardFiredEmitted", (ev) => Ref.update(events, (xs) => [...xs, ev]));
-        const input = makeKernelInput({ task: "t" });
-        yield* applyStrategySwitch({
-          state,
-          currentInput: input,
-          context: { input } as KernelContext,
-          options: makeKernelRunOptions({ strategy: "reactive", taskId: "sw" }),
-          hooks: noopHooks,
-          triedStrategies: ["reactive"],
-          switchCount: 0,
-          fromStrategy: "reactive",
-          toStrategy: "plan-execute-reflect",
-          failureReason: "loop",
-        });
-        return yield* Ref.get(events);
-      }).pipe(Effect.provide(EventBusLive)),
-    );
-
-  const base = initialKernelState(makeKernelRunOptions({ strategy: "reactive", taskId: "sw" }));
-
-  it("emits strategy_switch guard-fired with pendingToolCalls when calls are pending", async () => {
-    const state = transitionState(base, { status: "acting", meta: { ...base.meta, pendingNativeToolCalls: [PENDING_CALL] } });
-    const events = await guardEvents(state);
-    const g = events.find((e) => e._tag === "GuardFiredEmitted" && e.guard === "strategy_switch");
-    expect(g).toBeDefined();
-    if (g === undefined || g._tag !== "GuardFiredEmitted") return;
-    expect(g.metadata).toMatchObject({ pendingToolCalls: 1, pendingToolNames: ["file-write"] });
-  });
-
-  it("emits nothing extra when no calls are pending", async () => {
-    const events = await guardEvents(base);
-    expect(events.filter((e) => e._tag === "GuardFiredEmitted" && e.guard === "strategy_switch")).toHaveLength(0);
-  });
-});

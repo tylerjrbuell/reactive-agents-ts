@@ -76,9 +76,7 @@ import { buildPreActOrientation, type PreActOrientationInput } from "./pre-act-o
 
 /**
  * The one sentence that invites batching independent tool calls. The default
- * mid / large / frontier prompt ends with it; the opt-in parallel tool hint
- * (`reason/parallel-tool-hint.ts`) adds the same sentence where the base prompt
- * lacks it (the local tier, a custom system prompt).
+ * mid / large / frontier prompt ends with it.
  */
 export const PARALLEL_CALLS_SENTENCE =
   "When a task requires multiple independent lookups or actions, issue all tool calls in the same response — they execute in parallel.";

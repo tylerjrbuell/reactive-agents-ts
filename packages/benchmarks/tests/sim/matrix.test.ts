@@ -3,7 +3,7 @@
 import { describe, expect, it } from "bun:test";
 import { buildRunEnvelope } from "@reactive-agents/reasoning";
 import { ALL_OFF, MECHANISMS, armConfig } from "../../src/sim/mechanisms.js";
-import { SHAPES, iterationCap, unreadInputProse } from "../../src/sim/shapes/index.js";
+import { SHAPES, unreadInputFilename, unreadInputProse } from "../../src/sim/shapes/index.js";
 import { classifySweep, formatMatrix, matrix, runCell, signTestP, verdictOf } from "./matrix.js";
 import type { ArmResult } from "./run-shape.js";
 
@@ -77,21 +77,17 @@ describe("matrix", () => {
   });
 
   it("a deterministic cell carries verdict, deltas and win/loss", async () => {
-    const hint = MECHANISMS.find((m) => m.name === "parallelToolHint")!;
-    const cell = await runCell(iterationCap, hint, {});
-    expect(cell.verdict).toBe("helps");
-    expect(cell.wins).toBe(1);
+    const coverage = MECHANISMS.find((m) => m.name === "inputCoverage")!;
+    const cell = await runCell(unreadInputFilename, coverage, {});
+    expect(cell.verdict).toBe("neutral");
+    expect(cell.wins).toBe(0);
     expect(cell.losses).toBe(0);
-    expect(cell.turnsDelta).toBeLessThan(0);
-    expect(cell.tokensDelta).toBeLessThan(0);
-    expect(cell.offMeets).toBe(0);
-    expect(cell.onMeets).toBe(1);
   }, 30000);
 
   it("matrix() is shape-major and formats one row per cell", async () => {
-    const hint = MECHANISMS.find((m) => m.name === "parallelToolHint")!;
-    const cells = await matrix({ shapes: [unreadInputProse, iterationCap], mechanisms: [hint] });
-    expect(cells.map((c) => c.verdict)).toEqual(["inert", "helps"]);
+    const coverage = MECHANISMS.find((m) => m.name === "inputCoverage")!;
+    const cells = await matrix({ shapes: [unreadInputProse, unreadInputFilename], mechanisms: [coverage] });
+    expect(cells.map((c) => c.verdict)).toEqual(["inert", "neutral"]);
     expect(formatMatrix(cells).split("\n")).toHaveLength(3);
   }, 30000);
 });

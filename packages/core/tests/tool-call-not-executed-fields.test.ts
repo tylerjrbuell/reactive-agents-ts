@@ -23,7 +23,7 @@ describe("ToolCallCompleted notExecuted / failureKind", () => {
   });
 
   it("accepts every failure kind", () => {
-    const kinds: readonly ToolCallFailureKind[] = ["not-executed", "failed", "timed-out"];
+    const kinds: readonly ToolCallFailureKind[] = ["not-executed", "refused", "failed", "timed-out"];
     for (const failureKind of kinds) {
       const e: ToolCompleted = { ...base, failureKind };
       expect(e.failureKind).toBe(failureKind);

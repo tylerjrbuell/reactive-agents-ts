@@ -16,7 +16,7 @@
  * RED-ON-CUT: return `runnable: []` from the no-judge path of `gateDetachRound`
  * and the calls ahead are lost; drop `held` in `awaitingApprovalState` and the
  * calls behind are lost; make `boundedIteration`
- * (loop/budget-answer-turn.ts) return `state.iteration` and the iteration-cap
+ * (loop/loop-bound.ts) return `state.iteration` and the iteration-cap
  * cases go red; make `withoutFinalAnswer` the identity and the final-answer
  * cases go red.
  */
@@ -31,7 +31,6 @@ import {
 } from "@reactive-agents/core";
 import { bindRun, runControllerSlot, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import { TestLLMServiceLayer, type TestTurn } from "@reactive-agents/llm-provider";
-import { resolveHarnessConfig } from "../../../src/harness-config.js";
 import type { ResolvedApprovalPolicy } from "../../../src/kernel/capabilities/act/approval-gate.js";
 import { reactKernel } from "../../../src/kernel/loop/react-kernel.js";
 import { runApprovalResumeReentry } from "../../../src/kernel/loop/runner-resume-reentry.js";
@@ -250,19 +249,6 @@ describe("a paused batch near the iteration cap", () => {
     expect(run.executed).toEqual(labels);
     expectFinished(state);
     expect(state.output).toContain("finished after the decision");
-  });
-
-  it("cap 3: the split does not turn the second model call into the tool-less answer turn", async () => {
-    const run = durableRun({ maxIterations: 3 });
-    const harness = resolveHarnessConfig({ budgetAnswerTurn: true });
-    await run.leg([batch("gated", "ok")], { harness });
-    const done = await run.decide("approved", [batch("more"), ANSWER], { harness });
-    expect(run.executed).toEqual(["gated", "ok", "more"]);
-    expectFinished(done);
-    expect(done.output).toContain("finished after the decision");
-    expect(done.llmCalls).toBe(3);
-    // The third call is the last one the cap allows: that one is reserved.
-    expect(done.steps.flatMap((s) => s.metadata?.exitGate?.answerTurnAt ?? [])).toEqual([2]);
   });
 
   it("a resumed leg still stops at the cap's number of model calls", async () => {

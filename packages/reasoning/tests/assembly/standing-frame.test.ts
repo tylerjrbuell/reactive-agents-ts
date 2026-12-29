@@ -24,17 +24,6 @@ const contract: RunContract = {
   postConditions: [],
 };
 
-const handoffLedger: RunLedger = [
-  {
-    seq: 0,
-    iteration: 3,
-    kind: "handoff",
-    from: "reactive",
-    to: "reflexion",
-    summary: "Strategy Switch Handoff (switch #1):\nPrevious strategy: reactive\nKey observations:\nweb-search found X is 42",
-  },
-];
-
 function assessment(phase: RunPhase): RunAssessment {
   return {
     requirements: { satisfied: [], outstanding: ["r1", "r2"], blocked: [] },
@@ -67,25 +56,6 @@ describe("standing-frame — priorContext (retired H1 patch, byte-identical)", (
   it("no section when priorContext is blank/absent", () => {
     expect(renderStandingFrame({ priorContext: "   " }).sections).toHaveLength(0);
     expect(renderStandingFrame({}).sections).toHaveLength(0);
-  });
-});
-
-// ── handoff: the D1 witness (switch-blindness) ───────────────────────────────
-
-describe("standing-frame — handoff renders FROM the ledger (audit 03-F5)", () => {
-  it("renders a handoff section carrying the summary + ledger provenance", () => {
-    const { sections } = renderStandingFrame({ ledger: handoffLedger });
-    const handoff = sections.find((s) => s.name === "handoff");
-    expect(handoff).toBeDefined();
-    expect(handoff!.text).toContain("web-search found X is 42");
-    expect(handoff!.text).toContain("reactive → reflexion");
-    // Provenance: the ref resolves back to the ledger entry seq.
-    expect(handoff!.refs).toEqual(["ledger://handoff/0"]);
-  });
-
-  it("DORMANT when the ledger carries no handoff (byte-identical pre-D1)", () => {
-    const empty: RunLedger = [{ seq: 0, iteration: 0, kind: "harness-signal", signal: "x" }];
-    expect(renderStandingFrame({ ledger: empty }).sections.find((s) => s.name === "handoff")).toBeUndefined();
   });
 });
 

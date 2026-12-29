@@ -158,6 +158,7 @@ export function classifyToolResult(
 }
 
 const ALREADY_LOADED_SKILL_RE = /^skill\s+["']?[^"'\n]+["']?\s+is already loaded\b/i;
+const RECALL_NO_RESULT_RE = /"found"\s*:\s*false\b|^\s*no matches\b/i;
 
 /**
  * STATE-DELTA predicate: did this call change tracked run state? True iff the
@@ -165,9 +166,9 @@ const ALREADY_LOADED_SKILL_RE = /^skill\s+["']?[^"'\n]+["']?\s+is already loaded
  * call succeeded with a non-degenerate result, and the result differs from the
  * tool's previous result (`previous === undefined` = first call). Progress is
  * measured as state change, not as call classification: a todo list moving
- * through 25 differently-argued calls or loading distinct skills changes state
- * every time; re-loading an already-loaded skill or repeating an unchanged list
- * does not.
+ * through 25 differently-argued calls, loading distinct skills, or recalling
+ * new offsets/queries changes state every time; re-loading an already-loaded
+ * skill, missing a recall key, or repeating an unchanged result does not.
  */
 export function changesTrackedState(
   toolName: string | undefined,
@@ -177,8 +178,10 @@ export function changesTrackedState(
 ): boolean {
   if (!success || toolName === undefined || !STATE_TRACKING_META_TOOLS.has(toolName)) return false;
   if (contentIsNoOp(content)) return false;
-  if (toolName === "activate-skill" && ALREADY_LOADED_SKILL_RE.test((content ?? "").trim())) return false;
-  return previous === undefined || (content ?? "").trim() !== previous.trim();
+  const trimmed = (content ?? "").trim();
+  if (toolName === "activate-skill" && ALREADY_LOADED_SKILL_RE.test(trimmed)) return false;
+  if (toolName === "recall" && RECALL_NO_RESULT_RE.test(trimmed)) return false;
+  return previous === undefined || trimmed !== previous.trim();
 }
 
 /** Convenience boolean: does this tool result CREDIT run progress/evidence? */

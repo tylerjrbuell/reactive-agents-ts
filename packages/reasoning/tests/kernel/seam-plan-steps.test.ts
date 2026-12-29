@@ -25,7 +25,7 @@ import {
 import { planStepToolHint } from "@reactive-agents/core";
 import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { derivePlanChecklist } from "../../src/kernel/loop/plan-checklist-step.js";
-import { followPlanLine, applyFollowPlanGuidance, autoTickSteps, proposeDoneLine } from "../../src/kernel/loop/iterate-follow-plan-seam.js";
+import { followPlanLine, applyFollowPlanGuidance, proposeDoneLine } from "../../src/kernel/loop/iterate-follow-plan-seam.js";
 import { startRound, viewItems } from "../../src/kernel/capabilities/act/checklist-round.js";
 import { frameGoalForPosture, PLAN_TASK_FRAME } from "../../src/kernel/policy/plan-task-frame.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
@@ -356,44 +356,19 @@ describe("proposeDoneLine (execute, seeded hinted step)", () => {
     const line = proposeDoneLine(s, input({ initialAdvisory: shared }), 0);
     expect(line).toBe('Step 1 ("Fetch the price") named tool crypto-price, which just succeeded: if the step is complete, mark it done with todo.');
     const applied = applyFollowPlanGuidance(s, input({ initialAdvisory: shared }), 0);
-    expect(applied.ledger).toBe(s.ledger); // ambiguous: the harness ticks nothing
+    expect(applied.ledger).toBe(s.ledger); // the harness ticks nothing
     expect(applied.pendingGuidance?.icsGuidance).toContain(line!);
     expect(applied.pendingGuidance?.icsGuidance).toContain(FOLLOW_PLAN_GUIDANCE);
     expect(applyFollowPlanGuidance(applied, input({ initialAdvisory: shared }), 0)).toBe(applied);
   });
 
-  it("auto-tick: the unambiguous hinted step is marked done by the harness (ledger fact, origin untouched), once, with a note and no propose line", () => {
+  it("the harness never ticks a row: the hinted step gets the propose line and its ledger is untouched", () => {
     const i = input({ initialAdvisory: seed });
     const s = withSteps(seededState(), [obs("crypto-price", true)]);
     const applied = applyFollowPlanGuidance(s, i, 0);
-    const items = viewItems(startRound(), applied.ledger);
-    expect(items.map((x) => [x.id, x.status])).toEqual([["1", "completed"], ["2", "pending"]]);
-    expect(items[0]?.origin).toBeUndefined();
-    const facts = (applied.ledger ?? []).flatMap((e) => (e.kind === "checklist-item" ? [e] : []));
-    expect(facts[facts.length - 1]?.change).toEqual({ op: "status", id: "1", status: "completed" });
-    const guidance = applied.pendingGuidance?.icsGuidance ?? "";
-    expect(guidance).toContain('Marked done by the harness (the named tool succeeded): step 1 ("Fetch the price")');
-    expect(guidance).not.toContain("if the step is complete, mark it done");
-    // Idempotent: a second pass over the same steps ticks nothing more.
-    const again = applyFollowPlanGuidance(applied, i, 0);
-    expect(again.ledger).toBe(applied.ledger);
-    expect(again).toBe(applied);
-    // A seeded origin survives the tick (plan-origin rows stay plan-origin).
-    const planRow = recordChecklistItems(undefined, [
-      { iteration: 0, origin: "plan", change: { op: "add", items: [{ id: "1", title: "Fetch the price", tool: "crypto-price" }] } },
-    ]);
-    const ticked = applyFollowPlanGuidance(withSteps(transitionState(fresh(), { ledger: planRow }), [obs("crypto-price", true)]), i, 0);
-    expect(viewItems(startRound(), ticked.ledger)[0]).toMatchObject({ status: "completed", origin: "plan" });
-  });
-
-  it("auto-tick is inert: failed call, call before this pass, no seed, plan posture", () => {
-    const i = input({ initialAdvisory: seed });
-    const failed = withSteps(seededState(), [obs("crypto-price", false)]);
-    expect(autoTickSteps(failed, i, 0).state).toBe(failed);
-    const old = withSteps(seededState(), [obs("crypto-price", true)]);
-    expect(autoTickSteps(old, i, 1).state).toBe(old);
-    expect(autoTickSteps(old, input(), 0).state).toBe(old);
-    expect(autoTickSteps(old, { ...i, posture: "plan" }, 0).state).toBe(old);
+    expect(applied.ledger).toBe(s.ledger);
+    expect(viewItems(startRound(), applied.ledger).map((x) => [x.id, x.status])).toEqual([["1", "pending"], ["2", "pending"]]);
+    expect(applied.pendingGuidance?.icsGuidance).toContain("if the step is complete, mark it done");
   });
 
   it("nothing proposed: failed call, other tool, call before this pass, no hint, done step, no seed, plan posture", () => {

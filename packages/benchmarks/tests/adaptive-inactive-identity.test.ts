@@ -5,8 +5,8 @@
 // (`src/gate/adaptive.ts`) relies on that: a tier where the mechanism never
 // activates is judged only on equivalence (decision 2026-12-02,
 // wiki/Decisions/2026-12-02-adaptive-default-on.md). This test pins it for the
-// four adaptive mechanisms: act-or-answer "adaptive", finalTurnThinking,
-// inputPrefetch and recallFromStart, one at a time and all four together.
+// three adaptive mechanisms: act-or-answer "adaptive", inputPrefetch and
+// recallFromStart, one at a time and all three together.
 //
 // How (zero tokens, no live model): each arm is a REAL bench cell
 // (`dispatch`, the H3 default arm config) whose LLMService is swapped through
@@ -146,7 +146,7 @@ interface Arm {
  * The off arm: every default-on adaptive mechanism switched off explicitly, so
  * "no harness" never means "the shipped defaults". On arms spread over it.
  */
-const MECHANISMS_OFF: HarnessConfig = { finalTurnThinking: "off", inputPrefetch: false }
+const MECHANISMS_OFF: HarnessConfig = { inputPrefetch: false }
 
 /** Run one bench cell with the scripted policy: the mechanisms off, plus `harness` on top. */
 async function runArm(task: BenchmarkTask, model: ModelVariant, policy: PolicyModel, harness?: HarnessConfig): Promise<Arm> {
@@ -204,16 +204,6 @@ const MECHANISMS: readonly MechanismSpec[] = [
       { task: READ_TASK, model: SCRIPTED, policy: readThenAnswer, why: "same, scripted provider" },
     ],
     active: { task: READ_TASK, model: QWEN, policy: stallFirst, why: "a no-call first turn while file-read is owed" },
-  },
-  {
-    name: "finalTurnThinking",
-    on: { finalTurnThinking: "adaptive" },
-    key: "guard:final_turn_thinking",
-    inactive: [
-      { task: READ_TASK, model: SCRIPTED, policy: readThenAnswer, why: "not a thinking model on Ollama" },
-      { task: PLAIN_TASK, model: QWEN, policy: answerReady, why: "no declared tool work, so no answer-only final iteration" },
-    ],
-    active: { task: READ_TASK, model: QWEN, policy: readThenAnswer, why: "thinking model, tool work settled: the answer turn" },
   },
   {
     name: "inputPrefetch",

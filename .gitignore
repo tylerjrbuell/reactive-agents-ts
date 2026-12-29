@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# Run-scoped spill files (observations over 16 KB)
+.rax/
 .bench-run-*/
 # Benchmark/eval ephemeral trace dirs (auto-swept; ignored as safety net).
 # The improvement ledger (wiki/Research/Harness-Reports/improvement-ledger.json)

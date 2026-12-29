@@ -27,11 +27,9 @@ import { GUARD_OBSERVATION_TAG } from "../../src/kernel/state/kernel-constants.j
 import { appendEntry, type RunLedger } from "../../src/kernel/ledger/run-ledger.js";
 import { assess } from "../../src/kernel/assessment/assess.js";
 import { compileRunContract } from "../../src/kernel/contract/run-contract.js";
-import { missingRequired, toolEvidence } from "../../src/kernel/capabilities/verify/requirement-state.js";
+import { missingRequired, permanentlyFailedRequired, toolEvidence } from "../../src/kernel/capabilities/verify/requirement-state.js";
 import { evidenceOf } from "./tool-evidence-fixture.js";
 import { isSideEffectLanded } from "../../src/kernel/capabilities/verify/post-conditions.js";
-import { carriedProtocolStrikes } from "../../src/kernel/capabilities/reason/unresolved-tool-call.js";
-import { buildHandoff } from "../../src/kernel/capabilities/reflect/strategy-evaluator.js";
 import { initialKernelState, transitionState } from "../../src/kernel/state/kernel-state.js";
 
 const P = (name: string, type = "string") => ({ name, type, required: true });
@@ -188,14 +186,13 @@ describe("a guard-blocked call is not a call", () => {
       }),
     ];
     const state = transitionState(initialKernelState({ maxIterations: 6, strategy: "reactive", kernelType: "react" }), { steps });
-    expect(buildHandoff(state, "t", "reactive", "stalled", 1, ["probe", "fetch"]).permanentlyFailedTools).toEqual(["fetch"]);
+    expect(permanentlyFailedRequired(state.evidence, ["probe", "fetch"])).toEqual(["fetch"]);
   });
 
-  it("no side effect lands and protocol debt is not cleared", () => {
-    let l: RunLedger = appendEntry([], { kind: "handoff", iteration: 1, from: "a", to: "b", summary: "", protocolStrikes: 2 });
+  it("no side effect lands for a guard-authored success", () => {
+    let l: RunLedger = [];
     l = appendEntry(l, { kind: "tool-result", iteration: 1, toolName: "write", success: false, preview: "denied" });
     l = appendEntry(l, { kind: "tool-result", iteration: 2, toolName: "write", success: true, preview: warning, harnessAuthored: true });
     expect(isSideEffectLanded([], l)).toBe(false);
-    expect(carriedProtocolStrikes(l)).toBe(2);
   });
 });

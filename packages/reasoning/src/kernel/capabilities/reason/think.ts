@@ -40,7 +40,7 @@
  * Imported from `react-kernel.ts` as the "thinking" phase.
  */
 import { Effect, Ref } from "effect";
-import { currentScratchpadStore } from "@reactive-agents/tools";
+import { currentFileRoot, currentScratchpadStore } from "@reactive-agents/tools";
 import { LLMService, resolveCapability as resolveModelCapability, selectAdapter } from "@reactive-agents/llm-provider";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
@@ -78,8 +78,6 @@ import { answerTurnPending, emitAnswerTurn, guidanceForAnswerTurn } from "./answ
 import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-schema.js";
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
-import { decideFinalTurnThinking } from "./final-turn-thinking.js";
-import { parallelToolHintLine } from "./parallel-tool-hint.js";
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
 import { normalizeThinkResponse } from "./normalize-think-response.js";
 import { dispatchThinkResponse, type ThinkTurnParams } from "./dispatch-think-response.js";
@@ -269,7 +267,7 @@ export function handleThinking(
     // (tools ride the FC `tools` array); text-parse/weak-FC still get it.
     // Observation spillover target (default OFF): the run id from the ambient run context.
     const spillRunId = h.observationMasking?.spillover !== undefined ? (yield* currentRunContext)?.runId : undefined;
-    const spillTarget = spillRunId !== undefined ? { runId: spillRunId, baseDir: process.cwd() } : undefined;
+    const spillTarget = spillRunId !== undefined ? { runId: spillRunId, baseDir: yield* currentFileRoot } : undefined;
     const supportsPromptCaching = resolveModelCapability(input.providerName ?? "", input.modelId ?? "").supportsPromptCaching;
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
@@ -587,8 +585,6 @@ export function handleThinking(
     if (toolIndexText) parts.push(toolIndexText);
     const checklistLine = checklistSystemLine(todoVisible && !withholdTools,input.checklistGuidance?.systemLine === true);
     if (checklistLine) parts.push(checklistLine);
-    const parallelHint = yield* parallelToolHintLine({ state, context, h, toolsWithheld: withholdTools, surface: gatedToolSchemas, systemPrompt: systemPromptText });
-    if (parallelHint) parts.push(parallelHint);
     // Hotfix 0.5-1 (2026-07-07): GuidanceContext was previously assembled
     // (and pendingGuidance cleared) but never passed to assembly — every
     // guidance-channel signal was a silent no-op.
@@ -767,13 +763,10 @@ export function handleThinking(
     const projectedState = state;
     // Lean thinking (harness switch, default OFF): a tool-selection turn on a thinking model asks for thinking off.
     const leanThinking = yield* decideLeanThinking({ state, context, enabled: h.leanThinking === true, toolsWithheld: withholdTools, domainToolsOnWire: llmTools.length });
-    // Final-turn thinking (harness switch, default off): the answer-only final iteration asks for thinking off, tools kept.
-    const finalThinking = yield* decideFinalTurnThinking({ state, context, h, toolsWithheld: withholdTools, toolsOnWire: llmTools.length });
-    state = finalThinking.state;
     const taken = takeContextChanges(state, trace);
     state = taken.state;
-    const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine, parallelHint }), standingFrame: standingFrameText(trace), guidanceText: sentGuidance, changes: taken.changes };
-    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, stableMessageCount, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || finalThinking.off ? { thinking: false as const } : {}) };
+    const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine }), standingFrame: standingFrameText(trace), guidanceText: sentGuidance, changes: taken.changes };
+    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, stableMessageCount, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking ?{ thinking: false as const } : {}) };
     // Act-or-answer (harness switch, default OFF → both calls below are no-ops
     // around callThinkWithRecovery): "proactive" forces the first request
     // of a turn that must act; a prose turn while tool work is outstanding is

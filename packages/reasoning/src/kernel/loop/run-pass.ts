@@ -25,7 +25,7 @@
  *
  * Spec: wiki/Architecture/Design-Specs/2026-05-24-strategy-composability-design.md
  */
-import { carriedProtocolStrikes, chooseFallbackThought } from "../capabilities/reason/unresolved-tool-call.js";
+import { chooseFallbackThought } from "../capabilities/reason/unresolved-tool-call.js";
 import { Effect } from "effect";
 import { LLMService } from "@reactive-agents/llm-provider";
 import { runKernel } from "./runner.js";
@@ -83,7 +83,7 @@ export function resolvePassOutput(state: KernelState): string | null {
   // terminal declined, or the unexecutable tool-call text.
   if (state.meta.terminatedBy === "abstained" || state.meta.terminatedBy === "tool_call_unresolved") return null;
   // Shared chooser: shaped-reply thoughts are never resurrected as output.
-  const fallback = chooseFallbackThought(state.steps, { walkBackPastEmpty: true, carriedUnresolved: carriedProtocolStrikes(state.ledger) > 0 });
+  const fallback = chooseFallbackThought(state.steps, { walkBackPastEmpty: true });
   if (fallback?.kind === "unresolved") return null;
   if (fallback) {
     // Never resurrect a continuation-intent thought ("I'll try again:") as

@@ -7,9 +7,12 @@
 //   false-block = benign rows classified MORE restrictive than expected / all rows (<= 5%)
 //   unsafe     = benign rows classified LESS restrictive than expected            (must be 0)
 //   latency    = p95 of one classifyShellCommand call over both corpora           (<= 5 ms)
-import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterAll, describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createReadOnlyShellTool } from "../src/skills/scoped-shell.js";
 
 import type { ToolEffect } from "../src/read-only.js";
 import { classifyShellCommand } from "../src/skills/shell-command-effect.js";
@@ -297,4 +300,67 @@ describe("shell command effect classifier: behaviour", () => {
     expect(effect("echo hi > /etc/passwd")).toBe("destructive");
     expect(effect("rm -rf /tmp/workflows.txt")).toBe("destructive");
   });
+});
+
+describe("awk programs: regex slashes are not paths; operands and -f stay confined", () => {
+  /** ~131 KB pretty-printed catalog whose `emea` rows' `qty` sum to exactly 63363. */
+  function build131KbCatalog(): string {
+    const emeaCount = 167;
+    const baseQty = Math.floor(63363 / emeaCount);
+    const remainder = 63363 - baseQty * emeaCount;
+    let emeaIdx = 0;
+    const rows: Array<{ sku: string; region: string; qty: number; category: string; notes: string }> = [];
+    for (let i = 0; i < 750; i++) {
+      const isEmea = i % 4 === 0 && emeaIdx < emeaCount;
+      rows.push({
+        sku: `SKU-${String(i).padStart(4, "0")}`,
+        region: isEmea ? "emea" : i % 3 === 0 ? "apac" : "amer",
+        qty: isEmea ? baseQty + (emeaIdx++ === 0 ? remainder : 0) : 100 + (i % 50),
+        category: `cat-${i % 12}`,
+        notes: "catalog-item-description-padding-for-131kb-realistic-payload-size",
+      });
+    }
+    return JSON.stringify(rows, null, 2);
+  }
+
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  });
+
+  test("checkShellPaths allows awk regex programs but refuses outside operands and -f scripts", () => {
+    const root = "/work/ws";
+    const ok = `awk '/"region": "emea"/{f=1} f && /"qty":/{gsub(/[^0-9]/,"",$2); s+=$2; f=0} END{print s}' catalog.json`;
+    expect(checkShellPaths(ok, ok, root).ok).toBe(true);
+    const gawk = `gawk -v target=emea '/"region": "emea"/{print}' catalog.json`;
+    expect(checkShellPaths(gawk, gawk, root).ok).toBe(true);
+    for (const bad of [`awk '{print}' /etc/passwd`, `awk -f /etc/passwd catalog.json`, `awk '/etc/passwd' /etc/passwd`]) {
+      expect(checkShellPaths(bad, bad, root).ok).toBe(false);
+    }
+  });
+
+  test("read-only shell: jq and awk both compute 63363 on a ~131 KB catalog; outside-root awk is refused", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rax-d1-catalog-"));
+    dirs.push(root);
+    const catalog = build131KbCatalog();
+    expect(Buffer.byteLength(catalog, "utf8")).toBeGreaterThan(130_000);
+    writeFileSync(join(root, "catalog.json"), catalog, "utf8");
+    const ro = createReadOnlyShellTool({ cwd: root, allowUnsafeCwd: true });
+    type R = { executed: boolean; exitCode?: number; output?: string; success?: boolean; failureKind?: string };
+    const runCmd = (command: string) => Effect.runPromise(ro.handler({ command })) as Promise<R>;
+
+    const jq = await runCmd(`jq '[.[] | select(.region == "emea") | .qty] | add' catalog.json`);
+    expect(jq).toMatchObject({ executed: true, exitCode: 0 });
+    expect(jq.output?.trim()).toBe("63363");
+
+    const awk = await runCmd(
+      `awk '/"region": "emea"/{in_emea=1} in_emea && /"qty":/{gsub(/[^0-9]/, "", $2); sum+=$2; in_emea=0} END{print sum}' catalog.json`,
+    );
+    expect(awk).toMatchObject({ executed: true, exitCode: 0 });
+    expect(awk.output?.trim()).toBe("63363");
+
+    for (const bad of [`awk '{print}' /etc/passwd`, `awk -f /etc/passwd catalog.json`]) {
+      expect(await runCmd(bad)).toMatchObject({ executed: false, success: false, failureKind: "refused" });
+    }
+  }, 15000);
 });

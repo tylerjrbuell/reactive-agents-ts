@@ -74,7 +74,7 @@ import { usageSpend } from "../../kernel/run-budget.js";
 import { passIterationShare, passIterationsUsed, withRunBudget, type IterationBudget, type PassShareOptions } from "../budget/iteration-budget.js";
 import { defaultReasoningConfig } from "../../types/config.js";
 import { envelopeWithAcceptedAnswer, ledgerWithAcceptedAnswer } from "./answer-acceptance.js";
-import { settleChecklist, withChecklistReconciliation } from "./checklist-terminal.js";
+import { withChecklistReconciliation } from "./checklist-terminal.js";
 import { answerPassErrorClaim, applyAnswerPassError } from "./answer-pass-error.js";
 import { PLAN_INCOMPLETE_GUARD, planIncompleteReason, settlePlan, type PlanStepLike } from "../../kernel/policy/plan-completion.js";
 import { emitGuardFired } from "../../kernel/utils/diagnostics.js";
@@ -940,8 +940,7 @@ export function runStrategy<E, R>(
     });
 
     // The terminal's ledger: the strategy's accepted answer (`answerAccepted`),
-    // announced like every other growth, then the settled ledger, then the todo
-    // rows its evidence closes (checklist-terminal.ts; not on a pause).
+    // announced like every other growth, then the settled ledger.
     const terminalLedger = (end: StrategyEnd) =>
       Effect.gen(function* () {
         const { eventBus } = yield* resolveStrategyServices;
@@ -949,8 +948,7 @@ export function runStrategy<E, R>(
         if (end._tag === "Result" && end.answerAccepted === true) {
           yield* appendAnnounced(ledgerRef, (l) => ledgerWithAcceptedAnswer(l, spec.strategy, kernelIterations ?? 0), target);
         }
-        const settled = yield* settledLedger;
-        return pendingPause !== undefined ? settled : yield* settleChecklist(settled, kernelIterations ?? 0, target);
+        return yield* settledLedger;
       });
 
     // Final-pass unread tool results (unread-results.ts): when the answering pass

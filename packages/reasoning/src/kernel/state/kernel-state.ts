@@ -138,8 +138,6 @@ export interface KernelMeta {
    */
   readonly approvalBypass?: boolean;
   readonly redirectCount?: number;
-  /** Strategy switch requested by the intervention dispatcher — kernel-runner executes the switch. */
-  readonly dispatchedStrategySwitch?: { readonly to: string; readonly reason: string };
   /**
    * 2026-08-16 root fix — set once `dispatcher-early-stop` has already been
    * given a single grace turn to ground its answer in unconsumed stored
@@ -1038,7 +1036,7 @@ export interface KernelRunOptions {
   readonly kernelPass?: string;
   readonly meta?: Record<string, unknown>;
   readonly loopDetection?: LoopDetectionConfig;
-  /** Dynamic strategy switching configuration */
+  /** No-op since 0.22: retired by the Path C lever proof */
   readonly strategySwitching?: {
     /** Enable automatic strategy switching when a loop is detected */
     readonly enabled: boolean;

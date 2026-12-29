@@ -128,7 +128,6 @@ const KIND_PRODUCERS: Readonly<Record<string, string>> = {
   claim: "packages/reasoning/src/kernel/ledger/emit.ts",
   verdict: "packages/reasoning/src/kernel/ledger/emit.ts",
   "harness-signal": "packages/reasoning/src/assembly/gather-dedup.ts + emit.ts",
-  handoff: "packages/reasoning/src/kernel/ledger/emit.ts",
   "compaction-marker": "packages/reasoning/src/kernel/ledger/emit.ts",
   "result-truncated": "packages/reasoning/src/kernel/ledger/emit.ts",
   "checklist-item": "packages/reasoning/src/kernel/ledger/emit.ts (recordChecklistItems)",

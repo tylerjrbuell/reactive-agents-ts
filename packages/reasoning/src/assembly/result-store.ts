@@ -153,10 +153,12 @@ export class ResultStore {
     // line up: the hint reads them whole. A heading skeleton shows scattered
     // sections, so it keeps the read-from-the-top section hint.
     const contiguous = !skeleton && typeof s.value === "string";
+    const totalLines = lines.length;
+    const totalBytes = Buffer.byteLength(fullText, "utf8");
     const actHint = opts?.writeByRef
       ? `act on the complete data by reference (e.g. ${WRITE_BY_REF_TOOL}(result_ref="${ref}", path)). `
       : "";
-    const footerFrom = (start: number): string => {
+    const footerFrom = (start: number, shownLines?: number): string => {
       // H2: recall read-hint in the gate-matched vocabulary (see summarize()).
       const mode = skeleton || contiguous ? "segment" : "full";
       const pointer = s.recallable
@@ -174,19 +176,23 @@ export class ResultStore {
             : contiguous
               ? ` Read the rest with ${pointer}.`
               : ` Read it whole with ${pointer}.`;
+      const rangeInfo =
+        shownLines !== undefined
+          ? `lines 1-${shownLines} of ${totalLines}; nextOffset=${start}; `
+          : `${totalLines} lines; `;
       return (
-        `\n\n[content truncated — ${fullText.length} chars total; full data held ` +
+        `\n\n[content truncated — ${rangeInfo}${fullText.length} chars (${totalBytes} bytes) total; full data held ` +
         `system-side as result_ref="${ref}". Do NOT guess or fabricate values outside the visible preview; ` +
         actHint +
         `Do not retype it.${searchHint}${readHint}]`
       );
     };
-    // Size the body against a footer whose offset has at least as many digits
-    // as the real one (body < budgetChars), so the final footer never outgrows it.
-    const body = Math.max(0, budgetChars - footerFrom(budgetChars).length);
-    const footer = footerFrom(body);
+    // Size the body against a footer whose offset & line count have at least as many
+    // digits as the real ones (body < budgetChars), so the final footer never outgrows it.
+    const body = Math.max(0, budgetChars - footerFrom(budgetChars, totalLines).length);
 
     if (skeleton) {
+      const footer = footerFrom(body);
       // Prefer heading + lead line; degrade to headings-only; then hard slice.
       const withLead = headingIdx
         .map((i) => {
@@ -202,7 +208,9 @@ export class ResultStore {
       return headingsOnly.slice(0, body) + " …" + footer;
     }
 
-    // No structure — bounded head.
-    return fullText.slice(0, body) + " …" + footer;
+    // No structure — bounded head with exact line range + nextOffset.
+    const visible = fullText.slice(0, body);
+    const shownLines = visible.length === 0 ? 0 : visible.split("\n").length;
+    return visible + " …" + footerFrom(visible.length, shownLines);
   }
 }

@@ -13,8 +13,8 @@
  *      `low_delta_guard` before its tool call ran. A resume starts it at 0
  *      (`resetResumedStreaks`, kernel/assessment/guard-adapters.ts: the run-
  *      progress counters' home, scripts/check-run-assessment.sh).
- *   2. The budget answer turn the spent cap reserved (`budget-answer-turn.ts`,
- *      a `max_iterations` deny-once with `answerTurnAt`). Under the raised cap
+ *   2. The answer turn the spent cap reserved (a `max_iterations` deny-once
+ *      with `answerTurnAt`). Under the raised cap
  *      that call was not the last one, so it must not count as the run's one
  *      exit denial or its one answer turn: the resumed budget gets its own
  *      ({@link gateHistory}, read by the exit gate's `disposeExit` inputs).

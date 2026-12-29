@@ -268,17 +268,6 @@ export function stableToolListEnabled(): boolean {
 }
 
 /**
- * Budget answer turn: when the run holds validated tool evidence and only the
- * answer is outstanding, the last think call the iteration budget allows ships
- * with no tools (`kernel/loop/budget-answer-turn.ts`). Default ON (owner
- * decision 2026-11-19, ablation pending; the 2026-11-10 ablation measured
- * +1.9pp over 3 tiers, within noise). `RA_BUDGET_ANSWER_TURN=0` disables it.
- */
-export function budgetAnswerTurnEnabled(): boolean {
-  return readFlag("RA_BUDGET_ANSWER_TURN") !== "0";
-}
-
-/**
  * Plan budget: a run seeded with a plan checklist gets its iteration bound
  * raised at run start to fit the unchecked steps plus a reserve, capped
  * (`kernel/loop/plan-budget.ts`). Default OFF (opt-in since 2026-11-19: its
@@ -287,26 +276,6 @@ export function budgetAnswerTurnEnabled(): boolean {
  */
 export function planBudgetEnabled(): boolean {
   return readFlag("RA_PLAN_BUDGET") === "1";
-}
-
-/**
- * Todo auto-tick: a row whose tool hint names a tool that just succeeded is
- * marked done by the harness (`kernel/loop/iterate-follow-plan-seam.ts`), and
- * evidenced rows are closed at the terminal (`verify/checklist-evidence.ts`).
- * Default ON; `RA_AUTO_TICK=0` disables it (a kill switch for ablation).
- */
-export function autoTickEnabled(): boolean {
-  return readFlag("RA_AUTO_TICK") !== "0";
-}
-
-/**
- * Bookkeeping refund: a todo-only (or plan-recon) round on a seeded plan run
- * does not count against `maxIterations`, bounded to half the budget
- * (`kernel/loop/iterate-bookkeeping-refund-seam.ts`). Default ON;
- * `RA_BOOKKEEPING_REFUND=0` disables it (a kill switch for ablation).
- */
-export function bookkeepingRefundEnabled(): boolean {
-  return readFlag("RA_BOOKKEEPING_REFUND") !== "0";
 }
 
 /**
@@ -319,23 +288,6 @@ export function leanThinkingEnabled(): boolean {
 }
 
 /**
- * Parallel tool hint: the system prompt invites batching independent tool calls
- * in one reply (`kernel/capabilities/reason/parallel-tool-hint.ts`). Default
- * ON, calibration-gated: the line shows only for models whose calibration rates
- * parallel calls `reliable`. Owner decision 2026-11-19 (v0.19.0) on efficiency
- * evidence, not the lift gate (which has no non-inferior-plus-savings path):
- * wiki/Research/Ablations/2026-11-18-speedups/README.md measured equal pass on
- * gemma4:e4b and cogito:14b with turns -37% and billed tokens -33..-39%.
- * `RA_PARALLEL_TOOL_HINT=0` (or `off`) disables it; `=always` enables it
- * regardless of calibration; `=1` or any other value keeps the default.
- */
-export function parallelToolHintMode(): true | "always" | undefined {
-  const raw = readFlag("RA_PARALLEL_TOOL_HINT");
-  if (raw === "0" || raw === "off") return undefined;
-  return raw === "always" ? "always" : true;
-}
-
-/**
  * Resource meter: each iteration's request ends with one short line of the
  * run's remaining resources (context share, iterations, tokens, time, last
  * prompt-cache status) in the message tail (`assembly/resource-meter.ts`).
@@ -343,20 +295,6 @@ export function parallelToolHintMode(): true | "always" | undefined {
  */
 export function resourceMeterEnabled(): boolean {
   return readFlag("RA_RESOURCE_METER") === "1";
-}
-
-/**
- * Final-turn thinking: on a thinking-capable model, the answer-only final
- * iteration is requested with thinking off and its tools kept
- * (`kernel/capabilities/reason/final-turn-thinking.ts`). Default `"adaptive"`
- * since the adaptive gate of 2026-12-02 (four local tiers, no tier lost a
- * solved task; model wall per solved task -32..-66% on the thinking tiers;
- * wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/).
- * `RA_FINAL_TURN_THINKING=off` (or `0`) disables it; any other value keeps it on.
- */
-export function finalTurnThinkingMode(): "adaptive" | "off" {
-  const raw = readFlag("RA_FINAL_TURN_THINKING");
-  return raw === "off" || raw === "0" ? "off" : "adaptive";
 }
 
 /**

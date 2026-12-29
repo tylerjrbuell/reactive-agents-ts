@@ -69,8 +69,8 @@ describe("disabled guards: resolution", () => {
   });
 
   it("a think-time mechanism id is kept by the resolver and leaves the act chain whole", () => {
-    const h = resolveHarnessConfig({ disabledGuards: ["act-or-answer", "final_turn_thinking"] });
-    expect(h.disabledGuards).toEqual(["act-or-answer", "final_turn_thinking"]);
+    const h = resolveHarnessConfig({ disabledGuards: ["act-or-answer"] });
+    expect(h.disabledGuards).toEqual(["act-or-answer"]);
     expect("ignoredGuardIds" in h).toBe(false);
     expect(activeGuards(h)).toEqual(defaultGuards);
   });

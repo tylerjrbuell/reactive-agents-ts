@@ -17,6 +17,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { getFileRoot } from "./skills/file-root.js";
 
 /** Marker prefix distinguishing a spilled reference from real stored content. */
 const SPILL_MARKER_PREFIX = "[SPILLED_TO_DISK:";
@@ -32,9 +33,12 @@ const SAFE_SPILL_SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 /** Aggregate scratchpad size (bytes, UTF-8) past which new writes spill to disk. Default: 5 MB. */
 export const DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES = 5 * 1024 * 1024;
 
+/** Single-entry size (bytes, UTF-8) past which a write spills to disk under the default threshold. Default: 16 KB. */
+export const DEFAULT_SINGLE_ENTRY_SPILL_THRESHOLD_BYTES = 16 * 1024;
+
 /** Default base directory for run-scoped spillover when callers omit `baseDir`. */
 export function defaultSpillBaseDir(): string {
-  return process.cwd();
+  return getFileRoot();
 }
 
 /**
@@ -202,8 +206,12 @@ export function setScratchpadBounded(
   thresholdBytes: number = DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES,
   baseDir: string = defaultSpillBaseDir(),
 ): ScratchpadWriteResult {
-  const projected = aggregateBytes(scratchpad) + Buffer.byteLength(value, "utf8");
-  if (projected <= thresholdBytes) {
+  const entryBytes = Buffer.byteLength(value, "utf8");
+  const projected = aggregateBytes(scratchpad) + entryBytes;
+  const exceedsSingleEntryDefault =
+    thresholdBytes === DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES &&
+    entryBytes > DEFAULT_SINGLE_ENTRY_SPILL_THRESHOLD_BYTES;
+  if (projected <= thresholdBytes && !exceedsSingleEntryDefault) {
     scratchpad.set(key, value);
     return NOTHING_SPILLED;
   }

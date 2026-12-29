@@ -23,8 +23,7 @@
  * ({@link SEAM_TURN_OPERATIONS}). The guard and control operations whose bodies
  * the CI gates content-match live in `turn-guard-operations.ts`, which those
  * scripts name: private run-progress counter writes (`check-run-assessment.sh`),
- * the `applyStrategySwitch(` calls (`check-control-plane.sh`), and the
- * `recompileOnAssessment(` call (`check-policy-compiler.sh`).
+ * and the `recompileOnAssessment(` call (`check-policy-compiler.sh`).
  *
  * SLICES
  * ------
@@ -39,7 +38,7 @@
  *   run-control-checkpoint → iteration-start → assess-pass-start → recall →
  *   input-prefetch → think →grounding-redirect-trace → low-delta-guard → auto-checkpoint →
  *   scratchpad-sync → reactive-observer → dispatcher-early-stop →
- *   dispatcher-strategy-switch → iteration-progress →
+ *   iteration-progress →
  *   repeated-failure-redirect → execution-lane → broken-tool-exit → stall → ics-nudge →
  *   oracle-gate → loop-detection → required-tools-guard →
  *   post-iteration-snapshot → learn-write
@@ -65,14 +64,12 @@ import { runBeforeThinkHooks } from "./iterate-before-think-seam.js";
 import { handleDispatcherEarlyStop } from "./iterate-early-stop-seam.js";
 import { runAutoCheckpointStep, applyExecutionLane, runIcsNudgeStep } from "./iterate-guard-seams.js";
 import { forkIterLearnWrite } from "./iterate-learn-seam.js";
-import { reserveBudgetAnswerTurn } from "./budget-answer-turn.js";
 import { proposeBudgetExitBeforeThink } from "./budget-pre-call.js";
 import { proposeBrokenToolExit } from "./broken-tool-exit.js";
 import { applyInputOrderGuidance } from "./iterate-input-order-seam.js";
 import { applyComputeOffloadGuidance } from "./iterate-compute-offload-seam.js";
 import { applyFollowPlanGuidance } from "./iterate-follow-plan-seam.js";
-import { bookkeepingRefundsIssued, emitBookkeepingRefund, proposeBookkeepingRefund } from "./iterate-bookkeeping-refund-seam.js";
-import { emitRefusalRefund, guardRefusedCalls, proposeRefusalRefund } from "./iterate-refusal-refund-seam.js";
+import { bookkeepingRefundsIssued, emitRefusalRefund, guardRefusedCalls, proposeRefusalRefund } from "./iterate-refusal-refund-seam.js";
 import { emitPlanBudgetExtended, proposePlanBudgetExtension } from "./plan-budget.js";
 import { escalateBeforeExit } from "./model-escalation-seam.js";
 
@@ -164,21 +161,11 @@ export const KERNEL_TURN_OPERATIONS = [
   { name: "scratchpad-sync", reads: ["state.scratchpad"], writes: ["carry.mutableScratchpad"], proposesExit: false },
   {
     name: "reactive-observer",
-    reads: ["state", "carry.prevStepCount", "carry.failureRecoveryRedirects", "carry.switchCount"],
+    reads: ["state", "carry.prevStepCount", "carry.failureRecoveryRedirects"],
     writes: ["state", "carry.prevStepCount"],
     proposesExit: false,
   },
   { name: "dispatcher-early-stop", reads: ["state.meta.terminatedBy"], writes: ["state"], proposesExit: true },
-  {
-    name: "dispatcher-strategy-switch",
-    reads: ["state.meta.terminatedBy", "state.meta.dispatchedStrategySwitch", "carry.switchCount", "carry.triedStrategies"],
-    writes: [
-      "state", "carry.currentInput", "carry.currentContext", "carry.currentOptions", "carry.switchCount",
-      "carry.prevActionCount", "carry.requiredToolRedirects", "carry.consecutiveStalled",
-      "carry.prevArtifactCount", "carry.failureRecoveryRedirects",
-    ],
-    proposesExit: true,
-  },
   {
     name: "iteration-progress",
     reads: ["state.steps", "state.iteration", "carry.currentInput", "carry.currentOptions", "carry.prevActionCount", "pass.iterationAtPassStart"],
@@ -211,9 +198,9 @@ export const KERNEL_TURN_OPERATIONS = [
   },
   {
     name: "loop-detection",
-    reads: ["state.steps", "state.meta.assessment", "carry.switchCount", "pass.evidenceStaleIterations"],
+    reads: ["state.steps", "state.meta.assessment", "pass.evidenceStaleIterations"],
     writes: [
-      "state", "carry.currentInput", "carry.currentContext", "carry.currentOptions", "carry.switchCount",
+      "state", "carry.currentInput", "carry.currentContext", "carry.currentOptions",
       "carry.prevActionCount", "carry.requiredToolRedirects", "carry.consecutiveStalled",
       "carry.prevArtifactCount", "carry.failureRecoveryRedirects", "carry.requiredToolNudgeCount",
     ],
@@ -373,12 +360,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
         if (overBudget !== null) return overBudget;
       }
 
-      if (dispatchesThink) {
-        t.state = yield* reserveBudgetAnswerTurn({
-          state: t.state, input: t.currentInput, maxIterations: t.currentOptions.maxIterations,
-          taskId: t.currentOptions.taskId ?? t.state.taskId,
-        });
-      }
       // Real-time run control (utils/run-control-race.ts): a think step races
       // pause, stop and terminate. A cut step leaves the committed state in
       // place and ends the pass; the next pass's run-control checkpoint takes
@@ -451,12 +432,8 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
           // committed redirect and can only escalate a stall the kernel already
           // acted on (previously both fired independently, one iteration apart).
           redirectsIssued: t.failureRecoveryRedirects,
-          // RI census 2026-11-06: the dispatcher-strategy-switch op turns a switch
-          // request it cannot honor into a switching_exhausted exit, so RI must
-          // not propose a switch the run cannot make (same test as that op).
-          switchingAvailable:
-            cfg.options.strategySwitching?.enabled === true &&
-            t.switchCount < (cfg.options.strategySwitching.maxSwitches ?? 1),
+          // Strategy switching is retired, so RI never proposes a switch.
+          switchingAvailable: false,
           // The callable surface, so a tool the model named and never called counts as an untried route.
           callableTools: (t.currentInput.availableToolSchemas ?? []).map((schema) => schema.name),
         },
@@ -509,7 +486,7 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       t.prevActionCount = t.state.steps.length;
       // A round of only refused duplicate calls does not spend the budget (bounded, 3 in a row).
       const refusalRefund = proposeRefusalRefund({
-        state: t.state, input: t.currentInput, options: t.currentOptions,
+        state: t.state, options: t.currentOptions,
         roundSteps, iterationAtPassStart: t.pass.iterationAtPassStart,
       });
       if (refusalRefund !== undefined) {
@@ -517,17 +494,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
         t.currentOptions = refusalRefund.options;
         t.prevActionCount = t.state.steps.length;
         yield* emitRefusalRefund(t.state, t.currentOptions);
-      }
-      // A todo-only round does not spend the budget (bounded; tighter on a model-authored list).
-      const refund = proposeBookkeepingRefund({
-        state: t.state, input: t.currentInput, options: t.currentOptions,
-        toolsThisStep, iterationAtPassStart: t.pass.iterationAtPassStart,
-      });
-      if (refund !== undefined) {
-        t.state = refund.state;
-        t.currentOptions = refund.options;
-        t.prevActionCount = t.state.steps.length;
-        yield* emitBookkeepingRefund(t.state, t.currentOptions, toolsThisStep);
       }
       const extension = proposePlanBudgetExtension({ state: t.state, options: t.currentOptions, refunds: bookkeepingRefundsIssued(t.state) });
       if (extension !== undefined) {

@@ -24,7 +24,6 @@ import { EventBus, EventBusLive, rootContext, type AgentEvent, type RunControlle
 import { bindRun, runControllerSlot, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import {
   LLMService,
-  TestLLMServiceLayer,
   type CompletionRequest,
   type CompletionResponse,
   type StructuredCompletionRequest,
@@ -33,10 +32,8 @@ import { executeReflexion } from "../../../src/strategies/reflexion.js";
 import { executeTreeOfThought } from "../../../src/strategies/tree-of-thought.js";
 import { defaultReasoningConfig } from "../../../src/types/config.js";
 import { provideTestEnvelope } from "../../../src/kernel/envelope/run-envelope.js";
-import { runKernel } from "../../../src/kernel/loop/runner.js";
 import { drainSteeringAtBoundary } from "../../../src/kernel/loop/steering-drain.js";
-import { initialKernelState, transitionState,type KernelState, type ThoughtKernel } from "../../../src/kernel/state/kernel-state.js";
-import { makeStep } from "../../../src/kernel/capabilities/sense/step-utils.js";
+import { initialKernelState } from "../../../src/kernel/state/kernel-state.js";
 
 const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 };
 const msg = (id: string, text: string): SteeringMessage => ({ id, text, queuedAt: 0 });
@@ -178,54 +175,4 @@ describe("steering carrier is per run (run slot, no module-level state)", () => 
     expect(first.messages.filter((m) => "steeringId" in m && m.steeringId === "a1").length).toBe(1);
     expect(second.messages.length).toBe(fresh.messages.length);
   });
-});
-
-describe("steering across a strategy switch in the reactive kernel", () => {
-  // Before #319 the switch re-initialised kernel state and the applied message
-  // was dropped from the switched thread; now the carrier replays it, once.
-  // RED-ON-CUT: delete the carrier replay in steering-drain.ts.
-  it("the message applied before the switch is in the switched thread exactly once", async () => {
-    const loopAction = JSON.stringify({ tool: "web-search", input: '{"query":"loop-trigger"}' });
-    const threads: { strategy: string; ids: string[] }[] = [];
-    const kernel: ThoughtKernel = (state: KernelState) => {
-      threads.push({
-        strategy: state.strategy,
-        ids: state.messages.flatMap((m) => ("steeringId" in m && m.steeringId ? [m.steeringId] : [])),
-      });
-      if (state.strategy !== "reactive") {
-        return Effect.succeed(transitionState(state, { status: "done", output: "switched", iteration: state.iteration + 1 }));
-      }
-      return Effect.succeed(
-        transitionState(state, {
-          status: "thinking",
-          iteration: state.iteration + 1,
-          steps: [...state.steps, makeStep("action", loopAction)],
-        }),
-      );
-    };
-    const queue = [msg("s1", "STEER-SWITCH")];
-    const result = await Effect.runPromise(
-      runKernel(kernel, { task: "forced loop switch" }, {
-        maxIterations: 20,
-        strategy: "reactive",
-        kernelType: "react",
-        loopDetection: { maxSameToolCalls: 3 },
-        strategySwitching: {
-          enabled: true,
-          maxSwitches: 1,
-          fallbackStrategy: "plan-execute-reflect",
-          availableStrategies: ["plan-execute-reflect"],
-        },
-      }).pipe(
-        Effect.provide(TestLLMServiceLayer()),
-        withRunScope(rootContext("steer-switch", "agent"), bindRun(runControllerSlot, ctlWith(queue))),
-      ),
-    );
-    expect(result.strategy).toBe("plan-execute-reflect");
-    const before = threads.filter((t) => t.strategy === "reactive");
-    const after = threads.filter((t) => t.strategy !== "reactive");
-    expect(before.some((t) => t.ids.includes("s1"))).toBe(true);
-    expect(after.length).toBeGreaterThan(0);
-    for (const t of after) expect(t.ids.filter((id) => id === "s1").length).toBe(1);
-  }, 20000);
 });

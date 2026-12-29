@@ -1,8 +1,9 @@
 /**
- * Runner pin: after a strategy switch, a (small) model that parrots the
- * handoff summary back as its terminal answer must not ship that text.
- * The scripted kernel emits the REAL handoff block (built by the same
- * `buildHandoffSummary` the switch uses) as its terminal output.
+ * Runner pin: a (small) model that parrots a harness-internal handoff summary
+ * back as its terminal answer must not ship that text. The scripted kernel
+ * emits the handoff block (built by `buildHandoffSummary`) as its terminal
+ * output. Strategy switching, the old producer of that block, is retired; the
+ * leak guard stays for any harness-internal text that reaches the model.
  */
 import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
@@ -19,7 +20,6 @@ import {
   looksLikeHarnessInternalText,
 } from "../../../src/kernel/capabilities/verify/harness-internal-text.js";
 
-const LOOP_ACTION = JSON.stringify({ tool: "web-search", input: '{"query":"loop-trigger"}' });
 const PARROT = buildHandoffSummary({
   switchNumber: 1,
   previousStrategy: "reactive",
@@ -32,21 +32,15 @@ const PARROT = buildHandoffSummary({
 
 const parrotKernel = (): ThoughtKernel => (state: KernelState) =>
   Effect.succeed(
-    state.strategy !== "reactive"
-      ? transitionState(state, {
-          status: "done",
-          output: PARROT,
-          iteration: state.iteration + 1,
-          steps: [...state.steps, makeStep("thought", PARROT)],
-        })
-      : transitionState(state, {
-          status: "thinking",
-          iteration: state.iteration + 1,
-          steps: [...state.steps, makeStep("action", LOOP_ACTION)],
-        }),
+    transitionState(state, {
+      status: "done",
+      output: PARROT,
+      iteration: state.iteration + 1,
+      steps: [...state.steps, makeStep("thought", PARROT)],
+    }),
   );
 
-describe("handoff parrot after strategy switch", () => {
+describe("handoff parrot as a terminal answer", () => {
   it("fixture is recognised as harness-internal text", () => {
     expect(looksLikeHarnessInternalText(PARROT)).toBe(true);
   });
@@ -57,16 +51,8 @@ describe("handoff parrot after strategy switch", () => {
         maxIterations: 20,
         strategy: "reactive",
         kernelType: "react",
-        loopDetection: { maxSameToolCalls: 3 },
-        strategySwitching: {
-          enabled: true,
-          maxSwitches: 1,
-          fallbackStrategy: "plan-execute-reflect",
-          availableStrategies: ["plan-execute-reflect"],
-        },
       }).pipe(Effect.provide(TestLLMServiceLayer())),
     );
-    expect(result.strategy).toBe("plan-execute-reflect");
     expect(result.output ?? "").not.toBe(PARROT);
     expect(looksLikeHarnessInternalText(result.output)).toBe(false);
     expect(result.output ?? "").not.toContain("Permanently unavailable tools");

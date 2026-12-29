@@ -13,7 +13,6 @@ import { Effect } from "effect";
 import {
   resolveF3ControlPlane,
   resolveStallControlPlane,
-  resolveSwitchControlPlane,
 } from "../../../src/kernel/loop/iterate-control-plane-seams.js";
 import {
   initialKernelState,
@@ -42,26 +41,6 @@ const common = (input: KernelInput, requiredTools: readonly string[]) => ({
 });
 
 const lane = { lane: "gather" as const, missingRequiredTools: [] as readonly string[], canFinalize: false };
-
-describe("resolveSwitchControlPlane (F1 / P5)", () => {
-  it("abstain outranks the strategy switch: returns the gate's accepted exit + a terminated 'abstained' state", async () => {
-    const out = await Effect.runPromise(
-      resolveSwitchControlPlane(common(unsatisfiableInput, ["missing-tool"])),
-    );
-    expect(out.exit?.decision).toBe("accept");
-    expect(out.exit?.state).toBe(out.state);
-    expect(out.state.status).toBe("done");
-    expect(out.state.meta.terminatedBy).toBe("abstained");
-    expect(out.state.meta.abstention).toBeDefined();
-  });
-
-  it("passes the state through untouched when nothing qualifies to abstain", async () => {
-    const args = common(satisfiableInput, []);
-    const out = await Effect.runPromise(resolveSwitchControlPlane(args));
-    expect(out.exit).toBeNull();
-    expect(out.state).toBe(args.state);
-  });
-});
 
 describe("resolveStallControlPlane", () => {
   it("abstain outranks the stall steer", async () => {

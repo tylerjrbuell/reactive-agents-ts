@@ -89,7 +89,7 @@ const WRITE: Schema = {
 };
 const TASK = "Rename the Notion page to 'Crypto Market Trends Report'";
 const inputWith = (schemas: readonly Schema[], task = TASK) =>
-  makeKernelInput({ task, availableToolSchemas: [...schemas], allToolSchemas: [...schemas], harness: { budgetAnswerTurn: true } });
+  makeKernelInput({ task, availableToolSchemas: [...schemas], allToolSchemas: [...schemas] });
 
 const ANSWER =
   "Done: the Notion page 3f2a is now titled 'Crypto Market Trends Report'. The rename landed on the first update call, so nothing else was needed.";

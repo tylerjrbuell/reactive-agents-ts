@@ -17,11 +17,6 @@ export interface Mechanism {
 
 export const MECHANISMS: readonly Mechanism[] = [
   {
-    name: "parallelToolHint",
-    on: { parallelToolHint: "always" },
-    note: "system-prompt line inviting batched independent calls (local tier only)",
-  },
-  {
     name: "actOrAnswer",
     on: { actOrAnswer: true },
     note: "one forced-call retry after a no-call turn while tool work is outstanding",
@@ -41,11 +36,6 @@ export const MECHANISMS: readonly Mechanism[] = [
     on: { writeCoverage: true },
     note: "exit gate: each listed edit target must be written",
   },
-  {
-    name: "budgetAnswerTurn",
-    on: { budgetAnswerTurn: true },
-    note: "last allowed think call ships without tools when only the answer is missing",
-  },
 ];
 
 /**
@@ -55,11 +45,9 @@ export const MECHANISMS: readonly Mechanism[] = [
  * from this and the "on" arm overlays one mechanism.
  */
 export const ALL_OFF: HarnessConfig = {
-  parallelToolHint: false,
   actOrAnswer: false,
   inputCoverage: false,
   writeCoverage: false,
-  budgetAnswerTurn: false,
 };
 
 /** The harness config of the off arm (`undefined`) or of one mechanism's on arm. */

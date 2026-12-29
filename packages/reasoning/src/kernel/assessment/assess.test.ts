@@ -121,8 +121,8 @@ describe("assess — long-gathering false positive", () => {
   it("meta-tool and failed results are NOT substantive evidence", () => {
     const contract = toolContract();
     const ledger = appendEntries(undefined, [
-      { kind: "tool-invocation", iteration: 1, toolName: "recall", args: { key: "x" }, toolCallId: "m1" },
-      { kind: "tool-result", iteration: 1, toolName: "recall", success: true, preview: "r", toolCallId: "m1" },
+      { kind: "tool-invocation", iteration: 1, toolName: "discover-tools", args: { query: "x" }, toolCallId: "m1" },
+      { kind: "tool-result", iteration: 1, toolName: "discover-tools", success: true, preview: "r", toolCallId: "m1" },
       { kind: "tool-invocation", iteration: 1, toolName: "web-search", args: { q: "z" }, toolCallId: "f1" },
       { kind: "tool-result", iteration: 1, toolName: "web-search", success: false, preview: "err", toolCallId: "f1" },
     ]);

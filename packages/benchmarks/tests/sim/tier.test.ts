@@ -4,11 +4,9 @@ import { describe, expect, it } from "bun:test";
 import { MECHANISMS } from "../../src/sim/mechanisms.js";
 import { iterationCap, noCallStall } from "../../src/sim/shapes/index.js";
 import { loadTier, tierNames } from "../../src/sim/tier.js";
-import { runCell, sweep } from "./matrix.js";
+import { runCell } from "./matrix.js";
 import { runArm } from "./run-shape.js";
 import { armConfig } from "../../src/sim/mechanisms.js";
-
-const hint = MECHANISMS.find((m) => m.name === "parallelToolHint")!;
 
 describe("tier files", () => {
   it("validate against the schema, carry every field, and are honestly marked uncalibrated", () => {
@@ -50,15 +48,5 @@ describe("seeded stochastic layer", () => {
     const cell = await runCell(noCallStall, write, { seeds: 6, tier });
     expect(cell.verdict).toBe("inert");
     expect(cell.wins + cell.losses).toBe(0);
-  }, 60000);
-});
-
-describe("compliance sweep", () => {
-  it("parallelToolHint on the sequential-calls shape: neutral at 0 compliance, helps once models follow it", async () => {
-    const s = await sweep(iterationCap, hint, { tier: loadTier("mid-local"), seeds: 12, levels: [0, 1] });
-    expect(s.rows[0]!.cell.verdict).toBe("neutral");
-    expect(s.rows[1]!.cell.verdict).toBe("helps");
-    expect(s.rows[1]!.cell.onMeets).toBeGreaterThan(s.rows[1]!.cell.offMeets);
-    expect(s.pattern).toBe("never-harmful");
   }, 60000);
 });

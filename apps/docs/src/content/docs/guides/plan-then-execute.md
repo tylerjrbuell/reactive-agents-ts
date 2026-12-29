@@ -96,7 +96,7 @@ result.plan.steps // each step "done", "skipped", "in-progress" or "pending"
 
 A plan that cannot run fails before any run starts, with `PlanInvalidError` (exported from `@reactive-agents/runtime`): it is not a valid `Plan`, or its `dependsOn` names an unknown step, itself, or forms a cycle. `error.reason` says which.
 
-The seeded-plan loop has two harness kill switches, both on by default: `autoTick` marks a step done when its hinted tool just succeeded, and `bookkeepingRefund` stops a `todo`-only round from using up `maxIterations` (at most half the budget is refunded). Turn them off with `.withHarness({ autoTick: false, bookkeepingRefund: false })` or `RA_AUTO_TICK=0` / `RA_BOOKKEEPING_REFUND=0`. The run-started config records both.
+Auto-tick (marking a step done when its hinted tool succeeded) and the bookkeeping refund (a `todo`-only round not using up `maxIterations`) are no-ops since 0.22. The `autoTick` and `bookkeepingRefund` config fields and their `RA_*` flags are still accepted and ignored, so the model closes its own steps.
 
 ## Chat sessions
 
@@ -210,9 +210,7 @@ Opt-in, off by default: set `.withHarness({ wrapUpReserve: true })` (or `RA_WRAP
 
 ## Auto-tick and bookkeeping refund
 
-Two behaviors of a plan-seeded run are on by default and can be switched off, for example to measure them. Auto-tick marks a step done when its tool hint names a tool that just succeeded and no other open step names it. The bookkeeping refund does not count a todo-only round (or, with `planRecon`, a recon-only round) against `maxIterations`, at most half the budget; each refund publishes a `bookkeeping_refund` guard event.
-
-The switches are the reasoning package's harness config keys `autoTick` and `bookkeepingRefund` (config wins over the environment), or `RA_AUTO_TICK=0` and `RA_BOOKKEEPING_REFUND=0`. The builder's `.withHarness()` does not accept them yet.
+Both behaviors are no-ops since 0.22; their behavior was removed after a lever proof showed no measured lift. Auto-tick used to mark a step done when its tool hint named a tool that just succeeded. The bookkeeping refund used to leave a todo-only round (or, with `planRecon`, a recon-only round) out of the `maxIterations` count. The config keys `autoTick` and `bookkeepingRefund` and the flags `RA_AUTO_TICK` and `RA_BOOKKEEPING_REFUND` are still accepted and ignored.
 
 ## Events
 

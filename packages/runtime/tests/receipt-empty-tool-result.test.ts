@@ -152,7 +152,10 @@ describe("a run whose only tool call returned nothing", () => {
   }, 45_000);
 });
 
-describe("a run with at least one tool result that says something stays tool-grounded", () => {
+// With no verified Check on the run, tool content alone no longer reaches
+// "tool-grounded" (3-state receipt): it is partially-grounded and flagged. The
+// empty-result mark is pinned above and in the unit block below.
+describe("a run with at least one tool result that says something is partially-grounded without a verified Check", () => {
   const cases: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]> = [
     ["text", { "order-status": "Order 1042: shipped" }],
     ["one empty result and one with text", { "order-status": "", "order-history": "shipped 2026-12-22" }],
@@ -163,9 +166,9 @@ describe("a run with at least one tool result that says something stays tool-gro
   for (const [label, replies] of cases) {
     it(label, async () => {
       const { receipt } = await runWith(replies);
-      expect(receipt?.verdict).toBe("tool-grounded");
+      expect(receipt?.verdict).toBe("partially-grounded");
       expect(receipt?.toolCallStats).toEqual({ ok: Object.keys(replies).length, failed: 0 });
-      expect(answerFlagOf(receipt)).toBeUndefined();
+      expect(answerFlagOf(receipt)?.kind).toBe("partially-grounded");
     }, 30_000);
   }
 });
@@ -193,14 +196,14 @@ describe("reading a recorded outcome", () => {
   it("an outcome recorded without the field grades as before", () => {
     const { toolCalls, receipt } = outcomeOf([{ name: "order-status", ok: true }]);
     expect(toolCalls).toEqual([{ name: "order-status", ok: true }]);
-    expect(receipt.verdict).toBe("tool-grounded");
+    expect(receipt.verdict).toBe("partially-grounded");
   });
 
   it("a value other than true is dropped; the call and its grade stay", () => {
     for (const empty of [false, null, "yes", 1]) {
       const { toolCalls, receipt } = outcomeOf([{ name: "order-status", ok: true, empty }]);
       expect(toolCalls).toEqual([{ name: "order-status", ok: true }]);
-      expect(receipt.verdict).toBe("tool-grounded");
+      expect(receipt.verdict).toBe("partially-grounded");
     }
   });
 

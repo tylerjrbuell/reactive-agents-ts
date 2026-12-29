@@ -131,15 +131,7 @@ describe("Wave 4.1 thinHarness() vs default re-gate", () => {
 
   it("thinHarness() disables the expected default-on scaffolding switches", () => {
     const preset = thinHarness()
-    expect(preset).toEqual({
-      budgetAnswerTurn: false,
-      parallelToolHint: false,
-      inputPrefetch: false,
-      autoTick: false,
-      bookkeepingRefund: false,
-      planToolCatalog: false,
-      finalTurnThinking: "off",
-    })
+    expect(preset).toEqual({ inputPrefetch: false, planToolCatalog: false })
   })
 
   it("evaluateLiftGate promotes default-on when lift >= 3pp (95% CI) and billed overhead <= 15% on both tiers", () => {

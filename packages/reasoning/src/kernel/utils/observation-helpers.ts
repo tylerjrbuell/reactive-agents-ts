@@ -63,7 +63,12 @@ export function blockedCallSteps(
   call: { readonly id: string; readonly name: string; readonly arguments: Record<string, unknown> },
   text: string,
   success: boolean,
-  opts: { readonly guard?: boolean; readonly toolUsed?: boolean; readonly intervention?: StepIntervention } = {},
+  opts: {
+    readonly guard?: boolean;
+    readonly toolUsed?: boolean;
+    readonly intervention?: StepIntervention;
+    readonly failureKind?: ToolCallFailureKind;
+  } = {},
 ): [ReasoningStep, ReasoningStep] {
   const { id, name, arguments: args } = call;
   return [
@@ -74,7 +79,12 @@ export function blockedCallSteps(
     makeStep("observation", text, {
       toolCallId: id,
       ...(opts.guard ? { frameworkInstrumentation: GUARD_OBSERVATION_TAG } : {}),
-      observationResult: makeObservationResult(name, success, text),
+      observationResult: makeObservationResult(
+        name,
+        success,
+        text,
+        opts.failureKind !== undefined ? { failureKind: opts.failureKind } : undefined,
+      ),
       ...(opts.intervention ? { intervention: opts.intervention } : {}),
     }),
   ];

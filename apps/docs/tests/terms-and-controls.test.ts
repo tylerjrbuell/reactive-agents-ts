@@ -135,7 +135,7 @@ describe("Reactive Intelligence defaults in the docs match the code", () => {
     expect(page(rel)).toContain(".withReactiveIntelligence(false)");
     expect(page(rel)).toContain(".withReactiveIntelligence({ controller: { earlyStop: false } })");
     expect(page(rel)).toContain(".withAdaptiveHarness()");
-    expect(page(rel)).toContain('.withHarness({ finalTurnThinking: "off" })');
+    expect(page(rel)).toContain("no-op since 0.22");
     expect(page(rel)).toContain(".withHarness({ inputPrefetch: false })");
     expect(page(rel)).toContain('.withHarness({ actOrAnswer: "adaptive" })');
     expect(page(rel)).toContain(".withHarness({ recallFromStart: true })");
@@ -149,8 +149,9 @@ describe("Reactive Intelligence defaults in the docs match the code", () => {
 
   it("the four harness defaults the page states match the resolver", () => {
     const flags = read("packages/reasoning/src/harness-flags.ts");
-    // finalTurnThinking and inputPrefetch are on unless switched off; actOrAnswer and recallFromStart are on only when set.
-    expect(flags).toContain('return raw === "off" || raw === "0" ? "off" : "adaptive";');
+    // inputPrefetch is on unless switched off; actOrAnswer and recallFromStart are on only when set.
+    // finalTurnThinking is a no-op since 0.22: its resolver is gone from the flags file.
+    expect(flags).not.toContain("RA_FINAL_TURN_THINKING");
     expect(flags).toContain('return !(isOff(raw) || raw === "off");');
     expect(flags).toContain('return readFlag("RA_RECALL_FROM_START") === "1";');
     expect(flags).toMatch(/return v === "proactive" \|\| v === "auto" \|\| v === "adaptive" \? v : v === "1";/);
@@ -161,7 +162,7 @@ describe("Reactive Intelligence defaults in the docs match the code", () => {
     expect(sheet).toContain(".withReactiveIntelligence(false)");
     expect(sheet).toContain(".withReasoning({ enableStrategySwitching: true })");
     expect(sheet).toContain(".withAdaptiveHarness()");
-    expect(sheet).toContain('.withHarness({ finalTurnThinking: "off", inputPrefetch: false })');
+    expect(sheet).toContain(".withHarness({ inputPrefetch: false })");
     expect(sheet).toContain('.withHarness({ actOrAnswer: "adaptive", recallFromStart: true })');
   });
 

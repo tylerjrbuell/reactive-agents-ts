@@ -33,7 +33,7 @@ Tree-of-Thought is *not* always better than ReAct. It explores wide, suits **cre
 
 <Diagram name="strategy-choice" />
 
-Each `defaultStrategy` value goes in `.withReasoning({ ... })`. Adaptive also takes `adaptive: { enabled: true }`, and strategy switching is its own option: `.withReasoning({ enableStrategySwitching: true })`. Blueprint is the cheapest of the planning strategies: it plans once, runs the tools with no model call in the loop, then solves.
+Each `defaultStrategy` value goes in `.withReasoning({ ... })`. Adaptive also takes `adaptive: { enabled: true }`. Automatic strategy switching (`enableStrategySwitching`) is a no-op since 0.22. Blueprint is the cheapest of the planning strategies: it plans once, runs the tools with no model call in the loop, then solves.
 
 ## Strategy Comparison
 
@@ -210,6 +210,10 @@ The LLM generates a TypeScript IIFE that runs inside a Worker-thread sandbox. To
 ---
 
 ## Automatic Strategy Switching
+
+:::caution[No-op since 0.22]
+Automatic strategy switching no longer happens. `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are still accepted, but a run does not switch strategy mid-run. The rest of this section describes the earlier behavior and is kept for readers on older versions.
+:::
 
 When you enable strategy switching, the framework monitors execution and can automatically switch to a different strategy mid-run if the current one appears to be stuck.
 
@@ -422,16 +426,11 @@ const totAgent = await createAgent({
   reasoning: { defaultStrategy: "tree-of-thought" },
 });
 
-// Dynamic strategy switching (auto-switches when stuck)
-// See "Automatic Strategy Switching" section above for full options and EventBus events
-const switchingAgent = await createAgent({
+// Strategy switching is a no-op since 0.22: choose the strategy up front
+const planningAgent = await createAgent({
   name: "f",
   provider: "anthropic",
-  reasoning: {
-    enableStrategySwitching: true,
-    maxStrategySwitches: 2,
-    // fallbackStrategy: "plan-execute-reflect",  // optional: skip LLM evaluator
-  },
+  reasoning: { defaultStrategy: "plan-execute-reflect" },
 });
 ```
   </TabItem>
@@ -472,16 +471,11 @@ const totAgent = await ReactiveAgents.create()
   .withReasoning({ defaultStrategy: "tree-of-thought" })
   .build();
 
-// Dynamic strategy switching (auto-switches when stuck)
-// See "Automatic Strategy Switching" section above for full options and EventBus events
-const switchingAgent = await ReactiveAgents.create()
+// Strategy switching is a no-op since 0.22: choose the strategy up front
+const planningAgent = await ReactiveAgents.create()
   .withName("f")
   .withProvider("anthropic")
-  .withReasoning({
-    enableStrategySwitching: true,
-    maxStrategySwitches: 2,
-    // fallbackStrategy: "plan-execute-reflect",  // optional: skip LLM evaluator
-  })
+  .withReasoning({ defaultStrategy: "plan-execute-reflect" })
   .build();
 ```
   </TabItem>

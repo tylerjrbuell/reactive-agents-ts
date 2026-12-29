@@ -272,53 +272,6 @@ describe("Loop detection — unique actions do NOT trigger detection", () => {
   });
 });
 
-describe("Loop detection — onStrategySwitched hook fires", () => {
-  it("strategy switch fires when loop detected with switching enabled", async () => {
-    // We verify the switch occurred by checking the final state.strategy value.
-    // When a switch happens, the kernel is re-initialized with the new strategy name.
-    const switchAwareKernel: ThoughtKernel = (state, _ctx) => {
-      if (state.strategy === "plan-execute-reflect") {
-        // Switch happened — complete immediately
-        return Effect.succeed(
-          transitionState(state, {
-            status: "done",
-            output: "switched and done",
-            iteration: state.iteration + 1,
-          }),
-        );
-      }
-      // Original strategy: loop to trigger detection
-      return Effect.succeed(
-        transitionState(state, {
-          status: "thinking",
-          iteration: state.iteration + 1,
-          steps: [...state.steps, makeStep("action", REPEATED_ACTION)],
-        }),
-      );
-    };
-
-    const result = await Effect.runPromise(
-      runKernel(switchAwareKernel, { task: "switch test" }, {
-        maxIterations: 20,
-        strategy: "reactive",
-        kernelType: "react",
-        loopDetection: { maxSameToolCalls: 3 },
-        strategySwitching: {
-          enabled: true,
-          maxSwitches: 1,
-          fallbackStrategy: "plan-execute-reflect",
-          availableStrategies: ["plan-execute-reflect"],
-        },
-      }).pipe(Effect.provide(testLayer)),
-    );
-
-    // After switch, the kernel ran under "plan-execute-reflect" strategy and completed
-    expect(result.status).toBe("done");
-    expect(result.strategy).toBe("plan-execute-reflect");
-    expect(result.output).toBe("switched and done");
-  });
-});
-
 describe("Ollama provider defaults to local tier — maxSameTool=2 (IC-3)", () => {
   it("loop fires after 2 identical tool calls when providerName is ollama (no explicit contextProfile)", async () => {
     // Reproduces the W2-secondary bug: kernel-runner defaults to 'mid' tier
@@ -412,58 +365,4 @@ describe("Stall detection — observation steps do NOT reset consecutive-thought
     expect(result.status).toBe("done");
     expect(result.meta?.terminatedBy).toBe("loop_graceful");
   }, 15000);
-});
-
-describe("Loop detection — strategy switch when alternatives available", () => {
-  it("loop with strategy switching resets state and uses new strategy name", async () => {
-    const strategiesSeen: string[] = [];
-
-    const trackingKernel: ThoughtKernel = (state, _ctx) => {
-      // Record each strategy name on first encounter
-      if (!strategiesSeen.includes(state.strategy)) {
-        strategiesSeen.push(state.strategy);
-      }
-
-      if (state.strategy === "plan-execute-reflect") {
-        return Effect.succeed(
-          transitionState(state, {
-            status: "done",
-            output: "completed",
-            iteration: state.iteration + 1,
-          }),
-        );
-      }
-
-      // Reactive: loop
-      return Effect.succeed(
-        transitionState(state, {
-          status: "thinking",
-          iteration: state.iteration + 1,
-          steps: [...state.steps, makeStep("action", REPEATED_ACTION)],
-        }),
-      );
-    };
-
-    const result = await Effect.runPromise(
-      runKernel(trackingKernel, { task: "strategy tracking" }, {
-        maxIterations: 20,
-        strategy: "reactive",
-        kernelType: "react",
-        loopDetection: { maxSameToolCalls: 3 },
-        strategySwitching: {
-          enabled: true,
-          maxSwitches: 1,
-          fallbackStrategy: "plan-execute-reflect",
-          availableStrategies: ["plan-execute-reflect"],
-        },
-      }).pipe(Effect.provide(testLayer)),
-    );
-
-    // Both strategies should have been used
-    expect(strategiesSeen).toContain("reactive");
-    expect(strategiesSeen).toContain("plan-execute-reflect");
-
-    // Fresh state after switch means iteration resets to 0
-    expect(result.status).toBe("done");
-  });
 });

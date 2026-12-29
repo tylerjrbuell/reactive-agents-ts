@@ -79,7 +79,6 @@ describe("RunLedger — append-only spine", () => {
       "claim",
       "verdict",
       "harness-signal",
-      "handoff",
       "compaction-marker",
     ];
     let ledger: RunLedger = [];
@@ -90,7 +89,6 @@ describe("RunLedger — append-only spine", () => {
     ledger = appendEntry(ledger, { kind: "claim", iteration: 0, text: "42ms" });
     ledger = appendEntry(ledger, { kind: "verdict", iteration: 0, gate: "per-step", verified: true });
     ledger = appendEntry(ledger, { kind: "harness-signal", iteration: 0, signal: "s" });
-    ledger = appendEntry(ledger, { kind: "handoff", iteration: 0, from: "a", to: "b", summary: "sum" });
     ledger = appendEntry(ledger, { kind: "compaction-marker", iteration: 0, droppedRefs: ["res_1"] });
     expect(new Set(ledger.map((e) => e.kind))).toEqual(new Set(kinds));
     // compaction-marker carries its dropped-ref enumeration (audit 03-F4).

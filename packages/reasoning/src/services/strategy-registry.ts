@@ -57,7 +57,7 @@ export type StrategyFn = (input: {
   readonly relevantTools?: readonly string[];
   /** Max redirects when required tools are missing (default: 2) */
   readonly maxRequiredToolRetries?: number;
-  /** Dynamic strategy switching configuration */
+  /** No-op since 0.22: retired by the Path C lever proof */
   readonly strategySwitching?: {
     readonly enabled: boolean;
     readonly maxSwitches?: number;

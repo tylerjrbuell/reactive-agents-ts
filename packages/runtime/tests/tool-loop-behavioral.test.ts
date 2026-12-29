@@ -74,10 +74,10 @@ describe("tool loop behavioral tests", () => {
     // — exactly this scenario (tool call, then real text, no final-answer
     // call). §8.5's root-cause fix (2026-08-16) now trusts substantive
     // model output instead of discarding it, so this grades back to the
-    // correct, higher "tool-grounded" tier (toolsUsed is still correct; the
-    // tool call and result.success:true assertions above both pass unchanged
-    // either way, so tool execution itself was never in question).
-    expect(result.receipt?.verdict).toBe("tool-grounded");
+    // correct, higher "tool-grounded" tier. The 3-state receipt then made
+    // "tool-grounded" need a verified Check; none runs here, so the truthful
+    // grade is "partially-grounded" (toolsUsed is still correct).
+    expect(result.receipt?.verdict).toBe("partially-grounded");
     expect(result.receipt?.toolsUsed).toEqual(["echo-tool"]);
   });
 
