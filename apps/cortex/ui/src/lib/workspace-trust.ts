@@ -29,6 +29,22 @@ export interface WorkspaceTrustCheckWire {
   readonly grant?: TrustGrantWire;
   readonly hasProjectMcp: boolean;
   readonly projectMcpServers: readonly ProjectMcpServerWire[];
+  /** One-line sanitized reason `.rax/mcp.json` could not be parsed; absent when valid or missing. */
+  readonly projectMcpParseError?: string;
+}
+
+/** Copy `text` via a Clipboard-like writer; resolves false when unavailable or rejected. */
+export async function copyTextToClipboard(
+  text: string,
+  clipboard: { writeText(text: string): Promise<void> } | undefined,
+): Promise<boolean> {
+  if (!clipboard) return false;
+  try {
+    await clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** True when a serialized TrustGrant is a workspace trust grant. */
@@ -90,6 +106,7 @@ export async function checkWorkspaceTrustApi(
         ...(body.grant !== undefined ? { grant: body.grant } : {}),
         hasProjectMcp: body.hasProjectMcp === true,
         projectMcpServers: Array.isArray(body.projectMcpServers) ? body.projectMcpServers : [],
+        ...(typeof body.projectMcpParseError === "string" ? { projectMcpParseError: body.projectMcpParseError } : {}),
       },
     };
   } catch (e) {

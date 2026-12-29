@@ -388,6 +388,30 @@ describe("Cortex Workspace Trust ops & /api/trust/workspaces routes (Item 355)",
     )) as { hasProjectMcp: boolean; projectMcpServers: unknown[] };
     expect(badCheck.hasProjectMcp).toBe(true);
     expect(badCheck.projectMcpServers).toEqual([]);
+    const badHint = (badCheck as { projectMcpParseError?: string }).projectMcpParseError;
+    expect(typeof badHint).toBe("string");
+    expect(badHint!.startsWith(".rax/mcp.json: ")).toBe(true);
+    expect(badHint).not.toContain("\n");
+    expect(badHint!.length).toBeLessThanOrEqual(215);
+    // Valid and absent configs carry no hint (additive field omitted).
+    expect("projectMcpParseError" in emptyCheck).toBe(false);
+    const absentRoot = makeTempDir("cortex-mcp-absent-");
+    const absentCheck = (await Effect.runPromise(checkOp.run(deps, { path: absentRoot }))) as object;
+    expect("projectMcpParseError" in absentCheck).toBe(false);
+
+    // Grant path surfaces the same hint; non-object JSON also reports one.
+    const grantOp = getCortexOp("trust.workspaceGrant")!;
+    const granted = (await Effect.runPromise(grantOp.run(deps, { path: badRoot }))) as {
+      status: { projectMcpParseError?: string };
+    };
+    expect(granted.status.projectMcpParseError).toBe(badHint);
+    const scalarRoot = makeTempDir("cortex-mcp-scalar-");
+    mkdirSync(join(scalarRoot, ".rax"), { recursive: true });
+    writeFileSync(join(scalarRoot, ".rax", "mcp.json"), "42");
+    const scalarCheck = (await Effect.runPromise(checkOp.run(deps, { path: scalarRoot }))) as {
+      projectMcpParseError?: string;
+    };
+    expect(scalarCheck.projectMcpParseError?.startsWith(".rax/mcp.json: ")).toBe(true);
 
     db.close();
   });
