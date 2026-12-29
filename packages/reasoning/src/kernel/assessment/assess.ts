@@ -266,6 +266,8 @@ export function assess(
   const satisfiedIds = new Set<string>();
   const blockedIds = new Set<string>();
   for (const e of requirementEntries) {
+    // A sub-agent's lifecycle entries describe ITS contract, not this run's.
+    if (e.pass?.startsWith("sub-agent:")) continue;
     if (e.status === "satisfied") satisfiedIds.add(e.requirementId);
     else if (e.status === "blocked") blockedIds.add(e.requirementId);
   }
