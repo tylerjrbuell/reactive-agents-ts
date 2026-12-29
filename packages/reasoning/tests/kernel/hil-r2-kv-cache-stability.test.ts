@@ -23,6 +23,7 @@ import {
 import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import { type ToolCallSpec } from "@reactive-agents/tools";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
+import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { gateTurnToolCalls } from "../../src/kernel/capabilities/decide/tool-call-refusals.js";
 import { initialKernelState, type KernelInput, type KernelRunOptions } from "../../src/kernel/state/kernel-state.js";
@@ -172,6 +173,7 @@ describe("HIL R2 — 6-turn KV-cache prefix stability", () => {
       modelId: "cogito:8b",
       contextProfile: { tier: "local", maxTokens: 32_768, explicitNumCtx: 32_768 },
       resultCompression: { budget: 20_000, previewItems: 5, autoStore: true, codeTransform: false },
+      harness: resolveHarnessConfig({ observationMasking: { enabled: false } }),
     };
 
     const opts: KernelRunOptions = {

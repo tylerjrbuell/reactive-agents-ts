@@ -67,12 +67,12 @@ describe("observationMasking spillover", () => {
     expect(out[0]!.startsWith("[observation masked: web-search returned 3003 chars")).toBe(true);
     expect(out[0]!.length).toBeLessThan(1000);
     expect(out[1]).toContain("obs/1.txt");
-    for (const t of out.slice(2)) expect(t).toMatch(/^r\d x{3000}$/); // newest four stay verbatim
-    expect(out[2]).toBe(`r2 ${"x".repeat(3000)}`);
+    for (const t of out.slice(4)) expect(t).toMatch(/^r\d x{3000}$/); // newest two stay verbatim
+    expect(out[4]).toBe(`r4 ${"x".repeat(3000)}`);
     const p = project(i);
-    expect(p.trace.spills?.map((s) => s.obsSeq)).toEqual([0, 1]);
+    expect(p.trace.spills?.map((s) => s.obsSeq)).toEqual([0, 1, 2, 3]);
     expect(p.trace.spills?.[0]).toMatchObject({ toolName: "web-search", path: ".rax/runs/run-1/obs/0.txt", bytes: 3003, chars: 3003, previewChars: 300 });
-    expect(p.trace.messages.filter((m) => m.projection === "masked")).toHaveLength(2);
+    expect(p.trace.messages.filter((m) => m.projection === "masked")).toHaveLength(4);
   });
 
   it("is idempotent across passes (same files, same inline text)", () => {
@@ -90,7 +90,7 @@ describe("observationMasking spillover", () => {
     const once = recordObservationSpillover(undefined, spills, 3);
     const twice = recordObservationSpillover(once, spills, 4);
     expect(twice).toBe(once);
-    expect(entriesOfKind(once, "observation-spillover")).toHaveLength(2);
+    expect(entriesOfKind(once, "observation-spillover")).toHaveLength(4);
     expect(entriesOfKind(once, "observation-spillover")[0]).toMatchObject({
       kind: "observation-spillover", obsSeq: 0, toolName: "web-search", path: ".rax/runs/r/obs/0.txt", bytes: 3003, chars: 3003, previewChars: 300,
     });
@@ -141,12 +141,12 @@ describe("observationMasking spillover", () => {
     expect(JSON.stringify(project(off).request)).toBe(JSON.stringify(project(plain).request));
   });
 
-  it("default config (no cadence, no spillover) projects as batched masking with stride 6 and keep 4", () => {
+  it("default config (no cadence, no spillover) projects as batched masking with stride 2 and keep 2", () => {
     const a = input(11, { enabled: true });
-    const b = input(11, { enabled: true, cadence: "batched", batchStride: 6, keepRecentToolResults: 4 });
+    const b = input(11, { enabled: true, cadence: "batched", batchStride: 2, keepRecentToolResults: 2 });
     expect(JSON.stringify(project(a))).toBe(JSON.stringify(project(b)));
     expect(project(a).trace.spills).toBeUndefined();
-    expect(project(a).trace.stages.find((s) => s.name === "observationMasking")?.note).toBe("6 masked");
+    expect(project(a).trace.stages.find((s) => s.name === "observationMasking")?.note).toBe("8 masked");
   });
 });
 
@@ -172,13 +172,13 @@ describe("observationMasking batched cadence", () => {
   it("immediate cadence grows the masked set every pass", () => {
     const base = tmp();
     const count = (n: number) => texts(input(n, IMMEDIATE_SPILL, { runId: "r", baseDir: base })).filter((t) => t.includes("restore:")).length;
-    expect([count(5), count(6), count(7)]).toEqual([1, 2, 3]);
+    expect([count(3), count(4), count(5)]).toEqual([1, 2, 3]);
   });
 
   it("resolves defaults and clamps the stride to a whole number >= 1", () => {
     const h = (c?: ObservationMaskingConfig) => resolveHarnessConfig({ observationMasking: c }).observationMasking!;
-    expect(h(undefined)).toMatchObject({ enabled: true, cadence: "batched", batchStride: 6, keepRecentToolResults: 4, minCharsToMask: 400 });
-    expect(h({ enabled: true })).toMatchObject({ cadence: "batched", batchStride: 6 });
+    expect(h(undefined)).toMatchObject({ enabled: true, cadence: "batched", batchStride: 2, keepRecentToolResults: 2, minCharsToMask: 1500 });
+    expect(h({ enabled: true })).toMatchObject({ cadence: "batched", batchStride: 2 });
     expect(h({ enabled: true })).not.toHaveProperty("spillover");
     expect(h({ enabled: true, batchStride: 0 }).batchStride).toBe(1);
     expect(h({ enabled: true, batchStride: 2.9 }).batchStride).toBe(2);

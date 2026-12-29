@@ -20,6 +20,7 @@ import { mockToolServiceLayer } from "../../../src/testing/tool-service-mock.js"
 import { runKernel } from "../../../src/kernel/loop/runner.js";
 import { reactKernel } from "../../../src/kernel/loop/react-kernel.js";
 import { compileRunContract } from "../../../src/kernel/contract/run-contract.js";
+import { resolveHarnessConfig } from "../../../src/harness-config.js";
 
 const TASK = "Find and list all three episode names for season 1.";
 const TOOL = "web-search";
@@ -97,12 +98,15 @@ const INPUT = {
   task: TASK,
   availableToolSchemas: [TOOL_SCHEMA],
   allToolSchemas: [TOOL_SCHEMA],
-} as never;
+};
 
 async function driveRun() {
   const { layer, turns } = recordingLLM(SCENARIO as never);
   const state = await Effect.runPromise(
-    runKernel(reactKernel, INPUT, {
+    runKernel(
+      reactKernel,
+      { ...INPUT, harness: resolveHarnessConfig({ observationMasking: { enabled: false } }) } as never,
+      {
       maxIterations: 6,
       strategy: "react",
       kernelType: "react",

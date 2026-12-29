@@ -1,5 +1,8 @@
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  resolveRunSpillPath,
+  runSpillRelativePath,
+  writeRunSpillFile,
+} from "@reactive-agents/tools";
 import type { ObservationSpillTrace } from "./trace.js";
 
 /** Where a run's spilled observations go: `<baseDir>/.rax/runs/<runId>/obs/<seq>.txt`. */
@@ -69,24 +72,9 @@ export function headTailPreview(
   return { head: text.slice(0, h), tail: text.slice(t), elided: t - h };
 }
 
-const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
-
 /** Repo-relative path of one spilled observation. Undefined when the run id is not a safe path segment. */
 export function spillRelativePath(runId: string, obsSeq: number): string | undefined {
-  if (!SAFE_SEGMENT.test(runId) || runId === "." || runId === "..") return undefined;
-  return `.rax/runs/${runId}/obs/${obsSeq}.txt`;
-}
-
-/** Write `raw` once (mkdir -p; skip when a file of the same size is there). False on any I/O failure. */
-function writeSpillFile(absPath: string, raw: string, bytes: number): boolean {
-  try {
-    if (existsSync(absPath) && statSync(absPath).size === bytes) return true;
-    mkdirSync(join(absPath, ".."), { recursive: true });
-    writeFileSync(absPath, raw, "utf8");
-    return true;
-  } catch {
-    return false;
-  }
+  return runSpillRelativePath(runId, obsSeq);
 }
 
 /**
@@ -102,13 +90,17 @@ export function spillObservation(req: SpillRequest): SpillOutcome {
   const { head, tail, elided } = headTailPreview(raw, previewChars);
   const body = elided === 0 ? head : `${head}\n[... ${elided} chars elided ...]\n${tail}`;
 
-  const rel = target !== undefined ? spillRelativePath(target.runId, obsSeq) : undefined;
-  const written = target !== undefined && rel !== undefined && writeSpillFile(join(target.baseDir, rel), raw, bytes);
-  if (!written || rel === undefined) {
+  const rel = target !== undefined ? runSpillRelativePath(target.runId, obsSeq) : undefined;
+  const absPath = target !== undefined ? resolveRunSpillPath(target.runId, obsSeq, target.baseDir) : undefined;
+  const written =
+    target !== undefined && rel !== undefined && absPath !== undefined
+      ? writeRunSpillFile(target.runId, obsSeq, raw, { baseDir: target.baseDir, skipIfSameSize: true })
+      : undefined;
+  if (written === undefined) {
     return { content: `${header}\n${body}\n[not stored: ${chars} chars / ${bytes} bytes]` };
   }
   return {
-    content: `${header}\n${body}\nrestore: ${rel}; ${chars} chars / ${bytes} bytes`,
-    spill: { obsSeq, toolName, path: rel, bytes, chars, previewChars },
+    content: `${header}\n${body}\nrestore: ${written.relPath}; ${chars} chars / ${written.bytes} bytes`,
+    spill: { obsSeq, toolName, path: written.relPath, bytes: written.bytes, chars, previewChars },
   };
 }
