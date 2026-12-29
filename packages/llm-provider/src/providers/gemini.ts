@@ -562,6 +562,10 @@ export const GeminiProviderLive = Layer.effect(
                 // Thought signature of each raw call (same index), re-keyed to
                 // the normalized ids below.
                 const rawSignatures: (string | undefined)[] = [];
+                // Tool calls held until the stream proves it finished (a
+                // finishReason arrived). Emitting them as parts arrive would
+                // let a cut stream dispatch a half-delivered turn.
+                const heldToolCalls: { id: string; name: string; args: unknown }[] = [];
                 // gemini-2.5-flash sometimes leads visible text with a bare
                 // "thought" line (model text, not a thought part) — see
                 // gemini-thought-marker.ts. Single visible-text sink.
@@ -627,7 +631,7 @@ export const GeminiProviderLive = Layer.effect(
                           rawFunctionCalls.push(fc);
                           rawSignatures.push(part.thoughtSignature);
                         } else {
-                          emitToolCallComplete(emit, tcId, fc.name, fc.args);
+                          heldToolCalls.push({ id: tcId, name: fc.name, args: fc.args });
                         }
                       }
                     }
@@ -645,7 +649,7 @@ export const GeminiProviderLive = Layer.effect(
                           rawFunctionCalls.push(fc);
                           rawSignatures.push(undefined);
                         } else {
-                          emitToolCallComplete(emit, tcId, fc.name, fc.args);
+                          heldToolCalls.push({ id: tcId, name: fc.name, args: fc.args });
                         }
                       }
                     }
@@ -677,6 +681,24 @@ export const GeminiProviderLive = Layer.effect(
                 }
 
                 emitVisibleRaw(markerStripper.flush());
+
+                // A stream that closed without any finishReason was cut:
+                // its tool calls may be partial. Fail instead of dispatching.
+                if (!lastFinishReason && accumulatedToolCalls.length > 0) {
+                  emit.fail(
+                    new LLMError({
+                      message:
+                        "Gemini stream terminated without a finishReason after delivering tool calls; the turn is incomplete and its tool calls were not dispatched.",
+                      provider: "gemini",
+                      errorClass: "network",
+                      retryable: true,
+                    }),
+                  );
+                  return;
+                }
+                for (const held of heldToolCalls) {
+                  emitToolCallComplete(emit, held.id, held.name, held.args);
+                }
 
                 // Adapter-normalized end-of-stream tool-call synthesis. Build
                 // a synthetic Gemini response shape so the adapter sees the

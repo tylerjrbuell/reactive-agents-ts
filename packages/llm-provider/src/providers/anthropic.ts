@@ -433,7 +433,12 @@ export const AnthropicProviderLive = Layer.effect(
               }
             });
 
+            // Set once the stream has produced its terminal outcome (final
+            // message or error); the `end` listener below fails any stream
+            // that closed without either.
+            let settled = false;
             stream.on("finalMessage", (message: unknown) => {
+              settled = true;
               const msg = message as AnthropicRawResponse;
               const content = msg.content
                 .filter(
@@ -531,7 +536,24 @@ export const AnthropicProviderLive = Layer.effect(
               // shared normalizer (one-line cause, no stack/JSON leak) — the
               // complete() path already does; streams regressed to the raw
               // err.message shape provider-error.ts was built to kill.
+              settled = true;
               emit.fail(toEffectError(error, "anthropic", model));
+            });
+
+            // Connection closed with no message_stop (no final message, no
+            // error): fail explicitly so the consumer never waits forever.
+            stream.on("end", () => {
+              if (settled || signal.aborted) return;
+              settled = true;
+              emit.fail(
+                new LLMError({
+                  message:
+                    "Anthropic stream ended without a message_stop; the reply is incomplete.",
+                  provider: "anthropic",
+                  errorClass: "network",
+                  retryable: true,
+                }),
+              );
             });
 
             // Our own cancellation (stream interrupted, `signal` fired). The

@@ -334,6 +334,28 @@ describe("assess — requirements + deliverables", () => {
     expect(a.requirements.outstanding).not.toContain("tool:web-search");
   });
 
+  it("a sub-agent's satisfied/blocked requirement entry never credits the parent's requirement", () => {
+    const contract = toolContract();
+    const ledger = appendEntries(undefined, [
+      { kind: "requirement", iteration: 1, requirementId: "answer", status: "satisfied", pass: "sub-agent:researcher" },
+      { kind: "requirement", iteration: 1, requirementId: "tool:web-search", status: "blocked", pass: "sub-agent:researcher" },
+    ]);
+    const a = assess(contract, ledger, budget({ iteration: 1 }));
+    expect(a.requirements.satisfied).not.toContain("answer");
+    expect(a.requirements.outstanding).toContain("answer");
+    expect(a.requirements.blocked).not.toContain("tool:web-search");
+  });
+
+  it("a primary-pass answer still satisfies even when a sub-agent entry sits beside it", () => {
+    const ledger = appendEntries(undefined, [
+      { kind: "requirement", iteration: 1, requirementId: "answer", status: "blocked", pass: "sub-agent:researcher" },
+      { kind: "requirement", iteration: 2, requirementId: "answer", status: "satisfied" },
+    ]);
+    const a = assess(toolContract(), ledger, budget({ iteration: 2 }));
+    expect(a.requirements.satisfied).toContain("answer");
+    expect(a.requirements.blocked).not.toContain("answer");
+  });
+
   it("a FAILED call leaves its tool:<name> requirement outstanding; a later success satisfies it", () => {
     const contract = toolContract("file-write");
     const failed = appendEntries(undefined, [

@@ -510,11 +510,32 @@ export const LiteLLMProviderLive = Layer.effect(
 
                 while (true) {
                   const { done, value } = await reader.read();
-                  if (done) break;
 
-                  buffer += decoder.decode(value, { stream: true });
-                  const lines = buffer.split("\n");
-                  buffer = lines.pop() ?? "";
+                  let lines: string[];
+                  if (done) {
+                    // Body closed without [DONE]. A finish_reason means the
+                    // reply was whole (some proxies drop the sentinel):
+                    // complete through the [DONE] path. Without one the reply
+                    // was cut: fail instead of leaving the consumer waiting.
+                    if (!lastFinishReason) {
+                      emit.fail(
+                        new LLMError({
+                          message:
+                            "LiteLLM stream ended without [DONE] or a finish_reason; the reply is incomplete.",
+                          provider: "litellm",
+                          errorClass: "network",
+                          retryable: true,
+                        }),
+                      );
+                      return;
+                    }
+                    lines = [buffer, "data: [DONE]"];
+                    buffer = "";
+                  } else {
+                    buffer += decoder.decode(value, { stream: true });
+                    lines = buffer.split("\n");
+                    buffer = lines.pop() ?? "";
+                  }
 
                   for (const line of lines) {
                     const trimmed = line.trim();
@@ -561,7 +582,10 @@ export const LiteLLMProviderLive = Layer.effect(
 
                     try {
                       const chunk = JSON.parse(data) as {
-                        choices: Array<{
+                        // Mid-stream proxy/upstream failure arrives as an
+                        // `error` chunk with no `choices`.
+                        error?: { message?: string } | string;
+                        choices?: Array<{
                           delta: {
                             content?: string;
                             tool_calls?: Array<{
@@ -582,7 +606,22 @@ export const LiteLLMProviderLive = Layer.effect(
                         };
                       };
 
-                      const delta = chunk.choices[0]?.delta?.content;
+                      if (chunk.error) {
+                        const detail =
+                          typeof chunk.error === "string"
+                            ? chunk.error
+                            : (chunk.error.message ?? "unknown error");
+                        emit.fail(
+                          new LLMError({
+                            message: `LiteLLM stream error chunk: ${detail}`,
+                            provider: "litellm",
+                          }),
+                        );
+                        return;
+                      }
+
+                      const choice = chunk.choices?.[0];
+                      const delta = choice?.delta?.content;
                       if (delta) {
                         fullContent += delta;
                         emit.single({ type: "text_delta", text: delta });
@@ -592,19 +631,15 @@ export const LiteLLMProviderLive = Layer.effect(
                       // normalization is active we still accumulate (so we
                       // can synthesize at finish_reason) but the accumulator
                       // suppresses per-chunk emissions.
-                      streamToolCalls.accumulate(
-                        chunk.choices[0]?.delta?.tool_calls,
-                      );
+                      streamToolCalls.accumulate(choice?.delta?.tool_calls);
 
                       if (chunk.usage) {
                         finalUsage = chunk.usage;
                       }
 
-                      if (chunk.choices[0]?.finish_reason) {
-                        lastFinishReason = chunk.choices[0].finish_reason;
-                        streamToolCalls.synthesize(
-                          chunk.choices[0].finish_reason,
-                        );
+                      if (choice?.finish_reason) {
+                        lastFinishReason = choice.finish_reason;
+                        streamToolCalls.synthesize(choice.finish_reason);
                       }
                     } catch {
                       // Skip invalid JSON chunks

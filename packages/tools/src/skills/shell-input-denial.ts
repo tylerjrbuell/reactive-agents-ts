@@ -12,8 +12,9 @@
  */
 import { DEFAULT_ALLOWED_COMMANDS, OPT_IN_COMMANDS, optInCommandsNotGranted } from "./shell-command-catalog.js";
 import { isRedirectAmpersand, shellWords, splitCommandSegments, withoutNullRedirects } from "./shell-command-segments.js";
-import type { AllowedRoot } from "./path-policy.js";
+import { allowedRoots, type AllowedRoot } from "./path-policy.js";
 import { checkShellPaths } from "./shell-path-guard.js";
+import { checkShellSymlinks } from "./shell-symlink-guard.js";
 import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
@@ -814,6 +815,12 @@ export function checkShellInput(
   if (sandboxDir !== undefined) {
     const paths = checkShellPaths(command, withoutNullRedirects(command), sandboxDir, additionalRoots);
     if (!paths.ok) return refuse("unsafe-path", paths.error);
+    // The path guard is lexical; the read-only shell must also not follow symlinks out of the roots.
+    if (policy.readOnlyShell === true) {
+      const links = checkShellSymlinks(paths.command, sandboxDir, allowedRoots(sandboxDir, additionalRoots));
+      if (!links.ok) return refuse("unsafe-symlink", links.error);
+      return { denied: false, command: links.command };
+    }
     return { denied: false, command: paths.command };
   }
 
