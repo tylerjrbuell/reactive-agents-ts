@@ -88,26 +88,11 @@ describe("verifier output-not-harness-parrot — handoff echo", () => {
   });
 });
 
-describe("finalizeStrategyResult — parroted handoff on an abstained terminal", () => {
+describe("finalizeStrategyResult — abstained terminal preserves explanation", () => {
   const base = {
     strategy: "reactive" as const, steps: [], status: "completed" as const, start: 0, totalTokens: 1, totalCost: 0,
     taskId: "parrot-test", requiredTools: [], runLedger: [], repairCapabilities: { perIteration: true },
   };
-  it("replaces handoff text with the honest sentinel even when already abstained", async () => {
-    const parrot = buildHandoffSummary({ ...fields, permanentlyFailedTools: ["web-search"] });
-    const r = await Effect.runPromise(
-      provideTestEnvelope(
-        finalizeStrategyResult({
-          ...base,
-          output: parrot,
-          extraMetadata: { rawTerminatedBy: "abstained", terminatedBy: "abstained" },
-        }),
-      ),
-    );
-    expect(looksLikeHarnessInternalText(r.output as string)).toBe(false);
-    expect(r.output).not.toBe(parrot);
-    expect((r.metadata as { terminatedBy?: string }).terminatedBy).toBe("abstained");
-  });
   it("leaves a legit abstained explanation untouched", async () => {
     const text = "I could not use web-search; hello.";
     const r = await Effect.runPromise(

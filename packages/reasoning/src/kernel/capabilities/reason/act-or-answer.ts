@@ -93,9 +93,8 @@ import { transitionState, type KernelContext, type KernelState } from "../../sta
 import type { ReasoningStep } from "../../../types/index.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { guardDisabled, type ActOrAnswerMode, type ResolvedHarness } from "../../../harness-config.js";
-import { ACT_OR_ANSWER_STAND_DOWN, adaptiveStandDown } from "./act-or-answer-adaptive.js";
+import { ACT_OR_ANSWER_STAND_DOWN, adaptiveStandDown, declineSettlesOutstanding } from "./act-or-answer-adaptive.js";
 import type { ContextProfile } from "../../../context/context-profile.js";
-import { declineSettlesOutstanding } from "../../loop/honest-decline-exit.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { provedNativeCalling, resolveAssistantTurn, type AssistantTurnMeta } from "./assistant-turn.js";
@@ -570,8 +569,6 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
     if ((!mode && !unforced) || context.toolCallingDriver.mode !== "native-fc" || (called && !unforced)) {
       return first;
     }
-    // An honest decline after a required tool that only ever failed is no
-    // stall: forcing another call would bury it (honest-decline-exit.ts).
     const rawOutstanding = outstandingToolWork(state, input);
     const outstanding = declineSettlesOutstanding(state, input, rawOutstanding, called ? undefined : first.accumulatedContent)
       ? []

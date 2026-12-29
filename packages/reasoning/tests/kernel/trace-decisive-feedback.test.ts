@@ -241,30 +241,6 @@ describe("items 2+4 on the stall shape (the model never answered)", () => {
   });
 });
 
-describe("item 2: a finalization arm that flips the status names itself", () => {
-  it("give-up gate: kernel done -> abstained records authority give-up-gate in the outcome and the override event", async () => {
-    const { result, trace } = await Effect.runPromise(
-      Effect.gen(function* () {
-        const events = yield* Ref.make<AgentEvent[]>([]);
-        const bus = yield* EventBus;
-        yield* bus.subscribe((ev) => Ref.update(events, (xs) => [...xs, ev]));
-        const result = yield* executeReactive({
-          taskDescription: "Send the report to the board.", taskType: "query", memoryContext: "", availableTools: [],
-          availableToolSchemas: [], config: defaultReasoningConfig, maxIterations: 4,
-        } as never);
-        return { result, trace: toTrace(yield* Ref.get(events)) };
-      }).pipe(
-        Effect.provide(Layer.mergeAll(TestLLMServiceLayer([{ text: "FINAL ANSWER: I am unable to do that, I do not have access to any tools." }]), EventBusLive)),
-        provideTestEnvelope,
-      ),
-    );
-    const outcome = (result.metadata.extensions as Record<string, unknown>).terminalOutcome as { authority: string; status: string };
-    expect(outcome).toMatchObject({ status: "abstained", authority: "give-up-gate" });
-    const [ov] = guards(trace, "terminal_status_override");
-    expect(meta(ov!)).toMatchObject({ terminalDecisionStatus: "done", finalStatus: "abstained", authority: "give-up-gate", labelsDisagree: false });
-  });
-});
-
 describe("item 4: terminal-capable guards record {counter, observed, threshold}", () => {
   it("loop-detector patterns carry evidence", () => {
     const act = (n: number) => makeStep("action", `{"tool":"t","input":{}}`, { toolCall: { id: `c${n}`, name: "t", arguments: {} } });

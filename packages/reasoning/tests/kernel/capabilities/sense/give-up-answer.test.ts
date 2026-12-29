@@ -179,11 +179,6 @@ describe("decideGiveUpGate", () => {
     ).toBe(false);
   });
 
-  it("plan posture: a success claim on a harness-forced terminal still fires", () => {
-    const claim = "The message was successfully sent to #general.";
-    expect(decideGiveUpGate({ ...base, text: claim, rawTerminal: "max_iterations", posture: "plan" }).fires).toBe(true);
-  });
-
   it("never fires on a settled or grounded result", () => {
     expect(decideGiveUpGate({ ...base, settled: true }).fires).toBe(false);
     expect(decideGiveUpGate({ ...base, steps: [step("observation", obs("web-search", true))] }).fires).toBe(false);

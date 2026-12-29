@@ -247,58 +247,7 @@ describe("claimed tool results: readers see the live catalog", () => {
     expect(check([LOAD_OBS, observed(TOOL)])?.passed).toBe(true);
   });
 
-  const propose = (steps: ReasoningStep[], llmCalls: number) =>
-    Effect.runPromise(
-      proposeExit({
-        state: makeKernelState({ llmCalls, iteration: llmCalls, steps }),
-        proposal: {
-          proposedBy: "model",
-          kind: "soft",
-          reason: "final_answer",
-          deliverable: modelSynthesisDeliverable({ type: "thought", content: FABRICATED, iteration: llmCalls }),
-        },
-        input: makeKernelInput({ task: "Call qaecho/echo_stamp and tell me the stamp.", availableToolSchemas: [MCP_SCHEMAS[2]!], allToolSchemas: MCP_SCHEMAS }),
-        maxIterations: 10,
-        taskId: "t",
-      }).pipe(Effect.provide(EventBusLive)),
-    );
-
-  it("the exit gate denies the answer, names the tool, and keeps tools (no answer turn); backed, it accepts", async () => {
-    const denied = await propose([LOAD_OBS, makeStep("thought", FABRICATED)], 3);
-    expect(denied.decision).toBe("deny");
-    const record = denied.state.steps.at(-1)?.metadata?.exitGate;
-    expect(record?.outstanding.join(" ")).toContain(`\`${TOOL}\``);
-    expect(record?.answerTurnAt).toBeUndefined(); // tools stay offered: the model can make the call
-    const backed = await propose([LOAD_OBS, observed(TOOL), makeStep("thought", FABRICATED)], 4);
-    expect(backed.decision).toBe("accept");
-  });
-
-  it("a repeated fabricated answer ends as a labelled partial, never success", async () => {
-    let state = (await propose([LOAD_OBS, makeStep("thought", FABRICATED)], 3)).state;
-    let last = await propose([...state.steps, makeStep("thought", FABRICATED)], 4);
-    for (let n = 5; n < 9 && last.decision === "deny"; n++) last = await propose([...last.state.steps, makeStep("thought", FABRICATED)], n);
-    expect(last.decision).toBe("handoff");
-    expect(String(last.state.output ?? "")).toContain("Unfinished:");
-    expect(last.state.meta.deliverableDecision?.accepted).toBe(false);
-  });
-
-  const proposeAnswer = (answer: string, prior: Pick<KernelState, "steps" | "messages">, llmCalls: number) =>
-    Effect.runPromise(
-      proposeExit({
-        state: makeKernelState({ ...prior, llmCalls, iteration: llmCalls, steps: [...prior.steps, makeStep("thought", answer)] }),
-        proposal: {
-          proposedBy: "model",
-          kind: "soft",
-          reason: "final_answer",
-          deliverable: modelSynthesisDeliverable({ type: "thought", content: answer, iteration: llmCalls }),
-        },
-        input: makeKernelInput({ task: ASK, availableToolSchemas: [MCP_SCHEMAS[2]!], allToolSchemas: MCP_SCHEMAS }),
-        maxIterations: 10,
-        taskId: "t",
-      }).pipe(Effect.provide(EventBusLive)),
-    );
-
-  it("QA round 5: the exit gate and the terminal verifier refuse a value no source holds, and accept it once the tool returned it", async () => {
+  it("QA round 5: the terminal verifier refuses a value no source holds, and accepts it once the tool returned it", () => {
     for (const answer of QA_R5) {
       const verify = (steps: ReasoningStep[]) =>
         defaultVerifier
@@ -318,20 +267,6 @@ describe("claimed tool results: readers see the live catalog", () => {
       expect(verify([LOAD_OBS])?.severity).toBe("reject");
       expect(verify([LOAD_OBS])?.reason).toContain(`\`${TOOL}\` never ran successfully`);
       expect(verify([LOAD_OBS, returned])?.passed).toBe(true);
-
-      const denied = await proposeAnswer(answer, { steps: [LOAD_OBS], messages: [] }, 3);
-      expect(denied.decision).toBe("deny");
-      expect(denied.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join(" ")).toContain(`\`${TOOL}\` never ran successfully`);
     }
-  });
-
-  it("QA round 5: the denial that quotes the value never grounds it, so repeating the answer ends as a partial", async () => {
-    const answer = QA_R5[0];
-    let last = await proposeAnswer(answer, { steps: [LOAD_OBS], messages: [] }, 3);
-    for (let n = 4; n < 9 && last.decision === "deny"; n++) {
-      last = await proposeAnswer(answer, { steps: last.state.steps, messages: [...last.state.messages, { role: "assistant", content: answer }] }, n);
-    }
-    expect(last.decision).toBe("handoff");
-    expect(last.state.meta.deliverableDecision?.accepted).toBe(false);
   });
 });

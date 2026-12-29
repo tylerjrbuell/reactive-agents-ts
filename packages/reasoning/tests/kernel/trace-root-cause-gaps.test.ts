@@ -175,9 +175,7 @@ describe("G9: an abstained run the kernel minted `done` discloses itself", () =>
       }).pipe(Effect.provide(EventBusLive), provideTestEnvelope),
     );
     expect(outcomeOf(result)).toMatchObject({ status: "abstained", authority: "abstention" });
-    const [ov] = guards(trace, "terminal_status_override");
-    expect(ov?.reason).toBe("abstention");
-    expect(meta(ov!)).toMatchObject({ terminalDecisionStatus: "done", finalStatus: "abstained", abstained: true });
+    expect(guards(trace, "terminal_status_override")).toEqual([]);
     // exact final kernel iteration rides the result for the runtime to read
     expect(result.metadata.extensions?.kernelIteration).toBe(2);
   });

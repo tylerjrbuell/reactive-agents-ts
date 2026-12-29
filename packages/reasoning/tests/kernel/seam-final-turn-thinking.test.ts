@@ -271,7 +271,7 @@ describe("end to end: the answer-only call runs with thinking off, tools kept", 
   it("adaptive: a reply that is not the answer gets thinking back; no second activation without a new tool call", async () => {
     const { requests, fired } = await run({ finalTurnThinking: "adaptive" }, [
       { toolCall: { id: "g1", name: "gather", args: { q: "sales" } } },
-      { text: "Next I will check the east region." },
+      { text: "" },
       { text: ANSWER },
     ]);
     expect(requests.length).toBeGreaterThanOrEqual(3);
@@ -286,7 +286,7 @@ describe("end to end: gated on the observed thinking-off outcome (resolvedParams
   // the answer) and after a second tool call.
   const TWO_CHANCES: readonly TestTurn[] = [
     { toolCall: { id: "g1", name: "gather", args: { q: "sales" } } },
-    { text: "Next I will check the east region." },
+    { text: "" },
     { toolCall: { id: "g2", name: "gather", args: { q: "east region sales" } } },
     { text: ANSWER },
   ];

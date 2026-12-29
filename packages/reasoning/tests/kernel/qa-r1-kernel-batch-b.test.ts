@@ -4,7 +4,7 @@ import { defaultVerifier } from "../../src/kernel/capabilities/verify/verifier.j
 import { resolveToolSurface } from "../../src/kernel/capabilities/reason/tool-surface.js";
 import { resolveThinkToolSurface } from "../../src/kernel/capabilities/reason/resolve-think-surface.js";
 import { compileRunContract } from "../../src/kernel/contract/run-contract.js";
-import { openWork, blockingWork } from "../../src/kernel/loop/open-work.js";
+import { contractOutstanding } from "../../src/kernel/loop/exit-gate.js";
 import { applyNonFinalAnswerDeliverable } from "../../src/kernel/loop/runner-post-loop-deliverable.js";
 import { decideGiveUpGate } from "../../src/kernel/capabilities/sense/give-up-answer.js";
 import { initialKernelState, type KernelInput, type KernelState } from "../../src/kernel/state/kernel-state.js";
@@ -248,7 +248,7 @@ describe("QA Round 1 Batch B — kernel fixes", () => {
     const proseOnlyReply =
       "The bug is in math.ts: add(a, b) returns a - b instead of a + b. Changing it to a + b will make math.test.ts pass.";
 
-    it("reports advisory openWork when only file-read ran on a file-fix task", () => {
+    it("reports no explicit blocking contract items when only file-read ran on a file-fix task without declared requiredTools", () => {
       const readStep = makeObsStep("file-read", "export const add = (a: number, b: number) => a - b;", true);
       const state: KernelState = {
         ...initialKernelState({ taskId: "t-p1-7", strategy: "reactive", kernelType: "react", maxIterations: 8 }),
@@ -261,9 +261,7 @@ describe("QA Round 1 Batch B — kernel fixes", () => {
         allToolSchemas: [FILE_READ, FILE_EDIT, FILE_WRITE, SHELL_EXECUTE],
       };
 
-      const work = openWork(state, input, proseOnlyReply);
-      expect(work.length).toBeGreaterThan(0);
-      expect(blockingWork(work)).toEqual([]);
+      expect(contractOutstanding(state, input, proseOnlyReply)).toEqual([]);
     });
 
     it("rejects prose-only terminal answer in defaultVerifier when zero mutating tools were attempted on a file-fix task", () => {
@@ -297,7 +295,7 @@ describe("QA Round 1 Batch B — kernel fixes", () => {
         availableToolSchemas: [FILE_READ, FILE_EDIT, FILE_WRITE],
         allToolSchemas: [FILE_READ, FILE_EDIT, FILE_WRITE],
       };
-      expect(blockingWork(openWork(state, reviewInput, proseOnlyReply))).toEqual([]);
+      expect(contractOutstanding(state, reviewInput, proseOnlyReply)).toEqual([]);
       expect(
         defaultVerifier.verify({
           action: "final-answer",
@@ -317,7 +315,7 @@ describe("QA Round 1 Batch B — kernel fixes", () => {
         availableToolSchemas: [FILE_READ, FILE_EDIT, FILE_WRITE],
         allToolSchemas: [FILE_READ, FILE_EDIT, FILE_WRITE],
       };
-      expect(blockingWork(openWork(state, planInput, proseOnlyReply))).toEqual([]);
+      expect(contractOutstanding(state, planInput, proseOnlyReply)).toEqual([]);
       expect(
         defaultVerifier.verify({
           action: "final-answer",
@@ -347,7 +345,7 @@ describe("QA Round 1 Batch B — kernel fixes", () => {
         allToolSchemas: [FILE_READ, FILE_EDIT, FILE_WRITE],
       };
 
-      expect(blockingWork(openWork(state, input, "Fixed add() in math.ts."))).toEqual([]);
+      expect(contractOutstanding(state, input, "Fixed add() in math.ts.")).toEqual([]);
       expect(
         defaultVerifier.verify({
           action: "final-answer",

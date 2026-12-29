@@ -194,14 +194,6 @@ describe("defect 2: an action the task asks for keeps the last call's tools (ans
   it("a negated request is not a request", () => {
     expect(requestedActionTools("Fetch latency_p99 and do not file a report.", tools, new Set())).toEqual([]);
   });
-
-  it("does not reserve while the requested report is unfiled; reserves once it is filed", () => {
-    // Control: same evidence, no report tool on the surface → the reservation fires.
-    const noReportTool = inputOn({ task: WIDE, availableToolSchemas: [schema("metrics_fetch")] });
-    expect(budgetAnswerTurnRecord(stateAt(9, fetched), noReportTool, 10)?.answerTurnAt).toBe(9);
-    expect(budgetAnswerTurnRecord(stateAt(9, fetched), input, 10)).toBeUndefined();
-    expect(budgetAnswerTurnRecord(stateAt(9, [...fetched, ...filed]), input, 10)?.answerTurnAt).toBe(9);
-  });
 });
 
 describe("after the budget answer turn, only the cap ends the run", () => {

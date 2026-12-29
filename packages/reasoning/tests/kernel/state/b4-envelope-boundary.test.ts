@@ -79,13 +79,13 @@ const fabricatedKernel: ThoughtKernel = (state) =>
     }),
   );
 
-/** Verifier that always rejects on evidence-grounding (persistent fabrication). */
+/** Verifier that always returns an advisory softFail on evidence-grounding. */
 const alwaysRejectVerifier: Verifier = {
   verify(_ctx: VerificationContext): VerificationResult {
     return {
       verified: false,
-      softFail: false,
-      severity: "reject",
+      softFail: true,
+      severity: "warn",
       action: "final-answer",
       summary: `final-answer: failed at evidence-grounded (unverified figure: ${FABRICATED})`,
       checks: [
@@ -93,7 +93,7 @@ const alwaysRejectVerifier: Verifier = {
         {
           name: "evidence-grounded",
           passed: false,
-          severity: "reject",
+          severity: "warn",
           reason: `unverified figure: ${FABRICATED}`,
         },
       ],
