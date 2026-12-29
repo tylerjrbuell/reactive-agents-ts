@@ -3,6 +3,7 @@ import {
   HOME_FOLDER_TRUST_NOTICE,
   WORKSPACE_TRUST_TARGET,
   checkWorkspaceTrustApi,
+  copyTextToClipboard,
   grantWorkspaceTrustApi,
   isWorkspaceTrustGrantWire,
   partitionWorkspaceTrustGrants,
@@ -98,5 +99,51 @@ describe("Cortex UI workspace-trust helpers (Item 355)", () => {
     if (revoked.ok) expect(revoked.revoked).toBe(true);
 
     expect(calls.length).toBe(3);
+  });
+
+  it("passes projectMcpParseError through check and grant, and omits it when absent", async () => {
+    const hint = ".rax/mcp.json: Unexpected token";
+    const statusBody = (extra: object) => ({
+      canonicalPath: "/w",
+      isHomeDirectory: false,
+      trusted: false,
+      persistence: "untrusted",
+      hasProjectMcp: true,
+      projectMcpServers: [],
+      ...extra,
+    });
+    const withHint = (async (_u: string | URL | Request, init?: RequestInit) =>
+      new Response(
+        JSON.stringify(
+          (init?.method ?? "GET") === "POST"
+            ? { grant: makeGrant(), status: statusBody({ projectMcpParseError: hint }) }
+            : statusBody({ projectMcpParseError: hint }),
+        ),
+        { status: 200 },
+      )) as typeof fetch;
+    const without = (async (_u: string | URL | Request) =>
+      new Response(JSON.stringify(statusBody({})), { status: 200 })) as typeof fetch;
+
+    const c = await checkWorkspaceTrustApi("/w", undefined, withHint);
+    expect(c.ok && c.status.projectMcpParseError).toBe(hint);
+    const g = await grantWorkspaceTrustApi("/w", {}, withHint);
+    expect(g.ok && g.status.projectMcpParseError).toBe(hint);
+    const n = await checkWorkspaceTrustApi("/w", undefined, without);
+    expect(n.ok && "projectMcpParseError" in n.status).toBe(false);
+  });
+
+  it("copyTextToClipboard writes the exact text and reports success or failure", async () => {
+    const written: string[] = [];
+    const ok = await copyTextToClipboard("exact text", { writeText: async (t: string) => void written.push(t) });
+    expect(ok).toBe(true);
+    expect(written).toEqual(["exact text"]);
+    expect(
+      await copyTextToClipboard("x", {
+        writeText: async () => {
+          throw new Error("denied");
+        },
+      }),
+    ).toBe(false);
+    expect(await copyTextToClipboard("x", undefined)).toBe(false);
   });
 });

@@ -159,6 +159,7 @@ const WorkspaceTrustStatusWireSchema = Schema.Struct({
   grant: Schema.optional(TrustGrantWireSchema),
   hasProjectMcp: Schema.Boolean,
   projectMcpServers: Schema.Array(ProjectMcpServerSchema),
+  projectMcpParseError: Schema.optional(Schema.String),
 });
 
 const WorkspaceTrustGrantInputSchema = Schema.Struct({
@@ -195,10 +196,24 @@ const WorkspaceTrustRevokeOutputSchema = Schema.Struct({
   revokedIds: Schema.Array(Schema.String),
 });
 
-/** Inspect `<canonicalPath>/.rax/mcp.json` for project-local stdio servers. */
+const MCP_PARSE_ERROR_PREFIX = ".rax/mcp.json: ";
+const MCP_PARSE_ERROR_MAX = 200;
+
+/** One-line, capped parse hint: engine message only (no stack, no file contents beyond it). */
+function mcpParseHint(detail: string): string {
+  const oneLine = detail.replace(/\s+/g, " ").trim();
+  const capped = oneLine.length > MCP_PARSE_ERROR_MAX ? `${oneLine.slice(0, MCP_PARSE_ERROR_MAX - 1)}…` : oneLine;
+  return `${MCP_PARSE_ERROR_PREFIX}${capped}`;
+}
+
+/**
+ * Inspect `<canonicalPath>/.rax/mcp.json` for project-local stdio servers.
+ * `parseError` is set only when the file exists but is not a parseable JSON object.
+ */
 export function inspectProjectMcpConfig(canonicalPath: string): {
   readonly hasProjectMcp: boolean;
   readonly projectMcpServers: readonly { readonly name: string; readonly command: string; readonly args: readonly string[] }[];
+  readonly parseError?: string;
 } {
   if (!canonicalPath) return { hasProjectMcp: false, projectMcpServers: [] };
   const mcpPath = join(canonicalPath, ".rax", "mcp.json");
@@ -206,7 +221,11 @@ export function inspectProjectMcpConfig(canonicalPath: string): {
   try {
     const parsed = JSON.parse(readFileSync(mcpPath, "utf8")) as unknown;
     if (!parsed || typeof parsed !== "object") {
-      return { hasProjectMcp: true, projectMcpServers: [] };
+      return {
+        hasProjectMcp: true,
+        projectMcpServers: [],
+        parseError: mcpParseHint("expected a JSON object"),
+      };
     }
     const obj = parsed as {
       servers?: ReadonlyArray<{ name?: unknown; command?: unknown; args?: unknown }>;
@@ -245,8 +264,14 @@ export function inspectProjectMcpConfig(canonicalPath: string): {
     }
 
     return { hasProjectMcp: true, projectMcpServers: localServers };
-  } catch {
-    return { hasProjectMcp: true, projectMcpServers: [] };
+  } catch (e) {
+    return {
+      hasProjectMcp: true,
+      projectMcpServers: [],
+      parseError: mcpParseHint(
+        typeof e === "object" && e !== null && "message" in e ? String(e.message) : String(e),
+      ),
+    };
   }
 }
 
@@ -534,6 +559,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
             command: s.command,
             args: [...s.args],
           })),
+          ...(mcp.parseError !== undefined ? { projectMcpParseError: mcp.parseError } : {}),
         };
       }),
   }),
@@ -579,6 +605,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
               command: s.command,
               args: [...s.args],
             })),
+            ...(mcp.parseError !== undefined ? { projectMcpParseError: mcp.parseError } : {}),
           },
         };
       }),

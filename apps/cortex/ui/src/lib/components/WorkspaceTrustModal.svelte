@@ -11,11 +11,13 @@
    * (`No, keep read-only`).
    */
   import { portal } from "$lib/actions/portal.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import {
     HOME_FOLDER_TRUST_NOTICE,
+    copyTextToClipboard,
     type WorkspaceTrustCheckWire,
   } from "$lib/workspace-trust.js";
 
@@ -35,6 +37,22 @@
   const { status, busy = false, error = null, onAccept, onDecline }: Props = $props();
   const body = typeof document === "undefined" ? undefined : document.body;
   const homeNotice = $derived(status.notice ?? (status.isHomeDirectory ? HOME_FOLDER_TRUST_NOTICE : undefined));
+
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function copyParseError() {
+    const text = status.projectMcpParseError;
+    if (!text) return;
+    const ok = await copyTextToClipboard(
+      text,
+      typeof navigator === "undefined" ? undefined : navigator.clipboard,
+    );
+    if (!ok) return;
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 1500);
+  }
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === "Escape") {
@@ -106,6 +124,20 @@
             <Badge tone="warn">Detected</Badge>
           {/if}
         </div>
+        {#if status.projectMcpParseError}
+          <div class="wt-mcp-parse" data-testid="workspace-trust-mcp-parse-error">
+            <span class="wt-mcp-parse-text" use:tooltip={status.projectMcpParseError}>{status.projectMcpParseError}</span>
+            <button
+              type="button"
+              class="wt-mcp-copy"
+              aria-label="Copy .rax/mcp.json parse error"
+              data-testid="workspace-trust-mcp-parse-error-copy"
+              onclick={copyParseError}
+            >
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+        {/if}
         {#if status.projectMcpServers.length > 0}
           <ul class="wt-mcp-list">
             {#each status.projectMcpServers as srv (srv.name)}
@@ -309,6 +341,39 @@
     font-size: var(--cortex-t-xs, 12px);
     line-height: 1.45;
     color: var(--cortex-text-2);
+  }
+  .wt-mcp-parse {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 4px 4px 8px;
+    border-radius: var(--cortex-r-ctl, 8px);
+    border: 1px solid color-mix(in srgb, var(--cortex-bad) 38%, transparent);
+    background: var(--cortex-surface-1);
+  }
+  .wt-mcp-parse-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: var(--cortex-font-data);
+    font-size: 11px;
+    color: var(--cortex-bad);
+  }
+  .wt-mcp-copy {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: var(--cortex-r-ctl, 8px);
+    border: 1px solid var(--cortex-line);
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-2);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .wt-mcp-copy:hover {
+    color: var(--cortex-text);
   }
   .wt-error {
     margin: 0;
