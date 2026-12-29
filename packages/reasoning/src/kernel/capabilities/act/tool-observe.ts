@@ -36,7 +36,7 @@ import { getRunSlot, recoveredToolEffectsSlot, runControllerSlot } from "@reacti
 import { LLMService } from "@reactive-agents/llm-provider";
 import { executeNativeToolCall, extractObservationFacts, truncateForStatusLine } from "./tool-execution.js";
 import { preflightGatedCall, resolveBlockApproval, type BlockApprovalOutcome } from "./approval-gate.js";
-import { dynamicAllowedFromLoadedMcp } from "./allowed-tools-match.js";
+import { expandAllowedWithConnectedMcp } from "./live-tool-catalog.js";
 import { resolveBatchBlockApprovals } from "./batch-approval.js";
 import { makeStep } from "../sense/step-utils.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
@@ -275,10 +275,9 @@ export interface ToolPolicy {
 export function toolPolicyFromInput(
   input: Pick<KernelInput, "posture" | "allowedTools">,
   _state?: Pick<KernelState, "iteration" | "meta">,
-  steps: readonly ReasoningStep[] = [],
-  _pending: readonly { readonly name: string }[] = [],
+  connectedMcpPatterns?: ReadonlySet<string>,
 ): Pick<ToolPolicy, "allowedTools" | "posture"> {
-  const effectiveAllowed = dynamicAllowedFromLoadedMcp(input.allowedTools, steps);
+  const effectiveAllowed = expandAllowedWithConnectedMcp(input.allowedTools, connectedMcpPatterns);
   return {
     ...(effectiveAllowed !== undefined ? { allowedTools: effectiveAllowed } : {}),
     ...(input.posture === "plan" ? { posture: input.posture } : {}),

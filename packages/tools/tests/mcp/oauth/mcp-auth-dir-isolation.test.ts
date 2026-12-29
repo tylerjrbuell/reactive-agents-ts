@@ -20,16 +20,40 @@ import {
 } from "../../../src/mcp/auth/token-store.js";
 
 const dirs: string[] = [];
-const savedEnv = process.env[MCP_AUTH_DIR_ENV];
+const savedAuthDirEnv = process.env[MCP_AUTH_DIR_ENV];
+const savedHomeDirEnv = process.env.REACTIVE_AGENTS_HOME;
 afterEach(async () => {
-  if (savedEnv === undefined) delete process.env[MCP_AUTH_DIR_ENV];
-  else process.env[MCP_AUTH_DIR_ENV] = savedEnv;
+  if (savedAuthDirEnv === undefined) delete process.env[MCP_AUTH_DIR_ENV];
+  else process.env[MCP_AUTH_DIR_ENV] = savedAuthDirEnv;
+  if (savedHomeDirEnv === undefined) delete process.env.REACTIVE_AGENTS_HOME;
+  else process.env.REACTIVE_AGENTS_HOME = savedHomeDirEnv;
   while (dirs.length > 0) await rm(dirs.pop()!, { recursive: true, force: true });
 });
 
 describe("resolveMcpAuthDir", () => {
-  it("uses REACTIVE_AGENTS_MCP_AUTH_DIR when set", () => {
-    expect(resolveMcpAuthDir({ [MCP_AUTH_DIR_ENV]: "/somewhere/else" })).toBe("/somewhere/else");
+  it("uses REACTIVE_AGENTS_MCP_AUTH_DIR when set (taking precedence over REACTIVE_AGENTS_HOME and HOME)", () => {
+    expect(
+      resolveMcpAuthDir({
+        [MCP_AUTH_DIR_ENV]: "/somewhere/else",
+        REACTIVE_AGENTS_HOME: "/custom/ra-home",
+        HOME: "/custom/home",
+      }),
+    ).toBe("/somewhere/else");
+  });
+
+  it("uses REACTIVE_AGENTS_HOME/mcp-auth when REACTIVE_AGENTS_MCP_AUTH_DIR is unset or blank", () => {
+    expect(resolveMcpAuthDir({ REACTIVE_AGENTS_HOME: "/custom/ra-home" })).toBe(
+      join("/custom/ra-home", "mcp-auth"),
+    );
+    expect(
+      resolveMcpAuthDir({ [MCP_AUTH_DIR_ENV]: "   ", REACTIVE_AGENTS_HOME: "/custom/ra-home" }),
+    ).toBe(join("/custom/ra-home", "mcp-auth"));
+  });
+
+  it("uses HOME/.reactive-agents/mcp-auth at call time when REACTIVE_AGENTS_HOME is unset", () => {
+    expect(resolveMcpAuthDir({ HOME: "/custom/home" })).toBe(
+      join("/custom/home", ".reactive-agents", "mcp-auth"),
+    );
   });
 
   it("falls back to DEFAULT_MCP_AUTH_DIR when unset or empty", () => {
@@ -53,6 +77,24 @@ describe("createFileTokenStore() with no dir", () => {
     });
 
     expect((await readdir(dir)).filter((f) => f.endsWith(".json"))).toHaveLength(1);
+  });
+
+  it("writes under REACTIVE_AGENTS_HOME/mcp-auth at call time when REACTIVE_AGENTS_MCP_AUTH_DIR is unset", async () => {
+    const raHome = await mkdtemp(join(tmpdir(), "rax-mcp-auth-ra-home-"));
+    dirs.push(raHome);
+    delete process.env[MCP_AUTH_DIR_ENV];
+    process.env.REACTIVE_AGENTS_HOME = raHome;
+
+    const store = createFileTokenStore();
+    const url = "http://127.0.0.1:2/mcp";
+    await store.set(canonicalResourceKey(url), {
+      tokens: { access_token: "ra-home-token", token_type: "Bearer" },
+      resourceUrl: url,
+      savedAt: Date.now(),
+    });
+
+    const expectedDir = join(raHome, "mcp-auth");
+    expect((await readdir(expectedDir)).filter((f) => f.endsWith(".json"))).toHaveLength(1);
   });
 });
 

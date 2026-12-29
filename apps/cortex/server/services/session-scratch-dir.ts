@@ -349,6 +349,30 @@ export function hasExplicitWorkspaceOrCwd(
   return workspace !== "" || cwd !== "";
 }
 
+/**
+ * Resolve the effective workspace root for a chat session config:
+ * explicit `workspace` -> explicit `terminalShellOptions.cwd` -> per-session scratch directory
+ * (`resolveSessionScratchDir(resolveScratchBaseDir(opts?.scratchBaseDir, opts?.env), sessionId)`).
+ *
+ * Never mutates `agentConfig` and never creates directories on disk.
+ */
+export function resolveEffectiveSessionWorkspace(
+  agentConfig: Readonly<Record<string, unknown>> | undefined,
+  sessionId: string,
+  opts?: { readonly scratchBaseDir?: string | undefined; readonly env?: NodeJS.ProcessEnv | undefined },
+): string | undefined {
+  const workspace = typeof agentConfig?.workspace === "string" ? agentConfig.workspace.trim() : "";
+  if (workspace !== "") return workspace;
+  const shellOpts = agentConfig?.terminalShellOptions as { cwd?: unknown } | undefined;
+  const cwd = typeof shellOpts?.cwd === "string" ? shellOpts.cwd.trim() : "";
+  if (cwd !== "") return cwd;
+  const scratch = resolveSessionScratchDir(
+    resolveScratchBaseDir(opts?.scratchBaseDir, opts?.env),
+    sessionId,
+  );
+  return scratch.ok ? scratch.dir : undefined;
+}
+
 /** True when the build params enable any tool layer that could execute file, code, or shell operations. */
 export function buildHasTools(params: BuildCortexAgentParams): boolean {
   return (

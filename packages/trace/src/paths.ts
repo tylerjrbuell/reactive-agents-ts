@@ -1,23 +1,39 @@
 // packages/trace/src/paths.ts
-import { homedir, tmpdir } from "node:os"
+import { resolveReactiveAgentsHome } from "@reactive-agents/core"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-/** Canonical default trace directory: `~/.reactive-agents/traces`. */
-export function defaultTraceDir(): string {
-  return join(homedir(), ".reactive-agents", "traces")
+function nonEmptyTrimmed(value: string | undefined): string | undefined {
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+/**
+ * Canonical default trace directory: `<resolveReactiveAgentsHome(env)>/traces`.
+ *
+ * Delegates to `resolveReactiveAgentsHome(env)` at call time so runtime
+ * overrides (`REACTIVE_AGENTS_HOME`, `HOME`, `USERPROFILE`) are always honored.
+ */
+export function defaultTraceDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(resolveReactiveAgentsHome(env), "traces")
 }
 
 /**
  * Single canonical trace-directory resolver.
  *
- * `REACTIVE_AGENTS_TRACE_DIR` (when non-empty) wins; otherwise the home-dir
- * default. The test preload (`scripts/test-preload.ts`) points the env var at
- * a per-process temp dir so unit tests never write into the real corpus.
+ * Resolution order:
+ * 1. `REACTIVE_AGENTS_TRACE_DIR` (trimmed, when non-empty)
+ * 2. `join(REACTIVE_AGENTS_HOME, "traces")` (trimmed, when non-empty)
+ * 3. `testTraceDir()` under `NODE_ENV=test`
+ * 4. `defaultTraceDir(env)` (`HOME` → `USERPROFILE` → `os.homedir()` via `resolveReactiveAgentsHome`)
  */
 export function resolveTraceDir(env: NodeJS.ProcessEnv = process.env): string {
-  const o = env.REACTIVE_AGENTS_TRACE_DIR
-  if (o && o.length > 0) return o
-  return underTestRunner(env) ? testTraceDir() : defaultTraceDir()
+  const explicitTraceDir = nonEmptyTrimmed(env.REACTIVE_AGENTS_TRACE_DIR)
+  if (explicitTraceDir !== undefined) return explicitTraceDir
+  const explicitHome = nonEmptyTrimmed(env.REACTIVE_AGENTS_HOME)
+  if (explicitHome !== undefined) return join(resolveReactiveAgentsHome(env), "traces")
+  return underTestRunner(env) ? testTraceDir() : defaultTraceDir(env)
 }
 
 /** True under `bun test` / vitest-style runners (NODE_ENV=test). */
@@ -39,9 +55,17 @@ export function testTraceDir(): string {
 /**
  * Boundary redirect applied by the recorder: a caller that hard-codes the
  * default home dir (e.g. `.withTracing()` with no dir) still honors the env
- * override (and, under a test runner, a per-process temp dir). Explicit non-default dirs are never redirected.
+ * override (and, under a test runner, a per-process temp dir). Explicit
+ * non-default dirs are never redirected.
  */
 export function effectiveTraceDir(dir: string, env: NodeJS.ProcessEnv = process.env): string {
-  if (dir !== defaultTraceDir()) return dir
-  return resolveTraceDir(env)
+  const unoverriddenEnv: NodeJS.ProcessEnv = { ...env, REACTIVE_AGENTS_HOME: undefined }
+  if (
+    dir === defaultTraceDir(env) ||
+    dir === defaultTraceDir(unoverriddenEnv) ||
+    dir === defaultTraceDir({})
+  ) {
+    return resolveTraceDir(env)
+  }
+  return dir
 }

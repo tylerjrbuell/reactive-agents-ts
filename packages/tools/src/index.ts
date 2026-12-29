@@ -151,6 +151,7 @@ export {
   makeFileApprovalStore,
   buildApprovalKey,
   DEFAULT_MCP_APPROVALS_PATH,
+  resolveMcpApprovalsPath,
   approveMcpImage,
   isMcpImageApproved,
   DockerHubHttp,

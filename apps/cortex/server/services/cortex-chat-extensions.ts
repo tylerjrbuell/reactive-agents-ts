@@ -255,7 +255,6 @@ export function composeChatControlExtensions(params: {
               state: lazyMcp.state,
               configuredServerIds: configuredMcpIds,
               liveStatus: lazyMcp.liveStatus,
-              extraConnectedNames: baseOps.getConnectedMcpServerNames?.(),
             }),
         }
       : baseOps;

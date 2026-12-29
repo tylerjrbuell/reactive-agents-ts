@@ -914,9 +914,9 @@ export type ToolServiceInstance = {
   }, unknown>;
   readonly listTools: (filter?: {
     category?: string;
-    source?: string;
-    riskLevel?: string;
+    source?: string; riskLevel?: string;
   }) => Effect.Effect<readonly { readonly name: string }[], never>;
+  readonly listMCPServers?: () => Effect.Effect<readonly { readonly name: string; readonly status?: string; readonly tools?: readonly string[] }[], never>;
 };
 
 /** Minimal EventBus surface used by kernel hooks (publish only) */

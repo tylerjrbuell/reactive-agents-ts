@@ -10,24 +10,29 @@ import { refreshLiveCatalog } from "../../src/kernel/loop/live-catalog-seam.js";
 import type { LiveToolSource } from "../../src/kernel/capabilities/act/live-tool-catalog.js";
 import type { KernelContext, KernelInput } from "../../src/kernel/state/kernel-state.js";
 import { makeKernelInput } from "../../src/testing/kernel-fixtures.js";
-import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
-import type { ReasoningStep } from "../../src/types/index.js";
 
 const BASE = [{ name: "file-read", description: "read", parameters: [] }];
 const MCP = { name: "qaecho/echo_stamp", description: "stamp", parameters: [] };
 
 type Listing = ReadonlyArray<{ name: string; description?: string }>;
-const cfgWith = (listTools: (() => Effect.Effect<Listing, never>) | undefined) => ({
-  services: { toolService: listTools === undefined ? Option.none<LiveToolSource>() : Option.some<LiveToolSource>({ listTools }) },
+type ServerListing = ReadonlyArray<{ name: string; status?: string }>;
+const cfgWith = (
+  listTools: (() => Effect.Effect<Listing, never>) | undefined,
+  listMCPServers?: () => Effect.Effect<ServerListing, never>,
+) => ({
+  services: {
+    toolService:
+      listTools === undefined
+        ? Option.none<LiveToolSource>()
+        : Option.some<LiveToolSource>({ listTools, ...(listMCPServers ? { listMCPServers } : {}) }),
+  },
 });
 
-const LOADED_QAECHO: readonly ReasoningStep[] = [
-  makeStep("observation", JSON.stringify({ loaded: true, name: "qaecho", sampleTools: ["qaecho/echo_stamp"] }), {
-    observationResult: { success: true, toolName: "load_mcp_server", displayText: "", category: "data", resultKind: "data", preserveOnCompaction: false },
-  }),
-];
-const scopeOf = (input: KernelInput, steps: readonly ReasoningStep[] = LOADED_QAECHO) => ({
-  state: { steps },
+const scopeOf = (
+  input: KernelInput,
+  toolsUsed: ReadonlySet<string> = new Set(["load_mcp_server"]),
+) => ({
+  state: { toolsUsed },
   currentInput: input,
   currentContext: { input } as KernelContext,
 });
@@ -38,7 +43,13 @@ const run = (t: Scope, cfg: ReturnType<typeof cfgWith>) => Effect.runPromise(ref
 describe("refreshLiveCatalog", () => {
   it("happy: a hydrated MCP tool is appended to both input copies", async () => {
     const t = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
-    await run(t, cfgWith(() => Effect.succeed([MCP])));
+    await run(
+      t,
+      cfgWith(
+        () => Effect.succeed([MCP]),
+        () => Effect.succeed([{ name: "qaecho", status: "connected" }]),
+      ),
+    );
     const names = (t.currentInput.allToolSchemas ?? []).map((s) => s.name);
     expect(names).toEqual(["file-read", "qaecho/echo_stamp"]);
     expect(t.currentContext.input.allToolSchemas).toBe(t.currentInput.allToolSchemas);
@@ -79,9 +90,56 @@ describe("refreshLiveCatalog", () => {
     expect(schemas[0]!.description).toBe("read");
   });
 
-  it("boundary: a live MCP tool of a server this run did not load stays out of the catalog", async () => {
-    const t = scopeOf(makeKernelInput({ allToolSchemas: BASE }), []);
-    await run(t, cfgWith(() => Effect.succeed([MCP])));
+  it("boundary: live proxy MCP tools join when listMCPServers is empty, while disconnected/errored servers stay out", async () => {
+    const tProxy = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
+    await run(
+      tProxy,
+      cfgWith(
+        () => Effect.succeed([MCP]),
+        () => Effect.succeed([]),
+      ),
+    );
+    expect((tProxy.currentInput.allToolSchemas ?? []).map((s) => s.name)).toEqual([
+      "file-read",
+      "qaecho/echo_stamp",
+    ]);
+
+    const tDisconnected = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
+    await run(
+      tDisconnected,
+      cfgWith(
+        () => Effect.succeed([MCP]),
+        () => Effect.succeed([{ name: "qaecho", status: "disconnected" }]),
+      ),
+    );
+    expect(tDisconnected.currentInput.allToolSchemas).toBe(BASE);
+
+    const tErrored = scopeOf(makeKernelInput({ allToolSchemas: BASE }));
+    await run(
+      tErrored,
+      cfgWith(
+        () => Effect.succeed([MCP]),
+        () => Effect.succeed([{ name: "qaecho", status: "error" }]),
+      ),
+    );
+    expect(tErrored.currentInput.allToolSchemas).toBe(BASE);
+  });
+
+  it("regression: no-op when load_mcp_server is not in toolsUsed", async () => {
+    const input = makeKernelInput({ allToolSchemas: BASE });
+    const t = scopeOf(input, new Set(["file-read"]));
+    const context = t.currentContext;
+    let asked = false;
+    await run(
+      t,
+      cfgWith(
+        () => Effect.sync(() => ((asked = true), [MCP])),
+        () => Effect.succeed([{ name: "qaecho", status: "connected" }]),
+      ),
+    );
+    expect(t.currentInput).toBe(input);
+    expect(t.currentContext).toBe(context);
     expect(t.currentInput.allToolSchemas).toBe(BASE);
+    expect(asked).toBe(false);
   });
 });

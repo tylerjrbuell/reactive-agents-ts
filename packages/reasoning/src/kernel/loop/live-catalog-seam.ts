@@ -17,14 +17,16 @@
  */
 import { Effect, Option } from "effect";
 import { matchesAllowedTool } from "@reactive-agents/tools";
-import { loadedMcpPatterns } from "../capabilities/act/allowed-tools-match.js";
-import type { ReasoningStep } from "../../types/index.js";
-import { liveToolCatalog, type LiveToolSource } from "../capabilities/act/live-tool-catalog.js";
+import {
+  connectedMcpServerPatterns,
+  liveToolCatalog,
+  type LiveToolSource,
+} from "../capabilities/act/live-tool-catalog.js";
 import type { KernelContext, KernelInput } from "../state/kernel-state.js";
 
-/** What the seam reads and rewrites: the pass scope's two input copies. */
+/** What the seam reads and rewrites: the pass scope's state and two input copies. */
 interface CatalogScope {
-  readonly state: { readonly steps: readonly ReasoningStep[] };
+  readonly state: { readonly toolsUsed: ReadonlySet<string> };
   currentInput: KernelInput;
   currentContext: KernelContext;
 }
@@ -37,9 +39,11 @@ export const refreshLiveCatalog = (
   Effect.gen(function* () {
     const base = t.currentInput.allToolSchemas;
     if (base === undefined) return;
-    const live = yield* liveToolCatalog(base, Option.getOrUndefined(cfg.services.toolService));
+    if (!t.state.toolsUsed.has("load_mcp_server")) return;
+    const toolService = Option.getOrUndefined(cfg.services.toolService);
+    const live = yield* liveToolCatalog(base, toolService);
     const known = new Set(base.map((s) => s.name));
-    const loaded = [...loadedMcpPatterns(t.state.steps)];
+    const loaded = [...(yield* connectedMcpServerPatterns(toolService))];
     const added = live.filter((s) => !known.has(s.name) && matchesAllowedTool(s.name, loaded));
     if (added.length === 0) return;
     const allToolSchemas = [...base, ...added];

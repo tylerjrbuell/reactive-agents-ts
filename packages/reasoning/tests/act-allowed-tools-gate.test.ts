@@ -1,6 +1,11 @@
 import { describe, it, expect } from "bun:test";
+import { Effect } from "effect";
 import { evaluateToolPolicy, toolPolicyFromInput } from "../src/kernel/capabilities/act/tool-observe.js";
-import type { ReasoningStep, StepId } from "../src/types/step.js";
+import {
+  connectedMcpServerPatterns,
+  expandAllowedWithConnectedMcp,
+  type LiveToolSource,
+} from "../src/kernel/capabilities/act/live-tool-catalog.js";
 
 function isToolBlocked(
   toolName: string,
@@ -33,16 +38,8 @@ describe("act allowedTools gate", () => {
   });
 });
 
-// Item 289 / B6: <server>/* prefix globs and dynamically loaded load_mcp_server tools.
-describe("evaluateToolPolicy & toolPolicyFromInput — lazy MCP + prefix globs (Item 289 / B6)", () => {
-  const step = (type: ReasoningStep["type"], content = "", metadata?: ReasoningStep["metadata"]): ReasoningStep => ({
-    id: `s-${Math.random()}` as StepId,
-    type,
-    content,
-    timestamp: new Date(),
-    ...(metadata ? { metadata } : {}),
-  });
-
+// Canonical ToolService MCP state admission + <server>/* prefix globs.
+describe("evaluateToolPolicy & toolPolicyFromInput — canonical ToolService MCP admission", () => {
   it("matches <server>/* prefix while blocking other servers", () => {
     expect(evaluateToolPolicy("demo-mcp/search", { allowedTools: ["demo-mcp/*"] })).toEqual({ blocked: false });
     const blocked = evaluateToolPolicy("other-mcp/delete", { allowedTools: ["demo-mcp/*"] });
@@ -50,57 +47,105 @@ describe("evaluateToolPolicy & toolPolicyFromInput — lazy MCP + prefix globs (
     if (blocked.blocked) expect(blocked.message).toContain("is not in allowedTools");
   });
 
-  it("allows freshly loaded server tools after load_mcp_server succeeds when load_mcp_server is in allowedTools", () => {
-    const loadSteps: readonly ReasoningStep[] = [
-      step("action", 'load_mcp_server({"server":"demo-mcp"})', {
-        toolCall: { id: "c-load", name: "load_mcp_server", arguments: { server: "demo-mcp" } },
-        toolUsed: "load_mcp_server",
-      }),
-      step(
-        "observation",
-        JSON.stringify({
-          loaded: true,
-          live: true,
-          serverId: "srv-demo",
-          name: "demo-mcp",
-          toolCount: 2,
-          sampleTools: ["demo-mcp/search", "demo-mcp/get"],
-        }),
-        {
-          toolCallId: "c-load",
-          observationResult: {
-            toolName: "load_mcp_server",
-            displayText: "loaded demo-mcp",
-            success: true,
-            category: "tool-call",
-          },
-        },
-      ),
-    ];
+  it("admits connected MCP server tools when load_mcp_server is in allowedTools", async () => {
+    const toolService: LiveToolSource = {
+      listTools: () => Effect.succeed([{ name: "demo-mcp/search" }, { name: "demo-mcp/get" }]),
+      listMCPServers: () =>
+        Effect.succeed([{ name: "demo-mcp", status: "connected", tools: ["search", "get"] }]),
+    };
 
-    const policy = toolPolicyFromInput({ allowedTools: ["file-read", "load_mcp_server"] }, undefined, loadSteps);
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(toolService));
+    const policy = toolPolicyFromInput({ allowedTools: ["file-read", "load_mcp_server"] }, undefined, patterns);
     expect(evaluateToolPolicy("demo-mcp/search", policy)).toEqual({ blocked: false });
     expect(evaluateToolPolicy("other-mcp/delete", policy).blocked).toBe(true);
   });
 
-  it("does NOT allow tools when load_mcp_server returned loaded: false", () => {
-    const failedLoadSteps: readonly ReasoningStep[] = [
-      step(
-        "observation",
-        JSON.stringify({ loaded: false, live: false, name: "demo-mcp", error: "connection refused" }),
-        {
-          toolCallId: "c-fail",
-          observationResult: {
-            toolName: "load_mcp_server",
-            displayText: "failed",
-            success: true,
-            category: "tool-call",
-          },
-        },
-      ),
-    ];
+  it("does NOT admit tools for disconnected or errored MCP servers", async () => {
+    const toolService: LiveToolSource = {
+      listTools: () => Effect.succeed([]),
+      listMCPServers: () =>
+        Effect.succeed([
+          { name: "demo-mcp", status: "disconnected", tools: [] },
+          { name: "broken-mcp", status: "error", tools: [] },
+        ]),
+    };
 
-    const policy = toolPolicyFromInput({ allowedTools: ["file-read", "load_mcp_server"] }, undefined, failedLoadSteps);
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(toolService));
+    expect([...patterns]).toEqual([]);
+    const policy = toolPolicyFromInput({ allowedTools: ["file-read", "load_mcp_server"] }, undefined, patterns);
     expect(evaluateToolPolicy("demo-mcp/search", policy).blocked).toBe(true);
+    expect(evaluateToolPolicy("broken-mcp/ping", policy).blocked).toBe(true);
+  });
+
+  it("does NOT admit connected MCP server tools when load_mcp_server is NOT in allowedTools", async () => {
+    const toolService: LiveToolSource = {
+      listTools: () => Effect.succeed([{ name: "demo-mcp/search" }]),
+      listMCPServers: () =>
+        Effect.succeed([{ name: "demo-mcp", status: "connected", tools: ["search"] }]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(toolService));
+    expect([...patterns]).toContain("demo-mcp/*");
+    const policy = toolPolicyFromInput({ allowedTools: ["file-read"] }, undefined, patterns);
+    expect(evaluateToolPolicy("demo-mcp/search", policy).blocked).toBe(true);
+  });
+
+  it("leaves undefined or empty allowedTools untouched", () => {
+    const connected = new Set(["demo-mcp/*"]);
+    expect(expandAllowedWithConnectedMcp(undefined, connected)).toBeUndefined();
+    expect(expandAllowedWithConnectedMcp([], connected)).toEqual([]);
+  });
+
+  it("falls back to listTools({ source: 'mcp' }) when listMCPServers is absent on a minimal mock", async () => {
+    const minimalMock: LiveToolSource = {
+      listTools: () => Effect.succeed([{ name: "demo-mcp/search" }, { name: "demo-mcp/get" }]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(minimalMock));
+    expect([...patterns]).toEqual(["demo-mcp/*"]);
+    const policy = toolPolicyFromInput({ allowedTools: ["load_mcp_server"] }, undefined, patterns);
+    expect(evaluateToolPolicy("demo-mcp/search", policy)).toEqual({ blocked: false });
+  });
+
+  it("admits <server>/* for live source:'mcp' proxy tools when listMCPServers() is empty (subagent proxy)", async () => {
+    const proxyToolService: LiveToolSource = {
+      listMCPServers: () => Effect.succeed([]),
+      listTools: (filter) =>
+        filter?.source === "mcp"
+          ? Effect.succeed([{ name: "airbnb/airbnb_search" }])
+          : Effect.succeed([]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(proxyToolService));
+    expect([...patterns]).toEqual(["airbnb/*"]);
+    const policy = toolPolicyFromInput({ allowedTools: ["file-read", "load_mcp_server"] }, undefined, patterns);
+    expect(evaluateToolPolicy("airbnb/airbnb_search", policy)).toEqual({ blocked: false });
+    expect(evaluateToolPolicy("other-mcp/search", policy).blocked).toBe(true);
+  });
+
+  it("excludes disconnected/errored servers in listMCPServers() even when stale tools appear in listTools({ source: 'mcp' })", async () => {
+    const staleToolService: LiveToolSource = {
+      listMCPServers: () =>
+        Effect.succeed([
+          { name: "demo-mcp", status: "disconnected", tools: [] },
+          { name: "broken-mcp", status: "error", tools: [] },
+          { name: "live-mcp", status: "connected", tools: ["ping"] },
+        ]),
+      listTools: () =>
+        Effect.succeed([
+          { name: "demo-mcp/search" },
+          { name: "broken-mcp/ping" },
+          { name: "live-mcp/ping" },
+          { name: "proxy-mcp/lookup" },
+        ]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(staleToolService));
+    expect([...patterns].sort()).toEqual(["live-mcp/*", "proxy-mcp/*"]);
+    const policy = toolPolicyFromInput({ allowedTools: ["load_mcp_server"] }, undefined, patterns);
+    expect(evaluateToolPolicy("demo-mcp/search", policy).blocked).toBe(true);
+    expect(evaluateToolPolicy("broken-mcp/ping", policy).blocked).toBe(true);
+    expect(evaluateToolPolicy("live-mcp/ping", policy)).toEqual({ blocked: false });
+    expect(evaluateToolPolicy("proxy-mcp/lookup", policy)).toEqual({ blocked: false });
   });
 });

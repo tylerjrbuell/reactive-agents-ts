@@ -22,8 +22,8 @@
  * see `provider-key-store.ts`). Nothing here throws: operations return tagged results.
  */
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { resolveProviderKeysDir } from "@reactive-agents/llm-provider";
 import { snapshotDatabase } from "../db/schema.js";
 import { cortexEnv } from "../env-config.js";
@@ -45,9 +45,21 @@ export const CORTEX_DB_FILE = "cortex.db";
 /** The pre-0.20 data dir name, relative to the server's cwd. */
 export const LEGACY_CORTEX_DIR_NAME = ".cortex";
 
-/** `~/.reactive-agents/cortex` for `home` (default `os.homedir()`). */
-export function defaultCortexDataDir(home: string = homedir()): string {
-  return join(home, ".reactive-agents", "cortex");
+/**
+ * Default per-user Cortex data directory.
+ *
+ * Uses `<home>/.reactive-agents/cortex` when an explicit `home` is provided; otherwise delegates
+ * to call-time `resolveReactiveAgentsHome(env)` (honoring `REACTIVE_AGENTS_HOME`).
+ */
+export function defaultCortexDataDir(
+  home?: string,
+  env?: Readonly<Record<string, string | undefined>>,
+): string {
+  const explicitHome = nonBlank(home);
+  if (explicitHome !== undefined) {
+    return join(explicitHome, ".reactive-agents", "cortex");
+  }
+  return join(resolveReactiveAgentsHome(env ?? cortexEnv().raw), "cortex");
 }
 
 /** How the data dir was chosen. */
@@ -89,7 +101,8 @@ const nonBlank = (v: string | undefined): string | undefined => {
 /** Pick the data dir (see the module doc for the order). Pure apart from one `existsSync`. */
 export function resolveCortexDataDir(input: ResolveCortexDataDirInput = {}): CortexDataDirPlacement {
   const cwd = input.cwd ?? process.cwd();
-  const perUserDir = defaultCortexDataDir(input.home);
+  const env = input.env ?? cortexEnv().raw;
+  const perUserDir = defaultCortexDataDir(input.home, env);
   const abs = (p: string): string => (isAbsolute(p) ? p : resolve(cwd, p));
   const dbPath = nonBlank(input.dbPath);
   if (dbPath !== undefined) {
@@ -102,7 +115,7 @@ export function resolveCortexDataDir(input: ResolveCortexDataDirInput = {}): Cor
     const dir = abs(explicitDir);
     return { dir, dbPath: join(dir, CORTEX_DB_FILE), source: "option", perUserDir };
   }
-  const fromEnv = nonBlank((input.env ?? cortexEnv().raw)[CORTEX_DATA_DIR_ENV]);
+  const fromEnv = nonBlank(env[CORTEX_DATA_DIR_ENV]);
   if (fromEnv !== undefined) {
     const dir = abs(fromEnv);
     return { dir, dbPath: join(dir, CORTEX_DB_FILE), source: "env", perUserDir };

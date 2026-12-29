@@ -14,19 +14,37 @@ import type { CortexDb } from "../db/toolset-queries.js";
 import { getChatSession } from "../db/chat-queries.js";
 import { collectDecideGrants, type DecideOptions } from "./durable-approvals.js";
 import { emitResourceChanged } from "./resource-events.js";
+import { resolveEffectiveSessionWorkspace } from "./session-scratch-dir.js";
 import { makeSqliteTrustGrantStore } from "./sqlite-trust-grant-store.js";
+
+/** Options for resolving a chat session's effective workspace root. */
+export interface WorkspaceRootForChatSessionOptions {
+  /** Override the base directory for per-session scratch workspaces (defaults to `resolveScratchBaseDir()`). */
+  readonly scratchBaseDir?: string | undefined;
+  /** Optional environment map for scratch base directory resolution. */
+  readonly env?: NodeJS.ProcessEnv | undefined;
+}
 
 const toToolEffect = (raw: string | undefined): ToolEffect | undefined =>
   raw === "read" || raw === "write" || raw === "destructive" || raw === "unknown"
     ? raw
     : undefined;
 
-/** Read the trimmed workspace root configured on a chat session, if any. */
-export function workspaceRootForChatSession(db: CortexDb, sessionId: string): string | undefined {
+/**
+ * Read the effective workspace root for a chat session: explicit `agentConfig.workspace`,
+ * then explicit `agentConfig.terminalShellOptions.cwd`, falling back to the session's
+ * isolated scratch directory when the session exists without an explicit workspace.
+ * Never mutates `chat_sessions.agent_config` or creates directories on disk.
+ */
+export function workspaceRootForChatSession(
+  db: CortexDb,
+  sessionId: string,
+  opts?: WorkspaceRootForChatSessionOptions,
+): string | undefined {
   try {
     const session = getChatSession(db, sessionId);
-    const raw = session?.agentConfig?.workspace;
-    return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : undefined;
+    if (!session) return undefined;
+    return resolveEffectiveSessionWorkspace(session.agentConfig, sessionId, opts);
   } catch {
     return undefined;
   }
@@ -43,8 +61,9 @@ export function suggestChatApprovalGrants(
     readonly pauseReasonKind?: PauseReasonKind;
     readonly reason?: string;
   },
+  opts?: WorkspaceRootForChatSessionOptions,
 ): readonly SuggestedTrustGrantOption[] {
-  const workspaceRoot = db ? workspaceRootForChatSession(db, sessionId) : undefined;
+  const workspaceRoot = db ? workspaceRootForChatSession(db, sessionId, opts) : undefined;
   const effect = toToolEffect(req.effect);
   return suggestTrustGrantsForRequest({
     toolName: req.toolName,
@@ -63,6 +82,7 @@ export function normalizeChatApprovalGrant(
   sessionId: string,
   agentId: string | undefined,
   grant: TrustGrantApprovalPayload | undefined,
+  opts?: WorkspaceRootForChatSessionOptions,
 ): TrustGrantApprovalPayload | undefined {
   if (!grant) return undefined;
   const ownerFallback =
@@ -76,7 +96,7 @@ export function normalizeChatApprovalGrant(
     workspaceRoot !== undefined && workspaceRoot.trim().length > 0
       ? workspaceRoot
       : grant.scope === "workspace"
-        ? workspaceRootForChatSession(db, sessionId)
+        ? workspaceRootForChatSession(db, sessionId, opts)
         : undefined;
   // Never stamp a per-session scratch workspaceRoot onto a global grant (matches across all sessions).
   const keepWorkspace = grant.scope !== "global" || grant.target.startsWith("path:");
@@ -95,10 +115,11 @@ export function normalizeChatApprovalGrants(
   sessionId: string,
   agentId: string | undefined,
   opts?: Pick<DecideOptions, "grant" | "grants">,
+  workspaceOpts?: WorkspaceRootForChatSessionOptions,
 ): readonly TrustGrantApprovalPayload[] {
   const out: TrustGrantApprovalPayload[] = [];
   for (const g of collectDecideGrants(opts)) {
-    const normalized = normalizeChatApprovalGrant(db, sessionId, agentId, g);
+    const normalized = normalizeChatApprovalGrant(db, sessionId, agentId, g, workspaceOpts);
     if (normalized) out.push(normalized);
   }
   return out;
