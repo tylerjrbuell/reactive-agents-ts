@@ -52,7 +52,7 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
     db.close();
   });
 
-  it("load_mcp_server 1-hop auto-discloses top loaded tools into currentDiscoveredToolsStore", async () => {
+  it("load_mcp_server returns live sampleTools without mutating currentDiscoveredToolsStore", async () => {
     const db = makeDb();
     insertMcpServer(db, "srv-context7", {
       name: "context7",
@@ -79,14 +79,20 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
     });
 
     const raw = await Effect.runPromise(tool.handler({ server: "context7" }));
-    const parsed = JSON.parse(String(raw)) as { loaded: boolean; live: boolean; disclosedTools: string[] };
+    const parsed = JSON.parse(String(raw)) as {
+      loaded: boolean;
+      live: boolean;
+      sampleTools: string[];
+      disclosedTools?: unknown;
+    };
     expect(parsed.loaded).toBe(true);
     expect(parsed.live).toBe(true);
-    expect(parsed.disclosedTools).toEqual(["context7/resolve-library-id", "context7/query-docs"]);
+    expect(parsed.sampleTools).toEqual(["context7/resolve-library-id", "context7/query-docs"]);
+    expect(parsed.disclosedTools).toBeUndefined();
 
+    // Canonical ToolService + liveToolCatalog owns live MCP visibility; no side-channel mutation.
     const discovered = await Effect.runPromise(Ref.get(store));
-    expect(discovered.has("context7/resolve-library-id")).toBe(true);
-    expect(discovered.has("context7/query-docs")).toBe(true);
+    expect(discovered.size).toBe(0);
     db.close();
   });
 

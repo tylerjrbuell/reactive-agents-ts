@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { BuildCortexAgentParams } from "../services/build-cortex-agent.js";
+import { applySchema } from "../db/schema.js";
+import { createChatSession, getChatSession } from "../db/chat-queries.js";
+import {
+  normalizeChatApprovalGrant,
+  suggestChatApprovalGrants,
+  workspaceRootForChatSession,
+} from "../services/chat-approval-grants.js";
 import {
   DEFAULT_SCRATCH_MAX_AGE_MS,
   RAX_SCRATCH_DIR_NAME,
@@ -11,6 +19,7 @@ import {
   hasExplicitWorkspaceOrCwd,
   pruneStaleSessionScratchDirs,
   removeSessionScratchDir,
+  resolveEffectiveSessionWorkspace,
   resolveScratchBaseDir,
   resolveSessionScratchDir,
   sanitizeScratchId,
@@ -237,5 +246,101 @@ describe("withSessionScratchWorkspace", () => {
     expect(skipped.scratchDir).toBeUndefined();
     expect(skipped.params.workspace).toBeUndefined();
     expect(existsSync(join(baseDir, "no-tools"))).toBe(false);
+  });
+});
+
+describe("resolveEffectiveSessionWorkspace & workspaceRootForChatSession", () => {
+  function makeDb(): Database {
+    const db = new Database(":memory:");
+    applySchema(db);
+    return db;
+  }
+
+  it("prefers explicit workspace, then terminalShellOptions.cwd, then per-session scratch dir without mutating config or creating dirs", () => {
+    const baseDir = join(makeTempDir(), "rax-scratch");
+    const db = makeDb();
+    try {
+      const explicitWsId = createChatSession(db, {
+        name: "explicit-ws",
+        agentConfig: { workspace: "  /tmp/my-repo  ", terminalShellOptions: { cwd: "/tmp/other" } },
+      });
+      const explicitCwdId = createChatSession(db, {
+        name: "explicit-cwd",
+        agentConfig: { terminalShellOptions: { cwd: "  /tmp/shell-cwd  " } },
+      });
+      const scratchId = createChatSession(db, {
+        name: "unattached-scratch",
+        agentConfig: { toolPosture: "auto", enableTools: true },
+      });
+
+      expect(workspaceRootForChatSession(db, explicitWsId, { scratchBaseDir: baseDir })).toBe("/tmp/my-repo");
+      expect(workspaceRootForChatSession(db, explicitCwdId, { scratchBaseDir: baseDir })).toBe("/tmp/shell-cwd");
+
+      const resolvedScratch = workspaceRootForChatSession(db, scratchId, { scratchBaseDir: baseDir });
+      expect(resolvedScratch).toBe(resolve(baseDir, scratchId));
+      // Must NOT create the directory on disk or mutate persisted agent_config.
+      expect(existsSync(resolvedScratch!)).toBe(false);
+      expect(getChatSession(db, scratchId)?.agentConfig?.workspace).toBeUndefined();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("returns undefined for unknown sessions, unsafe session IDs, and closed databases", () => {
+    const baseDir = join(makeTempDir(), "rax-scratch");
+    const db = makeDb();
+    expect(workspaceRootForChatSession(db, "does-not-exist", { scratchBaseDir: baseDir })).toBeUndefined();
+    expect(resolveEffectiveSessionWorkspace({}, "../escape", { scratchBaseDir: baseDir })).toBeUndefined();
+    db.close();
+    expect(workspaceRootForChatSession(db, "any-session", { scratchBaseDir: baseDir })).toBeUndefined();
+  });
+
+  it("aligns TrustGrant suggestions and workspace-scope normalization onto the scratch dir while keeping global grants workspace-free", () => {
+    const baseDir = join(makeTempDir(), "rax-scratch");
+    const db = makeDb();
+    try {
+      const scratchId = createChatSession(db, {
+        name: "scratch-trust",
+        agentConfig: { toolPosture: "auto", enableTools: true },
+      });
+      const expectedScratch = resolve(baseDir, scratchId);
+
+      // Suggestions for a scratch session include workspaceRoot matching the session scratch dir.
+      const suggested = suggestChatApprovalGrants(
+        db,
+        scratchId,
+        {
+          toolName: "shell-execute",
+          args: { command: "bun test" },
+          effect: "write",
+          pauseReasonKind: "shell-unknown-runner",
+        },
+        { scratchBaseDir: baseDir },
+      );
+      expect(suggested.length).toBeGreaterThan(0);
+      expect(suggested.some((s) => s.defaultScope === "workspace")).toBe(true);
+
+      // Workspace-scope grant without explicit workspaceRoot normalizes to the session scratch dir.
+      const wsGrant = normalizeChatApprovalGrant(
+        db,
+        scratchId,
+        "agent-1",
+        { scope: "workspace", target: "shell:bun test", effectCeiling: "write" },
+        { scratchBaseDir: baseDir },
+      );
+      expect(wsGrant?.workspaceRoot).toBe(expectedScratch);
+
+      // Global-scope non-path grant MUST NOT be stamped with the per-session scratch dir.
+      const globalGrant = normalizeChatApprovalGrant(
+        db,
+        scratchId,
+        "agent-1",
+        { scope: "global", target: "shell:bun test", effectCeiling: "write" },
+        { scratchBaseDir: baseDir },
+      );
+      expect(globalGrant?.workspaceRoot).toBeUndefined();
+    } finally {
+      db.close();
+    }
   });
 });

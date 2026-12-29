@@ -10,6 +10,7 @@ import {
   makeLazyMcpLiveTracker,
 } from "../services/mcp-lazy-loader.js";
 import { composeChatControlExtensions } from "../services/cortex-chat-extensions.js";
+import { resolveConnectedMcpServerNames } from "../services/mcp-connected-names.js";
 import { CORTEX_TOOL_NAME } from "../ops/cortex-chat-tool.js";
 import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 
@@ -174,5 +175,48 @@ describe("cortex(op='mcp.list') truthfulness after load_mcp_server", () => {
     } finally {
       opFixture.close();
     }
+  });
+
+  it("uses canonical synced ToolService state exclusively once bound (no stale 5-way merge after eviction/disconnect)", () => {
+    const db = makeDb();
+    dbs.push(db);
+    insertMcpServer(db, "srv-a", { name: "alpha", transport: "stdio", command: "npx", args: ["-y", "a"] });
+    insertMcpServer(db, "srv-b", { name: "beta", transport: "stdio", command: "npx", args: ["-y", "b"] });
+
+    const state = new McpLazyTurnState();
+    state.load("sess-canon", "srv-b");
+    const live = makeLazyMcpLiveTracker(["srv-a", "srv-b"]);
+
+    // Pre-bind fallback: resolves configuredServerIds + state.loadedIds.
+    const preBind = resolveConnectedMcpServerNames({
+      db,
+      sessionId: "sess-canon",
+      state,
+      configuredServerIds: ["srv-a"],
+      liveStatus: live.status,
+    });
+    expect([...preBind].sort()).toEqual(["alpha", "beta"]);
+
+    // Once ToolService syncs canonical connected names (e.g. beta was evicted), stale state/configured IDs do NOT leak.
+    live.replaceConnectedNames(["alpha"]);
+    const afterSync = resolveConnectedMcpServerNames({
+      db,
+      sessionId: "sess-canon",
+      state,
+      configuredServerIds: ["srv-a"],
+      liveStatus: live.status,
+    });
+    expect([...afterSync]).toEqual(["alpha"]);
+
+    // After disconnect (canonical empty set), reports empty even if configuredServerIds/state still hold IDs.
+    live.replaceConnectedNames([]);
+    const afterDisconnect = resolveConnectedMcpServerNames({
+      db,
+      sessionId: "sess-canon",
+      state,
+      configuredServerIds: ["srv-a"],
+      liveStatus: live.status,
+    });
+    expect([...afterDisconnect]).toEqual([]);
   });
 });

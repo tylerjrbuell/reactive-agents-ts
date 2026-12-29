@@ -671,4 +671,36 @@ describe("POST /api/bot-inbox/gates/:gateId/answer (UX Slice 3)", () => {
     );
     expect(badVersionRes.status).toBe(400);
   });
+
+  test("resolves run ledgers via REACTIVE_AGENTS_HOME when explicit runsBaseDir/home/REACTIVE_AGENTS_RUNS_DIR are absent", async () => {
+    const isolatedHome = tmpDir("bot-inbox-ra-home");
+    const runsOverride = tmpDir("bot-inbox-runs-override");
+    const explicitHome = tmpDir("bot-inbox-explicit-home");
+
+    const isoDb = await seedSecondAgentLedger(isolatedHome, "iso-bot");
+    const overrideDb = await seedSecondAgentLedger(runsOverride, "override-bot");
+    const explicitHomeDb = await seedSecondAgentLedger(join(explicitHome, ".reactive-agents"), "home-bot");
+
+    expect(discoverRunLedgerDbPaths({ env: { REACTIVE_AGENTS_HOME: isolatedHome } })).toEqual([isoDb]);
+    expect(
+      discoverRunLedgerDbPaths({
+        env: { REACTIVE_AGENTS_HOME: isolatedHome, REACTIVE_AGENTS_RUNS_DIR: runsOverride },
+      }),
+    ).toEqual([overrideDb]);
+    expect(
+      discoverRunLedgerDbPaths({
+        home: explicitHome,
+        env: { REACTIVE_AGENTS_HOME: isolatedHome },
+      }),
+    ).toEqual([explicitHomeDb]);
+
+    const prev = process.env.REACTIVE_AGENTS_HOME;
+    try {
+      process.env.REACTIVE_AGENTS_HOME = isolatedHome;
+      expect(discoverRunLedgerDbPaths()).toEqual([isoDb]);
+    } finally {
+      if (prev === undefined) delete process.env.REACTIVE_AGENTS_HOME;
+      else process.env.REACTIVE_AGENTS_HOME = prev;
+    }
+  });
 });

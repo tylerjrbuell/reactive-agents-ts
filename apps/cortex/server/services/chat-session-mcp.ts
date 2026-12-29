@@ -78,10 +78,30 @@ export function createChatSessionMcp(deps: ChatSessionMcpDeps): ChatSessionMcpHa
   };
 
   const bind = async (runOnRuntime: SessionRuntimeRunner): Promise<BoundChatSessionMcp> => {
+    const syncConnectedFromToolService = async (): Promise<boolean> => {
+      try {
+        const servers = await runOnRuntime(
+          Effect.flatMap(ToolService, (ts) => ts.listMCPServers()).pipe(
+            Effect.catchAllDefect(() => Effect.succeed(undefined)),
+          ),
+        );
+        if (servers === undefined) return false;
+        liveMcp.replaceConnectedNames(
+          servers
+            .filter((s) => s.status === undefined || s.status === "connected")
+            .map((s) => s.name),
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     hydrateRef.current = async (serverId) => {
       const res = await hydrateMcpServerLive(db, serverId, runOnRuntime);
       if (res.ok) {
-        liveMcp.connectedNames.add(res.serverName);
+        const synced = await syncConnectedFromToolService();
+        if (!synced) liveMcp.connectedNames.add(res.serverName);
         mcpLru.touch(sessionId, serverId);
         durable.recordHydratedMcp(sessionId, {
           serverId,
@@ -95,7 +115,7 @@ export function createChatSessionMcp(deps: ChatSessionMcpDeps): ChatSessionMcpHa
 
     // Cold `<server>/<tool>` calls connect in one hop (framework lazy hydrator). Servers already
     // connected at build (explicit ids, restored loads) are skipped; everything registered here is
-    // tracked in `connectedNames`, so `disconnect` disconnects any that auto-connected.
+    // tracked in `lazyRegisteredNames`, so `disconnect` disconnects any that auto-connected.
     const explicitIds = Array.isArray(agentConfig.mcpServerIds)
       ? agentConfig.mcpServerIds.filter((id): id is string => typeof id === "string")
       : [];
@@ -106,13 +126,14 @@ export function createChatSessionMcp(deps: ChatSessionMcpDeps): ChatSessionMcpHa
       runOnRuntime,
     );
     const lazyRegisteredNames = new Set(lazyRegistered);
+    await syncConnectedFromToolService();
 
     const disconnect = (): void => {
       const disconnectNames = new Set([...liveMcp.connectedNames, ...lazyRegisteredNames]);
+      liveMcp.replaceConnectedNames([]);
+      lazyRegisteredNames.clear();
       if (disconnectNames.size === 0) return;
       const names = [...disconnectNames];
-      liveMcp.connectedNames.clear();
-      lazyRegisteredNames.clear();
       void runOnRuntime(
         Effect.flatMap(ToolService, (ts) =>
           Effect.forEach(names, (name) =>
@@ -148,7 +169,10 @@ export function createChatSessionMcp(deps: ChatSessionMcpDeps): ChatSessionMcpHa
       const loaded = mcpLazy.loadedIds(sessionId, db);
       mcpLru.recordTurn(sessionId, toolsUsed, db, loaded);
       const idleIds = mcpLru.selectIdleEvictions(sessionId, loaded, { pinnedServerIds: pinnedMcpIds });
-      if (idleIds.length === 0) return [];
+      if (idleIds.length === 0) {
+        await syncConnectedFromToolService();
+        return [];
+      }
       const evicted = await evictIdleMcpServersLive({
         db,
         sessionId,
@@ -158,6 +182,7 @@ export function createChatSessionMcp(deps: ChatSessionMcpDeps): ChatSessionMcpHa
         mountedServerIds: liveMcp.mounted,
         runOnRuntime,
       });
+      await syncConnectedFromToolService();
       durable.removeEvictedMcp(sessionId, evicted);
       return evicted;
     };

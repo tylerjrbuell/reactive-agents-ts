@@ -14,9 +14,9 @@
  *   capturing per-ledger / per-query defects into non-fatal `warnings`.
  */
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import {
   DECISION_GATE_KINDS,
   DECISION_GATE_STATUSES,
@@ -105,7 +105,7 @@ export interface BotInboxOptions {
   readonly runsBaseDir?: string;
   /** Explicit home directory (`<home>/.reactive-agents`) for tests. */
   readonly home?: string;
-  /** Injected environment map (reads `REACTIVE_AGENTS_RUNS_DIR` without touching `process.env`). */
+  /** Injected environment map (reads `REACTIVE_AGENTS_RUNS_DIR` and `REACTIVE_AGENTS_HOME` without touching `process.env`). */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Explicit list of `runs.db` file paths (skips directory scanning; still checks `existsSync`). */
   readonly dbPaths?: readonly string[];
@@ -276,7 +276,7 @@ function resolveRunsBaseDir(opts: BotInboxOptions): string {
   if (opts.home && opts.home.trim() !== "") return join(opts.home.trim(), ".reactive-agents");
   const fromEnv = opts.env?.REACTIVE_AGENTS_RUNS_DIR?.trim();
   if (fromEnv) return fromEnv;
-  return join(homedir(), ".reactive-agents");
+  return resolveReactiveAgentsHome(opts.env);
 }
 
 function collectCustomDirsFromCortexDb(db: DeskRunDb): readonly string[] {

@@ -19,14 +19,25 @@ interface FakeToolServiceRecorder {
   readonly connected: string[];
   readonly disconnected: string[];
   readonly unregistered: string[];
+  readonly activeServers: Map<string, { readonly name: string; readonly status: "connected" | "disconnected" | "error"; readonly tools: readonly string[] }>;
   readonly runOnRuntime: <A, E>(eff: Effect.Effect<A, E, unknown>) => Promise<A>;
 }
 
-function makeFakeToolRuntime(toolsByServer: Readonly<Record<string, readonly string[]>>): FakeToolServiceRecorder {
+function makeFakeToolRuntime(
+  toolsByServer: Readonly<Record<string, readonly string[]>>,
+  initialConnected: readonly string[] = [],
+): FakeToolServiceRecorder {
   const registered: string[] = [];
   const connected: string[] = [];
   const disconnected: string[] = [];
   const unregistered: string[] = [];
+  const activeServers = new Map<
+    string,
+    { readonly name: string; readonly status: "connected" | "disconnected" | "error"; readonly tools: readonly string[] }
+  >();
+  for (const name of initialConnected) {
+    activeServers.set(name, { name, status: "connected", tools: [...(toolsByServer[name] ?? [])] });
+  }
 
   const service = ToolService.of({
     execute: () => Effect.die("unused"),
@@ -34,7 +45,16 @@ function makeFakeToolRuntime(toolsByServer: Readonly<Record<string, readonly str
     listTools: () => Effect.succeed([]),
     getTool: () => Effect.die("unused"),
     toFunctionCallingFormat: () => Effect.succeed([]),
-    listMCPServers: () => Effect.succeed([]),
+    listMCPServers: () =>
+      Effect.sync(() =>
+        [...activeServers.values()].map((s) => ({
+          name: s.name,
+          version: "1.0.0",
+          transport: "stdio" as const,
+          status: s.status,
+          tools: s.tools,
+        })),
+      ),
     registerLazyMCPServer: (cfg) =>
       Effect.sync(() => {
         registered.push(cfg.name);
@@ -42,17 +62,20 @@ function makeFakeToolRuntime(toolsByServer: Readonly<Record<string, readonly str
     connectMCPServer: (cfg) =>
       Effect.sync(() => {
         connected.push(cfg.name);
+        const tools = [...(toolsByServer[cfg.name] ?? [])];
+        activeServers.set(cfg.name, { name: cfg.name, status: "connected", tools });
         return {
           name: cfg.name,
           version: "1.0.0",
           transport: cfg.transport ?? "stdio",
           status: "connected" as const,
-          tools: [...(toolsByServer[cfg.name] ?? [])],
+          tools,
         };
       }),
     disconnectMCPServer: (name) =>
       Effect.sync(() => {
         disconnected.push(name);
+        activeServers.delete(name);
       }),
     unregisterTool: (name) =>
       Effect.sync(() => {
@@ -65,7 +88,7 @@ function makeFakeToolRuntime(toolsByServer: Readonly<Record<string, readonly str
       Effect.provideService(eff as Effect.Effect<A, E, ToolService>, ToolService, service),
     );
 
-  return { registered, connected, disconnected, unregistered, runOnRuntime };
+  return { registered, connected, disconnected, unregistered, activeServers, runOnRuntime };
 }
 
 describe("createChatSessionMcp", () => {
@@ -190,6 +213,64 @@ describe("createChatSessionMcp", () => {
     const tools = await bound.preHydrateMcpForTurn("check the docs server");
     expect(tools).toEqual([]);
     expect(runtime.connected).toEqual([]);
+    db.close();
+  });
+
+  it("syncs canonical ToolService.listMCPServers() across bind, hydrate, evict, and disconnect", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-pinned", {
+      name: "pinned",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "pinned-mcp"],
+    });
+    insertMcpServer(db, "srv-docs", {
+      name: "docs",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "docs-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-docs", [
+      { toolName: "docs/search_guides", description: "Search guides" },
+    ]);
+
+    const runtime = makeFakeToolRuntime({ pinned: ["pinned/ping"], docs: ["docs/search_guides"] }, ["pinned"]);
+    // Include a disconnected server to verify non-connected statuses are filtered out.
+    runtime.activeServers.set("broken", { name: "broken", status: "error", tools: [] });
+
+    const mcpLazy = new McpLazyTurnState();
+    const mcpLru = new McpSchemaLruTracker(1);
+    const handle = createChatSessionMcp({
+      db,
+      sessionId: "sess-canonical-sync",
+      agentConfig: { toolPosture: "auto", mcpServerIds: ["srv-pinned"] },
+      mcpLazy,
+      mcpLru,
+      durable: { recordHydratedMcp: () => {}, removeEvictedMcp: () => {} },
+    });
+
+    // Before bind: canonical sync has not occurred yet.
+    expect(handle.callbacks.mcpLiveStatus.isCanonicalSynced?.()).toBe(false);
+
+    // On bind: synced from ToolService.listMCPServers() (only status === "connected").
+    const bound = await handle.bind(runtime.runOnRuntime);
+    expect(handle.callbacks.mcpLiveStatus.isCanonicalSynced?.()).toBe(true);
+    expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])]).toEqual(["pinned"]);
+
+    // On hydrate: docs joins the canonical connected set.
+    const hydrated = await handle.callbacks.hydrateMcpServer("srv-docs");
+    expect(hydrated.ok).toBe(true);
+    mcpLazy.load("sess-canonical-sync", "srv-docs");
+    expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])].sort()).toEqual(["docs", "pinned"]);
+
+    // On evict: docs is disconnected and removed from canonical connected set while pinned remains.
+    const evicted = await bound.evictIdleMcpAfterTurn([]);
+    expect(evicted).toEqual(["docs"]);
+    expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])]).toEqual(["pinned"]);
+
+    // On disconnect: canonical connected set is cleared immediately.
+    bound.disconnect();
+    expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])]).toEqual([]);
     db.close();
   });
 });

@@ -127,6 +127,41 @@ describe("resolveCortexDataDir", () => {
   it("keeps :memory: as the DB path", () => {
     expect(resolveCortexDataDir({ cwd, home, env: {}, dbPath: ":memory:" }).dbPath).toBe(":memory:");
   });
+
+  it("delegates to resolveReactiveAgentsHome(env) when explicit home is omitted, preserving explicit home precedence", () => {
+    const isoHome = join(root, "isolated-ra-home");
+    const expectedDir = join(isoHome, "cortex");
+
+    expect(defaultCortexDataDir(undefined, { REACTIVE_AGENTS_HOME: isoHome })).toBe(expectedDir);
+    expect(defaultCortexDataDir(home, { REACTIVE_AGENTS_HOME: isoHome })).toBe(
+      join(home, ".reactive-agents", "cortex"),
+    );
+
+    const fromEnvHome = resolveCortexDataDir({ cwd, env: { REACTIVE_AGENTS_HOME: isoHome } });
+    expect(fromEnvHome).toMatchObject({
+      source: "per-user",
+      dir: expectedDir,
+      dbPath: join(expectedDir, "cortex.db"),
+      perUserDir: expectedDir,
+    });
+
+    const explicitHomeWins = resolveCortexDataDir({ cwd, home, env: { REACTIVE_AGENTS_HOME: isoHome } });
+    expect(explicitHomeWins.dir).toBe(join(home, ".reactive-agents", "cortex"));
+
+    const prevHome = process.env.REACTIVE_AGENTS_HOME;
+    const prevCortexDir = process.env[CORTEX_DATA_DIR_ENV];
+    try {
+      process.env.REACTIVE_AGENTS_HOME = isoHome;
+      delete process.env[CORTEX_DATA_DIR_ENV];
+      expect(defaultCortexDataDir()).toBe(expectedDir);
+      expect(resolveCortexDataDir({ cwd }).dir).toBe(expectedDir);
+    } finally {
+      if (prevHome === undefined) delete process.env.REACTIVE_AGENTS_HOME;
+      else process.env.REACTIVE_AGENTS_HOME = prevHome;
+      if (prevCortexDir === undefined) delete process.env[CORTEX_DATA_DIR_ENV];
+      else process.env[CORTEX_DATA_DIR_ENV] = prevCortexDir;
+    }
+  });
 });
 
 describe("prepareCortexStorage: a legacy ./.cortex is never lost", () => {

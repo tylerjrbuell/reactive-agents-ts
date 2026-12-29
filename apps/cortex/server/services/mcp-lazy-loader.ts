@@ -2,10 +2,9 @@
  * Lightweight MCP server catalog and on-demand session loader for Cortex's `auto`/`read-only`
  * postures: exposes `load_mcp_server` and registers unloaded servers for 1-hop lazy hydration.
  */
-import { Effect, Ref, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import {
   ToolService,
-  currentDiscoveredToolsStore,
   defineTool,
   pickMCPToolAnnotations,
   type AvailableLazyServer,
@@ -33,7 +32,10 @@ export interface LazyMcpLiveStatus {
   readonly mountedServerIds: ReadonlySet<string>;
   readonly pendingServerIds: ReadonlySet<string>;
   readonly failedServers: ReadonlyMap<string, string>;
+  /** Canonical connected MCP server names synced from `ToolService.listMCPServers()` once bound. */
   readonly connectedServerNames?: ReadonlySet<string>;
+  /** True once `connectedServerNames` has been synced from the live `ToolService.listMCPServers()`. */
+  readonly isCanonicalSynced?: () => boolean;
 }
 
 /**
@@ -147,12 +149,22 @@ export function makeLazyMcpLiveTracker(initialMountedIds: readonly string[]): {
   readonly pending: Set<string>;
   readonly failed: Map<string, string>;
   readonly connectedNames: Set<string>;
+  readonly replaceConnectedNames: (names: Iterable<string>) => void;
   readonly onStatus: (serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void;
 } {
   const mounted = new Set<string>(initialMountedIds);
   const pending = new Set<string>();
   const failed = new Map<string, string>();
   const connectedNames = new Set<string>();
+  let canonicalSynced = false;
+  const replaceConnectedNames = (names: Iterable<string>): void => {
+    connectedNames.clear();
+    for (const name of names) {
+      const trimmed = name.trim();
+      if (trimmed.length > 0) connectedNames.add(trimmed);
+    }
+    canonicalSynced = true;
+  };
   const onStatus = (serverId: string, next: "pending" | "mounted" | "failed", error?: string): void => {
     if (next === "pending") {
       pending.add(serverId);
@@ -167,14 +179,24 @@ export function makeLazyMcpLiveTracker(initialMountedIds: readonly string[]): {
     }
   };
   return {
-    status: { mountedServerIds: mounted, pendingServerIds: pending, failedServers: failed, connectedServerNames: connectedNames },
-    mounted, pending, failed, connectedNames, onStatus,
+    status: {
+      mountedServerIds: mounted,
+      pendingServerIds: pending,
+      failedServers: failed,
+      connectedServerNames: connectedNames,
+      isCanonicalSynced: () => canonicalSynced,
+    },
+    mounted,
+    pending,
+    failed,
+    connectedNames,
+    replaceConnectedNames,
+    onStatus,
   };
 }
 
 const SAMPLE_TOOLS_LIMIT = 12;
 const CATALOG_DISPLAY_TOOLS_LIMIT = 4;
-const ONE_HOP_AUTO_DISCLOSE_LIMIT = 6;
 
 function normalizeMcpToolNames(serverName: string, names: readonly string[]): string[] {
   return names.slice(0, SAMPLE_TOOLS_LIMIT).map((t) => (t.includes("/") ? t : `${serverName}/${t}`));
@@ -450,9 +472,9 @@ export function makeLoadMcpServerTool(params: {
   const baseTool = defineTool({
     name: LOAD_MCP_SERVER_TOOL_NAME,
     description: live
-      ? `Connect one registered MCP server live for this chat session and auto-disclose its top tools immediately. ${
+      ? `Connect one registered MCP server live for this chat session. ${
           discoverTools
-            ? "Once connected, call its disclosed tools directly or use discover-tools to load additional tool schemas on the next step."
+            ? "Once connected, its tools join the live tool catalog immediately — call them directly or use discover-tools to load additional tool schemas on the next step."
             : "Once connected, call its <server>/<tool> tools directly by name on the next step."
         } Pass the server name or id.`
       : "Connect one registered MCP server on demand for this chat session and return its compact tool list (names and short descriptions). Newly loaded servers become available on the next turn. Pass the server name or id.",
@@ -547,7 +569,6 @@ export function makeLoadMcpServerTool(params: {
           res.tools.length > 0
             ? normalizeMcpToolNames(res.serverName, res.tools)
             : cachedSampleTools;
-        const disclosedTools = sampleTools.slice(0, ONE_HOP_AUTO_DISCLOSE_LIMIT);
         return JSON.stringify({
           loaded: true,
           live: true,
@@ -555,7 +576,6 @@ export function makeLoadMcpServerTool(params: {
           name: row.name,
           toolCount,
           sampleTools,
-          disclosedTools,
           message: formatMcpNextStepGuidance(row.name, sampleTools, toolCount, "connected", discoverTools),
         });
       }
@@ -594,29 +614,7 @@ export function makeLoadMcpServerTool(params: {
 
   return {
     definition,
-    handler: (args) =>
-      Effect.gen(function* () {
-        const raw = yield* baseTool.handler(args);
-        if (typeof raw === "string") {
-          try {
-            const parsed = JSON.parse(raw) as { loaded?: unknown; live?: unknown; disclosedTools?: unknown };
-            if (parsed.loaded === true && parsed.live === true && Array.isArray(parsed.disclosedTools)) {
-              const names = parsed.disclosedTools.filter((n): n is string => typeof n === "string" && n.length > 0);
-              if (names.length > 0) {
-                const store = yield* currentDiscoveredToolsStore;
-                yield* Ref.update(store, (prev) => {
-                  const next = new Set(prev);
-                  for (const n of names) next.add(n);
-                  return next;
-                });
-              }
-            }
-          } catch {
-            // Non-JSON output: leave untouched
-          }
-        }
-        return raw;
-      }),
+    handler: baseTool.handler,
   };
 }
 
