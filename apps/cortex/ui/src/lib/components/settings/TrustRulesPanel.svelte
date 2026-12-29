@@ -28,6 +28,7 @@
   } from "$lib/trust-rules.js";
   import {
     partitionWorkspaceTrustGrants,
+    withoutGrant,
     workspaceTrustPersistenceLabel,
   } from "$lib/workspace-trust.js";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -119,6 +120,8 @@
       return;
     }
     toast.success("Trust rule revoked");
+    // Update at once; the refetch below reconciles (revoked rows return under "Show expired & revoked").
+    grants = withoutGrant(grants, grant.id);
     if (!skipLoad) await refresh();
   }
 
@@ -296,14 +299,22 @@
                     <Icon name="folder" size="sm" />
                     <span class="tr-target">{ws.workspaceRoot ?? ws.scopeOwnerId}</span>
                   </span>
-                  <Badge tone={ws.scope === "session" ? "warn" : statusTone(st)}>
-                    {workspaceTrustPersistenceLabel(ws)}
-                  </Badge>
+                  {#if ws.ephemeral === true || ws.scope === "session"}
+                    <span class="tr-badge-wrap" data-testid="session-only-badge-{ws.id}">
+                      <Badge tone="warn">{workspaceTrustPersistenceLabel(ws)}</Badge>
+                    </span>
+                  {:else}
+                    <Badge tone={statusTone(st)}>{workspaceTrustPersistenceLabel(ws)}</Badge>
+                  {/if}
                   {#if st !== "active"}
                     <Badge tone={statusTone(st)}>{st}</Badge>
                   {/if}
                 </div>
-                {#if ws.reason}
+                {#if ws.ephemeral === true || ws.scope === "session"}
+                  <div class="tr-row-meta">
+                    <span class="tr-reason">Held in memory only; forgotten when Cortex restarts.</span>
+                  </div>
+                {:else if ws.reason}
                   <div class="tr-row-meta">
                     <span class="tr-reason">{ws.reason}</span>
                   </div>
@@ -549,6 +560,10 @@
     font-weight: 600;
     color: var(--cortex-text);
     overflow-wrap: anywhere;
+  }
+  .tr-badge-wrap {
+    display: inline-flex;
+    flex-shrink: 0;
   }
   .tr-ws-badge {
     display: inline-flex;

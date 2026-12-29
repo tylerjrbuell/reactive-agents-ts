@@ -29,6 +29,8 @@ export interface TrustGrantWire {
   readonly costUsed: number;
   readonly revokedAt?: number;
   readonly reason?: string;
+  /** True when the server holds this grant in memory only (session-only workspace trust). */
+  readonly ephemeral?: boolean;
 }
 
 /** Suggested trust rule mined from recent Cortex runs. */

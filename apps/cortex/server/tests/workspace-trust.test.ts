@@ -249,6 +249,73 @@ describe("Cortex Workspace Trust ops & /api/trust/workspaces routes (Item 355)",
     db2.close();
   });
 
+  it("keeps session-only workspace trust in memory, flags it ephemeral on every list surface, and revokes it in memory", async () => {
+    const db = makeMemoryDb();
+    const deps = { db } as unknown as CortexOpDeps;
+    const app = trustRouter(deps);
+    const sessionDir = makeTempDir("cortex-ws-session-");
+    const persistentDir = makeTempDir("cortex-ws-persist-");
+    const grantOp = getCortexOp("trust.workspaceGrant")!;
+    const listOp = getCortexOp("trust.list")!;
+    const wsListOp = getCortexOp("trust.workspaceList")!;
+    const revokeOp = getCortexOp("trust.revoke")!;
+    const wsRevokeOp = getCortexOp("trust.workspaceRevoke")!;
+    type Wire = { id: string; scope: string; ephemeral?: boolean };
+    const rowCount = (): number =>
+      (db.prepare("SELECT COUNT(*) AS n FROM cortex_trust_grants").get() as { n: number }).n;
+
+    const sessionGrant = (await Effect.runPromise(
+      grantOp.run(deps, { path: sessionDir, sessionOnly: true, sessionId: "chat-eph" }),
+    )) as { grant: Wire; status: { grant?: Wire } };
+    expect(sessionGrant.grant.scope).toBe("session");
+    expect(sessionGrant.grant.ephemeral).toBe(true);
+    expect(sessionGrant.status.grant?.ephemeral).toBe(true);
+
+    const persistentGrant = (await Effect.runPromise(
+      grantOp.run(deps, { path: persistentDir }),
+    )) as { grant: Wire };
+    expect(persistentGrant.grant.ephemeral).toBeUndefined();
+
+    // Only the persistent grant touches SQLite.
+    expect(rowCount()).toBe(1);
+    const stored = db.prepare("SELECT scope FROM cortex_trust_grants").all() as Array<{ scope: string }>;
+    expect(stored.map((r) => r.scope)).toEqual(["workspace"]);
+
+    const wsList = (await Effect.runPromise(wsListOp.run(deps, {}))) as { workspaces: Wire[]; count: number };
+    expect(wsList.count).toBe(2);
+    expect(wsList.workspaces.find((g) => g.id === sessionGrant.grant.id)?.ephemeral).toBe(true);
+    expect(wsList.workspaces.find((g) => g.id === persistentGrant.grant.id)?.ephemeral).toBeUndefined();
+
+    const list = (await Effect.runPromise(listOp.run(deps, {}))) as { grants: Wire[] };
+    expect(list.grants.find((g) => g.id === sessionGrant.grant.id)?.ephemeral).toBe(true);
+
+    const http = (await app
+      .handle(new Request("http://localhost/api/trust/grants"))
+      .then((r) => r.json())) as { grants: Wire[] };
+    expect(http.grants.find((g) => g.id === sessionGrant.grant.id)?.ephemeral).toBe(true);
+
+    // Revoke by id through trust.revoke removes it from every list; SQLite stays untouched.
+    const revoked = (await Effect.runPromise(
+      revokeOp.run(deps, { id: sessionGrant.grant.id }),
+    )) as { revoked: boolean };
+    expect(revoked.revoked).toBe(true);
+    const afterRevoke = (await Effect.runPromise(wsListOp.run(deps, {}))) as { workspaces: Wire[] };
+    expect(afterRevoke.workspaces.map((g) => g.id)).toEqual([persistentGrant.grant.id]);
+    expect(rowCount()).toBe(1);
+
+    // Re-grant then revoke by path via trust.workspaceRevoke.
+    await Effect.runPromise(grantOp.run(deps, { path: sessionDir, sessionOnly: true, sessionId: "chat-eph" }));
+    const byPath = (await Effect.runPromise(
+      wsRevokeOp.run(deps, { pathOrId: sessionDir }),
+    )) as { revoked: boolean };
+    expect(byPath.revoked).toBe(true);
+    const finalList = (await Effect.runPromise(wsListOp.run(deps, {}))) as { count: number };
+    expect(finalList.count).toBe(1);
+    expect(rowCount()).toBe(1);
+
+    db.close();
+  });
+
   it("parses .rax/mcp.json in mcpServers object-map syntax, merged servers + mcpServers, and empty/malformed configs (P2-1)", async () => {
     const db = makeMemoryDb();
     const deps = { db } as unknown as CortexOpDeps;

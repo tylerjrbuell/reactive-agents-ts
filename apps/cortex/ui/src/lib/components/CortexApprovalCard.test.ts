@@ -241,4 +241,19 @@ describe("TrustRulesPanel (Settings > Trust Rules)", () => {
     expect(out).toContain('data-testid="trust-suggestions"');
     expect(out).toContain("mcp:github:list_prs");
   });
+
+  test("shows a Session only badge and Revoke on ephemeral workspace trust next to a persistent one", () => {
+    const base = { target: "tool:workspace-trust", createdAt: Date.now() - 1000, callsUsed: 0, costUsed: 0 };
+    const out = htmlOf(TrustRulesPanel, {
+      skipLoad: true,
+      initialGrants: [
+        { ...base, id: "gr-eph", scope: "session", scopeOwnerId: "chat-1", workspaceRoot: "/home/alice", ephemeral: true },
+        { ...base, id: "gr-persist", scope: "workspace", scopeOwnerId: "workspace", workspaceRoot: "/repo/app" },
+      ],
+    });
+    expect(out).toContain('data-testid="session-only-badge-gr-eph"');
+    expect(out).not.toContain('data-testid="session-only-badge-gr-persist"');
+    expect(out).toContain('data-testid="workspace-trust-revoke-gr-eph"');
+    expect(out).toContain("Session only");
+  });
 });
