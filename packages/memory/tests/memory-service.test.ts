@@ -6,11 +6,15 @@ import {
   MemoryServiceLive,
   MemoryDatabase,
   MemoryDatabaseLive,
+  WorkingMemoryService,
   WorkingMemoryServiceLive,
   EpisodicMemoryServiceLive,
   ProceduralMemoryServiceLive,
+  MemoryFileSystem,
   MemoryFileSystemLive,
   ZettelkastenServiceLive,
+  CompactionService,
+  MemoryExtractor,
   createMemoryLayer,
 } from "../src/index.js";
 import { makeSemanticMemoryServiceLive } from "../src/services/semantic-memory.js";
@@ -279,5 +283,42 @@ describe("MemoryService", () => {
     expect(result.semanticContext).toContain("Cached fact one");
     expect(result.semanticContext).not.toContain("> Generated:");
     expect(recalledEvents.some((e) => e.tier === "semantic")).toBe(true);
+  });
+
+  it("createMemoryLayer exposes flattened services and shares one WorkingMemoryService instance", async () => {
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const svc = yield* MemoryService;
+          const working = yield* WorkingMemoryService;
+          const fsSvc = yield* MemoryFileSystem;
+          const compaction = yield* CompactionService;
+          const extractor = yield* MemoryExtractor;
+
+          yield* svc.addToWorking({
+            id: "wm-shared" as MemoryId,
+            content: "shared working item",
+            importance: 0.8,
+            addedAt: new Date(),
+            source: { type: "system", id: "test" },
+          });
+
+          const items = yield* working.get();
+          return {
+            workingCount: items.length,
+            firstContent: items[0]?.content,
+            hasFs: typeof fsSvc.writeMarkdown === "function",
+            hasCompaction: typeof compaction.compact === "function",
+            hasExtractor: typeof extractor.extractFromConversation === "function",
+          };
+        }).pipe(Effect.provide(layer)),
+      ),
+    );
+
+    expect(result.workingCount).toBe(1);
+    expect(result.firstContent).toBe("shared working item");
+    expect(result.hasFs).toBe(true);
+    expect(result.hasCompaction).toBe(true);
+    expect(result.hasExtractor).toBe(true);
   });
 });

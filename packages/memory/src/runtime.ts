@@ -37,64 +37,36 @@ export const createMemoryLayer = (
     tier,
   };
 
-  // Database layer (foundation)
-  const dbLayer = MemoryDatabaseLive(config);
-
-  // Services that depend on DB
-  // `config.selfNames` (the agent's own names) reach every boundary of the
-  // filter for claims about the agent's own tools/access: extraction,
-  // semantic search, the memory.md projection and bootstrap recall.
-  const coreServices = Layer.mergeAll(
+  // Flat 3-stage boot pipeline (1 Layer.mergeAll + 3 Layer.provideMerge):
+  // 1. Foundation DB + all DB-backed and leaf services (inlining single-consumer
+  //    WorkingMemoryService and MemoryFileSystem instead of separate fan-out layers).
+  //    `config.selfNames` reaches every self-capability-claim boundary: extraction,
+  //    semantic search, the memory.md projection, and bootstrap recall.
+  const baseServices = Layer.mergeAll(
     makeSemanticMemoryServiceLive(config.selfNames),
     EpisodicMemoryServiceLive,
     ProceduralMemoryServiceLive,
     PlanStoreServiceLive,
     makeMemorySearchServiceLive(config.selfNames),
     ZettelkastenServiceLive,
-  ).pipe(Layer.provide(dbLayer));
+    CompactionServiceLive,
+    WorkingMemoryServiceLive(
+      config.working.capacity,
+      config.working.evictionPolicy,
+    ),
+    MemoryFileSystemLive,
+    memoryLLM
+      ? MemoryExtractorTier2Live(memoryLLM, config.selfNames)
+      : makeMemoryExtractorLive(config.selfNames),
+  ).pipe(Layer.provideMerge(MemoryDatabaseLive(config)));
 
-  // Working memory (in-process only, no DB)
-  const workingLayer = WorkingMemoryServiceLive(
-    config.working.capacity,
-    config.working.evictionPolicy,
-  );
-
-  // File system layer (no deps)
-  const fsLayer = MemoryFileSystemLive;
-
-  // Compaction layer (depends on DB)
-  const compactionLayer = CompactionServiceLive.pipe(Layer.provide(dbLayer));
-
-  // Memory extractor layer (Tier 2 if LLM available, otherwise Tier 1 heuristic)
-  const extractorLayer = memoryLLM
-    ? MemoryExtractorTier2Live(memoryLLM, config.selfNames)
-    : makeMemoryExtractorLive(config.selfNames);
-
-  // Orchestrator layer
-  const memoryServiceLayer = MemoryServiceLive(config, memoryLLM).pipe(
-    Layer.provide(Layer.mergeAll(workingLayer, coreServices, fsLayer)),
-  );
-
-  // AgentMemory port adapter (FIX-34 / W11). Bridges the heavy MemoryService
-  // implementation to the narrow `AgentMemory` Tag in @reactive-agents/core
-  // that the kernel actually consumes. Provided here so any consumer of
-  // `createMemoryLayer` automatically satisfies the kernel's port lookup —
-  // no extra wiring required for the standard happy path. Also needs
-  // `coreServices` (ZettelkastenService + SemanticMemoryService +
-  // MemorySearchService) for the port's `getRelated`/`search` — the
-  // `relate` and `find(scope:"memory")` tools' data source.
-  const agentMemoryAdapter = AgentMemoryFromMemoryService(agentId).pipe(
-    Layer.provide(Layer.mergeAll(memoryServiceLayer, coreServices)),
-  );
-
-  return Layer.mergeAll(
-    dbLayer,
-    workingLayer,
-    coreServices,
-    fsLayer,
-    memoryServiceLayer,
-    agentMemoryAdapter,
-    compactionLayer,
-    extractorLayer,
+  // 2. Orchestrator (MemoryService) + 3. AgentMemory port adapter (FIX-34 / W11)
+  //    bridging MemoryService and Zettelkasten/Semantic/Search to @reactive-agents/core.
+  return AgentMemoryFromMemoryService(agentId).pipe(
+    Layer.provideMerge(
+      MemoryServiceLive(config, memoryLLM).pipe(
+        Layer.provideMerge(baseServices),
+      ),
+    ),
   );
 };
