@@ -1,0 +1,561 @@
+{
+ "suite": "catalyst-reality",
+ "gitSha": "e25bcda6e23caa0a966a9a9b6466ddf885098fdf",
+ "provider": "ollama",
+ "k": 3,
+ "cells": [
+  {
+   "cellId": "cogito:8b|cr-scratch-report|0",
+   "tier": "cogito:8b",
+   "scenario": "cr-scratch-report",
+   "run": 0,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 17246,
+   "tokens": 17246,
+   "durationMs": 9967,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-scratch-report/run0",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB00QG9A41WS5NQDGRHGKTN0",
+     "seq": 284,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:25:22.008Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB00QG9A41WS5NQDGRHGKTN0",
+     "seq": 284,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "cogito:8b|cr-subagent-continue|0",
+   "tier": "cogito:8b",
+   "scenario": "cr-subagent-continue",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0,
+   "status": "error",
+   "billedTokens": null,
+   "tokens": 0,
+   "durationMs": 300149,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-subagent-continue/run0",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB00QWP8GWDH8VFK454ZFQ0P",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:25:35.466Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB00QWP8GWDH8VFK454ZFQ0P",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "cogito:8b|cr-spill-recall|0",
+   "tier": "cogito:8b",
+   "scenario": "cr-spill-recall",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0.3333333333333333,
+   "status": "pass",
+   "billedTokens": 8076,
+   "tokens": 8076,
+   "durationMs": 11330,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-spill-recall/run0",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:30:38.284Z",
+   "relint": []
+  },
+  {
+   "cellId": "cogito:8b|cr-shell-exploration|0",
+   "tier": "cogito:8b",
+   "scenario": "cr-shell-exploration",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0.7272727272727273,
+   "status": "pass",
+   "billedTokens": 8079,
+   "tokens": 8079,
+   "durationMs": 12071,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-shell-exploration/run0",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:31:14.071Z",
+   "relint": []
+  },
+  {
+   "cellId": "cogito:8b|cr-mcp-schema|0",
+   "tier": "cogito:8b",
+   "scenario": "cr-mcp-schema",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0.125,
+   "status": "pass",
+   "billedTokens": 2052,
+   "tokens": 2052,
+   "durationMs": 4944,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-mcp-schema/run0",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB012P646CY1Z02XNTZZ5PEZ",
+     "detail": "tracker/tracker-create-issue was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:31:29.076Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB012P646CY1Z02XNTZZ5PEZ",
+     "detail": "tracker/tracker-create-issue was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "cogito:8b|cr-scratch-report|1",
+   "tier": "cogito:8b",
+   "scenario": "cr-scratch-report",
+   "run": 1,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 13341,
+   "tokens": 13341,
+   "durationMs": 29118,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-scratch-report/run1",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB012XRM0EHQFW9C9MF5QXG5",
+     "seq": 413,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:31:36.877Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB012XRM0EHQFW9C9MF5QXG5",
+     "seq": 413,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "cogito:8b|cr-subagent-continue|1",
+   "tier": "cogito:8b",
+   "scenario": "cr-subagent-continue",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0.8,
+   "status": "pass",
+   "billedTokens": 38338,
+   "tokens": 38338,
+   "durationMs": 24669,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-subagent-continue/run1",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:32:08.911Z",
+   "relint": []
+  },
+  {
+   "cellId": "cogito:8b|cr-spill-recall|1",
+   "tier": "cogito:8b",
+   "scenario": "cr-spill-recall",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0.3333333333333333,
+   "status": "pass",
+   "billedTokens": 5799,
+   "tokens": 5799,
+   "durationMs": 10606,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-spill-recall/run1",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:32:36.745Z",
+   "relint": []
+  },
+  {
+   "cellId": "cogito:8b|cr-shell-exploration|1",
+   "tier": "cogito:8b",
+   "scenario": "cr-shell-exploration",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0.36363636363636365,
+   "status": "pass",
+   "billedTokens": 35958,
+   "tokens": 35958,
+   "durationMs": 52450,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-shell-exploration/run1",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:32:50.491Z",
+   "relint": []
+  },
+  {
+   "cellId": "cogito:8b|cr-mcp-schema|1",
+   "tier": "cogito:8b",
+   "scenario": "cr-mcp-schema",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0.125,
+   "status": "pass",
+   "billedTokens": 2072,
+   "tokens": 2072,
+   "durationMs": 5083,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-mcp-schema/run1",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB016WCN1NQGENPTR6KSXA1W",
+     "detail": "tracker/tracker-create-issue was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:33:46.485Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB016WCN1NQGENPTR6KSXA1W",
+     "detail": "tracker/tracker-create-issue was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "cogito:8b|cr-scratch-report|2",
+   "tier": "cogito:8b",
+   "scenario": "cr-scratch-report",
+   "run": 2,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 20656,
+   "tokens": 20656,
+   "durationMs": 31401,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-scratch-report/run2",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB0174010606496KV16CSKMX",
+     "seq": 1762,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:33:54.434Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB0174010606496KV16CSKMX",
+     "seq": 1762,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "cogito:8b|cr-subagent-continue|2",
+   "tier": "cogito:8b",
+   "scenario": "cr-subagent-continue",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0,
+   "status": "error",
+   "billedTokens": null,
+   "tokens": 0,
+   "durationMs": 300151,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-subagent-continue/run2",
+   "violations": [
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB0185E9GPD69JDT68R8QWE4",
+     "detail": "5 child runs started but only 4 spawn/continue calls account for them"
+    },
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB0185E9GPD69JDT68R8QWE4",
+     "seq": 2208,
+     "detail": "two child runs started with an identical task text"
+    },
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB0185E9GPD69JDT68R8QWE4",
+     "detail": "sub-agent \"pricing\" was spawned twice instead of continued"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:34:28.649Z",
+   "relint": [
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB0185E9GPD69JDT68R8QWE4",
+     "detail": "5 child runs started but only 4 spawn/continue calls account for them"
+    },
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB0185E9GPD69JDT68R8QWE4",
+     "seq": 2208,
+     "detail": "two child runs started with an identical task text"
+    },
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB0185E9GPD69JDT68R8QWE4",
+     "detail": "sub-agent \"pricing\" was spawned twice instead of continued"
+    }
+   ]
+  },
+  {
+   "cellId": "cogito:8b|cr-spill-recall|2",
+   "tier": "cogito:8b",
+   "scenario": "cr-spill-recall",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0.3333333333333333,
+   "status": "pass",
+   "billedTokens": 10801,
+   "tokens": 10801,
+   "durationMs": 23969,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-spill-recall/run2",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:39:34.627Z",
+   "relint": []
+  },
+  {
+   "cellId": "cogito:8b|cr-shell-exploration|2",
+   "tier": "cogito:8b",
+   "scenario": "cr-shell-exploration",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0.36363636363636365,
+   "status": "pass",
+   "billedTokens": 42890,
+   "tokens": 42890,
+   "durationMs": 17566,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-shell-exploration/run2",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:40:32.886Z",
+   "relint": []
+  },
+  {
+   "cellId": "cogito:8b|cr-mcp-schema|2",
+   "tier": "cogito:8b",
+   "scenario": "cr-mcp-schema",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0.125,
+   "status": "pass",
+   "billedTokens": 2070,
+   "tokens": 2070,
+   "durationMs": 4775,
+   "traceDir": "/tmp/cr-baseline/traces/cogito_8b/cr-mcp-schema/run2",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB01KXAT933KEM8Y7W49NBE7",
+     "detail": "tracker/tracker-create-issue was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:40:53.551Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB01KXAT933KEM8Y7W49NBE7",
+     "detail": "tracker/tracker-create-issue was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  }
+ ],
+ "leaks": {
+  "leaked": [],
+  "foreign": []
+ },
+ "summary": {
+  "cells": 15,
+  "solveRate": 0.2,
+  "btps": 69126,
+  "sps": 279.41633333333334,
+  "prefixStability": {
+   "exchanges": 131,
+   "stableShare": 1
+  },
+  "providerCacheHitRatio": null,
+  "terminatedBy": {
+   "stall_deliverable": 3,
+   "end_turn": 7,
+   "harness_deliverable": 1,
+   "harness_synthesis": 1,
+   "max_iterations": 1
+  }
+ },
+ "gatePassed": false
+}

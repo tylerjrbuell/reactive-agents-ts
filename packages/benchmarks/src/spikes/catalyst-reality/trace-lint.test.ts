@@ -224,6 +224,21 @@ describe("reading a directory as run trees", () => {
     expect([...runTrees(dir).keys()]).toEqual(["R"])
     expect(lintDir(dir).map((v) => v.rule)).toEqual(["duplicate-continuation"])
   })
+
+  it("real traces: only run-started carries rootRunId, so a child's other rows still join the root tree", () => {
+    const dir = tmp()
+    const line = (e: Record<string, unknown>): string => JSON.stringify({ timestamp: ++seq, iter: 0, seq, ...e })
+    writeFileSync(join(dir, "root.jsonl"), [
+      line({ kind: "run-started", runId: "R", rootRunId: "R", depth: 0, task: "t", model: "m", provider: "p", config: {} }),
+      line({ kind: "tool-call-end", runId: "R", toolName: "spawn-agents", args: { tasks: [{ name: "a", task: "x" }] }, ok: true }),
+    ].join("\n"))
+    writeFileSync(join(dir, "child.jsonl"), [
+      line({ kind: "run-started", runId: "C1", rootRunId: "R", parentRunId: "R", depth: 1, task: "x", model: "m", provider: "p", config: {} }),
+      line({ kind: "tool-call-end", runId: "C1", toolName: "file-read", args: {}, ok: true }),
+    ].join("\n"))
+    expect([...runTrees(dir).keys()]).toEqual(["R"])
+    expect(lintDir(dir, () => ({ requiredTools: ["spawn-agents"] }))).toEqual([])
+  })
 })
 
 describe("metrics", () => {

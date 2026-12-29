@@ -15,12 +15,19 @@ export function readTraceFiles(dir: string): Array<{ readonly file: string; read
   return files.map((f) => ({ file: join(dir, f), events: parseTrace(readFileSync(join(dir, f), "utf8")).events }))
 }
 
-/** Group events into run trees by `rootRunId` (absent = the run is its own root). Child files join their root. */
+/**
+ * Group events into run trees. Only a run's `run-started` / `run-completed` rows carry `rootRunId`;
+ * its other rows (tool calls, guards, exchanges) leave it unset, so the root is resolved once per run
+ * id from those rows and applied to every row of that run. A run with no root row is its own root.
+ */
 export function runTrees(dir: string): Map<string, TraceEvent[]> {
   const trees = new Map<string, TraceEvent[]>()
-  for (const { events } of readTraceFiles(dir)) {
+  const files = readTraceFiles(dir)
+  const rootOf = new Map<string, string>()
+  for (const { events } of files) for (const e of events) if (e.rootRunId !== undefined) rootOf.set(e.runId, e.rootRunId)
+  for (const { events } of files) {
     for (const e of events) {
-      const root = e.rootRunId ?? e.runId
+      const root = rootOf.get(e.runId) ?? e.runId
       trees.set(root, [...(trees.get(root) ?? []), e])
     }
   }

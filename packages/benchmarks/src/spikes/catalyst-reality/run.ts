@@ -7,7 +7,8 @@
 // DECISION RULE (stated before any measurement): a cell is CLEAN iff its hidden grader
 // scores accuracy 1 AND the trace lint reports 0 violations. The suite GATE is stricter
 // than solving: ANY lint violation in ANY cell fails it, solved or not, because each rule
-// names a harness fault found in QA rounds 1-11. Solve rate, BTpS, SpS, prefix stability
+// names a harness fault found in QA rounds 1-11. A cell that errored or returned no run also
+// fails it (zero lint hits on a cell that never ran prove nothing). Solve rate, BTpS, SpS, prefix stability
 // and terminatedBy are reported beside it and never decide the gate.
 //
 //   bun run src/spikes/catalyst-reality/run.ts --dry-run [--tier qwen3:4b,cogito:8b,qwen3:14b]
@@ -15,7 +16,7 @@
 //     --out <abs.json> --trace-root <abs dir> [--scenario cr-spill-recall,...] [--budget-sec 585] [--allow-contention]
 //   bun run src/spikes/catalyst-reality/run.ts --provider anthropic --tier claude-haiku-4-5 ...   (skips at $0.00 without a key)
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { dirname, isAbsolute, join } from "node:path"
+import { dirname, isAbsolute, join, resolve } from "node:path"
 import { execSync } from "node:child_process"
 import { checkContention, formatContention } from "../../preflight-provenance.js"
 import { H3_TIERS } from "../../h3/run-h3.js"
@@ -94,13 +95,33 @@ export function formatPlan(opts: RunOpts): string {
 
 export interface KeyStatus { readonly found: boolean; readonly source: "env" | ".env" | null }
 
-/** Is `ANTHROPIC_API_KEY` set, in `env` or in the dotenv file at `envFilePath`? Never returns the key. */
-export function anthropicKeyStatus(env: Readonly<Record<string, string | undefined>>, envFilePath: string): KeyStatus {
+/**
+ * Is `ANTHROPIC_API_KEY` set, in `env` or in any dotenv file of `envFilePaths` (first hit wins)?
+ * Never returns the key.
+ */
+export function anthropicKeyStatus(env: Readonly<Record<string, string | undefined>>, envFilePaths: string | ReadonlyArray<string>): KeyStatus {
   if ((env["ANTHROPIC_API_KEY"] ?? "").trim().length > 0) return { found: true, source: "env" }
-  if (!existsSync(envFilePath)) return { found: false, source: null }
-  const hit = readFileSync(envFilePath, "utf8").split("\n").some((l) => /^\s*(export\s+)?ANTHROPIC_API_KEY\s*=\s*["']?[^"'\s#]+/.test(l))
-  return hit ? { found: true, source: ".env" } : { found: false, source: null }
+  const paths = typeof envFilePaths === "string" ? [envFilePaths] : envFilePaths
+  for (const p of paths) {
+    if (!existsSync(p)) continue
+    if (readFileSync(p, "utf8").split("\n").some((l) => /^\s*(export\s+)?ANTHROPIC_API_KEY\s*=\s*["']?[^"'\s#]+/.test(l))) return { found: true, source: ".env" }
+  }
+  return { found: false, source: null }
 }
+
+/**
+ * `.env` locations to search: this checkout's, then the main checkout's. In a git worktree
+ * `git rev-parse --git-common-dir` names the main checkout's `.git`, whose parent holds the shared `.env`.
+ * `commonDir` is that command's output (relative paths resolve against `repoRoot`); `undefined` when git is unavailable.
+ */
+export function envFileCandidates(repoRoot: string, commonDir: string | undefined): ReadonlyArray<string> {
+  const own = join(repoRoot, ".env")
+  if (commonDir === undefined || commonDir.trim().length === 0) return [own]
+  const main = join(resolve(repoRoot, commonDir.trim()), "..", ".env")
+  return main === own ? [own] : [own, main]
+}
+
+const gitCommonDir = (cwd: string): string | undefined => { try { return execSync("git rev-parse --git-common-dir", { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() } catch { return undefined } }
 
 export const skipMessage = (): string => "catalyst-reality: SKIPPED provider=anthropic: no ANTHROPIC_API_KEY in the environment or the repo .env. Cost: $0.00. No model calls made."
 
@@ -114,6 +135,8 @@ export interface CellRecord extends PlanCell {
   readonly solved: boolean
   readonly accuracy: number | null
   readonly status: string
+  /** Error text when the cell never produced a graded run; null otherwise. */
+  readonly error: string | null
   readonly billedTokens: number | null
   readonly tokens: number
   readonly durationMs: number
@@ -133,6 +156,18 @@ export interface RealityResults {
   readonly summary: RealitySummary | null
   /** True iff every cell is clean and nothing leaked. Null while no cell has run. */
   readonly gatePassed: boolean | null
+}
+
+/** A cell that errored or returned no run never ran: zero lint hits on it prove nothing. */
+export const cellErrored = (c: Pick<CellRecord, "status">): boolean => c.status === "error" || c.status === "no-run"
+
+/**
+ * Suite gate: null while no cell has run; false when any cell errored/never ran or any
+ * lint violation (cell or leak) exists; true otherwise.
+ */
+export function computeGate(cells: ReadonlyArray<Pick<CellRecord, "status">>, violationCount: number): boolean | null {
+  if (cells.length === 0) return null
+  return violationCount === 0 && !cells.some(cellErrored)
 }
 
 const gitSha = (): string => { try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim() } catch { return "unknown" } }
@@ -171,7 +206,7 @@ async function runSuite(opts: RunOpts & { readonly out: string; readonly traceRo
       })
       const violations = lintDir(traceDir, () => ({ requiredTools: r.instance.lint.requiredTools }))
       const rec: CellRecord = {
-        ...cell, solved: r.solved, accuracy: r.accuracy, status: r.status, billedTokens: r.billedTokens, tokens: r.tokens,
+        ...cell, solved: r.solved, accuracy: r.accuracy, status: r.status, error: r.error, billedTokens: r.billedTokens, tokens: r.tokens,
         durationMs: r.durationMs, traceDir, violations, clean: r.accuracy === 1 && violations.length === 0, startedAt,
       }
       results = { ...results, cells: [...results.cells, rec] }
@@ -187,10 +222,10 @@ async function runSuite(opts: RunOpts & { readonly out: string; readonly traceRo
   results = {
     ...results, leaks,
     summary: summarize(results.cells.map((c) => ({ solved: c.solved, billedTokens: c.billedTokens, tokens: c.tokens, durationMs: c.durationMs })), traceDirs.flatMap((d) => readTraceFiles(d).flatMap((f) => f.events))),
-    gatePassed: results.cells.length === 0 ? null : lintAll.length === 0,
+    gatePassed: computeGate(results.cells, lintAll.length),
   }
   persist(opts.out, results)
-  console.error(`[reality] ran=${ran} remaining=${remaining} gate=${results.gatePassed} violations=${lintAll.length} leaked=${leaks.leaked.length} foreign=${leaks.foreign.length} summary=${JSON.stringify(results.summary)}`)
+  console.error(`[reality] ran=${ran} remaining=${remaining} gate=${results.gatePassed} violations=${lintAll.length} errored=${results.cells.filter(cellErrored).length} leaked=${leaks.leaked.length} foreign=${leaks.foreign.length} summary=${JSON.stringify(results.summary)}`)
 }
 
 if (import.meta.main) {
@@ -199,7 +234,8 @@ if (import.meta.main) {
   const { opts } = parsed
   if (opts.dryRun) { console.log(formatPlan(opts)); process.exit(0) }
   if (opts.provider === "anthropic") {
-    const key = anthropicKeyStatus(process.env, join(import.meta.dir, "..", "..", "..", "..", "..", ".env"))
+    const repoRoot = join(import.meta.dir, "..", "..", "..", "..", "..")
+    const key = anthropicKeyStatus(process.env, envFileCandidates(repoRoot, gitCommonDir(repoRoot)))
     if (!key.found) { console.log(skipMessage()); process.exit(0) }
   }
   await runSuite({ ...opts, out: opts.out!, traceRoot: opts.traceRoot! })

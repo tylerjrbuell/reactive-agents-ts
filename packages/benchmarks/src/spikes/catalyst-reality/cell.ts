@@ -28,9 +28,18 @@ export interface CellResult {
   readonly solved: boolean
   readonly accuracy: number | null
   readonly status: string
+  /** Error text of a cell that never produced a graded run (`status` "error" or "no-run"); null otherwise. */
+  readonly error: string | null
   readonly durationMs: number
   readonly billedTokens: number | null
   readonly tokens: number
+}
+
+/** Why a cell did not run: the run score's `output` carries `Error: <message>` for an errored run. */
+export function cellError(run: RunScore | undefined): string | null {
+  if (!run) return "no run report returned by the session"
+  if (run.status !== "error") return null
+  return run.output.length > 0 ? run.output : "errored with no message"
 }
 
 /** Run `prepare`, then seed `cellSeed` files (absolute paths under `cellDir`, by contract of the scenario factory) before a run. */
@@ -64,7 +73,12 @@ export async function runCell(args: {
   const configure = (builder: ReactiveAgentBuilder): void => {
     instance.configure?.(builder)
     // Last builder step: the one seam for `num_ctx` / `keep_alive` from a bench cell (`withModel` params).
-    if (args.modelParams) builder.withModel(model.model, args.modelParams)
+    // `withModel` accepts `numCtx` only; Ollama `keep_alive` is a provider option (`withProvider(.., { keepAlive })`).
+    if (args.modelParams) {
+      const { numCtx, ollamaKeepAlive } = args.modelParams
+      if (ollamaKeepAlive !== undefined) builder.withProvider(model.provider as "ollama", { keepAlive: ollamaKeepAlive })
+      builder.withModel(model.model, numCtx !== undefined ? { numCtx } : {})
+    }
   }
   const rep = await runSession({
     id: "catalyst-reality", name: "Catalyst reality suite", version: "1.0.0",
@@ -81,6 +95,7 @@ export async function runCell(args: {
     solved: r0 ? isSolved(r0) : false,
     accuracy: r0?.dimensions.find((d) => d.dimension === "accuracy")?.score ?? null,
     status: r0?.status ?? "no-run",
+    error: cellError(r0),
     durationMs: Math.round(r0?.durationMs ?? 0),
     billedTokens: r0?.billedTokens ?? null,
     tokens: r0?.tokensUsed ?? 0,
