@@ -24,7 +24,7 @@ import {
   taskInputText,
   toTaskInputPayload,
 } from "../src/agent/task-input.js";
-import { withHistoryBlock } from "../src/agent/history-block.js";
+import { resolveTaskInputForRun } from "../src/agent/session-run-options.js";
 
 type Req = import("@reactive-agents/llm-provider").CompletionRequest;
 
@@ -94,11 +94,10 @@ describe("task-input helpers", () => {
     expect(payload.parts).toEqual([TEXT, IMAGE]);
   });
 
-  it("history and steering text keep media parts", () => {
-    const withHistory = withHistoryBlock([TEXT, IMAGE], [{ role: "user", content: "earlier", timestamp: 1 }]);
-    expect(Array.isArray(withHistory)).toBe(true);
-    expect(taskInputText(withHistory)).toContain("--- Current message ---");
-    expect((withHistory as readonly ContentPart[]).some((p) => p.type === "image")).toBe(true);
+  it("history rides structurally, leaving the media input untouched; steering text keeps media parts", () => {
+    const resolved = resolveTaskInputForRun([TEXT, IMAGE], [{ role: "user", content: "earlier", timestamp: 1 }]);
+    expect(resolved.taskInput).toEqual([TEXT, IMAGE]);
+    expect(resolved.sessionMessages).toEqual([{ role: "user", content: "earlier", sessionTurn: true }]);
     const steered = appendTaskText([TEXT, IMAGE], "\nJSON please");
     expect(taskInputText(steered)).toEndWith("\nJSON please");
     expect(prependTaskText("x", (t) => `>${t}`)).toBe(">x");

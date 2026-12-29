@@ -225,16 +225,15 @@ export const runReasoningThink = (
 
     let result: ExecutionReasoningResult;
     // Build initial messages — seed the conversation thread with the task.
-    // (Prior chat history is folded into the task text as a labeled reference
-    // block by ReactiveAgent.run/runStream — gateway-style — to keep the native
-    // FC tool thread clean. It is NOT seeded as separate assistant turns here.)
-    // Multimodal: when the task carries non-text parts the seed message is built
-    // from them (agent/task-input.ts); text-only stays a plain string.
+    // Prior chat turns arrive as `sessionTurn`-marked session messages; the current
+    // turn is the task input, appended unless the seed already ends with an unmarked
+    // user turn (projected session, continuation seed). Non-text parts ride along.
     const sessionSeed = readSessionMessages(task);
     const currentTaskContent = taskOriginalContent(task.input, extractTaskText(task.input));
+    const lastSeed = sessionSeed?.[sessionSeed.length - 1];
     const initialMessages: readonly KernelMessage[] =
       sessionSeed !== undefined && sessionSeed.length > 0
-        ? sessionSeed[sessionSeed.length - 1]?.role === "user"
+        ? lastSeed?.role === "user" && lastSeed.sessionTurn !== true
           ? sessionSeed
           : [...sessionSeed, { role: "user", content: currentTaskContent }]
         : [{ role: "user", content: currentTaskContent }];

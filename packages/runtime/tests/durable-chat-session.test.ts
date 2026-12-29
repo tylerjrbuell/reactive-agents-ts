@@ -311,11 +311,10 @@ describe("Durable ChatSession: structured role continuity, mutual exclusion, res
     }
     expect(err3).toBeInstanceOf(SessionStateConflictError);
 
-    // 4. resolveTaskInputForRun with ONLY sessionMessages bypasses withHistoryBlock
+    // 4. resolveTaskInputForRun with ONLY sessionMessages passes them through untouched
     const clean = resolveTaskInputForRun("delete it", undefined, structured);
     expect(clean.taskInput).toBe("delete it");
     expect(clean.sessionMessages).toEqual(structured);
-    expect(clean.currentTurn).toBeUndefined();
   });
 
   it("survives simulated process restart on SQLite runs.db, preserves sticky SessionSnapshot, and resolves 'continue' cleanly", async () => {

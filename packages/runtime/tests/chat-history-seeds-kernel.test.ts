@@ -6,46 +6,17 @@ import {
   LifecycleHookRegistryLive,
 } from "../src/index.js";
 import { defaultReactiveAgentsConfig } from "../src/types.js";
-import { withHistoryBlock } from "../src/reactive-agent.js";
+import { resolveTaskInputForRun, withSessionMessagesMetadata } from "../src/agent/session-run-options.js";
 import type { ChatMessage } from "../src/chat.js";
 
-// ── Tool-capable chat presents prior turns as a labeled reference block ──
+// ── Prior chat turns seed the kernel as structured, sessionTurn-marked messages ──
 //
-// History is folded into the task TEXT (gateway-style, gateway-context-formatting.ts)
-// rather than seeded into the kernel's native-FC `state.messages`. Seeding plain
-// prior "assistant" final-answers into the FC tool thread made the model treat
-// them as its own tool-orchestration turns → it re-ran tools and conflated data
-// on a follow-up ("based on your findings, should I…"). A labeled text block keeps
-// the FC thread clean while staying history-aware.
+// Legacy `history` is converted to `sessionMessages` (agent/history-seed.ts); the
+// engine appends the current turn from the task input. No flattened
+// `--- Conversation history ---` text reaches the task or the seed.
 
 const hist = (turns: Array<["user" | "assistant", string]>): ChatMessage[] =>
   turns.map(([role, content]) => ({ role, content, timestamp: 0 }));
-
-describe("withHistoryBlock — gateway-style history presentation", () => {
-  it("returns the input unchanged when there is no history", () => {
-    expect(withHistoryBlock("What is my name?")).toBe("What is my name?");
-    expect(withHistoryBlock("hi", [])).toBe("hi");
-  });
-
-  it("prepends a labeled conversation block and a current-message marker", () => {
-    const out = withHistoryBlock(
-      "Should I hold or sell?",
-      hist([
-        ["user", "Research XRP."],
-        ["assistant", "XRP is $1.14, trend down."],
-      ]),
-    );
-    expect(out).toContain("--- Conversation history ---");
-    expect(out).toContain("User: Research XRP.");
-    expect(out).toContain("Assistant: XRP is $1.14, trend down.");
-    expect(out).toContain("--- Current message ---");
-    // The actual ask comes after the history, clearly delineated.
-    expect(out.indexOf("--- Conversation history ---")).toBeLessThan(
-      out.indexOf("--- Current message ---"),
-    );
-    expect(out.trimEnd().endsWith("Should I hold or sell?")).toBe(true);
-  });
-});
 
 const ReasoningServiceTag = Context.GenericTag<{
   execute: (params: {
@@ -59,10 +30,10 @@ const ReasoningServiceTag = Context.GenericTag<{
   }>;
 }>("ReasoningService");
 
-describe("kernel FC thread is not pre-seeded with prior turns", () => {
-  it("seeds initialMessages with exactly one user message (the task text)", async () => {
+describe("kernel seed carries prior turns structurally", () => {
+  it("seeds [sessionTurn prior turns..., current user turn]; the task text stays raw", async () => {
     const captured: Array<{
-      initialMessages?: readonly { readonly role: string; readonly content: string }[];
+      initialMessages?: readonly { readonly role: string; readonly content: string; readonly sessionTurn?: boolean }[];
     }> = [];
     const stubReasoning = {
       execute: (params: any) => {
@@ -84,8 +55,14 @@ describe("kernel FC thread is not pre-seeded with prior turns", () => {
       Layer.succeed(ReasoningServiceTag, stubReasoning),
     );
 
-    // The task text already carries the folded history block (as run() produces).
-    const taskText = withHistoryBlock("Should I hold or sell?", hist([["user", "Research XRP."]]));
+    const resolved = resolveTaskInputForRun(
+      "Should I hold or sell?",
+      hist([
+        ["user", "Research XRP."],
+        ["assistant", "XRP is $1.14, trend down."],
+      ]),
+    );
+    expect(resolved.taskInput).toBe("Should I hold or sell?");
 
     await Effect.runPromise(
       Effect.gen(function* () {
@@ -94,10 +71,10 @@ describe("kernel FC thread is not pre-seeded with prior turns", () => {
           id: "task-fc-001" as any,
           agentId: "agent-fc" as any,
           type: "query" as const,
-          input: { question: taskText },
+          input: { question: resolved.taskInput as string },
           priority: "medium" as const,
           status: "pending" as const,
-          metadata: { tags: [] },
+          metadata: { tags: [], ...withSessionMessagesMetadata({}, resolved.sessionMessages) },
           createdAt: new Date(),
         });
         yield* Stream.runDrain(stream);
@@ -105,10 +82,11 @@ describe("kernel FC thread is not pre-seeded with prior turns", () => {
     );
 
     const seeded = captured[0]!.initialMessages ?? [];
-    // Exactly one user message — no separate "assistant" turns injected into the
-    // FC thread. The history lives inside that single message's text.
-    expect(seeded.length).toBe(1);
-    expect(seeded[0]!.role).toBe("user");
-    expect(seeded[0]!.content).toContain("--- Conversation history ---");
+    expect(seeded.map((m) => [m.role, m.content, m.sessionTurn === true])).toEqual([
+      ["user", "Research XRP.", true],
+      ["assistant", "XRP is $1.14, trend down.", true],
+      ["user", "Should I hold or sell?", false],
+    ]);
+    expect(JSON.stringify(seeded)).not.toContain("--- Conversation history ---");
   });
 });

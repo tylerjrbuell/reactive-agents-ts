@@ -5,7 +5,8 @@ import type { AgentResult } from "./builder/types.js";
 import type { ChatTurnEvent } from "@reactive-agents/core";
 import type { ChatEngine } from "./chat/engine.js";
 import { taskInputText, type TaskInput } from "./agent/task-input.js";
-import { stampCurrentTurn } from "./agent/gateway-current-turn.js";
+import { stampCurrentTurn, stampSessionHistory } from "./agent/gateway-current-turn.js";
+import { historyToSessionMessages } from "./agent/history-seed.js";
 import { GatewayTurnNotDelivered, isGatewayTurnNotDelivered } from "./chat/engine-errors.js";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -143,14 +144,15 @@ export function channelOutboundToolGuidance(params: {
 
 /**
  * Build the full enriched instruction sent to executeEvent().
- * Stacks: episodic context → conversation history → behavioral nudge → user message.
+ * Stacks: episodic context → (optional history block) → behavioral nudge → user message.
  */
 export function buildEnrichedInstruction(params: {
   sender: string;
   platform: string;
   mcpServer: string;
   message: string;
-  historyBlock: string;
+  /** A pre-rendered history block to inline. The gateway chat path leaves it out: prior turns ride the run structurally. */
+  historyBlock?: string;
   episodicBlock: string;
   /** See {@link channelOutboundToolGuidance}. */
   adapterBacked?: boolean;
@@ -227,9 +229,9 @@ export class GatewayChatManager {
     };
     const runTask = async (
       input: TaskInput,
-      _opts: { history: readonly ChatMessage[]; maxIterations?: number },
+      opts: { history: readonly ChatMessage[]; maxIterations?: number },
     ): Promise<AgentResult> => {
-      const gwEvent = this.currentEvents.get(sender);
+      const gwEvent = stampSessionHistory(this.currentEvents.get(sender), historyToSessionMessages(opts.history));
       const platform = this.currentPlatforms.get(sender) ?? "";
       let output: string | undefined;
       try {
@@ -318,13 +320,11 @@ export class GatewayChatManager {
 
     const filtered = episodes.filter((e) => e.eventType !== "chat-turn");
     const episodicBlock = formatEpisodicContext(filtered);
-    const historyBlock = formatHistoryBlock(windowed);
     const instruction = buildEnrichedInstruction({
       sender,
       platform,
       mcpServer,
       message,
-      historyBlock,
       episodicBlock,
       adapterBacked,
     });

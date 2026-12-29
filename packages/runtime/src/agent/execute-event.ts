@@ -24,7 +24,8 @@ import type { AgentResultMetadata } from '../builder/types.js'
 import type { GLog } from './gateway-bootstrap.js'
 import { ORIGIN_CONTEXT_KEY } from '../chat/todo-seed.js'
 import { OUTBOUND_SERVER_CONTEXT_KEY } from './gateway-outbound-requirement.js'
-import { currentTurnFromEvent } from './gateway-current-turn.js'
+import { currentTurnFromEvent, sessionHistoryFromEvent } from './gateway-current-turn.js'
+import { SESSION_MESSAGES_CONTEXT_KEY } from './session-run-options.js'
 import {
     makeGatewayStimulusBridge,
     type GatewayStimulusBridgeDeps,
@@ -121,6 +122,7 @@ export const makeExecuteEvent = (
             const runAgentId = deps.persistMemory
                 ? deps.agentId
                 : `${deps.agentId}-${source}-${Date.now()}`
+            const sessionHistory = sessionHistoryFromEvent(_event)
             const task: Task = {
                 id: generateTaskId(),
                 agentId: Schema.decodeSync(AgentId)(runAgentId),
@@ -136,6 +138,7 @@ export const makeExecuteEvent = (
                     context: {
                         [ORIGIN_CONTEXT_KEY]: gatewayRunOrigin(source),
                         ...outboundServerCarry(_event),
+                        ...(sessionHistory !== undefined ? { [SESSION_MESSAGES_CONTEXT_KEY]: sessionHistory } : {}),
                         ...(extraContext ?? {}),
                     },
                 },

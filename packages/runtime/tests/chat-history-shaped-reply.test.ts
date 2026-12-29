@@ -2,7 +2,7 @@
 import { describe, it, expect } from "bun:test";
 import { ChatEngine } from "../src/chat/engine.js";
 import { formatHistoryBlock } from "../src/gateway-context-formatting.js";
-import { withHistoryBlock } from "../src/reactive-agent.js";
+import { resolveTaskInputForRun } from "../src/agent/session-run-options.js";
 import { healShapedAssistantTurns } from "../src/chat/history-hygiene.js";
 import type { ChatMessage } from "../src/chat.js";
 
@@ -39,14 +39,18 @@ describe("shaped assistant replies never poison history (F3)", () => {
     { role: "assistant", content: '{"result":180}', timestamp: 4 },
   ];
 
-  it("formatHistoryBlock / withHistoryBlock heal contaminated history on replay", () => {
-    for (const out of [formatHistoryBlock(contaminated), withHistoryBlock("next", contaminated)]) {
+  it("formatHistoryBlock / the structured run seed heal contaminated history on replay", () => {
+    const resolved = resolveTaskInputForRun("next", contaminated);
+    expect(resolved.taskInput).toBe("next");
+    const seeded = (resolved.sessionMessages ?? []).map((m) => String(m.content)).join("\n");
+    for (const out of [formatHistoryBlock(contaminated), seeded]) {
       expect(out).not.toContain("web-search");
       expect(out).not.toContain("find x");
       expect(out).not.toContain("omitted");
-      expect(out).toContain('Assistant: {"result":180}');
-      expect(out).toContain("User: sum?");
+      expect(out).toContain('{"result":180}');
+      expect(out).toContain("sum?");
     }
+    expect(resolved.sessionMessages?.every((m) => m.role !== "tool_result" && m.sessionTurn === true)).toBe(true);
   });
 
   it("healShapedAssistantTurns removes the pair, keeps alternation, leaves legit JSON", () => {

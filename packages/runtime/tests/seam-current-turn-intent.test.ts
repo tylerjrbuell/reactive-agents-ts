@@ -4,14 +4,17 @@ import { join, relative } from "node:path";
 import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
 import { AgentId, TaskId, type Task, type TaskResult } from "@reactive-agents/core";
 import { buildRunTaskEffect } from "../src/agent/run-task-effect.js";
-import { currentTurnCarry } from "../src/agent/history-block.js";
 import { currentTurnFromEvent, stampCurrentTurn } from "../src/agent/gateway-current-turn.js";
+import { resolveTaskInputForRun } from "../src/agent/session-run-options.js";
 import { turnCarryMetadata } from "../src/chat/todo-seed.js";
 import { GatewayChatManager } from "../src/gateway-context-formatting.js";
 import { HISTORY_BLOCK_MARKER, CURRENT_MESSAGE_MARKER } from "@reactive-agents/reasoning";
 import { extractIntentText } from "../src/engine/util.js";
-import { withHistoryBlock } from "../src/agent/history-block.js";
 import { formatHistoryBlock } from "../src/gateway-context-formatting.js";
+
+/** A legacy flattened task (history block + marker), still readable by the kernel's marker fallback. */
+const withHistoryBlock = (input: string, hist: typeof history): string =>
+  `${formatHistoryBlock(hist)}\n\n${CURRENT_MESSAGE_MARKER}\n${input}`;
 
 const history = [
   { role: "user" as const, content: "please use the calculator to add 5 and 7", timestamp: 1 },
@@ -33,10 +36,16 @@ describe("seam: typed current turn (producer + reader)", () => {
     expect(extractIntentText("ok", { currentTurn: { content: "use the calculator again" } })).toBe("use the calculator again");
   });
 
-  it("currentTurnCarry: history folds in -> original input + prior count; no history -> {}", () => {
-    expect(currentTurnCarry("hi", history)).toEqual({ currentTurn: { content: "hi", priorTurnCount: 2 } });
-    expect(currentTurnCarry("hi", [])).toEqual({});
-    expect(currentTurnCarry("hi")).toEqual({});
+  it("resolveTaskInputForRun: history never folds into the input; it seeds structured prior turns", () => {
+    const resolved = resolveTaskInputForRun("hi", history);
+    expect(resolved.taskInput).toBe("hi");
+    expect("currentTurn" in resolved).toBe(false);
+    expect(resolved.sessionMessages).toEqual([
+      { role: "user", content: "please use the calculator to add 5 and 7", sessionTurn: true },
+      { role: "assistant", content: "12", sessionTurn: true },
+    ]);
+    expect(resolveTaskInputForRun("hi", [])).toEqual({ taskInput: "hi" });
+    expect(resolveTaskInputForRun("hi")).toEqual({ taskInput: "hi" });
   });
 
   it("run(): currentTurn rides task.metadata.currentTurn; absent leaves it off", async () => {
@@ -113,7 +122,7 @@ describe("seam: intent readers in engine/{bootstrap,phases} do not use raw extra
 });
 
 describe("seam: intent readers see only the current turn", () => {
-  it("marker constants match what the runtime writes", () => {
+  it("marker constants match what the judge-context formatter writes", () => {
     expect(formatHistoryBlock(history)).toContain(HISTORY_BLOCK_MARKER);
     expect(withHistoryBlock("hi", history)).toContain(CURRENT_MESSAGE_MARKER);
   });
