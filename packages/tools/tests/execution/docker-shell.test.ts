@@ -12,7 +12,7 @@ const sandbox = makeDockerSandbox();
 let dockerUp = false;
 beforeAll(async () => {
   dockerUp = await Effect.runPromise(sandbox.available());
-});
+}, 15_000);
 
 const runShell = (cmd: string) => Effect.runPromise(sandbox.executeShell(cmd));
 

@@ -26,6 +26,7 @@ import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { errorMessage } from "@reactive-agents/core";
 import { spawn } from "@reactive-agents/runtime-shim";
+import type { SpawnResult } from "@reactive-agents/runtime-shim";
 import { ToolExecutionError, ToolTimeoutError } from "../errors.js";
 import {
   attachSandboxContainer,
@@ -145,33 +146,60 @@ export const resolveSeccompProfile = (
 
 // ─── Docker Availability & Image Checks ───
 
-/** Check if Docker daemon is reachable. */
-const isDockerAvailable = async (): Promise<boolean> => {
+/**
+ * Default timeout (ms) for quick Docker CLI availability/inspection probes
+ * (`docker info`, `docker image inspect`). Kept well below Bun's 5s test-hook
+ * timeout so unreachable or slow Docker daemons fail fast without hanging.
+ */
+export const DEFAULT_DOCKER_PROBE_TIMEOUT_MS = 3_000;
+
+/**
+ * Run a short-lived Docker CLI probe command (`docker info`, `docker image inspect`).
+ * Bounded by `timeoutMs`: if the process does not exit in time it is killed with
+ * `SIGKILL` and awaited so no dangling process is left behind.
+ */
+export const runDockerProbe = async (
+  argv: readonly string[],
+  timeoutMs: number = DEFAULT_DOCKER_PROBE_TIMEOUT_MS,
+  spawnFn: typeof spawn = spawn,
+): Promise<boolean> => {
+  let proc: SpawnResult;
   try {
-    const proc = spawn(["docker", "info"], {
-      stdout: "pipe",
-      stderr: "pipe",
+    proc = spawnFn([...argv], {
+      stdout: "ignore",
+      stderr: "ignore",
     });
-    const code = await proc.exited;
-    return code === 0;
   } catch {
     return false;
+  }
+
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      proc.kill("SIGKILL");
+    } catch {
+      /* already exited */
+    }
+  }, timeoutMs);
+
+  try {
+    const code = await proc.exited;
+    return !timedOut && code === 0;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 };
 
+/** Check if Docker daemon is reachable. */
+const isDockerAvailable = (): Promise<boolean> =>
+  runDockerProbe(["docker", "info"]);
+
 /** Check if a specific Docker image exists locally. */
-const isImageAvailable = async (image: string): Promise<boolean> => {
-  try {
-    const proc = spawn(["docker", "image", "inspect", image], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const code = await proc.exited;
-    return code === 0;
-  } catch {
-    return false;
-  }
-};
+const isImageAvailable = (image: string): Promise<boolean> =>
+  runDockerProbe(["docker", "image", "inspect", image]);
 
 /**
  * Build a hardened sandbox image from the co-located Dockerfiles.

@@ -51,7 +51,7 @@ const eventually = async (pred: () => Promise<boolean>, ms: number): Promise<boo
 
 beforeAll(async () => {
   dockerUp = await Effect.runPromise(sandbox.available());
-});
+}, 15_000);
 
 afterAll(async () => {
   for (const name of createdHere) await docker(["rm", "-f", name]);
