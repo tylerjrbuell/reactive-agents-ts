@@ -23,6 +23,17 @@ import { isThinkGuardId, type GuardId, type IterationGuardId, type ResolvedHarne
 import { toolResultBudget } from "../attend/tool-formatting.js";
 import { FILE_WRITE_TOOLS, WORKSPACE_MUTATING_TOOLS, declaresWrite, isExecutionTool, isWorkspaceWrite } from "./workspace-writes.js";
 import { isRegisteredLazyMcpTool } from "./live-tool-catalog.js";
+import {
+  MCP_SCHEMA_CIRCUIT_BREAKER_GUARD,
+  MCP_SCHEMA_CIRCUIT_BREAKER_THRESHOLD,
+  mcpSchemaCircuitBreakerGuard,
+} from "./mcp-schema-circuit-breaker.js";
+
+export {
+  MCP_SCHEMA_CIRCUIT_BREAKER_GUARD,
+  MCP_SCHEMA_CIRCUIT_BREAKER_THRESHOLD,
+  mcpSchemaCircuitBreakerGuard,
+};
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -499,6 +510,10 @@ export function activeGuards(harness: Pick<ResolvedHarness, "disabledGuards"> | 
 export function checkToolCall(guards: Guard[]) {
   return (tc: ToolCallSpec, state: KernelState, input: KernelInput): GuardOutcome => {
     for (const guard of guards) {
+      if (guard === repetitionGuard) {
+        const breaker = mcpSchemaCircuitBreakerGuard(tc, state, input);
+        if (!breaker.pass) return breaker;
+      }
       const outcome = guard(tc, state, input);
       if (!outcome.pass) return outcome;
     }

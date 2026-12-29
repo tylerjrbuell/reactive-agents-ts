@@ -512,6 +512,18 @@ const rulePlanPosture: Rule = (f) => {
   };
 };
 
+const ruleThinkingRunaway: Rule = (f) => {
+  if (f.isSuccess) return undefined;
+  const byTerminator = f.terminatedBy === "thinking_runaway";
+  if (!byTerminator && f.runawayGuard === undefined && f.runawaySignal === undefined) return undefined;
+  const evidence: CauseEvidence[] = [];
+  if (f.runawayGuard !== undefined) evidence.push(ev1(f.runawayGuard, `runaway_recovery blocked (${f.runawayGuard.reason}; exhausted=true)`));
+  if (f.runawaySignal !== undefined) evidence.push(ev1(f.runawaySignal, `thinking-runaway signal blocked: ${f.runawaySignal.contentPreview.slice(0, 120)}`));
+  const anchor = f.terminalDecision ?? f.completed;
+  if (byTerminator && anchor !== undefined) evidence.push(ev1(anchor, `terminatedBy=thinking_runaway${f.completed?.error ? `; ${f.completed.error.slice(0, 120)}` : ""}`));
+  return { cause: "stall-no-progress", subCause: "thinking-runaway", evidence, needs: [] };
+};
+
 const TERMINAL_EXCLUDED = /max_iterations|max-iterations|budget/;
 const ruleNeverEngaged: Rule = (f) => {
   if (f.completed === undefined || f.realCalls > 0 || f.visibleReal.length === 0) return undefined;
@@ -732,7 +744,7 @@ const ruleBudgetCap: Rule = (f) => {
 };
 
 const RULES: readonly Rule[] = [
-  ruleDirectChat, ruleIncomplete, ruleUserStopCompleted, ruleStrategyError, ruleProvider, ruleSatisfiability, ruleMislabel, rulePlanPosture, ruleNeverEngaged,
+  ruleDirectChat, ruleIncomplete, ruleUserStopCompleted, ruleStrategyError, ruleProvider, ruleSatisfiability, ruleMislabel, rulePlanPosture, ruleThinkingRunaway, ruleNeverEngaged,
   ruleToolProtocol, ruleHarnessFallbackAfterWork, ruleToolFailure, ruleWrongToolArg,
   ruleBookkeeping, ruleVerifierReject, ruleBudgetCap,
 ];

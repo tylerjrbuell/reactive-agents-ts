@@ -190,12 +190,35 @@ describe("option values are path-checked", () => {
     expect(verdict.ok).toBe(true);
   });
 
+  test("git commands with refs/heads/main (positional, range, --opt=ref, glued -bref) are allowed", () => {
+    const allowed = [
+      "git rev-parse refs/heads/main",
+      "git show-ref --verify refs/heads/main",
+      "git log refs/heads/main..HEAD",
+      "git diff refs/heads/main...HEAD",
+      "git log --decorate-refs=refs/heads/main",
+      "git log --exclude=refs/heads/main",
+      "git checkout -brefs/heads/main",
+      "git checkout -Brefs/heads/feature/demo",
+      "gh pr create --base=refs/heads/main",
+    ];
+    for (const command of allowed) {
+      const tokens = pathCandidateTokens(command);
+      expect(tokens).not.toContain("/heads/main");
+      expect(tokens).not.toContain("/heads/feature/demo");
+
+      const verdict = checkShellPaths(command, command, "/tmp/rax-sandbox-test");
+      expect(verdict.ok).toBe(true);
+    }
+  });
+
   test("option values pointing outside the sandbox stay blocked", () => {
     const blocked = [
       "sort --output=/etc/passwd",
       "sort -o/etc/passwd",
       "gh pr create --base=/etc/passwd",
       "gh pr create --base=refs/../../etc/passwd",
+      "git checkout -brefs/heads/../../../etc/passwd",
       "sort -o/tmp/a=b",
     ];
     for (const command of blocked) {

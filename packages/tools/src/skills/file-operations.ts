@@ -8,6 +8,7 @@ import { ToolExecutionError, toToolError } from "../errors.js";
 import {
   capturePathScope,
   checkPathAccess,
+  containingRoot,
   currentPathScope,
   readOnlyRefusal,
   rootsAdvice,
@@ -19,6 +20,7 @@ import { JSON_FILE_EXTENSIONS } from "../healing/json-repair.js";
 import {
   DIRECTORY_READ_NOTE,
   decodeFileText,
+  nearbyEntriesHint,
   readDirectoryListing,
   stripRepeatedRootPrefix,
 } from "./file-read-heals.js";
@@ -159,7 +161,9 @@ export const fileReadHandler = (
   args: Record<string, unknown>,
 ): Effect.Effect<unknown, ToolExecutionError> =>
   // The run's roots, read on the fiber before any await (see PathScope).
-  Effect.flatMap(currentPathScope, (scope) => Effect.tryPromise({
+  Effect.flatMap(currentPathScope, (scope) => {
+    let enoentHint: string | undefined;
+    return Effect.tryPromise({
     try: async () => {
       const filePath = args.path as string;
 
@@ -239,6 +243,11 @@ export const fileReadHandler = (
         }
       }
 
+      if (isEnoentError(lastError)) {
+        const confinedRoot = containingRoot(scope.roots, resolved)?.path ?? root;
+        enoentHint = await nearbyEntriesHint(resolved, confinedRoot);
+      }
+
       throw lastError;
     },
     catch: (e) =>
@@ -247,13 +256,19 @@ export const fileReadHandler = (
         // prefix once wrapped, and a bare errno with no way to act on it.
         // Name the root, because a relative path the model invented is
         // meaningless without knowing what it resolved against.
-        message: `File read failed: ${errorMessage(e)} (working root: ${scope.fileRoot})`,
+        message: `File read failed: ${errorMessage(e)} (working root: ${scope.fileRoot})${enoentHint !== undefined ? `. ${enoentHint}` : ""}`,
         toolName: "file-read",
         cause: e,
       }),
-  }));
+    });
+  });
 
 const TRANSIENT_FS_CODES = new Set(["EBUSY", "EAGAIN", "EMFILE", "ENFILE"]);
+
+/** True when `e` carries POSIX `ENOENT`. */
+function isEnoentError(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { readonly code?: unknown }).code === "ENOENT";
+}
 
 /** ENOENT/EACCES will not change between attempts; contention errors might. */
 function isTransientFsError(e: Error): boolean {

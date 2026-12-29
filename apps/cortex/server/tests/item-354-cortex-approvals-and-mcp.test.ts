@@ -1,10 +1,17 @@
 // Run: bun run repo test apps/cortex/server/tests/item-354-cortex-approvals-and-mcp.test.ts
 import { afterEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
-import { Effect } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { applySchema } from "../db/schema.js";
 import { upsertMcpServer } from "../db/mcp-queries.js";
 import { createChatSession } from "../db/chat-queries.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { getCortexOp, projectOpToJsonSchema, type CortexOpDeps } from "../ops/registry.js";
+import type { AutonomicsGateway } from "../services/autonomics.js";
+import type { OllamaEndpointStore } from "../services/ollama-cloud.js";
+import { ProviderKeyStore } from "../services/provider-key-store.js";
+import { CortexRunnerService } from "../services/runner-service.js";
+import { CortexStoreService } from "../services/store-service.js";
 import { parseConfigBody } from "../services/mcp-config-import.js";
 import { resolveToolPostureBundle } from "../services/tool-posture.js";
 import { ChatApprovals, type ApprovableAgent, type ChatApprovalHost } from "../services/chat-approvals.js";
@@ -12,6 +19,7 @@ import { durableApprovals } from "../services/durable-approvals.js";
 import { TurnTraceRecorder } from "../services/chat-turn-trace.js";
 import { makeSqliteTrustGrantStore } from "../services/sqlite-trust-grant-store.js";
 import { persistSessionPlan, seedTodoOf } from "../services/chat-session-plan.js";
+import { rmTmpDirs, tmpDir } from "./helpers/tmp-db.js";
 
 const dbs: Database[] = [];
 const registeredRunIds: string[] = [];
@@ -21,6 +29,7 @@ afterEach(async () => {
     if (runId) await durableApprovals.finalize(runId);
   }
   while (dbs.length > 0) dbs.pop()?.close();
+  rmTmpDirs();
 });
 
 function openDb(): Database {
@@ -246,5 +255,140 @@ describe("Item 354 — Cortex MCP trustMode, approvals sessionId/global workspac
     const reloadedTodo = seedTodoOf(db, sessionId);
     expect(reloadedTodo.length).toBe(2);
     expect(reloadedTodo[0]?.title).toBe("Load reactive-agents-docs server");
+  }, 15000);
+});
+
+function makeMcpOpDeps(db: Database, testMcpServer: NonNullable<CortexOpDeps["testMcpServer"]>): CortexOpDeps {
+  const keysDir = tmpDir("mcp-test-op-keys");
+  const providerKeys = new ProviderKeyStore({ dir: keysDir });
+  const ollamaEndpoint: OllamaEndpointStore = {
+    get: () => undefined,
+    set: () => true,
+  } as unknown as OllamaEndpointStore;
+  const gateway: AutonomicsGateway = {
+    listProcesses: () => [],
+    startProcess: () => undefined,
+    stopProcess: () => undefined,
+    agentRemoved: () => undefined,
+    triggerNow: async () => ({ error: "disabled-in-test" }),
+  };
+  const storeLayer = Layer.succeed(CortexStoreService, {
+    getRecentRuns: () => Effect.succeed([]),
+    getRunDetail: () => Effect.succeed(Option.none()),
+    getRunEvents: () => Effect.succeed([]),
+  } as unknown as CortexStoreService["Type"]);
+  const runnerLayer = Layer.succeed(CortexRunnerService, {
+    getActive: () => Effect.succeed(new Map()),
+    stop: () => Effect.succeed({ ok: true, stopped: false }),
+    start: () => Effect.succeed({ runId: "test-run", agentId: "test-agent" }),
+  } as unknown as CortexRunnerService["Type"]);
+
+  return {
+    db,
+    gateway,
+    storeLayer,
+    runnerLayer,
+    runCauseReader: {
+      causeOf: () => Effect.succeed({ available: false as const, reason: "no-trace" as const }),
+      traceFileOf: () => Effect.succeed(null),
+      causeOfTrace: () => Effect.succeed({ available: false as const, reason: "no-trace" as const }),
+      analyzeTrace: () => Effect.succeed({ available: false as const, reason: "no-trace" as const }),
+    } as unknown as CortexOpDeps["runCauseReader"],
+    inboxOpts: {},
+    providerKeys,
+    ollamaEndpoint,
+    testMcpServer,
+  };
+}
+
+describe("cortex(op='mcp.test') serverId and backward-compatible name lookup", () => {
+  it("exposes both serverId and name in mcp.test JSON Schema projection", () => {
+    const op = getCortexOp("mcp.test")!;
+    const schema = projectOpToJsonSchema(op);
+    const props = (schema.properties ?? {}) as Record<string, unknown>;
+    expect(props.serverId).toBeDefined();
+    expect(props.name).toBeDefined();
+  }, 15000);
+
+  it("tests an MCP server by valid serverId (flat and nested input) and by backward-compatible name", async () => {
+    const db = openDb();
+    upsertMcpServer(db, "srv-docs-123", {
+      name: "docs",
+      transport: "streamable-http",
+      endpoint: "https://docs.example.test/mcp",
+    });
+
+    const probedIds: string[] = [];
+    const deps = makeMcpOpDeps(db, async (serverId) => {
+      probedIds.push(serverId);
+      return {
+        ok: true,
+        checkedAt: 1700000000000,
+        tools: [{ toolName: "list_docs", description: "List docs" }],
+      };
+    });
+    const cortexTool = makeCortexChatTool(deps);
+
+    // 1. Flat top-level serverId via cortex(op='mcp.test', serverId=...)
+    const byFlatId = (await Effect.runPromise(
+      cortexTool.handler({ op: "mcp.test", serverId: "srv-docs-123" }),
+    )) as Record<string, unknown>;
+    expect(byFlatId.ok).toBe(true);
+    expect(byFlatId.serverId).toBe("srv-docs-123");
+    expect(byFlatId.name).toBe("docs");
+
+    // 2. Nested input.serverId via cortex(op='mcp.test', input={ serverId: ... })
+    const byNestedId = (await Effect.runPromise(
+      cortexTool.handler({ op: "mcp.test", input: { serverId: "srv-docs-123" } }),
+    )) as Record<string, unknown>;
+    expect(byNestedId.ok).toBe(true);
+    expect(byNestedId.serverId).toBe("srv-docs-123");
+    expect(byNestedId.name).toBe("docs");
+
+    // 3. Backward-compatible name lookup
+    const byName = (await Effect.runPromise(
+      cortexTool.handler({ op: "mcp.test", name: "docs" }),
+    )) as Record<string, unknown>;
+    expect(byName.ok).toBe(true);
+    expect(byName.serverId).toBe("srv-docs-123");
+    expect(byName.name).toBe("docs");
+
+    expect(probedIds).toEqual(["srv-docs-123", "srv-docs-123", "srv-docs-123"]);
+  }, 15000);
+
+  it("fails with not-found for an unknown serverId and invalid-params when neither serverId nor name is provided", async () => {
+    const db = openDb();
+    const deps = makeMcpOpDeps(db, async () => ({
+      ok: true,
+      checkedAt: 1700000000000,
+      tools: [],
+    }));
+    const cortexTool = makeCortexChatTool(deps);
+
+    const unknownErr = await Effect.runPromise(
+      Effect.flip(cortexTool.handler({ op: "mcp.test", serverId: "srv-does-not-exist" })),
+    );
+    expect(unknownErr.message).toContain("srv-does-not-exist");
+    expect(unknownErr.message.toLowerCase()).toContain("not found");
+
+    const missingErr = await Effect.runPromise(
+      Effect.flip(cortexTool.handler({ op: "mcp.test" })),
+    );
+    expect(missingErr.message).toContain("serverId");
+    expect(missingErr.message).toContain("name");
+
+    // Direct op.run also returns CortexOpError with code not-found / invalid-params
+    const op = getCortexOp("mcp.test")!;
+    const directNotFound = await Effect.runPromise(
+      Effect.flip(op.run(deps, { serverId: "srv-does-not-exist" })),
+    );
+    expect(directNotFound._tag).toBe("CortexOpError");
+    expect(directNotFound.code).toBe("not-found");
+
+    const directInvalid = await Effect.runPromise(
+      Effect.flip(op.run(deps, {})),
+    );
+    expect(directInvalid._tag).toBe("CortexOpError");
+    expect(directInvalid.code).toBe("invalid-params");
   }, 15000);
 });

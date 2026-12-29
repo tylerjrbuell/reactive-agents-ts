@@ -19,10 +19,11 @@
 
 import { describe, expect, it, beforeAll, afterAll } from "bun:test";
 import { Effect } from "effect";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileReadHandler, withFileRoot } from "../src/skills/file-operations.js";
+import { nearbyEntriesHint } from "../src/skills/file-read-heals.js";
 
 let root: string;
 beforeAll(() => {
@@ -79,6 +80,100 @@ describe("the error tells the model where it was standing and what to do", () =>
     // text rather than reaching for a field that survives no boundary.
     const e = await readFail("./rates.json");
     expect(String(e)).toContain("File read failed");
+  });
+});
+
+describe("ENOENT nearby-files hint (happy path and confinement boundary)", () => {
+  it("lists nearby entries from the working root when a file is missing", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "ra-nearby-happy-"));
+    try {
+      writeFileSync(join(ws, "zebra.txt"), "z");
+      writeFileSync(join(ws, "alpha.txt"), "a");
+      mkdirSync(join(ws, "docs"));
+
+      const err = await withFileRoot(ws, () =>
+        Effect.runPromise(Effect.flip(fileReadHandler({ path: "./missing.txt" }))),
+      );
+      expect(err.message).toContain('Nearby in ".": alpha.txt, docs/, zebra.txt');
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
+
+  it("walks up to the nearest existing parent directory strictly inside the root", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "ra-nearby-nested-"));
+    try {
+      mkdirSync(join(ws, "src"));
+      writeFileSync(join(ws, "src", "index.ts"), "export {};");
+      writeFileSync(join(ws, "src", "app.ts"), "export {};");
+      writeFileSync(join(ws, "root-only.txt"), "root");
+
+      const err = await withFileRoot(ws, () =>
+        Effect.runPromise(Effect.flip(fileReadHandler({ path: "src/nonexistent/deep/file.ts" }))),
+      );
+      expect(err.message).toContain('Nearby in "src": app.ts, index.ts');
+      expect(err.message).not.toContain("root-only.txt");
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
+
+  it("sorts entries deterministically and bounds the list to 10 entries", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "ra-nearby-bound-"));
+    try {
+      const names = Array.from({ length: 14 }, (_, i) => `item-${String(14 - i).padStart(2, "0")}.txt`);
+      for (const name of names) writeFileSync(join(ws, name), name);
+
+      const err = await withFileRoot(ws, () =>
+        Effect.runPromise(Effect.flip(fileReadHandler({ path: "missing.txt" }))),
+      );
+      expect(err.message).toContain('Nearby in "." (showing 10 of 14):');
+      expect(err.message).toContain("item-01.txt, item-02.txt");
+      expect(err.message).toContain("item-10.txt");
+      expect(err.message).not.toContain("item-11.txt");
+      expect(err.message).not.toContain("item-14.txt");
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
+
+  it("confinement: never walks above the workspace root when the root does not exist", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "ra-nearby-parent-"));
+    try {
+      writeFileSync(join(parent, "parent-secret.txt"), "do-not-leak");
+      const nonexistentRoot = join(parent, "missing-workspace");
+
+      const err = await withFileRoot(nonexistentRoot, () =>
+        Effect.runPromise(Effect.flip(fileReadHandler({ path: "missing.txt" }))),
+      );
+      expect(err.message).toContain("ENOENT");
+      expect(err.message).not.toContain("parent-secret.txt");
+      expect(err.message).not.toContain("Nearby in");
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("confinement: nearbyEntriesHint never leaks entries outside root or through symlinks", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "ra-nearby-confine-"));
+    try {
+      const ws = join(parent, "ws");
+      const outside = join(parent, "outside");
+      mkdirSync(ws);
+      mkdirSync(outside);
+      writeFileSync(join(parent, "parent-secret.txt"), "secret");
+      writeFileSync(join(outside, "outside-secret.txt"), "secret");
+      symlinkSync(outside, join(ws, "escape-link"));
+
+      // Path outside root
+      expect(await nearbyEntriesHint(join(outside, "missing.txt"), ws)).toBeUndefined();
+      // Path equal to root itself (dirname is parent)
+      expect(await nearbyEntriesHint(ws, ws)).toBeUndefined();
+      // Symlinked directory inside root pointing outside root
+      expect(await nearbyEntriesHint(join(ws, "escape-link", "missing.txt"), ws)).toBeUndefined();
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
   });
 });
 
