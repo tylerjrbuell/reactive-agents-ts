@@ -90,6 +90,8 @@ interface AdaptiveInput {
   readonly metaTools?: KernelMetaToolsConfig;
   readonly briefResolvedSkills?: readonly { readonly name: string; readonly purpose: string }[];
   readonly skillsContext?: SkillsContext;
+  /** Structured chat-history seed — forwarded to the dispatched sub-strategy (and the reactive fallback) via the `...input` spread. */
+  readonly initialMessages?: readonly import("../kernel/state/kernel-message.js").KernelMessage[];
   /**
    * Pre-computed task classification from the upstream `comprehend` pass.
    * When provided, adaptive reads complexity/intent here and threads it to

@@ -72,6 +72,7 @@ interface ReflexionInput {
   readonly config: ReasoningConfig;
   /** Custom system prompt for steering agent behavior */
   readonly systemPrompt?: string;
+  readonly initialMessages?: readonly KernelMessage[];
   /** Task ID for event correlation */
   readonly taskId?: string;
   /** Tool result compression config */
@@ -237,6 +238,7 @@ export const executeReflexion = (
         priorContext: genPriorContext,
         availableToolSchemas: capabilitySnapshot.availableToolSchemas,
         allToolSchemas: capabilitySnapshot.allToolSchemas,
+        initialMessages: input.initialMessages,
         // GH #246: commanded temperature wins (`input.temperature` already
         // carries the runtime's command-first merge); unset keeps the 0.7 default.
         temperature: input.temperature ?? 0.7,
@@ -540,9 +542,7 @@ export const executeReflexion = (
       lastPass = improvePass;
       critiqued = prevResponse;
       response = newResponse;
-
       yield* emitPhaseEnd({ emitLog, phase: "reflexion:improve", startedAt: start, totalTokens: run.spend().tokens });
-
       run.record(makeStep("thought", `[ATTEMPT ${attempt + 1}] ${newResponse}`));
 
       yield* publishReasoningStep(ebOpt, {

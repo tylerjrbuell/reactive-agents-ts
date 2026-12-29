@@ -198,6 +198,7 @@ export const prepareReActPass = (
           allToolSchemas: capabilitySnapshot.allToolSchemas,
           priorContext: input.priorContext,
           remainingGoals: input.remainingGoals,
+          initialMessages: input.initialMessages,
           temperature: input.temperature,
         },
       ),

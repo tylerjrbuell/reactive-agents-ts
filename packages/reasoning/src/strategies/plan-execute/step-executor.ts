@@ -34,6 +34,7 @@ import { ExecutionError } from "../../errors/errors.js";
 import type { Plan, PlanStep } from "../../types/plan.js";
 import { buildStepExecutionPrompt } from "../planning/plan-prompts.js";
 import { withOutputDestination } from "../planning/step-consumers.js";
+import { priorSessionMessages } from "../planning/prior-turns.js";
 import type { ToolSummary } from "../planning/plan-prompts.js";
 import { prepareReActPass, reActResultFromState, reactKernel } from "../../kernel/loop/react-kernel.js";
 import { RunEnvelope } from "../../kernel/envelope/run-envelope.js";
@@ -135,6 +136,8 @@ export interface StepExecutorInput {
    *  plan-execute's own input, which already carries the runtime command-first merge. */
   readonly temperature?: number;
   readonly synthesisConfig?: import("../../context/synthesis-types.js").SynthesisConfig;
+  /** Structured chat-history seed: its earlier turns seed each composite step kernel. */
+  readonly initialMessages?: readonly import("../../kernel/state/kernel-message.js").KernelMessage[];
   readonly skillsContext?: import("../../kernel/state/kernel-state.js").SkillsContext;
   // FM-I (#195): cross-cutting fields forwarded to each per-step ReAct kernel.
   // Previously omitted from this narrowed interface → Compose hooks,
@@ -330,9 +333,12 @@ export function executeStep(
     .filter((s) => s.id !== step.id && (s.status === "pending" || s.status === "in_progress"))
     .map((s) => s.title);
 
+  const history = priorSessionMessages(input.initialMessages);
   return Effect.gen(function* () {
     const { kernelInput, options } = yield* prepareReActPass({
       task: taskText,
+      // Earlier chat turns, then this step's own task as the final user message.
+      ...(history !== undefined ? { initialMessages: [...history, { role: "user" as const, content: taskText }] } : {}),
       systemPrompt:
         input.systemPrompt ??
         "You are a precise task executor. Complete the given step.",
