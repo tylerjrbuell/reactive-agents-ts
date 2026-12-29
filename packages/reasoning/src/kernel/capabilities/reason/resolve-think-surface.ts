@@ -224,7 +224,8 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const hydrated = liveCatalog.filter(
       (t) => !have.has(t.name) && matchesAllowedTool(t.name, loadedPatterns) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
     );
-    const isLoaded = (t: ToolSchema): boolean => matchesAllowedTool(t.name, loadedPatterns);
+    const isLoaded = (t: ToolSchema): boolean =>
+      state.toolsUsed.has("load_mcp_server") && matchesAllowedTool(t.name, loadedPatterns);
     const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
     const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
     const lazyServers = envelope?.rails.availableLazyServers?.() ?? [];

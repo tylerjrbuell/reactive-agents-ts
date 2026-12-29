@@ -64,6 +64,10 @@ interface Setup {
   /** Registered live by a server that connected mid-run. */
   readonly live?: readonly ToolSchema[];
   readonly loaded?: readonly string[];
+  /** Servers reported as connected by ToolService (e.g. pre-attached at Turn 0). */
+  readonly connected?: readonly string[];
+  /** Whether `load_mcp_server` is in `state.toolsUsed` (defaults to true for existing cases). */
+  readonly usedLoadMcpServer?: boolean;
   /** Tools the run already called successfully. */
   readonly called?: readonly string[];
   readonly budget?: number;
@@ -74,7 +78,7 @@ const surfaceOf = async (s: Setup) => {
   const state: KernelState = withEvidence({
     taskId: "t", strategy: "reactive", kernelType: "react", evidence: NO_TOOL_EVIDENCE,
     steps: [...(s.loaded ?? []).map(loadStep), ...(s.called ?? []).map(callStep)],
-    toolsUsed: new Set<string>(["load_mcp_server", ...(s.called ?? [])]), scratchpad: new Map<string, string>(), iteration: 1, tokens: 0, cost: 0,
+    toolsUsed: new Set<string>([...(s.usedLoadMcpServer ?? true ? ["load_mcp_server"] : []), ...(s.called ?? [])]), scratchpad: new Map<string, string>(), iteration: 1, tokens: 0, cost: 0,
     status: "thinking", output: null, error: null, llmCalls: 1, meta: { maxIterations: 10 }, controllerDecisionLog: [], messages: [],
   });
   const context: KernelContext = {
@@ -100,7 +104,7 @@ const surfaceOf = async (s: Setup) => {
           () => Effect.succeed("ok"),
         );
       }
-      const connectedServers = (s.loaded ?? []).map((name) => ({
+      const connectedServers = [...new Set([...(s.loaded ?? []), ...(s.connected ?? [])])].map((name) => ({
         name,
         version: "1.0.0",
         transport: "stdio" as const,
@@ -188,6 +192,33 @@ describe("slice: pinned tools fill the budget", () => {
   it("the stable tool list gets no slice: it re-pins what is visible at full, past the share", async () => {
     const r = await surfaceOf({ offered: LARGE, live: server("qaecho", 40), loaded: ["qaecho"], stable: true });
     expect(r.slice).toBe(0);
+  });
+
+  it("pre-attached connected MCP server without load_mcp_server stays in attached.attached, while mid-run loaded servers land in attached.loaded", async () => {
+    const offered = [...SMALL, ...server("notes", 40), ...server("qaecho", 40)];
+
+    // Pre-attached at Turn 0: qaecho is connected in ToolService and offered, but load_mcp_server has not run.
+    // It must remain in attached.attached so it does not jump ahead of notes or promote unrelated tools.
+    const preAttached = await surfaceOf({ offered, connected: ["qaecho"], usedLoadMcpServer: false, budget: 2500 });
+    expect(preAttached.shape("notes", 40)).toBe("cccccccciiiiiiiiiiiiiiiiiciiiiiiiiiiiiii");
+    expect(preAttached.shape("qaecho", 40)).toBe("iiiiiiiiiiiiiiiiiiiiiiiiiciiiiiiiiiiiiii");
+    expect(preAttached.visible).not.toContain("qaecho/op_0");
+
+    // Mid-run hydrated server (not in augmentedToolSchemas): lands in attached.loaded even without load_mcp_server in toolsUsed.
+    const hydrated = await surfaceOf({
+      offered: [...SMALL, ...server("notes", 40)],
+      live: server("qaecho", 2),
+      connected: ["qaecho"],
+      usedLoadMcpServer: false,
+      budget: 2558,
+    });
+    expect(hydrated.shape("qaecho", 2)).toBe("cc");
+    expect(hydrated.visible).toEqual(expect.arrayContaining(["qaecho/op_0", "qaecho/op_1"]));
+
+    // Mid-run loaded server (load_mcp_server in toolsUsed): offered connected server lands in attached.loaded and ships ahead of notes.
+    const midRunLoaded = await surfaceOf({ offered, loaded: ["qaecho"], usedLoadMcpServer: true, budget: 2500 });
+    expect(midRunLoaded.visible).toContain("qaecho/op_0");
+    expect(midRunLoaded.shape("qaecho", 40).startsWith("c")).toBe(true);
   });
 });
 
