@@ -1,0 +1,360 @@
+{
+ "suite": "catalyst-reality",
+ "gitSha": "e25bcda6e23caa0a966a9a9b6466ddf885098fdf",
+ "provider": "anthropic",
+ "k": 3,
+ "cells": [
+  {
+   "cellId": "claude-haiku-4-5|cr-scratch-report|0",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-scratch-report",
+   "run": 0,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 30306,
+   "tokens": 30306,
+   "durationMs": 27563,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-scratch-report/run0",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB02X6M2CZ8DEDTQNT4H70Q2",
+     "seq": 255,
+     "detail": "run failed (end_turn) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T05:03:29.337Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB02X6M2CZ8DEDTQNT4H70Q2",
+     "seq": 255,
+     "detail": "run failed (end_turn) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-subagent-continue|0",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-subagent-continue",
+   "run": 0,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 25673,
+   "tokens": 49986,
+   "durationMs": 18646,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-subagent-continue/run0",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T05:03:56.951Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-spill-recall|0",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-spill-recall",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0.6666666666666666,
+   "status": "pass",
+   "billedTokens": 107628,
+   "tokens": 502861,
+   "durationMs": 30661,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-spill-recall/run0",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T05:04:15.649Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-shell-exploration|0",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-shell-exploration",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0.9090909090909091,
+   "status": "pass",
+   "billedTokens": 15823,
+   "tokens": 15823,
+   "durationMs": 11428,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-shell-exploration/run0",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T05:04:46.370Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-mcp-schema|0",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-mcp-schema",
+   "run": 0,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 6610,
+   "tokens": 6610,
+   "durationMs": 3537,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-mcp-schema/run0",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T05:04:57.858Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-scratch-report|1",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-scratch-report",
+   "run": 1,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 17768,
+   "tokens": 17768,
+   "durationMs": 18877,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-scratch-report/run1",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB0300G6RMQYJ9FHPFAN2R6W",
+     "seq": 1708,
+     "detail": "run failed (end_turn) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T05:05:01.432Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB0300G6RMQYJ9FHPFAN2R6W",
+     "seq": 1708,
+     "detail": "run failed (end_turn) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-subagent-continue|1",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-subagent-continue",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0.8,
+   "status": "pass",
+   "billedTokens": 33981,
+   "tokens": 93290,
+   "durationMs": 32518,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-subagent-continue/run1",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T05:05:20.343Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-spill-recall|1",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-spill-recall",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0,
+   "status": "pass",
+   "billedTokens": 85872,
+   "tokens": 297366,
+   "durationMs": 22790,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-spill-recall/run1",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB031JSHXCAPAC6AMD7HNGEM",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T05:05:52.925Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB031JSHXCAPAC6AMD7HNGEM",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-shell-exploration|1",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-shell-exploration",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0.9090909090909091,
+   "status": "pass",
+   "billedTokens": 12184,
+   "tokens": 12184,
+   "durationMs": 10141,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-shell-exploration/run1",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T05:06:15.765Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-mcp-schema|1",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-mcp-schema",
+   "run": 1,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 6613,
+   "tokens": 6613,
+   "durationMs": 3537,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-mcp-schema/run1",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T05:06:25.964Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-scratch-report|2",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-scratch-report",
+   "run": 2,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 21291,
+   "tokens": 21291,
+   "durationMs": 22819,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-scratch-report/run2",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T05:06:29.537Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-subagent-continue|2",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-subagent-continue",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0.4,
+   "status": "pass",
+   "billedTokens": 23162,
+   "tokens": 37188,
+   "durationMs": 12530,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-subagent-continue/run2",
+   "violations": [
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB033CYPG4H6GTBDCYMJMK43",
+     "detail": "3 child runs started but only 2 spawn/continue calls account for them"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB033CYPG4H6GTBDCYMJMK43",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T05:06:52.392Z",
+   "relint": [
+    {
+     "rule": "duplicate-continuation",
+     "runId": "01MB033CYPG4H6GTBDCYMJMK43",
+     "detail": "3 child runs started but only 2 spawn/continue calls account for them"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB033CYPG4H6GTBDCYMJMK43",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-spill-recall|2",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-spill-recall",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0,
+   "status": "pass",
+   "billedTokens": 66057,
+   "tokens": 224977,
+   "durationMs": 25875,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-spill-recall/run2",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB033S4P3ZAJNANC0PX048P2",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T05:07:04.967Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB033S4P3ZAJNANC0PX048P2",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-shell-exploration|2",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-shell-exploration",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0.9090909090909091,
+   "status": "pass",
+   "billedTokens": 9310,
+   "tokens": 9310,
+   "durationMs": 9392,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-shell-exploration/run2",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T05:07:30.889Z",
+   "relint": []
+  },
+  {
+   "cellId": "claude-haiku-4-5|cr-mcp-schema|2",
+   "tier": "claude-haiku-4-5",
+   "scenario": "cr-mcp-schema",
+   "run": 2,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 6620,
+   "tokens": 6620,
+   "durationMs": 3576,
+   "traceDir": "/tmp/cr-baseline/traces/claude-haiku-4-5/cr-mcp-schema/run2",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T05:07:40.340Z",
+   "relint": []
+  }
+ ],
+ "leaks": {
+  "leaked": [],
+  "foreign": []
+ },
+ "summary": {
+  "cells": 15,
+  "solveRate": 0.4666666666666667,
+  "btps": 66985.42857142857,
+  "sps": 36.269999999999996,
+  "prefixStability": {
+   "exchanges": 130,
+   "stableShare": 1
+  },
+  "providerCacheHitRatio": 0.659603502115282,
+  "terminatedBy": {
+   "end_turn": 10,
+   "max_iterations": 1,
+   "loop_resolution": 2,
+   "stall_deliverable": 1,
+   "required_tool_quota": 1
+  }
+ },
+ "gatePassed": false
+}

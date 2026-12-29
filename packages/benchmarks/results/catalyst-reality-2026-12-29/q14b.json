@@ -1,0 +1,407 @@
+{
+ "suite": "catalyst-reality",
+ "gitSha": "e25bcda6e23caa0a966a9a9b6466ddf885098fdf",
+ "provider": "ollama",
+ "k": 3,
+ "cells": [
+  {
+   "cellId": "qwen3:14b|cr-scratch-report|0",
+   "tier": "qwen3:14b",
+   "scenario": "cr-scratch-report",
+   "run": 0,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 16374,
+   "tokens": 16374,
+   "durationMs": 81466,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-scratch-report/run0",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB01MATY77D36KVGM1ST3BP9",
+     "seq": 189,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:41:03.224Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB01MATY77D36KVGM1ST3BP9",
+     "seq": 189,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "qwen3:14b|cr-subagent-continue|0",
+   "tier": "qwen3:14b",
+   "scenario": "cr-subagent-continue",
+   "run": 0,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 19832,
+   "tokens": 19832,
+   "durationMs": 88414,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-subagent-continue/run0",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB01PY9SPWKQXCQCPG74839W",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:42:31.568Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB01PY9SPWKQXCQCPG74839W",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "qwen3:14b|cr-spill-recall|0",
+   "tier": "qwen3:14b",
+   "scenario": "cr-spill-recall",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0.3333333333333333,
+   "status": "pass",
+   "billedTokens": 14049,
+   "tokens": 14049,
+   "durationMs": 107468,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-spill-recall/run0",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:44:03.976Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-shell-exploration|0",
+   "tier": "qwen3:14b",
+   "scenario": "cr-shell-exploration",
+   "run": 0,
+   "solved": false,
+   "accuracy": 0.7272727272727273,
+   "status": "pass",
+   "billedTokens": 7786,
+   "tokens": 7786,
+   "durationMs": 40396,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-shell-exploration/run0",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:45:55.871Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-mcp-schema|0",
+   "tier": "qwen3:14b",
+   "scenario": "cr-mcp-schema",
+   "run": 0,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 5484,
+   "tokens": 5484,
+   "durationMs": 27302,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-mcp-schema/run0",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T04:46:43.476Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-scratch-report|1",
+   "tier": "qwen3:14b",
+   "scenario": "cr-scratch-report",
+   "run": 1,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 13013,
+   "tokens": 13013,
+   "durationMs": 68139,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-scratch-report/run1",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB01ZHZ2SPN9PW8R9137ACM6",
+     "seq": 261,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:47:14.433Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB01ZHZ2SPN9PW8R9137ACM6",
+     "seq": 261,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "qwen3:14b|cr-subagent-continue|1",
+   "tier": "qwen3:14b",
+   "scenario": "cr-subagent-continue",
+   "run": 1,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 47090,
+   "tokens": 47090,
+   "durationMs": 212743,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-subagent-continue/run1",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "manage-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    },
+    {
+     "rule": "required-tool-missing",
+     "runId": "unknown",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:48:26.107Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-spill-recall|1",
+   "tier": "qwen3:14b",
+   "scenario": "cr-spill-recall",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0,
+   "status": "error",
+   "billedTokens": null,
+   "tokens": 0,
+   "durationMs": 240051,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-spill-recall/run1",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB028BEKDC385BZ67Q5WKFXX",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:52:02.714Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB028BEKDC385BZ67Q5WKFXX",
+     "detail": "file-write was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "qwen3:14b|cr-shell-exploration|1",
+   "tier": "qwen3:14b",
+   "scenario": "cr-shell-exploration",
+   "run": 1,
+   "solved": false,
+   "accuracy": 0.8181818181818182,
+   "status": "pass",
+   "billedTokens": 6786,
+   "tokens": 6786,
+   "durationMs": 25542,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-shell-exploration/run1",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T04:56:09.148Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-mcp-schema|1",
+   "tier": "qwen3:14b",
+   "scenario": "cr-mcp-schema",
+   "run": 1,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 5126,
+   "tokens": 5126,
+   "durationMs": 20010,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-mcp-schema/run1",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T04:56:41.665Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-scratch-report|2",
+   "tier": "qwen3:14b",
+   "scenario": "cr-scratch-report",
+   "run": 2,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 23031,
+   "tokens": 23031,
+   "durationMs": 93942,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-scratch-report/run2",
+   "violations": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB02HJS3FQ07QWCNJJGSCN6T",
+     "seq": 520,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:57:05.146Z",
+   "relint": [
+    {
+     "rule": "recovered-error-failed-run",
+     "runId": "01MB02HJS3FQ07QWCNJJGSCN6T",
+     "seq": 520,
+     "detail": "run failed (stall_deliverable) though every failing tool call was later redone successfully"
+    }
+   ]
+  },
+  {
+   "cellId": "qwen3:14b|cr-subagent-continue|2",
+   "tier": "qwen3:14b",
+   "scenario": "cr-subagent-continue",
+   "run": 2,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 18933,
+   "tokens": 18933,
+   "durationMs": 75759,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-subagent-continue/run2",
+   "violations": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB02MJCK2E9N2X6B93FETETQ",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ],
+   "clean": false,
+   "startedAt": "2026-12-29T04:58:42.578Z",
+   "relint": [
+    {
+     "rule": "required-tool-missing",
+     "runId": "01MB02MJCK2E9N2X6B93FETETQ",
+     "detail": "spawn-agents was never called (a scripted turn can be eaten by a classifier while the output still looks right)"
+    }
+   ]
+  },
+  {
+   "cellId": "qwen3:14b|cr-spill-recall|2",
+   "tier": "qwen3:14b",
+   "scenario": "cr-spill-recall",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0.3333333333333333,
+   "status": "pass",
+   "billedTokens": 14203,
+   "tokens": 14203,
+   "durationMs": 67227,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-spill-recall/run2",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T05:00:02.220Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-shell-exploration|2",
+   "tier": "qwen3:14b",
+   "scenario": "cr-shell-exploration",
+   "run": 2,
+   "solved": false,
+   "accuracy": 0.9090909090909091,
+   "status": "pass",
+   "billedTokens": 7106,
+   "tokens": 7106,
+   "durationMs": 30976,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-shell-exploration/run2",
+   "violations": [],
+   "clean": false,
+   "startedAt": "2026-12-29T05:01:13.170Z",
+   "relint": []
+  },
+  {
+   "cellId": "qwen3:14b|cr-mcp-schema|2",
+   "tier": "qwen3:14b",
+   "scenario": "cr-mcp-schema",
+   "run": 2,
+   "solved": true,
+   "accuracy": 1,
+   "status": "pass",
+   "billedTokens": 5069,
+   "tokens": 5069,
+   "durationMs": 19167,
+   "traceDir": "/tmp/cr-baseline/traces/qwen3_14b/cr-mcp-schema/run2",
+   "violations": [],
+   "clean": true,
+   "startedAt": "2026-12-29T05:01:51.250Z",
+   "relint": []
+  }
+ ],
+ "leaks": {
+  "leaked": [],
+  "foreign": []
+ },
+ "summary": {
+  "cells": 15,
+  "solveRate": 0.6,
+  "btps": 22653.555555555555,
+  "sps": 133.178,
+  "prefixStability": {
+   "exchanges": 76,
+   "stableShare": 0.9827586206896551
+  },
+  "providerCacheHitRatio": null,
+  "terminatedBy": {
+   "stall_deliverable": 3,
+   "end_turn": 11
+  }
+ },
+ "gatePassed": false
+}
