@@ -6,6 +6,11 @@ import { EventBus } from "./event-bus.js";
 
 // ─── Service Tag ───
 
+/**
+ * In-memory agent registry service.
+ *
+ * @deprecated Unused outside `@reactive-agents/core` tests; scheduled for removal in Wave E (#288).
+ */
 export class AgentService extends Context.Tag("AgentService")<
   AgentService,
   {
@@ -25,6 +30,11 @@ export class AgentService extends Context.Tag("AgentService")<
 
 // ─── Live Implementation ───
 
+/**
+ * Live implementation of {@link AgentService}.
+ *
+ * @deprecated Unused outside `@reactive-agents/core` tests; scheduled for removal in Wave E (#288).
+ */
 export const AgentServiceLive = Layer.effect(
   AgentService,
   Effect.gen(function* () {

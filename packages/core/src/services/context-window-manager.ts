@@ -16,6 +16,11 @@ export class ContextError extends Data.TaggedError("ContextError")<{
 
 // ─── Service Tag ───
 
+/**
+ * Legacy context-window truncation service.
+ *
+ * @deprecated Unused outside `@reactive-agents/core` tests; kernel context assembly uses `project()` instead. Scheduled for removal in Wave E (#288).
+ */
 export class ContextWindowManager extends Context.Tag("ContextWindowManager")<
   ContextWindowManager,
   {
@@ -72,6 +77,11 @@ const fitsInContextImpl = (
 
 // ─── Live Implementation ───
 
+/**
+ * Live implementation of {@link ContextWindowManager}.
+ *
+ * @deprecated Unused outside `@reactive-agents/core` tests; scheduled for removal in Wave E (#288).
+ */
 export const ContextWindowManagerLive = Layer.succeed(ContextWindowManager, {
   estimateTokens: (text) => Effect.succeed(estimateTokensImpl(text)),
 

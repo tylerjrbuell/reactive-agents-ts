@@ -6,6 +6,11 @@ import { EventBus } from "./event-bus.js";
 
 // ─── Service Tag ───
 
+/**
+ * In-memory task registry service.
+ *
+ * @deprecated Unused outside `@reactive-agents/core` tests; scheduled for removal in Wave E (#288).
+ */
 export class TaskService extends Context.Tag("TaskService")<
   TaskService,
   {
@@ -28,6 +33,11 @@ export class TaskService extends Context.Tag("TaskService")<
 
 // ─── Live Implementation ───
 
+/**
+ * Live implementation of {@link TaskService}.
+ *
+ * @deprecated Unused outside `@reactive-agents/core` tests; scheduled for removal in Wave E (#288).
+ */
 export const TaskServiceLive = Layer.effect(
   TaskService,
   Effect.gen(function* () {
