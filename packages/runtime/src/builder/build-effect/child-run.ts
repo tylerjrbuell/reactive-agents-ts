@@ -149,7 +149,9 @@ export const startChildRun = <A, E, R>(
     const leave = (): void => {
       if (ended) return;
       ended = true;
-      const messages = own.captureMessagesSnapshot();
+      // Replay needs the thread verbatim (continuation seeds it as the byte-stable
+      // prefix), so lift the default 40-message / 4k-char display bounds.
+      const messages = own.captureMessagesSnapshot(1_000, 200_000);
       if (messages !== undefined || spec.snapshotMeta !== undefined) {
         registry.recordSnapshot(logicalId, {
           ...spec.snapshotMeta,

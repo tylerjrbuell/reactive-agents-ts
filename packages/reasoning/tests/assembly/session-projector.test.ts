@@ -546,7 +546,8 @@ describe("Structured multi-turn assembly: fromKernelState -> project()", () => {
     );
     const out = project(asm);
 
-    expect(out.request.systemPrompt).toContain("Goal: Turn 2: now check health");
+    // G7: the turn goal rides in the trailing request-only message, not the system prompt.
+    expect(out.request.systemPrompt).not.toContain("Goal:");
     expect(out.request.messages.map((m) => m.role)).toEqual([
       "user",
       "assistant",
@@ -555,7 +556,9 @@ describe("Structured multi-turn assembly: fromKernelState -> project()", () => {
       "user",
       "assistant",
       "tool_result",
+      "user",
     ]);
+    expect(out.request.messages.at(-1)!.content).toContain("Goal: Turn 2: now check health");
     expect(out.request.messages[0]!.content).toBe("Turn 1: check config");
     expect(out.request.messages[3]!.content).toBe("The port is 3000.");
     expect(out.request.messages[4]!.content).toBe("Turn 2: now check health");
@@ -585,7 +588,8 @@ describe("Structured multi-turn assembly: fromKernelState -> project()", () => {
       ),
     );
 
-    expect(out.request.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool_result"]);
+    // The trailing "user" is the request-only tail (Goal line); the persisted thread is unchanged.
+    expect(out.request.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool_result", "user"]);
     expect(out.request.messages[0]!.content).toBe("Single turn goal");
     expect(out.request.messages[1]!.content).toBe("");
     expect(out.request.messages[2]!.content).toBe("hello");

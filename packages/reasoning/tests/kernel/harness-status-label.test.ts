@@ -83,7 +83,8 @@ function tail(ledger: readonly LedgerEntryInput[]): string {
 describe("1: the standing frame in the request tail is labelled as harness status", () => {
   it("opens with the label line, then the unchanged `Outstanding requirements:` block", () => {
     const text = tail([]);
-    expect(text).toContain(`${HARNESS_STATUS_LABEL}\nOutstanding requirements:\n`);
+    // The goal line (G7) follows the label; the requirements block keeps its bytes.
+    expect(text).toContain(`${HARNESS_STATUS_LABEL}\nGoal: Fix the process.env references so the app builds for the browser.\n\nOutstanding requirements:\n`);
     expect(TRACE_CONSUMER.test(text)).toBe(true);
   });
 });
@@ -134,6 +135,14 @@ describe("1: joinRequestTail folds the Guidance message into a labelled tail (on
     const out = joinRequestTail(thread, [guidance]).messages;
     expect(out).toHaveLength(3);
     expect(out[2]).toEqual(guidance);
+  });
+
+  it("goal-only unlabeled tail: Guidance does not fold (it would lose its label); it stays its own labelled message", () => {
+    const thread: LLMMessage[] = [{ role: "user", content: "Fix the build." }, { role: "user", content: "Goal: Fix the build." }];
+    const joined = joinRequestTail(thread, [guidance]);
+    expect(joined.folded).toBe(false);
+    expect(joined.messages).toEqual([...thread, guidance]);
+    expect(count(joined.messages.map((m) => m.content as string).join("\n"))).toBe(1);
   });
 
   it("a user message that only quotes the label mid-line does not count as a labelled tail", () => {

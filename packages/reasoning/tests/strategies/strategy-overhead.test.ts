@@ -47,7 +47,8 @@ const CEILINGS: Readonly<Record<string, { readonly llmCalls: number; readonly to
   // default budget is now 3 via the shared resolver. At 1 the tool turn hit the cap and the
   // run ended as failed max_iterations with the batch unexecuted; now it calls, observes, answers.
   // 2026-12-28 HIL R2: 612 -> 560 (-52 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
-  direct: { llmCalls: 2, tokensUsed: 560 },
+  // 2026-12-29 G7: 560 -> 559 (-1 tok: goal-only tail unlabeled)
+  direct: { llmCalls: 2, tokensUsed: 559 },
   // 2026-12-28 HIL R2: 623 -> 561 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
   reactive: { llmCalls: 2, tokensUsed: 561 },
   // 2026-12-28 HIL R2: 623 -> 561 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)

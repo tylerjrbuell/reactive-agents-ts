@@ -39,11 +39,14 @@ import {
 import { currentRunContext, getRunSlot } from "@reactive-agents/core/internal/run-scope";
 import {
   childAgentsSlot,
-  formatContinuationTask,
+  buildContinuationSeed,
+  stripContinuationPrefixes,
   type ChildAgentHandle,
   type ChildContinuationRunner,
   type ContinueChildResult,
 } from "../../child-agents.js";
+import { SESSION_MESSAGES_CONTEXT_KEY } from "../../agent/session-run-options.js";
+import type { KernelMessage } from "@reactive-agents/reasoning";
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolService } from "@reactive-agents/tools";
@@ -141,6 +144,12 @@ export interface SubAgentTaskArgs {
   isContinuation?: boolean;
   /** Follow-up message from `manage-agents continue`, used to drop explicitly negated tools. */
   followUpMessage?: string;
+  /**
+   * Continuation only: the child's prior thread plus the follow-up as the final
+   * user turn, seeded as session messages (byte-stable prefix). Internal; set by
+   * the continuation runner, never by a spawn call.
+   */
+  continuationSeed?: readonly KernelMessage[];
 }
 
 /**
@@ -769,7 +778,7 @@ export const startSubAgentTask = (
         id: childTaskId,
         agentId: Schema.decodeSync(AgentId)(agentId),
         type: "query" as const,
-        input: { question: t.task },
+        input: { question: t.continuationSeed !== undefined ? (t.followUpMessage ?? t.task) : t.task },
         priority: "medium" as const,
         status: "pending" as const,
         // G1/T3b: stamp parentAgentId + the child's RunContext so the child's
@@ -781,6 +790,7 @@ export const startSubAgentTask = (
             parentAgentId,
             runContext: childCtx,
             ...(continuedFrom !== undefined ? { continuedFrom } : {}),
+            ...(t.continuationSeed !== undefined ? { [SESSION_MESSAGES_CONTEXT_KEY]: t.continuationSeed } : {}),
             ...(isContinuation ? { isContinuation: true } : {}),
           },
         },
@@ -825,7 +835,11 @@ export const startSubAgentTask = (
     const resolvedModel = t.model ?? subAgentModel ?? parentModel;
     const continueRunner: ChildContinuationRunner = ({ child, snapshot, message, background, continuedFrom }) =>
       Effect.gen(function* () {
-        const continuationTask = formatContinuationTask(child.task, snapshot, message);
+        // Keep the child's ORIGINAL static task (so its charter/system prompt is
+        // unchanged) and replay its exact prior thread as the session seed; the
+        // follow-up is the final user turn. No text flattening.
+        const rootTask = stripContinuationPrefixes(snapshot.originalTask ?? child.task);
+        const seed = buildContinuationSeed(rootTask, snapshot, message);
         // Reset/re-evaluate prior tool restrictions when the follow-up switches strategy
         // (e.g., negating an MCP server): drop negated tools, or widen back to undefined
         // so the child inherits the parent's permitted surface without stale requirements.
@@ -837,7 +851,8 @@ export const startSubAgentTask = (
         const continuationArgs: SubAgentTaskArgs = {
           ...t,
           name: child.name,
-          task: continuationTask,
+          task: rootTask,
+          continuationSeed: seed.messages,
           tools: nextTools,
           continueId: continuedFrom,
           isContinuation: true,

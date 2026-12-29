@@ -111,9 +111,7 @@ describe("volatile content lives in the message tail, not the cached prefix", ()
     expect(a.request.systemPrompt).toBe(b.request.systemPrompt);
   });
 
-  it("leaves a run with no plan and no frame byte-identical to before", () => {
-    // Back-compat: the common no-plan case must not change at all, or this
-    // 'fix' silently re-scales every historical baseline.
+  it("a run with no plan and no frame carries only the goal, in the request tail", () => {
     const bare: AssemblyInput = {
       log: new EventLog().append({ kind: "goal", text: "What is 2+2?" }),
       capability: CAPABILITY,
@@ -123,11 +121,11 @@ describe("volatile content lives in the message tail, not the cached prefix", ()
     };
 
     const before = project(bare);
-    expect(before.request.systemPrompt).toContain("What is 2+2?");
+    // G7: the goal is request-tail text, never part of the cached system prompt.
+    expect(before.request.systemPrompt).not.toContain("What is 2+2?");
     expect(before.request.systemPrompt).not.toContain("Remaining steps:");
-    // No volatile content means volatileTailStage appends nothing at all.
-    expect(before.request.messages.length).toBe(
-      project(bare).request.messages.length,
-    );
+    expect(messageText(before.request.messages.slice(-1))).toContain("Goal: What is 2+2?");
+    // The tail is its own message; the persisted thread is untouched by it.
+    expect(project(bare).request).toEqual(before.request);
   });
 });

@@ -289,8 +289,10 @@ describe("HIL R2 — 6-turn KV-cache prefix stability", () => {
     );
 
     expect(captured.length).toBeGreaterThanOrEqual(2);
-    expect(captured[0]!.messages).toHaveLength(1);
+    // msg[0] is the task alone; the request tail (goal line) is its own trailing message (G7).
+    expect(captured[0]!.messages).toHaveLength(2);
     expect(messageContentToString(captured[0]!.messages[0]!.content)).not.toContain("Outstanding requirements:");
+    expect(messageContentToString(captured[0]!.messages[1]!.content)).not.toContain("Outstanding requirements:");
     expect(serializeMsg(captured[1]!.messages[0]!)).toBe(serializeMsg(captured[0]!.messages[0]!));
   }, 20000);
 
