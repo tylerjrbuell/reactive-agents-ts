@@ -6,7 +6,6 @@ import type { Component } from "svelte";
 import {
   spawnAgentPillsFromToolCall,
   spawnAgentPillsFromToolCalls,
-  syntheticSubAgentsFromToolCalls,
 } from "./spawn-agent-pill.js";
 import { registerSvelteLoader, renderComponent } from "./components/kit/test-render.js";
 
@@ -17,7 +16,7 @@ const htmlOf = <P extends object>(c: Component<P>, props: NoInfer<P>): string =>
   render(c, { props }).body.replace(/<!--[^]*?-->/g, "");
 
 describe("spawn-agent-pill & steerable SubAgentSessionSheet (Item 344)", () => {
-  test("parses background spawn-agent JSON result into clickable pill and synthetic subagent row", () => {
+  test("parses background spawn-agent JSON result into clickable pill", () => {
     const call = {
       id: "tc-1",
       name: "spawn-agent",
@@ -33,11 +32,6 @@ describe("spawn-agent-pill & steerable SubAgentSessionSheet (Item 344)", () => {
     expect(pills[0]?.childId).toBe("child-abc123");
     expect(pills[0]?.status).toBe("running");
     expect(pills[0]?.summary).toBe("Running in background");
-
-    const synth = syntheticSubAgentsFromToolCalls([call], []);
-    expect(synth).toHaveLength(1);
-    expect(synth[0]?.name).toBe("Researcher");
-    expect(synth[0]?.status).toBe("running");
   });
 
   test("marks pill as waiting when subagent has a pending child-origin approval", () => {
@@ -279,30 +273,6 @@ describe("spawn-agent-pill compact failed pills & deduplication", () => {
     expect(distinctPills.every((p) => p.summary === "Failed")).toBe(true);
   }, 15000);
 
-  test("syntheticSubAgentsFromToolCalls preserves full errorDetail on reason and deduplicates twin failed calls", () => {
-    const calls = [
-      {
-        id: "tc-batch-1",
-        name: "spawn-agents",
-        args: { tasks: [{ task: "A" }, { task: "B" }] },
-        status: "failed" as const,
-        error: WORST_CASE_BATCH_ERROR,
-      },
-      {
-        id: "tc-batch-2",
-        name: "spawn-agents",
-        args: { tasks: [{ task: "A" }, { task: "B" }] },
-        status: "failed" as const,
-      },
-    ];
-
-    const synth = syntheticSubAgentsFromToolCalls(calls, []);
-    expect(synth).toHaveLength(1);
-    expect(synth[0]?.name).toBe("Sub-agents");
-    expect(synth[0]?.status).toBe("failed");
-    expect(synth[0]?.reason).toBe(WORST_CASE_BATCH_ERROR);
-  }, 15000);
-
   test("ChatTranscript renders a single compact pill without raw [Tool error:] text inside the pill", async () => {
     const html = await renderComponent(join(import.meta.dir, "components/ChatTranscript.svelte"), {
       turn: {
@@ -396,7 +366,14 @@ describe("spawn-agent-pill compact failed pills & deduplication", () => {
     const sheet = htmlOf(SubAgentSessionSheet, {
       target: {
         kind: "subagent",
-        agent: syntheticSubAgentsFromToolCalls(calls, [])[0]!,
+        agent: {
+          key: "tc-pre-1",
+          name: "Researcher",
+          depth: 1,
+          status: "failed",
+          startedAt: 0,
+          turn: { id: 0, role: "assistant", content: "", tokensUsed: 0, ts: 0 },
+        },
       },
       errorDetail: pills[0]?.errorDetail,
       onClose: () => {},

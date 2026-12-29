@@ -41,6 +41,8 @@ export interface SettleChildInput {
   /** Note on tools the policy or access level dropped from the request. */
   readonly requestNote: string | undefined;
   readonly finalizeSubAgentResult: typeof import("@reactive-agents/tools").finalizeSubAgentResult;
+  /** `.withAgentTool` only: forwards the child's scratchpad entries into the parent's store. */
+  readonly parentScratchpadWriter?: (key: string, value: string) => void;
 }
 
 /** Await the child and map its exit to a `SubAgentResult`. Never fails. */
@@ -108,7 +110,7 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
         // straight into the LLM's context (and the tool cache) for free.
       };
 
-      const finalized = input.finalizeSubAgentResult({ name }, raw);
+      const finalized = input.finalizeSubAgentResult({ name }, raw, input.parentScratchpadWriter);
       return withNote(withSubAgentToolNote(finalized, toolResolution), requestNote);
     }
 

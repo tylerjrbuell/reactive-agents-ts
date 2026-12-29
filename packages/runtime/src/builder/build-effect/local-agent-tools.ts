@@ -19,7 +19,7 @@
  * Lifted from builder.ts pre-W25 (6,232-LOC checkpoint).
  */
 
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type {
   AgentDefinition,
   Task,
@@ -28,11 +28,9 @@ import {
   generateTaskId,
   AgentId,
   EventBus,
-  TrustGrantStore,
   childContext,
 } from "@reactive-agents/core";
 import { startChildRun } from "./child-run.js";
-import { currentFileRoot } from "@reactive-agents/tools";
 import type {
   ParentContext,
   SpawnToolOptions,
@@ -49,7 +47,8 @@ import {
   type SpawnHandlerDeps,
   type SpawnHandlers,
 } from "./spawn-handlers.js";
-import { foldChildMeter, spendOfChildResult, failedChildSpend } from "./child-spend-probe.js";
+import { makeChildSpendProbe } from "./child-spend-probe.js";
+import { settleChild } from "./sub-agent-settle.js";
 import {
   compileSubAgentInputCheck,
   toToolParameters,
@@ -57,22 +56,16 @@ import {
 } from "./sub-agent-parameters.js";
 import type { JsonSchemaObject } from "../../engine/finalize/json-schema-contract.js";
 import type { ParentSafetyRails, SubAgentTaskArgs } from "./sub-agent-executor.js";
-import { inheritedSafetyRails, resolveSpawningContext } from "./sub-agent-executor.js";
-import { childCompletionEnvelope } from "./sub-agent-result-extract.js";
+import { deriveChildToolPolicy, inheritedSafetyRails, resolveSpawningContext } from "./sub-agent-executor.js";
 import { resolveChildBudget } from "./sub-agent-strict-budget.js";
-import { refusedSpawnResult, withNote } from "./sub-agent-delegation-policy.js";
+import { refusedSpawnResult } from "./sub-agent-delegation-policy.js";
 import { composeCharterPrompt, narrowAllowedByAccess } from "./sub-agent-access.js";
 import {
   resolveSubAgentToolNames,
   subAgentToolUniverse,
   unresolvedSubAgentToolsResult,
-  withSubAgentToolNote,
 } from "./sub-agent-tool-names.js";
 import { subAgentCorrelationId, subAgentMemoryId } from "./sub-agent-memory-id.js";
-import {
-  narrowChildToolPolicy,
-  narrowChildTrustGrantStore,
-} from "./sub-agent-trust-narrowing.js";
 
 /** Registration entry produced by both helpers — `(toolDef, handler)` pair. */
 export interface LocalAgentToolRegistration {
@@ -366,29 +359,13 @@ export const createLocalAgentToolRegistration = (
         );
         const busOpt = yield* Effect.serviceOption(EventBus);
         const sharedEventBus = busOpt._tag === "Some" ? busOpt.value : undefined;
-        const parentGrantStoreOpt = yield* Effect.serviceOption(TrustGrantStore);
-        const parentGrantStore =
-          parentGrantStoreOpt._tag === "Some"
-            ? parentGrantStoreOpt.value
-            : deps.parentToolPolicy?.trustGrantStore;
-        const parentWorkspaceRoot = yield* currentFileRoot;
-        const childBasePolicy = narrowChildToolPolicy(deps.parentToolPolicy, { access });
         const allowedList = narrowed.toolsOff ? [] : (perCallTools ?? gatedUniverse ?? agentCfg.tools);
         const allowedSet = allowedList !== undefined ? new Set(allowedList) : undefined;
-        const permits = allowedSet !== undefined ? (name: string) => allowedSet.has(name) : undefined;
-        const narrowedGrantStore =
-          parentGrantStore !== undefined
-            ? narrowChildTrustGrantStore(parentGrantStore, {
-                ...(childBasePolicy?.posture !== undefined ? { childPosture: childBasePolicy.posture } : {}),
-                access,
-                ...(permits !== undefined ? { permits } : {}),
-                ...(parentWorkspaceRoot !== undefined ? { workspaceRoot: parentWorkspaceRoot } : {}),
-              })
-            : undefined;
-        const childToolPolicy = narrowChildToolPolicy(deps.parentToolPolicy, {
+        const childToolPolicy = yield* deriveChildToolPolicy(
+          deps.parentToolPolicy,
           access,
-          ...(narrowedGrantStore !== undefined ? { trustGrantStore: narrowedGrantStore } : {}),
-        });
+          allowedSet !== undefined ? (name: string) => allowedSet.has(name) : undefined,
+        );
 
         const subRuntime = createLightRuntime(
           localAgentRuntimeOptions(agentCfg, deps, {
@@ -418,9 +395,12 @@ export const createLocalAgentToolRegistration = (
           createdAt: new Date(),
         };
 
+        // The spend probe captures the child's run meter so a crashed child still folds its spend.
+        const spendProbe = makeChildSpendProbe();
         const childEffect = Effect.gen(function* () {
           const subEngine = yield* ExecutionEngine;
-          return yield* subEngine.execute(taskObj);
+          yield* Effect.forEach(spendProbe.hooks, (h) => subEngine.registerHook(h), { discard: true });
+          return { execResult: yield* subEngine.execute(taskObj), childDashboard: undefined };
         }).pipe(Effect.provide(subRuntime));
 
         // startChildRun gives the child its run scope (carries its RunContext and
@@ -434,47 +414,21 @@ export const createLocalAgentToolRegistration = (
           context: childCtx,
           effect: childEffect,
         });
-        const exit = yield* started.fiber.await;
-
-        if (Exit.isSuccess(exit)) {
-          const result = exit.value;
-          // W5.4 budget inheritance (mirror of sub-agent-executor.ts): the
-          // local-agent child runs on a light runtime whose LLM path never
-          // feeds the ambient run meter; fold its spend into the parent's
-          // meter so `.withBudget()` sees the true run total. The child's
-          // prompt/completion split and call count ride along (from its own
-          // run meter), so the parent's in/out/llmCalls include the child. A
-          // child that reports a total only folds no split. `foldChildMeter`
-          // is the one fold shared with the spawn path (child-spend-probe.ts).
-          const reported = spendOfChildResult(result.metadata);
-          yield* foldChildMeter(result.success === false ? failedChildSpend(reported) : reported, childBudget.release);
-          const finalized = finalizeSubAgentResult(
-            { name: subName },
-            {
-              output: String(result.output ?? ""),
-              success: result.success,
-              tokensUsed: result.metadata.tokensUsed,
-              completionEnvelope: childCompletionEnvelope(result),
-            },
-            parentScratchpadWriter,
-          );
-          return { ...withNote(withSubAgentToolNote(finalized, toolResolution), accessNote), childId: started.id };
-        }
-        const summary = Exit.isInterrupted(exit)
-          ? "Sub-agent was interrupted before completion"
-          : `Sub-agent failed: ${String(exit.cause)}`;
-        // A crashed local-agent child has no result and no probe: its spend is
-        // unknown, so the parent's cost is marked a lower bound (#300).
-        yield* foldChildMeter(failedChildSpend({ tokens: 0, cost: 0 }), childBudget.release);
-        const failed = {
-          subAgentName: subName,
-          success: false,
-          summary,
-          tokensUsed: 0,
-          // Wave 5.3 review fix: stamp the crash (see sub-agent-executor.ts).
-          completionStatus: "failed",
-        } satisfies SubAgentResult;
-        return { ...withNote(withSubAgentToolNote(failed, toolResolution), accessNote), childId: started.id };
+        // The one settle step shared with spawn-agent (sub-agent-settle.ts): folds
+        // the child's spend into the parent's meter, stamps a crashed child failed,
+        // and finalizes the result. The tool note covers tools the call or access dropped.
+        const result = yield* settleChild({
+          name: subName,
+          fiber: started.fiber,
+          spendProbe,
+          releaseReservation: childBudget.release,
+          spawningAgentName: undefined,
+          toolResolution,
+          requestNote: accessNote,
+          finalizeSubAgentResult,
+          parentScratchpadWriter,
+        });
+        return { ...result, childId: started.id };
       }),
     );
   return { def: toolDef, handler };
