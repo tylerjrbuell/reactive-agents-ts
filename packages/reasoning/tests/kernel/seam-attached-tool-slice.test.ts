@@ -204,12 +204,12 @@ describe("slice: pinned tools fill the budget", () => {
     expect(preAttached.shape("qaecho", 40)).toBe("iiiiiiiiiiiiiiiiiiiiiiiiiciiiiiiiiiiiiii");
     expect(preAttached.visible).not.toContain("qaecho/op_0");
 
-    // Mid-run hydrated server (not in augmentedToolSchemas): lands in attached.loaded even without load_mcp_server in toolsUsed.
+    // Mid-run hydrated server (not in augmentedToolSchemas) with load_mcp_server in toolsUsed: lands in attached.loaded.
     const hydrated = await surfaceOf({
       offered: [...SMALL, ...server("notes", 40)],
       live: server("qaecho", 2),
       connected: ["qaecho"],
-      usedLoadMcpServer: false,
+      usedLoadMcpServer: true,
       budget: 2558,
     });
     expect(hydrated.shape("qaecho", 2)).toBe("cc");
@@ -219,6 +219,21 @@ describe("slice: pinned tools fill the budget", () => {
     const midRunLoaded = await surfaceOf({ offered, loaded: ["qaecho"], usedLoadMcpServer: true, budget: 2500 });
     expect(midRunLoaded.visible).toContain("qaecho/op_0");
     expect(midRunLoaded.shape("qaecho", 40).startsWith("c")).toBe(true);
+  });
+
+  it("does not re-inject pre-attached connected MCP tools omitted from availableToolSchemas when load_mcp_server has not run", async () => {
+    const narrowed = await surfaceOf({
+      offered: [...SMALL, ...server("notes", 40)],
+      live: server("qaecho", 2),
+      connected: ["qaecho"],
+      usedLoadMcpServer: false,
+      budget: 2558,
+    });
+    expect(narrowed.shape("qaecho", 2)).toBe("--");
+    expect(narrowed.visible).not.toContain("qaecho/op_0");
+    expect(narrowed.visible).not.toContain("qaecho/op_1");
+    expect(narrowed.surface.universe.map((t) => t.name)).not.toContain("qaecho/op_0");
+    expect(narrowed.surface.universe.map((t) => t.name)).not.toContain("qaecho/op_1");
   });
 });
 
