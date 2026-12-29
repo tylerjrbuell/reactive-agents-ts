@@ -73,9 +73,7 @@ import type { AgentStreamEvent, StreamDensity } from './stream-types.js'
 import { RunController, type RunHandle } from './run-controller.js'
 import { runDurableRun, type DurableResumeConfig } from './agent/run-durable.js'
 import { checkTaskInputModality, taskInputText, toTaskInputPayload, type TaskInput } from './agent/task-input.js'
-import { withHistoryBlock } from './agent/history-block.js'
 import { resolveTaskInputForRun, withSessionMessagesMetadata, createAgentChatSession, type SessionMessagesOption, type AgentChatSessionOptions, type ChatSession } from './agent/session-run-options.js'
-export { withHistoryBlock }
 // The abstention projection moved to `engine/abstention-projection.ts` so the
 // STREAMING path can share it. It used to live only here, which is why
 // `StreamCompleted.abstention` was declared and never written.
@@ -730,12 +728,12 @@ export class ReactiveAgent<TOut = unknown> {
         // ("All fibers interrupted without errors") on first execution (e.g. with Cortex + reasoning).
         const unsupported = checkTaskInputModality(input, this.config.provider, this.config.model)
         if (unsupported) throw unsupported // typed, before any run state exists
-        const { taskInput, currentTurn, sessionMessages } = resolveTaskInputForRun(input, options?.history, options?.sessionMessages)
+        const { taskInput, sessionMessages } = resolveTaskInputForRun(input, options?.history, options?.sessionMessages)
         const taskIdOpt = {
             ...(options?.taskId ? { taskId: options.taskId } : {}),
             ...(options?.maxIterations !== undefined ? { maxIterations: options.maxIterations } : {}),
             // Chat-turn carry: environment notice + plan posture ride task context to the envelope.
-            ...(options?.environmentUpdate ? { environmentUpdate: options.environmentUpdate } : {}), ...planPosture(options?.posture), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...sessionIdCarry(options?.sessionId), ...workspaceCarry(options?.workspace), ...skillsCarry(options?.skills), ...seedCarry(options), ...(options?.onApproval ? { onApproval: options.onApproval } : {}), ...(currentTurn ? { currentTurn } : {}), ...(sessionMessages ? { sessionMessages } : {}),
+            ...(options?.environmentUpdate ? { environmentUpdate: options.environmentUpdate } : {}), ...planPosture(options?.posture), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...sessionIdCarry(options?.sessionId), ...workspaceCarry(options?.workspace), ...skillsCarry(options?.skills), ...seedCarry(options), ...(options?.onApproval ? { onApproval: options.onApproval } : {}), ...(sessionMessages ? { sessionMessages } : {}),
         }
 
         // Killswitch AbortSignal for the run fiber: threading it into runPromise
@@ -1132,7 +1130,7 @@ export class ReactiveAgent<TOut = unknown> {
             }
         }
         const controller = new RunController(internalAbort);
-        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput, schemaCtx) => { const r = resolveTaskInputForRun(turnInput, options?.history, options?.sessionMessages); return this._runStreamImpl(r.taskInput, { ...options, signal: controller.signal, ...(r.currentTurn ? { currentTurn: r.currentTurn } : {}), ...(r.sessionMessages ? { sessionMessages: r.sessionMessages } : {}), ...(schemaCtx !== undefined ? { outputSchemaContract: schemaCtx.contract, outputSchemaOptions: schemaCtx.schemaOptions } : {}) }, controller); }, options?.outputSchemaOptions);
+        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput, schemaCtx) => { const r = resolveTaskInputForRun(turnInput, options?.history, options?.sessionMessages); return this._runStreamImpl(r.taskInput, { ...options, signal: controller.signal, ...(r.sessionMessages ? { sessionMessages: r.sessionMessages } : {}), ...(schemaCtx !== undefined ? { outputSchemaContract: schemaCtx.contract, outputSchemaOptions: schemaCtx.schemaOptions } : {}) }, controller); }, options?.outputSchemaOptions);
         return makeRunHandle(gen, controller);
     }
 

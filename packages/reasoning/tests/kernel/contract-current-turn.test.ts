@@ -1,7 +1,8 @@
 // Run: bun test packages/reasoning/tests/kernel/contract-current-turn.test.ts --timeout 20000
 //
-// Contract current-turn scoping + provenance (2026-11-03). Chat callers (Cortex,
-// gateway) inline prior conversation ahead of the user's current ask; the
+// Contract current-turn scoping + provenance (2026-11-03). Chat callers once
+// inlined prior conversation ahead of the user's current ask (now structured
+// sessionMessages; markers remain for Cortex utility prompts and `New request:`); the
 // RunContract used to compile from ALL of it, so requirements from earlier turns
 // stayed outstanding and the terminal gate could never be satisfied.
 // RED-ON-CUT: make extractCurrentTurn (kernel/contract/current-turn.ts) return
@@ -16,7 +17,8 @@ import { toTraceEvent, type ContractCompiledEvent } from "@reactive-agents/trace
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { compileRunContract } from "../../src/kernel/contract/run-contract.js";
-import { extractCurrentTurn } from "../../src/kernel/contract/current-turn.js";
+import { extractCurrentTurn, resolveCurrentTurn } from "../../src/kernel/contract/current-turn.js";
+import { deriveConditions } from "../../src/kernel/capabilities/verify/derive-conditions.js";
 import type { KernelInput } from "../../src/kernel/state/kernel-state.js";
 
 const HISTORY =
@@ -27,8 +29,6 @@ const HISTORY =
 const CURRENT = "Thanks, what is the capital of France?";
 const withHistoryBlock = `${HISTORY}\n\n--- Current message ---\n${CURRENT}`;
 const withNewRequest = `Context from prior run: wrote ./old-report.md\n\nNew request: ${CURRENT}`;
-const gateway =
-  `${HISTORY}\n\nYou are in a live conversation with alice on slack.\n\nUser: ${CURRENT}`;
 const composed = `${withNewRequest}\n\n${HISTORY}\n\n--- Current message ---\n${CURRENT}`;
 
 describe("extractCurrentTurn", () => {
@@ -38,7 +38,6 @@ describe("extractCurrentTurn", () => {
   for (const [name, task] of [
     ["withHistoryBlock", withHistoryBlock],
     ["New request", withNewRequest],
-    ["gateway enriched instruction", gateway],
     ["composed markers", composed],
   ] as const) {
     it(`${name}: returns only the current turn at the right offset`, () => {
@@ -48,6 +47,32 @@ describe("extractCurrentTurn", () => {
       expect(task.slice(t.offset)).toBe(t.text);
     });
   }
+});
+
+describe("structured history (sessionMessages): task is only the current ask", () => {
+  it("no markers: whole task is the turn, zero requirements from prior turns", () => {
+    const t = extractCurrentTurn(CURRENT);
+    expect(t).toEqual({ text: CURRENT, offset: 0, historyStripped: false });
+    const c = compileRunContract(CURRENT);
+    expect(c.requirements.map((r) => r.id)).toEqual(["answer"]);
+    expect(c.deliverables).toEqual([]);
+  });
+
+  it("gateway frame without an inlined history block is not parsed as a boundary", () => {
+    const frame = `You are in a live conversation with alice on slack.\n\nUser: ${CURRENT}`;
+    expect(extractCurrentTurn(frame)).toEqual({ text: frame, offset: 0, historyStripped: false });
+  });
+
+  it("typed currentTurn wins over the gateway frame: no frame text, no history requirements", () => {
+    const frame = `You are in a live conversation with alice on slack.\n\nUser: ${CURRENT}`;
+    const t = resolveCurrentTurn(frame, CURRENT);
+    expect(t.text).toBe(CURRENT);
+    expect(frame.slice(t.offset)).toBe(CURRENT);
+    const c = compileRunContract(frame, { currentTurnText: CURRENT });
+    expect(c.requirements.map((r) => r.id)).toEqual(["answer"]);
+    expect(c.deliverables).toEqual([]);
+    expect(deriveConditions(frame, [], undefined, undefined, CURRENT)).toEqual([]);
+  });
 });
 
 describe("extractCurrentTurn — public index export", () => {
@@ -92,7 +117,6 @@ describe("compileRunContract — history never reaches the contract", () => {
   for (const [name, task] of [
     ["withHistoryBlock", withHistoryBlock],
     ["New request", withNewRequest],
-    ["gateway enriched instruction", gateway],
     ["composed markers", composed],
   ] as const) {
     it(`${name}: contract has only the floor requirement and no history deliverables`, () => {

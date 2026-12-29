@@ -1,6 +1,6 @@
 /**
  * session-run-options.ts — Structured `sessionMessages` pass-through (bypassing
- * `withHistoryBlock`) and `ReactiveAgent.chatSession()` wiring extracted out of
+ * legacy `history` converted to the same structured seed) and `ReactiveAgent.chatSession()` wiring extracted out of
  * the LOC-pinned `reactive-agent.ts` shell.
  *
  * @module
@@ -13,7 +13,6 @@ import {
   type RunPosture,
   type SessionSnapshot,
   type Task,
-  type TaskCurrentTurn,
 } from "@reactive-agents/core";
 import type { KernelMessage, SessionProjectionPolicy } from "@reactive-agents/reasoning";
 import type { AgentResult } from "../builder/agent-result.js";
@@ -30,7 +29,8 @@ import type { ToolPosture } from "../chat/todo-seed.js";
 import { makeInMemoryRunStore } from "../services/in-memory-run-store.js";
 import { RunStoreLive, RunStoreService, type RunStore } from "../services/run-store.js";
 import type { SessionEntryStore } from "../services/session-entry-store.js";
-import { currentTurnCarry, withHistoryBlock } from "./history-block.js";
+import { applyHistoryWindow } from "../gateway-context-formatting.js";
+import { historyToSessionMessages } from "./history-seed.js";
 import type { TaskInput } from "./task-input.js";
 
 /** Key under `task.metadata.context` carrying structured `KernelMessage[]` session history. */
@@ -41,15 +41,13 @@ export interface SessionMessagesOption {
   /**
    * Structured multi-turn `KernelMessage[]` seed (produced by `projectSession`).
    * Mutually exclusive with legacy `history` — passing both throws
-   * {@link SessionStateConflictError}. Bypasses `withHistoryBlock` flattening.
-   */
+   * {@link SessionStateConflictError}.   */
   readonly sessionMessages?: readonly KernelMessage[];
 }
 
 /** Result of resolving `history` vs `sessionMessages` for a single `run()` / `runStream()` call. */
 export interface ResolvedRunTaskInput {
   readonly taskInput: TaskInput;
-  readonly currentTurn?: TaskCurrentTurn;
   readonly sessionMessages?: readonly KernelMessage[];
 }
 
@@ -59,8 +57,9 @@ export interface ResolvedRunTaskInput {
  * `sessionMessages`.
  *
  * - Both non-empty -> throws {@link SessionStateConflictError}.
- * - Non-empty `sessionMessages` -> returns `input` unflattened (bypasses `withHistoryBlock`).
- * - Otherwise -> delegates to `withHistoryBlock` + `currentTurnCarry` (100% legacy parity).
+ * - Non-empty `sessionMessages` -> returned as given, `input` untouched.
+ * - Otherwise legacy `history` becomes the same structured seed
+ *   ({@link historyToSessionMessages}); `taskInput` is always the raw input.
  */
 export function resolveTaskInputForRun(
   input: TaskInput,
@@ -86,12 +85,8 @@ export function resolveTaskInputForRun(
     };
   }
 
-  const taskInput = withHistoryBlock(input, history);
-  const { currentTurn } = currentTurnCarry(input, history);
-  return {
-    taskInput,
-    ...(currentTurn !== undefined ? { currentTurn } : {}),
-  };
+  const seed = historyToSessionMessages(history && applyHistoryWindow(history));
+  return { taskInput: input, ...(seed.length > 0 ? { sessionMessages: seed } : {}) };
 }
 
 /**

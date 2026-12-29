@@ -4,6 +4,7 @@ import {
   buildEnrichedInstruction,
 } from "../../src/gateway-context-formatting.js";
 import type { ChatMessage } from "../../src/chat.js";
+import { sessionHistoryFromEvent } from "../../src/agent/gateway-current-turn.js";
 
 const GOLDEN_INSTRUCTION = `--- Recent gateway activity ---
 [task-completed] done
@@ -64,20 +65,19 @@ describe("gateway engine delegation red pins", () => {
       { role: "user", content: "old user", timestamp: 1 },
       { role: "assistant", content: "old assistant", timestamp: 2 },
     ];
-    const instructions: string[] = [];
+    const events: unknown[] = [];
     const { deps } = makeStubDeps({
       findById: async (id: string) =>
         id === "gateway-chat-test-agent-sender" ? { messages: stored } : null,
-      executeEvent: async (_e: unknown, _s: string, instruction: string) => {
-        instructions.push(instruction);
+      executeEvent: async (e: unknown) => {
+        events.push(e);
         return "Done.";
       },
     });
     const mgr = new GatewayChatManager(deps);
     await mgr.handleMessage("sender", "new msg", "signal", "signal", {});
-    expect(instructions).toHaveLength(1);
-    expect(instructions[0]).toContain("old user");
-    expect(instructions[0]).toContain("old assistant");
+    expect(events).toHaveLength(1);
+    expect(sessionHistoryFromEvent(events[0])?.map((m) => m.content)).toEqual(["old user", "old assistant"]);
   });
 
   test("new save writes canonical sessionId", async () => {

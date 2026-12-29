@@ -13,6 +13,7 @@ import { ExecutionError } from "../errors/errors.js";
 import { LLMService } from "@reactive-agents/llm-provider";
 import type { ToolSchema } from "../kernel/capabilities/attend/tool-formatting.js";
 import type { KernelMessage } from "../kernel/state/kernel-state.js";
+import { priorChatMessages } from "./planning/prior-turns.js";
 import type { ReasoningConfig } from "../types/config.js";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import type { ContextProfile } from "../context/context-profile.js";
@@ -353,7 +354,7 @@ export const executeCodeAction = (
 
     // ── Plan phase — initial LLM code generation ────────────────────────────
     const planResponse = yield* run.call({ purpose: "plan", budgetClass: "provider-default" }, {
-        messages: [{ role: "user", content: user }],
+        messages: [...priorChatMessages(input.initialMessages), { role: "user", content: user }],
         systemPrompt: withEnvContext(system),
         // GH #246: commanded temperature wins; unset keeps the 0 default.
         temperature: input.temperature ?? 0,

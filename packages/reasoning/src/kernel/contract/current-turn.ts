@@ -1,20 +1,16 @@
-// Current-turn extraction — the ONE place that knows how chat callers inline
-// prior conversation into the task string.
+// Current-turn extraction — the ONE place that knows which text markers split
+// prior context from the user's current ask inside the task string.
 //
-// Defect this closes (2026-11-03): Cortex/gateway chat prepend the whole
-// conversation to the task text. The RunContract compiler then derived
+// Defect this closes (2026-11-03): chat callers prepended the whole
+// conversation to the task text, so the RunContract compiler derived
 // requirements (paths, action needs, enumeration, horizon) from PRIOR turns,
 // which stayed outstanding forever so the terminal gate could not be satisfied.
-// `deriveConditions` already scoped itself to the current turn; the contract
-// compiler did not. Both now share this function.
-//
-// Callers' wire formats (the only text markers that exist; a typed envelope
-// field would need runtime/** edits — out of kernel authority):
-//   - `--- Current message ---` — runtime `withHistoryBlock` (reactive-agent.ts)
+// Prior turns now ride the run as structured sessionMessages and the gateway
+// stamps a typed `currentTurn` (`resolveCurrentTurn`), so no runtime producer
+// inlines history any more. Live text markers:
+//   - `--- Current message ---` — Cortex `utilityPrompt` (quoted context first)
 //   - `New request:`            — chat contextSummary composition
-//   - gateway `buildEnrichedInstruction`: "You are in a live conversation with
-//     <sender> on <platform>.\n\nUser: <message>" after a history block.
-// The LAST marker wins (they compose: withHistoryBlock wraps the chat string).
+// The LAST marker wins.
 
 /** The slice of the task text that is the user's current ask. */
 export interface CurrentTurn {
@@ -26,15 +22,14 @@ export interface CurrentTurn {
   readonly historyStripped: boolean;
 }
 
-/** Header `formatHistoryBlock` (runtime) puts ahead of inlined prior turns. */
+/** Retained for recorded-run readers and the ChatSession flattened-history rejection; no longer parsed. */
 export const HISTORY_BLOCK_MARKER = "--- Conversation history ---";
-/** Separator `withHistoryBlock` (runtime) puts between the history block and the current message. */
+/** Separator before the current ask (Cortex `utilityPrompt`; also in recorded runs). */
 export const CURRENT_MESSAGE_MARKER = "--- Current message ---";
 /** Separator the chat contextSummary composition puts before the current ask. */
 export const NEW_REQUEST_MARKER = "New request:";
 
 const LITERAL_MARKERS = [NEW_REQUEST_MARKER, CURRENT_MESSAGE_MARKER] as const;
-const GATEWAY_MARKER = /You are in a live conversation with [^\n]*\n\nUser: /g;
 
 /**
  * Harness-injected context that can trail the user's message: the standing
@@ -118,11 +113,6 @@ export function extractCurrentTurn(task: string): CurrentTurn {
   for (const marker of LITERAL_MARKERS) {
     const idx = task.lastIndexOf(marker);
     if (idx >= 0) end = Math.max(end, idx + marker.length);
-  }
-  if (task.includes(HISTORY_BLOCK_MARKER)) {
-    for (const m of task.matchAll(GATEWAY_MARKER)) {
-      end = Math.max(end, (m.index ?? 0) + m[0].length);
-    }
   }
   const start = Math.max(end, 0);
   const cut = trailingContextStart(task, start);

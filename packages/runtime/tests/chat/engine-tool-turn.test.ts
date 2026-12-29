@@ -49,7 +49,7 @@ describe("ChatEngine tool path (engine plan Task 2)", () => {
     const reply = await engine.turn("second", { useTools: true });
 
     // runTask receives the RAW prior turn list (windowing/rendering stays owned
-    // by run()'s withHistoryBlock); no separator-prefixed context here since no
+    // by run()'s structured history seed); no separator-prefixed context here since no
     // contextSummary capability is wired.
     expect(seen[0]!.input).toBe("first");
     expect(seen[0]!.history).toHaveLength(0);

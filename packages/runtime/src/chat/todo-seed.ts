@@ -16,7 +16,6 @@
 import type { ChecklistItemStatus, ChecklistSnapshot, PlanFinding, RunOrigin, RunPosture, Task, TaskCurrentTurn } from "@reactive-agents/core";
 import type { ApprovalPosture } from "@reactive-agents/tools";
 import { findingsMetadata, findingsOfEntries, mergeFindings, validPlanFindings, type PlanFindingsOption } from "./plan-findings.js";
-import type { CurrentTurnOption } from "../agent/history-block.js";
 import type { AgentStreamEvent } from "../stream-types.js";
 import { ENVIRONMENT_UPDATE_CONTEXT_KEY, type EnvironmentUpdateOption } from "./environment-snapshot.js";
 import { skillsCarry, type SkillsRunOption } from "../runtime-skills-layer.js";
@@ -125,6 +124,11 @@ export const planPosture = (posture?: RunPosture): { posture?: RunPosture } =>
 /** Read the posture back off a task. Only `"plan"` is ever carried; everything else is `undefined`. */
 export function readPosture(task: Pick<Task, "metadata">): RunPosture | undefined {
   return task.metadata?.context?.[POSTURE_CONTEXT_KEY] === "plan" ? "plan" : undefined;
+}
+
+/** Options-bag mixin: the typed current turn a producer states for a run (the user's message apart from any framing). */
+export interface CurrentTurnOption {
+  readonly currentTurn?: TaskCurrentTurn;
 }
 
 /**

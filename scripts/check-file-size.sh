@@ -254,8 +254,9 @@ GIANT_BAR=1000
 # 2026-12-20 Train 8 Slice 1: runtime.ts 1100->1094 (light profile fixed overrides moved to runtime-profile.ts).
 # 2026-12-22 withCostTracking store: builder/types.ts 1061->1060 (CostTrackingOptions example JSDoc condensed; +store field).
 # 2026-12-28 Catalyst 2 Wave B-1: execution-engine.ts 944->942 (2 dead imports removed), runner.ts 796->770 and kernel-state.ts 1249->1246 (deleted loop-guidance and heuristic-guard wiring).
+# 2026-12-29 chat history unify (wave 2c): reactive-agent.ts 1834->1832 (withHistoryBlock wiring deleted; chat history seeds as structured sessionMessages).
 SIZE_BASELINE=(
-  "runtime/src/reactive-agent.ts:1834"
+  "runtime/src/reactive-agent.ts:1832"
   "runtime/src/chat/engine.ts:654"
   "runtime/src/builder.ts:2192"
   "runtime/src/execution-engine.ts:942"

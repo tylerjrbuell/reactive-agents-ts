@@ -679,14 +679,12 @@ export function deriveConditions(
   /** Producer-typed current-turn text; preferred over marker parsing. Absent ⇒ markers. */
   currentTurnText?: string,
 ): PostCondition[] {
-  // Root fix (2026-09-04): two independent call sites prepend prior-turn prose
-  // to the task text verbatim before it reaches the kernel:
+  // Root fix (2026-09-04): callers may prepend prior-turn prose to the task
+  // text before it reaches the kernel:
   //   - `ReactiveAgent.chat()`'s tool-capable path: "Context from prior run:
   //     ${contextSummary}\n\nNew request: ${message}" (reactive-agent.ts)
-  //   - `withHistoryBlock()` (reactive-agent.ts, shared with the gateway's
-  //     `formatHistoryBlock`): "--- Conversation history ---\n...\n\n
-  //     --- Current message ---\n${input}" — and the two COMPOSE, since
-  //     `.run()` calls withHistoryBlock on the already-chat-enriched string.
+  //   - Cortex `utilityPrompt`: quoted context, then "--- Current message ---".
+  // Chat history itself now rides as structured sessionMessages, not task text.
   // Prior-turn prose narrates what ALREADY happened ("searched the page and
   // shared a summary of the note") in past tense — exactly the MUTATION_VERB
   // + EXTERNAL_RESOURCE_NOUN vocabulary this heuristic scans for, but it

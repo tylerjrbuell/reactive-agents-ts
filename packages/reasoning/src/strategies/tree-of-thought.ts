@@ -125,6 +125,8 @@ interface TreeOfThoughtInput {
   readonly metaTools?: KernelMetaToolsConfig;
   readonly briefResolvedSkills?: readonly { readonly name: string; readonly purpose: string }[];
   readonly skillsContext?: SkillsContext;
+  /** Structured chat-history seed, forwarded to the kernel passes (the BFS expansion calls do not take it). */
+  readonly initialMessages?: readonly import("../kernel/state/kernel-message.js").KernelMessage[];
   /** Model tier for tier-adaptive iteration limits. */
   readonly tier?: "local" | "mid" | "large" | "frontier";
   /**
@@ -283,6 +285,7 @@ export const executeTreeOfThought = (
           systemPrompt: input.systemPrompt,
           availableToolSchemas: capabilitySnapshot.availableToolSchemas,
           allToolSchemas: capabilitySnapshot.allToolSchemas,
+          initialMessages: input.initialMessages,
           // GH #246: commanded temperature wins; unset keeps the 0.7 default.
           temperature: input.temperature ?? 0.7,
         }),
@@ -360,12 +363,10 @@ export const executeTreeOfThought = (
       tokensSpentOnInterventions: 0,
     };
     let perStrategyEntropyHistory: readonly OuterEntropyEntry[] = [];
-
     // ── BFS expansion ──
     let bestScorePerDepth: number[] = [];
     for (let d = 1; d <= effectiveDepth; d++) {
       const nextFrontier: ThoughtNode[] = [];
-
       // HS-113 / E2: outer-loop snapshot at each BFS depth boundary.
       yield* emitKernelStateSnapshot({
         state: {
@@ -642,6 +643,7 @@ export const executeTreeOfThought = (
         availableToolSchemas: capabilitySnapshot.availableToolSchemas,
         allToolSchemas: capabilitySnapshot.allToolSchemas,
         priorContext: `Selected Approach (from planning phase):\n${bestPathSummary}`,
+        initialMessages: input.initialMessages,
         // GH #246: commanded temperature wins; unset keeps the 0.7 default.
         temperature: input.temperature ?? 0.7,
       }),
@@ -659,9 +661,7 @@ export const executeTreeOfThought = (
       temperature: input.temperature ?? 0.7,
       ...(input.horizonProfile ? { horizonProfile: input.horizonProfile } : {}),
     });
-
     yield* emitPhaseEnd({ emitLog, phase: "tree-of-thought:execute", startedAt: start });
-
     yield* emitLog({
       _tag: "log",
       level: "debug",

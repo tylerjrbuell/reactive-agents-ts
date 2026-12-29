@@ -69,6 +69,7 @@ import { scoreReflectionAndDispatch, type PEREntropyEntry } from "./plan-execute
 import { reflectOnPlan } from "./plan-execute/reflect.js";
 import { groundedAbstentionCause, joinedStepResults, planTerminalOutcome, unansweredPlanCause } from "./plan-execute/terminal-outcome.js";
 import { PLANNER_PERSONA } from "./planning/shared-personas.js";
+import { withPriorTurns } from "./planning/prior-turns.js";
 import { unrunStepsFeedback } from "../kernel/policy/plan-completion.js";
 import {
   budgetStopReason,
@@ -123,6 +124,8 @@ export interface PlanExecuteInput {
   /** LLM temperature override */
   readonly temperature?: number;
   readonly skillsContext?: import("../kernel/state/kernel-state.js").SkillsContext;
+  /** Structured chat-history seed (earlier turns, then the current task). Reaches the planner call; step kernels do not take it yet. */
+  readonly initialMessages?: readonly import("../kernel/state/kernel-message.js").KernelMessage[];
   readonly synthesisConfig?: import("../context/synthesis-types.js").SynthesisConfig;
   /** HS-cleanup-2: upstream task classification snapshot (currently unused, kept for forward compat). */
   readonly taskClassification?: import("../kernel/capabilities/comprehend/task-classification.js").TaskClassification;
@@ -200,7 +203,6 @@ export const executePlanExecute = (
     const stepKernelMaxIterations = planConfig.stepKernelMaxIterations;
     const planMode = planConfig.planMode ?? "linear";
     const taskId = input.taskId ?? "plan-execute";
-
     // The substrate owns the trajectory: one run ledger (direct tool dispatch,
     // the plan checklist and every composite pass write into it), spend and
     // call accounting, the worst-of envelope cap over composite passes, the
@@ -218,7 +220,6 @@ export const executePlanExecute = (
       (run) => Effect.gen(function* () {
     const emitLog = run.emitLog;
     const start = run.start;
-
     // P0-4 — the deny-list the safety gate enforces: explicit override first,
     // else the declared TaskContract's forbidden tools (the production
     // `.withContract` signal), via the ONE shared derivation (Cascade Task 7)
@@ -299,7 +300,7 @@ export const executePlanExecute = (
     // A caller-supplied `input.plan` skips the planner call (validated first).
     let { plan, planPrompt, context } = yield* obtainPlan({
       input, goal, taskId, agentId: input.agentId ?? "reasoning-agent", planMode,
-      strategy: "plan-execute-reflect", persona: PLANNER_PERSONA, defaultTemperature: 0.5,
+      strategy: "plan-execute-reflect", persona: withPriorTurns(PLANNER_PERSONA, input.initialMessages), defaultTemperature: 0.5,
       pastPatterns: [], run,
     });
     // The step prompts' tool summaries are the planner's own catalog.
@@ -328,7 +329,6 @@ export const executePlanExecute = (
 
     // Track completed step results across refinements to avoid re-execution
     let completedSteps: PlanStep[] = [];
-
     // ── Single-analysis-step short-circuit (streamline) ──────────────────────
     // One non-decomposable analysis step collapses to a single generation + quality
     // gate (~reactive cost). Rationale + scope decision: plan-execute/single-analysis.ts.
