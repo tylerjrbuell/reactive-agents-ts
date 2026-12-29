@@ -169,13 +169,29 @@ export type {
   DockerHubMCPRegistryOptions,
 } from "./mcp/registry/index.js";
 
-// ─── Scratchpad spill (#47) ───
+// ─── Scratchpad & canonical run-scoped spillover (#47, Wave C-1) ───
 export {
+  RUN_SPILL_ROOT_DIR,
+  RUN_SPILL_RUNS_DIR,
+  RUN_SPILL_OBS_DIR,
+  DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES,
+  defaultSpillBaseDir,
+  isSafeSpillSegment,
+  runSpillRelativePath,
+  resolveRunSpillDir,
+  resolveRunSpillPath,
+  writeRunSpillFile,
   setScratchpadBounded,
   resolveScratchpadValue,
-  DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES,
+  resolveScratchpadValueFrom,
+  looksLikeSpillMarker,
 } from "./scratchpad-spill.js";
-export type { ScratchpadWriteResult, SpilledScratchpadEntry } from "./scratchpad-spill.js";
+export type {
+  RunSpillWriteResult,
+  WriteRunSpillFileOptions,
+  ScratchpadWriteResult,
+  SpilledScratchpadEntry,
+} from "./scratchpad-spill.js";
 
 // ─── Function Calling ───
 export {

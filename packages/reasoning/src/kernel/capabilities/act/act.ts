@@ -63,7 +63,6 @@ import { blockingCompletionGaps } from "../verify/completion-gap.js";
 // Required-tool answers read the run's evidence through this turn's steps, never a steps scan.
 import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { assembleConversation } from "./conversation-assembly.js";
-import { syncRoundScratchpad } from "./scratchpad-sync.js";
 import { liveToolCatalog, withLiveGuardInput } from "./live-tool-catalog.js"; import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
 import { META_TOOLS, INTROSPECTION_META_TOOLS } from "../../../kernel/state/kernel-constants.js";
 import { emitErrorSwallowed, errorTag, type KernelMessageLike } from "@reactive-agents/core";
@@ -864,7 +863,8 @@ export function handleActing(
       }
 
       // Sync scratchpad: kernel writes + tool writes (a tool may have replaced the run store's Map).
-      const mergedScratchpad = yield* syncRoundScratchpad(state.scratchpad, sharedScratchpad);
+      const mergedScratchpad = yield* Ref.updateAndGet(yield* currentScratchpadStore,
+        (toolWrites) => new Map([...state.scratchpad, ...sharedScratchpad, ...toolWrites]));
 
       // ── Build conversation history entry for this round of tool calls ──────
       // Append: assistant message (thought + tool_use blocks) + tool_result messages.

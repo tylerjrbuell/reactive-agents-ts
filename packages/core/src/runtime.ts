@@ -6,10 +6,13 @@ import { ContextWindowManagerLive } from "./services/context-window-manager.js";
 
 /**
  * Complete core services layer.
- * Provides: EventBus, AgentService, TaskService, ContextWindowManager
+ * Provides: AgentService, TaskService, ContextWindowManager (backed by EventBusLive).
  *
  * Usage:
  *   myProgram.pipe(Effect.provide(CoreServicesLive))
+ *
+ * @deprecated Prefer `EventBusLive` directly; `AgentService`, `TaskService`, and
+ * `ContextWindowManager` are deprecated and `CoreServicesLive` is scheduled for removal in Wave E (#288).
  */
 export const CoreServicesLive = Layer.mergeAll(
   AgentServiceLive,

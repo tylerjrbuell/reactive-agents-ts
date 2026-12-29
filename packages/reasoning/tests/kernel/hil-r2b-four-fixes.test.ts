@@ -177,7 +177,7 @@ describe("Fix 1: guard:kv_prefix_stability emits metadata.cause", () => {
   }, 20000);
 });
 
-describe("Fix 2: observationMasking default ON + stride-6 keep-4 + capability-aware 12K cloud threshold", () => {
+describe("Fix 2: observationMasking default ON + stride-2 keep-2 + capability-aware 2K cloud threshold", () => {
   function buildProjectionInput(
     count: number,
     sizePerResult: number,
@@ -215,80 +215,93 @@ describe("Fix 2: observationMasking default ON + stride-6 keep-4 + capability-aw
       m.role === "tool_result" && typeof m.content === "string" ? [m.content] : [],
     );
 
-  it("defaults observationMasking ON with batched cadence, stride 6, keep 4, minChars 400; enabled:false disables it", () => {
+  it("defaults observationMasking ON with batched cadence, stride 2, keep 2, minChars 1500; enabled:false disables it", () => {
     const def = resolveHarnessConfig();
     expect(def.observationMasking).toEqual({
       enabled: true,
       cadence: "batched",
-      batchStride: 6,
-      keepRecentToolResults: 4,
-      minCharsToMask: 400,
+      batchStride: 2,
+      keepRecentToolResults: 2,
+      minCharsToMask: 1500,
     });
     expect("minPromptTokensToMask" in def.observationMasking!).toBe(false);
     expect(resolveHarnessConfig({ observationMasking: { enabled: false } }).observationMasking).toBeUndefined();
   });
 
-  it("local (supportsPromptCaching: false): 0 masks for n<=9, masks 0..5 at n=10..15 keeping last 4 verbatim, grows to 0..11 at n=16", () => {
-    // n=9 -> past=5 -> floor(5/6)*6 = 0
-    const at9 = toolTexts(buildProjectionInput(9, 1000, false));
-    expect(at9.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
+  it("local (supportsPromptCaching: false): 0 masks for n<=3, masks 0..1 at n=4..5 keeping last 2 verbatim, grows to 0..3 at n=6", () => {
+    // n=3 -> past=1 -> floor(1/2)*2 = 0
+    const at3 = toolTexts(buildProjectionInput(3, 2000, false));
+    expect(at3.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
 
-    // n=10 -> past=6 -> boundary=6 (0..5 masked, 6..9 verbatim)
-    const at10 = toolTexts(buildProjectionInput(10, 1000, false));
-    expect(at10.slice(0, 6).every((t) => t.startsWith("[observation masked:"))).toBe(true);
-    expect(at10.slice(6).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
+    // n=4 -> past=2 -> boundary=2 (0..1 masked, 2..3 verbatim)
+    const at4 = toolTexts(buildProjectionInput(4, 2000, false));
+    expect(at4.slice(0, 2).every((t) => t.startsWith("[observation masked:"))).toBe(true);
+    expect(at4.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
 
-    // Between boundaries (n=11..15): prefix 0..5 stays byte-identical and 6..n-1 stay verbatim
-    for (const n of [11, 13, 15]) {
-      const atN = toolTexts(buildProjectionInput(n, 1000, false));
-      expect(atN.slice(0, 6)).toEqual(at10.slice(0, 6));
-      expect(atN.slice(6).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
-    }
+    // Between boundaries (n=5): prefix 0..1 stays byte-identical and 2..4 stay verbatim
+    const at5 = toolTexts(buildProjectionInput(5, 2000, false));
+    expect(at5.slice(0, 2)).toEqual(at4.slice(0, 2));
+    expect(at5.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
 
-    // n=16 -> past=12 -> boundary=12 (0..11 masked, 12..15 verbatim)
-    const at16 = toolTexts(buildProjectionInput(16, 1000, false));
-    expect(at16.slice(0, 6)).toEqual(at10.slice(0, 6));
-    expect(at16.slice(0, 12).every((t) => t.startsWith("[observation masked:"))).toBe(true);
-    expect(at16.slice(12).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
+    // n=6 -> past=4 -> boundary=4 (0..3 masked, 4..5 verbatim)
+    const at6 = toolTexts(buildProjectionInput(6, 2000, false));
+    expect(at6.slice(0, 2)).toEqual(at4.slice(0, 2));
+    expect(at6.slice(0, 4).every((t) => t.startsWith("[observation masked:"))).toBe(true);
+    expect(at6.slice(4).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
   });
 
-  it("cloud (supportsPromptCaching: true): 0 masks below 12K prompt tokens; masks strictly on stride 6 above 12K", () => {
-    // 10 * 1000 chars ≈ 2.6K tokens (< 12K) -> 0 masked
-    const below12k = toolTexts(buildProjectionInput(10, 1000, true));
-    expect(below12k.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
+  it("cloud (supportsPromptCaching: true): 0 masks below 2K prompt tokens; masks strictly on stride 2 above 2K", () => {
+    // 4 * 1600 chars ≈ 1.7K tokens (< 2K) -> 0 masked
+    const below2k = toolTexts(buildProjectionInput(4, 1600, true));
+    expect(below2k.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
 
-    // 10 * 6000 chars ≈ 15K+ tokens (>= 12K) -> masks 0..5, keeps 6..9 verbatim
-    const at10Above = toolTexts(buildProjectionInput(10, 6000, true));
-    expect(at10Above.slice(0, 6).every((t) => t.startsWith("[observation masked:"))).toBe(true);
-    expect(at10Above.slice(6).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
+    // 4 * 2500 chars ≈ 2.6K+ tokens (>= 2K) -> masks 0..1, keeps 2..3 verbatim
+    const at4Above = toolTexts(buildProjectionInput(4, 2500, true));
+    expect(at4Above.slice(0, 2).every((t) => t.startsWith("[observation masked:"))).toBe(true);
+    expect(at4Above.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
 
-    // 11..15 above 12K -> prefix 0..5 stays byte-identical (stride 6)
-    const at12Above = toolTexts(buildProjectionInput(12, 6000, true));
-    expect(at12Above.slice(0, 6)).toEqual(at10Above.slice(0, 6));
-    expect(at12Above.slice(6).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
+    // n=5 above 2K -> prefix 0..1 stays byte-identical (stride 2)
+    const at5Above = toolTexts(buildProjectionInput(5, 2500, true));
+    expect(at5Above.slice(0, 2)).toEqual(at4Above.slice(0, 2));
+    expect(at5Above.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
   });
 
-  it("threads supportsPromptCaching from resolveModelCapability(provider, model) in think.ts (ollama masks at n=10 <12K; anthropic skips <12K)", async () => {
-    const tenCallsAndAnswer: readonly Turn[] = [
-      ...Array.from({ length: 10 }, (_, i) => ({ calls: [{ name: "file-read", args: { path: `f${i}.ts` } }] })),
-      { text: "Finished reading all 10 files." },
+  it("threads supportsPromptCaching from resolveModelCapability(provider, model) in think.ts (ollama masks at n=4 <2K; anthropic skips <2K)", async () => {
+    const fourCallsAndAnswer: readonly Turn[] = [
+      ...Array.from({ length: 4 }, (_, i) => ({ calls: [{ name: "file-read", args: { path: `f${i}.ts` } }] })),
+      { text: "Finished reading all 4 files." },
     ];
+    const largeToolLayer = mockToolServiceLayer({
+      execute: (req) =>
+        Effect.sync(() => {
+          const args = (req.arguments ?? {}) as Record<string, unknown>;
+          const label = String(args.path ?? args.query ?? "item");
+          const pad = label.endsWith("f0.ts") || label.endsWith("f1.ts") ? 1600 : 200;
+          return { success: true, result: `${req.toolName}:${label} ${"a".repeat(pad)}` };
+        }),
+      getTool: (name) =>
+        Effect.succeed({
+          name,
+          description: `${name} tool`,
+          parameters: TOOLS.find((t) => t.name === name)?.parameters ?? [],
+        }),
+    });
 
     const localCaptured: CompletionRequest[] = [];
     await Effect.runPromise(
       runPass(
         reactKernel,
         {
-          task: "Read files f0.ts through f9.ts and summarize.",
+          task: "Read files f0.ts through f3.ts and summarize.",
           availableToolSchemas: TOOLS,
           allToolSchemas: TOOLS,
           providerName: "ollama",
           modelId: "cogito:8b",
           contextProfile: { tier: "local", maxTokens: 32_768, explicitNumCtx: 32_768 },
         },
-        { maxIterations: 15, strategy: "reactive", kernelType: "react", taskId: "fix2-local-thread", modelId: "cogito:8b" },
+        { maxIterations: 10, strategy: "reactive", kernelType: "react", taskId: "fix2-local-thread", modelId: "cogito:8b" },
       ).pipe(
-        Effect.provide(Layer.mergeAll(scriptedLLM(tenCallsAndAnswer, localCaptured, { provider: "ollama", model: "cogito:8b", supportsPromptCaching: false }), toolLayer, EventBusLive)),
+        Effect.provide(Layer.mergeAll(scriptedLLM(fourCallsAndAnswer, localCaptured, { provider: "ollama", model: "cogito:8b", supportsPromptCaching: false }), largeToolLayer, EventBusLive)),
         provideTestEnvelope,
       ),
     );
@@ -298,16 +311,16 @@ describe("Fix 2: observationMasking default ON + stride-6 keep-4 + capability-aw
       runPass(
         reactKernel,
         {
-          task: "Read files f0.ts through f9.ts and summarize.",
+          task: "Read files f0.ts through f3.ts and summarize.",
           availableToolSchemas: TOOLS,
           allToolSchemas: TOOLS,
           providerName: "anthropic",
           modelId: "claude-sonnet-4-6",
           contextProfile: { tier: "frontier", maxTokens: 200_000, explicitNumCtx: 200_000 },
         },
-        { maxIterations: 15, strategy: "reactive", kernelType: "react", taskId: "fix2-cloud-thread", modelId: "claude-sonnet-4-6" },
+        { maxIterations: 10, strategy: "reactive", kernelType: "react", taskId: "fix2-cloud-thread", modelId: "claude-sonnet-4-6" },
       ).pipe(
-        Effect.provide(Layer.mergeAll(scriptedLLM(tenCallsAndAnswer, cloudCaptured, { provider: "anthropic", model: "claude-sonnet-4-6", supportsPromptCaching: true }), toolLayer, EventBusLive)),
+        Effect.provide(Layer.mergeAll(scriptedLLM(fourCallsAndAnswer, cloudCaptured, { provider: "anthropic", model: "claude-sonnet-4-6", supportsPromptCaching: true }), largeToolLayer, EventBusLive)),
         provideTestEnvelope,
       ),
     );
@@ -315,11 +328,11 @@ describe("Fix 2: observationMasking default ON + stride-6 keep-4 + capability-aw
     const countMasked = (req: CompletionRequest): number =>
       req.messages.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[observation masked:")).length;
 
-    // On turn 10 (10 tool results in thread, ~3K tokens < 12K): local masks 6, cloud masks 0.
-    expect(localCaptured.length).toBe(11);
-    expect(cloudCaptured.length).toBe(11);
-    expect(countMasked(localCaptured[10]!)).toBe(6);
-    expect(countMasked(cloudCaptured[10]!)).toBe(0);
+    // On turn 4 (4 tool results in thread, ~1.8K tokens < 2K): local masks 2, cloud masks 0.
+    expect(localCaptured.length).toBe(5);
+    expect(cloudCaptured.length).toBe(5);
+    expect(countMasked(localCaptured[4]!)).toBe(2);
+    expect(countMasked(cloudCaptured[4]!)).toBe(0);
   }, 25000);
 });
 

@@ -3,7 +3,7 @@ import type { AgentEvent } from "../event-log.js";
 import { pushStage, type MessageTrace, type ObservationSpillTrace } from "../trace.js";
 import { spillObservation } from "../observation-spill.js";
 import { offersRecall } from "../result-store.js";
-import { recallHintIfCallable } from "../ref-grammar.js";
+import { recallHintIfCallable, renderRecallHint } from "../ref-grammar.js";
 import { textTokens, threadTokens } from "../result-headroom.js";
 import {
   DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK,
@@ -90,7 +90,14 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
     const chars = sameMessage && prior.rawChars !== undefined ? prior.rawChars : m.content.length;
     const lines = m.content.split("\n").length;
     const stored = c.store.get(ev.ref);
-    const pointer = stored?.recallable === true ? recallHintIfCallable(ev.ref, "full", recallCallable) : undefined;
+    // `project.ts` persists masked `res_<hex>` handles into `spilledRefs` (synced to
+    // `currentScratchpadStore` before the model call), so they are 100% recallable too.
+    const pointer =
+      stored?.recallable === true
+        ? recallHintIfCallable(ev.ref, "full", recallCallable)
+        : recallCallable && sameMessage && ev.ref.startsWith("res_") && stored !== undefined
+          ? renderRecallHint(ev.ref, "full")
+          : undefined;
     const header =
       `[observation masked: ${tool} returned ${chars} chars / ${lines} lines; ref ${ev.ref}` +
       `${pointer !== undefined ? `; re-read with ${pointer}` : ""}]`;

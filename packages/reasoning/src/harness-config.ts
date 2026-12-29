@@ -789,7 +789,7 @@ export function resolveHarnessConfig(
   const toolSchemaBudget = clampToolSchemaBudget(config.toolSchemaBudget);
   const repetitionBackstop = clampRepetitionBackstop(config.repetitionBackstop);
   const guardIds = splitGuardIds(config.disabledGuards);
-  const observationMasking = resolveObservationMasking(config.observationMasking);
+  const observationMasking = resolveObservationMasking(config.observationMasking, toolResultBudgetChars);
   // `false` = off; `true` = calibration-gated; `"always"` = forced; unset = env.
   const parallelHint =
     config.parallelToolHint === undefined ? parallelToolHintMode()

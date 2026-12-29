@@ -177,11 +177,13 @@ describe("CompactionService", () => {
         // Should remove at least 1 duplicate
         expect(removed).toBeGreaterThan(0);
 
-        const rows = yield* db.query<{ cnt: number }>(
-          `SELECT COUNT(*) as cnt FROM semantic_memory WHERE agent_id = ?`,
+        const rows = yield* db.query<{ id: string; content: string; importance: number }>(
+          `SELECT id, content, importance FROM semantic_memory WHERE agent_id = ? ORDER BY id`,
           ["test-agent"],
         );
-        expect(rows[0]!.cnt).toBe(2);
+        expect(rows).toHaveLength(2);
+        // Highest-importance duplicate (e2, 0.8) and unique (e3, 0.6) are preserved
+        expect(rows.map((r) => r.id)).toEqual(["e2", "e3"]);
       }).pipe(Effect.provide(testLayer)),
     );
   });

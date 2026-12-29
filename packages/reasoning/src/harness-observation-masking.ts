@@ -1,20 +1,20 @@
 /** Newest tool results `observationMasking` keeps verbatim by default. */
-export const DEFAULT_KEEP_RECENT_TOOL_RESULTS = 4;
+export const DEFAULT_KEEP_RECENT_TOOL_RESULTS = 2;
 
 /** Older tool results at or under this many chars stay unmasked by default. */
-export const DEFAULT_MIN_CHARS_TO_MASK = 400;
+export const DEFAULT_MIN_CHARS_TO_MASK = 1500;
 
 /** Default masking cadence: coarse-epoch batched so cached prefixes stay stable between boundaries. */
 export const DEFAULT_MASKING_CADENCE = "batched" as const;
 
 /** Default `batched` cadence stride: the masked prefix grows in steps of this many results. */
-export const DEFAULT_BATCH_STRIDE = 6;
+export const DEFAULT_BATCH_STRIDE = 2;
 
 /** Default prompt-token floor before masking runs when prompt caching is unavailable (local). */
 export const DEFAULT_LOCAL_MIN_PROMPT_TOKENS_TO_MASK = 0;
 
 /** Default prompt-token floor before masking runs when prompt caching is supported (cloud). */
-export const DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK = 12_000;
+export const DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK = 2_000;
 
 /** Default minimum size (chars) for an aged result to spill to disk. */
 export const DEFAULT_SPILLOVER_MIN_CHARS = 2000;
@@ -48,7 +48,7 @@ export interface ObservationMaskingConfig {
   readonly batchStride?: number;
   /**
    * Minimum estimated prompt tokens before masking activates. When omitted, defaults to
-   * {@link DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK} (12,000) when `capability.supportsPromptCaching === true`
+   * {@link DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK} (2,000) when `capability.supportsPromptCaching === true`
    * and {@link DEFAULT_LOCAL_MIN_PROMPT_TOKENS_TO_MASK} (0) otherwise.
    */
   readonly minPromptTokensToMask?: number;
@@ -81,9 +81,10 @@ const wholeAtLeastZero = (n: number | undefined, fallback: number): number =>
 const wholeAtLeastOne = (n: number | undefined, fallback: number): number =>
   n === undefined || !Number.isFinite(n) ? fallback : Math.max(1, Math.floor(n));
 
-/** Resolve the switch; defaults ON (`batched`, stride 6, keep 4) unless `enabled` is `false`. */
+/** Resolve the switch; defaults ON (`batched`, stride 2, keep 2) unless `enabled` is `false`. */
 export function resolveObservationMasking(
   config: ObservationMaskingConfig | undefined,
+  toolResultBudgetChars?: number,
 ): ResolvedObservationMasking | undefined {
   if (config?.enabled === false) return undefined;
   const spill = config?.spillover;
@@ -91,10 +92,14 @@ export function resolveObservationMasking(
     config?.minPromptTokensToMask !== undefined && Number.isFinite(config.minPromptTokensToMask)
       ? Math.max(0, Math.floor(config.minPromptTokensToMask))
       : undefined;
+  const defaultMinChars =
+    toolResultBudgetChars !== undefined && Number.isFinite(toolResultBudgetChars) && toolResultBudgetChars > 0
+      ? toolResultBudgetChars
+      : DEFAULT_MIN_CHARS_TO_MASK;
   return Object.freeze({
     enabled: true,
     keepRecentToolResults: wholeAtLeastZero(config?.keepRecentToolResults, DEFAULT_KEEP_RECENT_TOOL_RESULTS),
-    minCharsToMask: wholeAtLeastZero(config?.minCharsToMask, DEFAULT_MIN_CHARS_TO_MASK),
+    minCharsToMask: wholeAtLeastZero(config?.minCharsToMask, defaultMinChars),
     cadence: config?.cadence === "immediate" ? ("immediate" as const) : DEFAULT_MASKING_CADENCE,
     batchStride: wholeAtLeastOne(config?.batchStride, DEFAULT_BATCH_STRIDE),
     ...(minPromptTokensToMask !== undefined ? { minPromptTokensToMask } : {}),

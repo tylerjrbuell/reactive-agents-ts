@@ -14,7 +14,7 @@ import { CapabilityRegistryLive } from "./capabilities/registry.js";
 import { defaultReactiveAgentsConfig, type ReactiveAgentsConfig, type ReasoningOptions } from "./types.js";
 import { DEFAULT_MAX_ITERATIONS } from "./run-defaults.js";
 import { LIGHT_RUNTIME_PROFILE } from "./runtime-profile.js";
-import { CoreServicesLive, EventBusLive, EventBus } from "@reactive-agents/core";
+import { EventBusLive, EventBus } from "@reactive-agents/core";
 import { providerModelParams } from "./provider-config.js";
 import {
   createLLMProviderLayer,
@@ -389,7 +389,7 @@ export const createRuntime = (options: RuntimeOptions) => {
   const metricsCollectorLayer = MetricsCollectorLive.pipe(
     Layer.provide(eventBusLayer),
   );
-  const coreLayer = CoreServicesLive;
+  const coreLayer = eventBusLayer;
   const llmLayer = createLLMProviderLayer(
     options.provider ?? "test",
     options.testScenario,
@@ -914,7 +914,7 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
   const childDashboardRegistryLayer = options.sharedChildDashboardRegistry
     ? Layer.succeed(ChildDashboardRegistry, options.sharedChildDashboardRegistry)
     : Layer.empty;
-  const coreLayer = CoreServicesLive;
+  const coreLayer = eventBusLayer;
   const llmLayer = createLLMProviderLayer(
     options.provider ?? "test",
     options.testScenario,

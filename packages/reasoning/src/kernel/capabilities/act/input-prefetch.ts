@@ -54,7 +54,6 @@ import { makeStep } from "../sense/step-utils.js";
 import { executeToolAndObserve, evaluateToolPolicy } from "./tool-observe.js";
 import { checkToolCall, activeGuards } from "./guard.js";
 import { assembleConversation } from "./conversation-assembly.js";
-import { syncRoundScratchpad } from "./scratchpad-sync.js";
 
 /** Intervention actor on every prefetched observation (receipt provenance). */
 export const INPUT_PREFETCH_ACTOR = "input-prefetch";
@@ -342,7 +341,10 @@ export function prefetchNamedInputs(
       steps = [...steps, obs];
     }
 
-    const scratchpad = yield* syncRoundScratchpad(state.scratchpad, sharedScratchpad);
+    const scratchpad = yield* Ref.updateAndGet(
+      yield* currentScratchpadStore,
+      (toolWrites) => new Map([...state.scratchpad, ...sharedScratchpad, ...toolWrites]),
+    );
     const { adapter } = selectAdapter({ supportsToolCalling: true }, context.profile.tier, input.modelId, adapterCalibrationArg(input));
     // The thread entry only: the guidance an act round adds is not used (no prose).
     const { messages } = assembleConversation({

@@ -168,14 +168,14 @@ describe("run-started.config harness drift", () => {
     expect(envOn.mechanisms.resourceMeter).toBe(true);
   });
 
-  test("observationMasking records default batched stride-6 switch, false when disabled, and overrides when configured", () => {
+  test("observationMasking records default batched stride-2 switch, false when disabled, and overrides when configured", () => {
     const byDefault = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
     expect(byDefault.mechanisms.observationMasking).toEqual({
       enabled: true,
-      keepRecentToolResults: 4,
-      minCharsToMask: 400,
+      keepRecentToolResults: 2,
+      minCharsToMask: 1500,
       cadence: "batched",
-      batchStride: 6,
+      batchStride: 2,
     });
     const disabled = buildRunConfigSnapshot({
       config: makeRuntimeConfig({
@@ -187,17 +187,17 @@ describe("run-started.config harness drift", () => {
     const on = buildRunConfigSnapshot({
       config: makeRuntimeConfig({
         reasoningOptions: {
-          harness: { observationMasking: { enabled: true, keepRecentToolResults: 2, minPromptTokensToMask: 8_000 } },
+          harness: { observationMasking: { enabled: true, keepRecentToolResults: 4, minPromptTokensToMask: 8_000 } },
         },
       } as Partial<ReactiveAgentsConfig>),
       provider: "test", model: "m", lean: false, env: {},
     });
     expect(on.mechanisms.observationMasking).toEqual({
       enabled: true,
-      keepRecentToolResults: 2,
-      minCharsToMask: 400,
+      keepRecentToolResults: 4,
+      minCharsToMask: 1500,
       cadence: "batched",
-      batchStride: 6,
+      batchStride: 2,
       minPromptTokensToMask: 8_000,
     });
     const spill = buildRunConfigSnapshot({
