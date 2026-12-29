@@ -26,7 +26,7 @@
 import { Effect } from "effect";
 import { getRunSlot, getRunSlotSync, runSlot, type RunSlot } from "@reactive-agents/core/internal/run-scope";
 import { AsyncLocalStorage } from "node:async_hooks";
-import * as fsp from "node:fs/promises";
+import * as fs from "node:fs";
 import * as path from "node:path";
 
 const fileRootStore = new AsyncLocalStorage<string>();
@@ -169,19 +169,84 @@ export async function isSecretPathReal(root: string, target: string): Promise<bo
  * result is where the OS would really put the file.
  */
 export async function realpathOfNearestAncestor(target: string): Promise<string> {
-  const tail: string[] = [];
-  let current = target;
-  for (;;) {
+  return realpathNearestSync(target);
+}
+
+/** Symlinks followed before {@link realpathNearestSync} gives up (the OS limit is about 40). */
+const MAX_SYMLINK_HOPS = 40;
+
+const SEPARATORS = path.sep === "\\" ? /[\\/]+/ : /\/+/;
+const pathComponents = (p: string): string[] => p.split(SEPARATORS).filter((c) => c !== "" && c !== ".");
+
+/**
+ * Synchronous {@link realpathOfNearestAncestor}: the one place symlinks are
+ * resolved for confinement checks (file tools, the trust-grant safe floor and
+ * the read-only shell guard).
+ *
+ * Walks `target` one component at a time, as the OS does: a symlink is
+ * replaced by where it leads (relative links against the directory that holds
+ * them), `..` climbs from the REAL directory, and the first missing component
+ * ends resolution with the remaining names appended. A DANGLING symlink (a
+ * link whose target does not exist) is still followed, so a write through it
+ * is placed where the OS would create the file, not where the link sits.
+ *
+ * `base` resolves a relative `target` (default: the current directory). Never
+ * throws. A symlink loop (more than 40 hops) returns the lexical path: no file
+ * can be created through a loop, the OS answers ELOOP.
+ */
+export function realpathNearestSync(target: string, base?: string): string {
+  const lexical = path.resolve(base ?? process.cwd(), target);
+  const rootOf = (p: string): string => path.parse(p).root;
+  let real: string;
+  let pending: string[];
+  if (path.isAbsolute(target)) {
+    real = rootOf(target);
+    pending = pathComponents(target.slice(real.length));
+  } else {
+    real = realpathNearestSync(base ?? process.cwd());
+    pending = pathComponents(target);
+  }
+  pending.reverse();
+  let hops = 0;
+  let missing = false;
+  while (pending.length > 0) {
+    const name = pending.pop()!;
+    if (name === "..") {
+      real = path.dirname(real);
+      continue;
+    }
+    const next = path.join(real, name);
+    if (missing) {
+      real = next;
+      continue;
+    }
+    let isLink = false;
     try {
-      const real = await fsp.realpath(current);
-      return tail.length === 0 ? real : path.join(real, ...tail.reverse());
+      isLink = fs.lstatSync(next).isSymbolicLink();
     } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return target;
-      tail.push(path.basename(current));
-      current = parent;
+      missing = true;
+      real = next;
+      continue;
+    }
+    if (!isLink) {
+      real = next;
+      continue;
+    }
+    if (++hops > MAX_SYMLINK_HOPS) return lexical;
+    let link: string;
+    try {
+      link = fs.readlinkSync(next);
+    } catch {
+      return lexical;
+    }
+    if (path.isAbsolute(link)) {
+      real = rootOf(link);
+      pending.push(...pathComponents(link.slice(real.length)).reverse());
+    } else {
+      pending.push(...pathComponents(link).reverse());
     }
   }
+  return real;
 }
 
 /**

@@ -6,7 +6,6 @@
  * Extracted seam module so `tool-policy-gate.ts` stays focused on policy/budget
  * orchestration and well below the 1,000 LOC ceiling.
  */
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { Effect } from "effect";
 import {
@@ -31,6 +30,7 @@ import {
   isCortexTokenPath,
   isSecretPath,
   isWithinRoot,
+  realpathNearestSync,
 } from "../skills/file-root.js";
 import { getAdditionalRoots } from "../skills/path-policy.js";
 import {
@@ -166,22 +166,8 @@ const PATH_ARRAY_KEYS: ReadonlySet<string> = new Set(["paths", "files", "targets
 
 const isAssignmentWord = (word: string): boolean => /^[A-Za-z_][A-Za-z0-9_]*=/.test(word);
 
-/** Resolve deepest existing ancestor via `fs.realpathSync` without throwing. */
-function resolveRealpathSync(targetAbs: string): string {
-  let cursor = targetAbs;
-  const tail: string[] = [];
-  for (;;) {
-    try {
-      const real = fs.realpathSync(cursor);
-      return tail.length === 0 ? real : path.resolve(real, ...tail.reverse());
-    } catch {
-      const parent = path.dirname(cursor);
-      if (parent === cursor) return targetAbs;
-      tail.push(path.basename(cursor));
-      cursor = parent;
-    }
-  }
-}
+/** Where the OS really puts `targetAbs`: symlinks resolved, dangling ones included (one shared helper in file-root.ts). */
+const resolveRealpathSync = realpathNearestSync;
 
 function extractPathCandidates(args: Readonly<Record<string, unknown>>): string[] {
   const out: string[] = [];
