@@ -90,6 +90,11 @@
       "import": "./dist/core.js",
       "default": "./dist/core.js"
     },
+    "./lazy": {
+      "types": "./dist/lazy.d.ts",
+      "import": "./dist/lazy.js",
+      "default": "./dist/lazy.js"
+    },
     "./memory": {
       "types": "./dist/memory.d.ts",
       "import": "./dist/memory.js",

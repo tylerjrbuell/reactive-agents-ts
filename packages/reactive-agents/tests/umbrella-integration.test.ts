@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 // ─── 1. Re-exports work ───
 
@@ -638,4 +639,47 @@ describe("Goal API via umbrella imports", () => {
       await agent.dispose();
     }
   });
+});
+
+// ─── reactive-agents/lazy: cheap entry, pays on first build ───
+
+const lazyPath = fileURLToPath(new URL("../src/lazy.ts", import.meta.url));
+const HEAVY = "packages\\/(reasoning|tools|llm-provider|memory)\\/";
+
+/** Run a script in a fresh Bun process so the module cache starts empty. */
+const runScript = async (body: string): Promise<{ out: string; code: number; err: string }> => {
+  const proc = Bun.spawn(["bun", "-e", body], { stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { out: out.trim(), err, code };
+};
+
+describe("reactive-agents/lazy", () => {
+  test("bare import loads none of reasoning/tools/llm-provider/memory", async () => {
+    const { out, err, code } = await runScript(`
+      const lazy = await import(${JSON.stringify(lazyPath)});
+      const heavy = Object.keys(require.cache).filter((k) => new RegExp(${JSON.stringify(HEAVY)}).test(k));
+      console.log(JSON.stringify({ fn: typeof lazy.loadReactiveAgents, heavy: heavy.length }));
+    `);
+    expect(err).toBe("");
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toEqual({ fn: "function", heavy: 0 });
+  }, 30000);
+
+  test("loadReactiveAgents() loads the facade, exposes ReactiveAgents, and memoises", async () => {
+    const { out, err, code } = await runScript(`
+      const { loadReactiveAgents } = await import(${JSON.stringify(lazyPath)});
+      const p1 = loadReactiveAgents();
+      const p2 = loadReactiveAgents();
+      const mod = await p1;
+      const heavy = Object.keys(require.cache).filter((k) => new RegExp(${JSON.stringify(HEAVY)}).test(k));
+      console.log(JSON.stringify({ same: p1 === p2, ra: typeof mod.ReactiveAgents, heavyLoaded: heavy.length > 0 }));
+    `);
+    expect(err).toBe("");
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toEqual({ same: true, ra: "object", heavyLoaded: true });
+  }, 60000);
 });

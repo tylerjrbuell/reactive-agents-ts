@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     core: "src/core.ts",
+    lazy: "src/lazy.ts",
     memory: "src/memory.ts",
     observe: "src/observe.ts",
     reasoning: "src/reasoning.ts",
