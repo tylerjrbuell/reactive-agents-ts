@@ -1,9 +1,9 @@
 // Tests for createLightRuntime — lightweight sub-agent runtime factory
 import { describe, it, expect } from "bun:test";
-import { Effect, Layer } from "effect";
-import { createLightRuntime } from "../src/runtime.js";
+import { Effect, Option } from "effect";
+import { createLightRuntime, createRuntime } from "../src/runtime.js";
 import { ExecutionEngine } from "../src/execution-engine.js";
-import { EventBus, CoreServicesLive } from "@reactive-agents/core";
+import { AgentService, ContextWindowManager, EventBus, TaskService } from "@reactive-agents/core";
 import { LLMService } from "@reactive-agents/llm-provider";
 
 describe("createLightRuntime", () => {
@@ -167,5 +167,47 @@ describe("createLightRuntime", () => {
       ExecutionEngine.pipe(Effect.provide(runtime)),
     );
     expect(engine).toBeDefined();
+  });
+
+  it("does not allocate unused CoreServicesLive services in createLightRuntime", async () => {
+    const runtime = createLightRuntime({
+      agentId: "test-sub-no-core-services",
+      provider: "test",
+    });
+
+    const resolved = await Effect.runPromise(
+      Effect.all({
+        eventBus: Effect.serviceOption(EventBus),
+        agentService: Effect.serviceOption(AgentService),
+        taskService: Effect.serviceOption(TaskService),
+        contextWindowManager: Effect.serviceOption(ContextWindowManager),
+      }).pipe(Effect.provide(runtime)),
+    );
+
+    expect(Option.isSome(resolved.eventBus)).toBe(true);
+    expect(Option.isNone(resolved.agentService)).toBe(true);
+    expect(Option.isNone(resolved.taskService)).toBe(true);
+    expect(Option.isNone(resolved.contextWindowManager)).toBe(true);
+  });
+
+  it("does not allocate unused CoreServicesLive services in createRuntime", async () => {
+    const runtime = createRuntime({
+      agentId: "test-root-no-core-services",
+      provider: "test",
+    });
+
+    const resolved = await Effect.runPromise(
+      Effect.all({
+        eventBus: Effect.serviceOption(EventBus),
+        agentService: Effect.serviceOption(AgentService),
+        taskService: Effect.serviceOption(TaskService),
+        contextWindowManager: Effect.serviceOption(ContextWindowManager),
+      }).pipe(Effect.provide(runtime)),
+    );
+
+    expect(Option.isSome(resolved.eventBus)).toBe(true);
+    expect(Option.isNone(resolved.agentService)).toBe(true);
+    expect(Option.isNone(resolved.taskService)).toBe(true);
+    expect(Option.isNone(resolved.contextWindowManager)).toBe(true);
   });
 });
