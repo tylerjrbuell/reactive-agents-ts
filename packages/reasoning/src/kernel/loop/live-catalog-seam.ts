@@ -24,8 +24,9 @@ import {
 } from "../capabilities/act/live-tool-catalog.js";
 import type { KernelContext, KernelInput } from "../state/kernel-state.js";
 
-/** What the seam reads and rewrites: the pass scope's two input copies. */
+/** What the seam reads and rewrites: the pass scope's state and two input copies. */
 interface CatalogScope {
+  readonly state: { readonly toolsUsed: ReadonlySet<string> };
   currentInput: KernelInput;
   currentContext: KernelContext;
 }
@@ -38,6 +39,7 @@ export const refreshLiveCatalog = (
   Effect.gen(function* () {
     const base = t.currentInput.allToolSchemas;
     if (base === undefined) return;
+    if (!t.state.toolsUsed.has("load_mcp_server")) return;
     const toolService = Option.getOrUndefined(cfg.services.toolService);
     const live = yield* liveToolCatalog(base, toolService);
     const known = new Set(base.map((s) => s.name));

@@ -28,7 +28,11 @@ const cfgWith = (
   },
 });
 
-const scopeOf = (input: KernelInput) => ({
+const scopeOf = (
+  input: KernelInput,
+  toolsUsed: ReadonlySet<string> = new Set(["load_mcp_server"]),
+) => ({
+  state: { toolsUsed },
   currentInput: input,
   currentContext: { input } as KernelContext,
 });
@@ -106,5 +110,23 @@ describe("refreshLiveCatalog", () => {
       ),
     );
     expect(tDisconnected.currentInput.allToolSchemas).toBe(BASE);
+  });
+
+  it("regression: no-op when load_mcp_server is not in toolsUsed", async () => {
+    const input = makeKernelInput({ allToolSchemas: BASE });
+    const t = scopeOf(input, new Set(["file-read"]));
+    const context = t.currentContext;
+    let asked = false;
+    await run(
+      t,
+      cfgWith(
+        () => Effect.sync(() => ((asked = true), [MCP])),
+        () => Effect.succeed([{ name: "qaecho", status: "connected" }]),
+      ),
+    );
+    expect(t.currentInput).toBe(input);
+    expect(t.currentContext).toBe(context);
+    expect(t.currentInput.allToolSchemas).toBe(BASE);
+    expect(asked).toBe(false);
   });
 });
