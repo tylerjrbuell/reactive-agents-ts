@@ -51,8 +51,18 @@ export function partitionWorkspaceTrustGrants(grants: readonly TrustGrantWire[])
 }
 
 /** Human-readable persistence badge label for a workspace trust grant. */
-export function workspaceTrustPersistenceLabel(grant: Pick<TrustGrantWire, "scope">): string {
-  return grant.scope === "session" ? "Session only" : "Trusted";
+export function workspaceTrustPersistenceLabel(
+  grant: Pick<TrustGrantWire, "scope" | "ephemeral">,
+): string {
+  return grant.ephemeral === true || grant.scope === "session" ? "Session only" : "Trusted";
+}
+
+/** Drop a revoked grant from the in-memory list so Settings updates before the refetch lands. */
+export function withoutGrant(
+  grants: readonly TrustGrantWire[],
+  id: string,
+): readonly TrustGrantWire[] {
+  return grants.filter((g) => g.id !== id);
 }
 
 /** Check whether a workspace root is trusted and inspect any `.rax/mcp.json` servers. */

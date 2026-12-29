@@ -7,6 +7,7 @@ import {
   isWorkspaceTrustGrantWire,
   partitionWorkspaceTrustGrants,
   revokeWorkspaceTrustApi,
+  withoutGrant,
   workspaceTrustPersistenceLabel,
 } from "./workspace-trust.js";
 import type { TrustGrantWire } from "./trust-rules.js";
@@ -38,6 +39,16 @@ describe("Cortex UI workspace-trust helpers (Item 355)", () => {
   it("formats persistence labels for persistent vs session-only workspace grants", () => {
     expect(workspaceTrustPersistenceLabel({ scope: "workspace" })).toBe("Trusted");
     expect(workspaceTrustPersistenceLabel({ scope: "session" })).toBe("Session only");
+    expect(workspaceTrustPersistenceLabel({ scope: "workspace", ephemeral: true })).toBe("Session only");
+  });
+
+  it("withoutGrant drops one grant and keeps the rest (empty and mixed lists)", () => {
+    const a = makeGrant({ id: "a", scope: "session", ephemeral: true });
+    const b = makeGrant({ id: "b" });
+    expect(withoutGrant([a, b], "a").map((g) => g.id)).toEqual(["b"]);
+    expect(withoutGrant([a], "a")).toEqual([]);
+    expect(withoutGrant([], "a")).toEqual([]);
+    expect(withoutGrant([b], "zzz")).toEqual([b]);
   });
 
   it("calls /api/trust/workspaces/check, POST /api/trust/workspaces, and DELETE /api/trust/workspaces", async () => {

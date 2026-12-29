@@ -253,6 +253,14 @@ const prunePersistedSessionWorkspaceGrantsOnce = (db: CortexDb): void => {
 const isEphemeralWorkspaceGrant = (scope: TrustScope, target: string): boolean =>
   scope === "session" && target === WORKSPACE_TRUST_TARGET;
 
+/**
+ * True for grants this store keeps in memory only (session-scoped workspace trust,
+ * e.g. `$HOME` or `sessionOnly`). They never reach `cortex_trust_grants` and vanish
+ * on Cortex restart; the wire layer flags them `ephemeral: true` so Settings can say so.
+ */
+export const isEphemeralTrustGrant = (grant: Pick<TrustGrant, "scope" | "target">): boolean =>
+  isEphemeralWorkspaceGrant(grant.scope, grant.target);
+
 /** Construct a SQLite-backed {@link TrustGrantStoreService} over the Cortex database. */
 export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService {
   prunePersistedSessionWorkspaceGrantsOnce(db);

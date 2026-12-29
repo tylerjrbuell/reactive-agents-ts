@@ -28,7 +28,7 @@ import {
   type ApprovalPosture,
   type ToolEffect,
 } from "@reactive-agents/tools";
-import { makeSqliteTrustGrantStore } from "../services/sqlite-trust-grant-store.js";
+import { isEphemeralTrustGrant, makeSqliteTrustGrantStore } from "../services/sqlite-trust-grant-store.js";
 import {
   CortexOpError,
   UnknownRecordSchema,
@@ -76,7 +76,13 @@ const TrustGrantWireSchema = Schema.Struct({
   costUsed: Schema.Number,
   revokedAt: Schema.optional(Schema.Number),
   reason: Schema.optional(Schema.String),
+  /** True when Cortex holds the grant in memory only (session-only workspace trust); absent otherwise. */
+  ephemeral: Schema.optional(Schema.Boolean),
 });
+
+/** Add the additive `ephemeral: true` wire flag to in-memory-only grants. */
+const toWireGrant = (grant: TrustGrant): TrustGrant & { readonly ephemeral?: true } =>
+  isEphemeralTrustGrant(grant) ? { ...grant, ephemeral: true } : grant;
 
 const TrustListOutputSchema = Schema.Struct({
   grants: Schema.Array(TrustGrantWireSchema),
@@ -342,7 +348,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
         });
         const suggestions = mineTrustSuggestions(deps, grants);
         return {
-          grants: [...grants],
+          grants: grants.map(toWireGrant),
           count: grants.length,
           ...(suggestions.length > 0 ? { suggestions: [...suggestions] } : {}),
         };
@@ -386,7 +392,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
             ),
           );
         notifyMutated(deps, "trust", "grant", grant.id);
-        return { grant };
+        return { grant: toWireGrant(grant) };
       }),
   }),
 
@@ -527,7 +533,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
           trusted: status.trusted,
           persistence: status.persistence,
           ...(status.notice !== undefined ? { notice: status.notice } : {}),
-          ...(status.grant !== undefined ? { grant: status.grant } : {}),
+          ...(status.grant !== undefined ? { grant: toWireGrant(status.grant) } : {}),
           hasProjectMcp: mcp.hasProjectMcp,
           projectMcpServers: mcp.projectMcpServers.map((s) => ({
             name: s.name,
@@ -565,14 +571,14 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
         notifyMutated(deps, "trust");
         const mcp = inspectProjectMcpConfig(granted.status.canonicalPath);
         return {
-          grant: granted.grant,
+          grant: toWireGrant(granted.grant),
           status: {
             canonicalPath: granted.status.canonicalPath,
             isHomeDirectory: granted.status.isHomeDirectory,
             trusted: granted.status.trusted,
             persistence: granted.status.persistence,
             ...(granted.status.notice !== undefined ? { notice: granted.status.notice } : {}),
-            grant: granted.grant,
+            grant: toWireGrant(granted.grant),
             hasProjectMcp: mcp.hasProjectMcp,
             projectMcpServers: mcp.projectMcpServers.map((s) => ({
               name: s.name,
@@ -598,7 +604,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
           ...(input.includeRevoked !== undefined ? { includeRevoked: input.includeRevoked } : {}),
         });
         return {
-          workspaces: [...workspaces],
+          workspaces: workspaces.map(toWireGrant),
           count: workspaces.length,
         };
       }),
