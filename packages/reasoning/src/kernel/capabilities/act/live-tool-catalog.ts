@@ -5,9 +5,13 @@
  * surface, availableToolGuard, the healer) reads the catalog through here.
  */
 import { Effect, Option } from "effect";
+import { matchesAllowedTool } from "@reactive-agents/tools";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
 import type { KernelInput } from "../../state/kernel-state.js";
+
+/** Tool name used to hydrate a lazy MCP server mid-run. */
+const LOAD_MCP_SERVER_TOOL = "load_mcp_server";
 
 /** The slice of ToolService the accessor needs; the kernel's narrow instance type satisfies it. */
 export interface LiveToolSource {
@@ -19,8 +23,76 @@ export interface LiveToolSource {
     }[],
     never
   >;
+  readonly listMCPServers?: () => Effect.Effect<
+    readonly {
+      readonly name: string;
+      readonly status?: string;
+      readonly tools?: readonly string[];
+    }[],
+    never
+  >;
   readonly listLazyMCPServers?: () => Effect.Effect<readonly string[], never>;
 }
+
+/**
+ * Canonical `<server>/*` patterns of MCP servers currently connected in
+ * `ToolService`. Reads `listMCPServers()` when available (admitting only
+ * servers whose status is `"connected"` or omitted), and falls back to
+ * deriving `<server>/*` prefixes from `listTools({ source: "mcp" })` for
+ * minimal mocks that do not implement `listMCPServers`.
+ */
+export const connectedMcpServerPatterns = (
+  toolService: LiveToolSource | undefined,
+): Effect.Effect<ReadonlySet<string>, never> => {
+  if (toolService === undefined) return Effect.succeed(new Set<string>());
+  if (toolService.listMCPServers !== undefined) {
+    return toolService.listMCPServers().pipe(
+      Effect.map((servers): ReadonlySet<string> => {
+        const patterns = new Set<string>();
+        for (const s of servers) {
+          if (s.status !== undefined && s.status !== "connected") continue;
+          const trimmed = s.name.trim();
+          if (trimmed.length > 0) patterns.add(`${trimmed}/*`);
+        }
+        return patterns;
+      }),
+      Effect.catchAllDefect(() => Effect.succeed(new Set<string>() as ReadonlySet<string>)),
+    );
+  }
+  return toolService.listTools({ source: "mcp" }).pipe(
+    Effect.map((live): ReadonlySet<string> => {
+      const patterns = new Set<string>();
+      for (const t of live) {
+        const trimmed = t.name.trim();
+        const slash = trimmed.indexOf("/");
+        if (slash > 0) patterns.add(`${trimmed.slice(0, slash)}/*`);
+      }
+      return patterns;
+    }),
+    Effect.catchAllDefect(() => Effect.succeed(new Set<string>() as ReadonlySet<string>)),
+  );
+};
+
+/**
+ * Expand a non-empty `allowedTools` whitelist with `<server>/*` patterns for
+ * MCP servers currently connected in `ToolService`.
+ *
+ * Security invariants:
+ *   - No-op when `allowedTools` is undefined or empty.
+ *   - No-op when `allowedTools` does NOT permit `load_mcp_server`.
+ *   - No-op when `connectedPatterns` is undefined or empty.
+ */
+export const expandAllowedWithConnectedMcp = (
+  allowedTools: readonly string[] | undefined,
+  connectedPatterns: ReadonlySet<string> | undefined,
+): readonly string[] | undefined => {
+  if (allowedTools === undefined || allowedTools.length === 0) return allowedTools;
+  if (!matchesAllowedTool(LOAD_MCP_SERVER_TOOL, allowedTools)) return allowedTools;
+  if (connectedPatterns === undefined || connectedPatterns.size === 0) return allowedTools;
+  const merged = new Set<string>(allowedTools);
+  for (const p of connectedPatterns) merged.add(p);
+  return [...merged];
+};
 
 /**
  * `base` merged with the live `source: "mcp"` tools, deduped by name (a live

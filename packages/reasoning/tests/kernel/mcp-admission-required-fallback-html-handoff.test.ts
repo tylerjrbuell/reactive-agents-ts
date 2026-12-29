@@ -2,9 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import { modelSynthesisDeliverable, type TaskContract } from "@reactive-agents/core";
 import {
-  dynamicAllowedFromLoadedMcp,
-  loadedMcpPatterns,
-} from "../../src/kernel/capabilities/act/allowed-tools-match.js";
+  connectedMcpServerPatterns,
+  expandAllowedWithConnectedMcp,
+  type LiveToolSource,
+} from "../../src/kernel/capabilities/act/live-tool-catalog.js";
 import {
   compressOrDelegation,
   delegationResultForDisplay,
@@ -26,75 +27,63 @@ import {
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import type { ReasoningStep } from "../../src/types/step.js";
 
-const makeLoadAction = (id: string, server: string): ReasoningStep =>
-  makeStep("action", `load_mcp_server(${server})`, {
-    toolCall: { id, name: "load_mcp_server", arguments: { server } },
-  });
+describe("1. live-tool-catalog — canonical ToolService MCP admission replaces step JSON scraping", () => {
+  it("admits <server>/* for connected servers in ToolService.listMCPServers() when load_mcp_server is allowed", async () => {
+    const toolService: LiveToolSource = {
+      listTools: () =>
+        Effect.succeed([
+          { name: "airbnb/airbnb_search" },
+          { name: "airbnb/airbnb_listing_details" },
+        ]),
+      listMCPServers: () =>
+        Effect.succeed([
+          { name: "airbnb", status: "connected", tools: ["airbnb_search", "airbnb_listing_details"] },
+        ]),
+    };
 
-const makeLoadObs = (callId: string, content: string, success = true): ReasoningStep =>
-  makeStep("observation", content, {
-    toolCallId: callId,
-    observationResult: makeObservationResult("load_mcp_server", success, content),
-  });
-
-describe("1. allowed-tools-match — unwraps nested load_mcp_server JSON envelopes", () => {
-  it("admits <server>/* when observation wraps stringified JSON inside obj.result (trace 01MAYHM1NKKENX7J4PEWE9NNYD)", () => {
-    const inner = JSON.stringify({
-      loaded: true,
-      live: true,
-      name: "airbnb",
-      toolCount: 2,
-      sampleTools: ["airbnb/airbnb_search", "airbnb/airbnb_listing_details"],
-    });
-    const envelope = JSON.stringify({
-      toolName: "load_mcp_server",
-      success: true,
-      result: inner,
-    });
-    const steps: readonly ReasoningStep[] = [
-      makeLoadAction("call-1", "airbnb"),
-      makeLoadObs("call-1", envelope),
-    ];
-
-    expect([...loadedMcpPatterns(steps)]).toContain("airbnb/*");
-    const expanded = dynamicAllowedFromLoadedMcp(["load_mcp_server", "web-search"], steps);
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(toolService));
+    expect([...patterns]).toContain("airbnb/*");
+    const expanded = expandAllowedWithConnectedMcp(["load_mcp_server", "web-search"], patterns);
     expect(expanded).toContain("airbnb/*");
   });
 
-  it("admits <server>/* when obj.result is a nested object or double-wrapped (depth <= 2)", () => {
-    const nested = JSON.stringify({
-      toolName: "load_mcp_server",
-      success: true,
-      result: {
-        result: JSON.stringify({
-          loaded: true,
-          server: "github",
-          tools: [{ name: "github/list_issues" }],
-        }),
-      },
-    });
-    const steps: readonly ReasoningStep[] = [
-      makeLoadAction("call-2", "github"),
-      makeLoadObs("call-2", nested),
-    ];
+  it("does NOT admit <server>/* when server status is disconnected or error", async () => {
+    const toolService: LiveToolSource = {
+      listTools: () => Effect.succeed([]),
+      listMCPServers: () =>
+        Effect.succeed([
+          { name: "airbnb", status: "disconnected", tools: [] },
+          { name: "github", status: "error", tools: [] },
+        ]),
+    };
 
-    expect([...loadedMcpPatterns(steps)]).toContain("github/*");
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(toolService));
+    expect([...patterns]).toEqual([]);
+    const expanded = expandAllowedWithConnectedMcp(["load_mcp_server"], patterns);
+    expect(expanded).toEqual(["load_mcp_server"]);
   });
 
-  it("does NOT admit <server>/* when wrapped result explicitly has loaded: false", () => {
-    const envelope = JSON.stringify({
-      toolName: "load_mcp_server",
-      success: true,
-      result: JSON.stringify({ loaded: false, name: "airbnb", error: "connect failed" }),
-    });
-    const steps: readonly ReasoningStep[] = [
-      makeLoadAction("call-3", "airbnb"),
-      makeLoadObs("call-3", envelope),
-    ];
+  it("does NOT expand allowedTools when load_mcp_server is absent from allowedTools", async () => {
+    const toolService: LiveToolSource = {
+      listTools: () => Effect.succeed([{ name: "airbnb/airbnb_search" }]),
+      listMCPServers: () =>
+        Effect.succeed([{ name: "airbnb", status: "connected", tools: ["airbnb_search"] }]),
+    };
 
-    expect([...loadedMcpPatterns(steps)]).toEqual([]);
-    const expanded = dynamicAllowedFromLoadedMcp(["load_mcp_server"], steps);
-    expect(expanded).toEqual(["load_mcp_server"]);
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(toolService));
+    const expanded = expandAllowedWithConnectedMcp(["web-search"], patterns);
+    expect(expanded).toEqual(["web-search"]);
+  });
+
+  it("falls back to listTools({ source: 'mcp' }) when listMCPServers is absent on minimal mocks", async () => {
+    const minimalToolService: LiveToolSource = {
+      listTools: () => Effect.succeed([{ name: "github/list_issues" }]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(minimalToolService));
+    expect([...patterns]).toContain("github/*");
+    const expanded = expandAllowedWithConnectedMcp(["load_mcp_server"], patterns);
+    expect(expanded).toContain("github/*");
   });
 });
 

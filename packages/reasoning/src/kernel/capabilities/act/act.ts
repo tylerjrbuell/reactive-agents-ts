@@ -63,7 +63,7 @@ import { blockingCompletionGaps } from "../verify/completion-gap.js";
 // Required-tool answers read the run's evidence through this turn's steps, never a steps scan.
 import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { assembleConversation } from "./conversation-assembly.js";
-import { liveToolCatalog, withLiveGuardInput } from "./live-tool-catalog.js"; import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
+import { liveToolCatalog, withLiveGuardInput, connectedMcpServerPatterns } from "./live-tool-catalog.js"; import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
 import { META_TOOLS, INTROSPECTION_META_TOOLS } from "../../../kernel/state/kernel-constants.js";
 import { emitErrorSwallowed, errorTag, type KernelMessageLike } from "@reactive-agents/core";
 
@@ -290,13 +290,13 @@ export function handleActing(
         return healed.succeeded ? healed.call : c;
       }));
       if (beforeActAbort) return yield* finalizeKillswitchExit(roundSnap(), beforeActAbort, []);
-      // Atomic multi-tool batch approval (GH #327): resolve all block-mode approvals before any sibling executes.
+      const initialConnectedMcp = yield* connectedMcpServerPatterns(Option.getOrUndefined(toolService));
       const turnApprovals = detach?.outcomes ?? (yield* resolveTurnBlockApprovals({
         calls: normalizedPendingCalls,
         healCall, input, state, toolService,
         isBlockedByPolicy: (name) =>
           evaluateToolPolicy(name, {
-            ...toolPolicyFromInput(input, state, allSteps),
+            ...toolPolicyFromInput(input, state, initialConnectedMcp),
             forbiddenTools: forbiddenTools(state.meta.runContract),
           }).blocked,
         isHandledInline: (name) =>
@@ -369,13 +369,13 @@ export function handleActing(
         // ── tool-policy execution gate (P0-4) ────────────────────────────────────
         // Delegate to the SAME `evaluateToolPolicy` predicate the canonical
         // primitive uses — one decision function, not two independent gates
-        // (boundary-first). This keeps the allowedTools block BYTE-IDENTICAL to
-        // the legacy inline check AND closes the forbiddenTools hole on the
-        // kernel path: the declared RunContract deny-list is now enforced at
-        // execution too (defense-in-depth behind the tool-surface visibility
-        // filter). META_TOOLS bypass lives inside the predicate.
+        // (boundary-first). Keeps the allowedTools block byte-identical to the
+        // legacy inline check AND enforces the declared RunContract deny-list
+        // at execution too (defense-in-depth behind tool-surface visibility);
+        // META_TOOLS bypass lives inside the predicate.
+        const connectedMcp = yield* connectedMcpServerPatterns(Option.getOrUndefined(toolService));
         const policyDecision = evaluateToolPolicy(tc.name, {
-          ...toolPolicyFromInput(input, state, allSteps),
+          ...toolPolicyFromInput(input, state, connectedMcp),
           forbiddenTools: forbiddenTools(state.meta.runContract),
         });
         if (policyDecision.blocked) {
@@ -541,7 +541,7 @@ export function handleActing(
             // this loop bypasses the canonical primitive, so the gate must fire
             // HERE too). Found in a framework quality audit, 2026-07-26.
             const batchPolicyDecision = evaluateToolPolicy(batchCall.name, {
-              ...toolPolicyFromInput(input, state, allSteps, executableCalls),
+              ...toolPolicyFromInput(input, state, connectedMcp),
               forbiddenTools: forbiddenTools(state.meta.runContract),
             });
             if (batchPolicyDecision.blocked) {

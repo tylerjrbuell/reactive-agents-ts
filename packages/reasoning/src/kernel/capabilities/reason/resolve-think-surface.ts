@@ -21,8 +21,11 @@ import { missingRequired } from "../verify/requirement-state.js";
 import { transitionState, asKernelStateLike, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
-import { liveToolCatalog } from "../act/live-tool-catalog.js";
-import { dynamicAllowedFromLoadedMcp, loadedMcpPatterns } from "../act/allowed-tools-match.js";
+import {
+  connectedMcpServerPatterns,
+  expandAllowedWithConnectedMcp,
+  liveToolCatalog,
+} from "../act/live-tool-catalog.js";
 import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
@@ -211,16 +214,17 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const offload = h.computeOffload === true && asksForComputedAggregate(input.task);
     const toolServiceOpt = yield* Effect.serviceOption(ToolService);
     const liveCatalog = yield* liveToolCatalog(input.allToolSchemas ?? [], Option.getOrUndefined(toolServiceOpt));
-    // Tools of a server this run loaded join the pre-prune set, so the allocator
+    // Tools of a connected MCP server join the pre-prune set, so the allocator
     // budgets them (full / compact / index) instead of leaving them to a name in
     // the task. Never `discovered`: that pins full schemas outside the allocator.
-    const allowedNow = dynamicAllowedFromLoadedMcp(input.allowedTools, state.steps);
-    const loaded = loadedMcpPatterns(state.steps);
+    const loaded = yield* connectedMcpServerPatterns(Option.getOrUndefined(toolServiceOpt));
+    const loadedPatterns = [...loaded];
+    const allowedNow = expandAllowedWithConnectedMcp(input.allowedTools, loaded);
     const have = new Set(augmentedToolSchemas.map((t) => t.name));
     const hydrated = liveCatalog.filter(
-      (t) => !have.has(t.name) && matchesAllowedTool(t.name, [...loaded]) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
+      (t) => !have.has(t.name) && matchesAllowedTool(t.name, loadedPatterns) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
     );
-    const isLoaded = (t: ToolSchema): boolean => matchesAllowedTool(t.name, [...loaded]);
+    const isLoaded = (t: ToolSchema): boolean => matchesAllowedTool(t.name, loadedPatterns);
     const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
     const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
     const lazyServers = envelope?.rails.availableLazyServers?.() ?? [];

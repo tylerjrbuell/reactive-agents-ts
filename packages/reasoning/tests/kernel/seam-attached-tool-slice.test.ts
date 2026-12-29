@@ -100,7 +100,19 @@ const surfaceOf = async (s: Setup) => {
           () => Effect.succeed("ok"),
         );
       }
-      return yield* resolveThinkToolSurface({ state, context });
+      const connectedServers = (s.loaded ?? []).map((name) => ({
+        name,
+        version: "1.0.0",
+        transport: "stdio" as const,
+        tools: [],
+        status: "connected" as const,
+      }));
+      return yield* resolveThinkToolSurface({ state, context }).pipe(
+        Effect.provideService(ToolService, {
+          ...ts,
+          listMCPServers: () => Effect.succeed(connectedServers),
+        }),
+      );
     }).pipe(Effect.provide(createToolsLayer())),
   );
   const entries = toolSurface.allocation?.entries ?? new Map();
