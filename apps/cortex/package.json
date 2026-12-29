@@ -58,6 +58,7 @@
     "build:ui": "cd ui && bun run build",
     "screenshots:docs": "bun run scripts/docs-screenshots/run.ts",
     "test": "bun test server/tests --timeout 15000",
+    "test:ui-bounds": "bun test tests/ui-bounds.test.ts --timeout 240000",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

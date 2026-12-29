@@ -611,6 +611,20 @@
       "invoke": "bun run --cwd apps/docs docs:indicators:suggest"
     },
     {
+      "id": "apps/cortex/scripts/ui-bounds/run.ts",
+      "path": "apps/cortex/scripts/ui-bounds/run.ts",
+      "kind": "ops",
+      "summary": "Asserts Cortex UI layout geometry in headless Chromium on a demo instance",
+      "invoke": "bun run --cwd apps/cortex test:ui-bounds"
+    },
+    {
+      "id": "apps/cortex/scripts/ui-bounds/seed.ts",
+      "path": "apps/cortex/scripts/ui-bounds/seed.ts",
+      "kind": "test-support",
+      "summary": "Seeds a tool-calling chat and pending approvals for the UI-bounds check",
+      "invoke": "bun run --cwd apps/cortex test:ui-bounds"
+    },
+    {
       "id": "apps/cortex/scripts/docs-screenshots/README.md",
       "path": "apps/cortex/scripts/docs-screenshots/README.md",
       "kind": "docs",

@@ -143,6 +143,20 @@ Pin: `server/tests/check-cortex-compliance.test.ts` (fixture trees: growth fails
 
 ---
 
+## UI layout bounds (`test:ui-bounds`)
+
+Headless Chromium checks, by geometry (`getBoundingClientRect`, `scrollWidth`, `elementFromPoint`; no pixel diffs), that two populated states hold their layout at 1280x720 and 1440x900: (A) the "N approvals need you" toast next to the chat composer, (B) the Inspector drawer open on a tool-calling chat. It asserts no horizontal document overflow, toast and Inspector inside the viewport and clear of the composer input and send button, the Inspector tab strip not overflowing or clipping a tab, and every key control (send, each Inspector tab, toast buttons and links) hit-testable.
+
+```bash
+bun run --cwd apps/cortex build:ui          # the check loads ui/build and refuses a missing or stale one
+bunx playwright-core install chromium        # once
+bun run --cwd apps/cortex test:ui-bounds
+```
+
+Code: `scripts/ui-bounds/{run,seed}.ts` (own hermetic demo Cortex on an ephemeral port with `HOME` in a temp dir, scripted `test` provider, no keys; reuses `docs-screenshots/demo-server.ts`) and `tests/ui-bounds.test.ts`. Without a Chromium the test skips with a message; `CORTEX_UI_BOUNDS_REQUIRE=1` (CI) makes that a failure. A failure names the viewport, state, selector and rects. Fix the layout, never the assertion. The seed is separate from the docs-screenshots seeds on purpose: those fix the ids and counts the docs manifest depends on.
+
+---
+
 ## Pitfalls (Cortex-Specific)
 
 0. **Rebuild packages before testing Cortex.** Cortex imports `@reactive-agents/*` from `dist/` (compiled output), not `src/`. If you modify framework packages without running `bun run build:packages` (or `bun run build`) from the repo root, Cortex will execute stale code. Always rebuild after package changes: `bun run build:packages && cd apps/cortex && bun start`.
