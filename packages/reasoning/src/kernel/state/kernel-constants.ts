@@ -32,7 +32,7 @@ export { META_TOOLS, HARNESS_PSEUDO_TOOLS } from "@reactive-agents/core";
  * find, recall, ...) are NOT here. Data, not logic: add a state-mutating meta
  * tool here and the arbiter follows.
  */
-export const STATE_TRACKING_META_TOOLS = new Set(["todo", "checkpoint", "activate-skill"]) as ReadonlySet<string>;
+export const STATE_TRACKING_META_TOOLS = new Set(["todo", "checkpoint", "activate-skill", "recall"]) as ReadonlySet<string>;
 
 /**
  * `frameworkInstrumentation` tag act.ts stamps on the observation step of a

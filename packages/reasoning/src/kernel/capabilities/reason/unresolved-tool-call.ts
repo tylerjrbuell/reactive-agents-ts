@@ -16,10 +16,6 @@
  * steps; any action or untagged thought resets it) — no kernel-state field, so
  * a counter reset on a real tool call / answer needs no extra write path.
  *
- * Strategy switches reinitialize `steps`, so the derived count alone restarted
- * at zero (R6, Plan 8 K3). The leaving strategy's count rides the `handoff`
- * ledger entry (`protocolStrikes`) and is honored here until a tool call
- * SUCCEEDS after the switch — see {@link unresolvedStrikesOf}.
  */
 import { Effect } from "effect";
 import { detectToolCallShape } from "@reactive-agents/tools";
@@ -28,7 +24,6 @@ import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
 import { terminate } from "../../loop/terminate.js";
 import { transitionState, type KernelState } from "../../state/kernel-state.js";
 import { contributeGuidance, textSignal, type PendingGuidance } from "../../state/guidance-channel.js";
-import { entriesOfKind, executedToolResults, type RunLedger } from "../../ledger/run-ledger.js";
 import { makeStep } from "../sense/step-utils.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { looksLikeHarnessInternalText } from "../verify/harness-internal-text.js";
@@ -96,27 +91,9 @@ export function unresolvedStrikes(steps: readonly ReasoningStep[]): number {
   return Math.max(countConsecutiveUnresolved(steps), countUnresolvedSinceSuccess(steps));
 }
 
-/**
- * Protocol strikes carried across a strategy switch: the latest `handoff`
- * entry's `protocolStrikes`, honored only while no tool call has SUCCEEDED
- * since that handoff (a success is real progress and clears the debt, exactly
- * as it clears the steps-derived total).
- */
-export function carriedProtocolStrikes(ledger: RunLedger | undefined): number {
-  const handoffs = entriesOfKind(ledger, "handoff");
-  const last = handoffs[handoffs.length - 1];
-  if (last === undefined || last.protocolStrikes === undefined) return 0;
-  const progressed = executedToolResults(ledger).some((e) => e.seq > last.seq && e.success);
-  return progressed ? 0 : last.protocolStrikes;
-}
-
-/**
- * THE strike count for a run state: the steps-derived count or the count
- * carried across a strategy switch, whichever is larger (no double counting
- * when the switch also carried the trailing shaped steps).
- */
+/** THE strike count for a run state: the steps-derived count. */
 export function unresolvedStrikesOf(state: KernelState): number {
-  return Math.max(unresolvedStrikes(state.steps), carriedProtocolStrikes(state.ledger));
+  return unresolvedStrikes(state.steps);
 }
 
 /**
@@ -519,11 +496,7 @@ export type FallbackThought =
  */
 export function chooseFallbackThought(
   steps: readonly ReasoningStep[],
-  opts: {
-    readonly walkBackPastEmpty?: boolean;
-    /** Strikes were carried across a strategy switch (no shaped steps may remain in `steps`). */
-    readonly carriedUnresolved?: boolean;
-  } = {},
+  opts: { readonly walkBackPastEmpty?: boolean } = {},
 ): FallbackThought | undefined {
   const shaped = unresolvedThoughtSet(steps);
   let sawProse = false;
@@ -535,7 +508,5 @@ export function chooseFallbackThought(
     if (text.trim().length > 0) return { kind: "prose", content: text };
     if (!opts.walkBackPastEmpty) break;
   }
-  return !sawProse && (hasUnresolvedThoughts(steps) || opts.carriedUnresolved === true)
-    ? { kind: "unresolved" }
-    : undefined;
+  return !sawProse && hasUnresolvedThoughts(steps) ? { kind: "unresolved" } : undefined;
 }

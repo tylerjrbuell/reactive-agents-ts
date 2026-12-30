@@ -5,6 +5,7 @@ import * as path from "node:path";
 
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
+import { withFailureKind } from "../tool-failure.js";
 import {
   capturePathScope,
   checkPathAccess,
@@ -78,7 +79,7 @@ export async function confinePath(
         ? `Out-of-scope absolute path. Use a relative path instead — pass "${basename}" (or "./${basename}") to ${intent === "write" ? "write" : "access"} inside your scoped workspace/scratch directory.`
         : `Use a relative path instead, e.g. "./${basename}".`;
   const where = lexicallyInside ? "through a symbolic link to a location" : `to ${resolved}${homeExpanded ? " (~ is the user's home directory)" : ""},`;
-  throw new Error(reason === "read-only"
+  throw withFailureKind(new Error(reason === "read-only"
     ? readOnlyRefusal(filePath, resolved, decision.root ?? roots[0]!, roots)
     : reason === "secret"
     ? `Access denied: ${filePath} is a credential path (.env, .ssh, .cortex, secret.key, provider-keys.json, ...) ` +
@@ -86,7 +87,7 @@ export async function confinePath(
     : `Path traversal detected: ${filePath} resolves ${where} outside the ` +
       `working root ${allowedBase}${roots.length > 1 ? " and the additional roots" : ""}. Relative paths resolve relative to the working root; ` +
       `an absolute path must be inside an allowed root. ${correction} ${rootsAdvice(roots)}`,
-  );
+  ), "refused");
 }
 
 /**
@@ -535,7 +536,7 @@ export const fileWriteHandler = (
       // writing would silently destroy it.
       const rejection =
         typeof content === "string" ? writeContentRejection(filePath, content) : undefined;
-      if (rejection !== undefined) throw new Error(rejection);
+      if (rejection !== undefined) throw withFailureKind(new Error(rejection), "refused");
 
       // Resolve RELATIVE paths against the active file root (default cwd; the
       // bench/sandbox sets a temp dir via withFileRoot) and confine writes to
@@ -635,7 +636,7 @@ export const fileEditHandler = (
 
       // An echoed harness message is not content in this position either.
       const rejection = harnessEchoRejection(newText);
-      if (rejection !== undefined) throw new Error(rejection);
+      if (rejection !== undefined) throw withFailureKind(new Error(rejection), "refused");
 
       const resolved = await confinePath(filePath, "write", scope);
       const original = await fs.readFile(resolved, "utf-8");
@@ -664,7 +665,7 @@ export const fileEditHandler = (
       // after it is the same corruption `fileWriteHandler` already refuses;
       // file-edit must not be a side door around that check.
       const resultRejection = writeContentRejection(resolved, updated);
-      if (resultRejection !== undefined) throw new Error(resultRejection);
+      if (resultRejection !== undefined) throw withFailureKind(new Error(resultRejection), "refused");
 
       await fs.writeFile(resolved, updated, { encoding: "utf-8" });
       return { edited: true, path: resolved, replacements: replaceAll ? count : 1 };

@@ -7,8 +7,7 @@
  *  - `profile-overrides-applied`: one per context-profile field a calibration
  *    overrode, `metadata: { field, from, to, source }`.
  *  - `calibration-effect`: one per calibration-fed consumer branch that fired,
- *    `metadata: { field, value, consumer, effect }` (same shape the
- *    parallel-tool-hint signal records).
+ *    `metadata: { field, value, consumer, effect }`.
  */
 import { Effect } from "effect";
 import { describeCapabilityResolution, resolveCapability } from "@reactive-agents/llm-provider";

@@ -15,6 +15,12 @@ import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import { GUARD_OBSERVATION_TAG } from "../../src/kernel/state/kernel-constants.js";
 import { artifactProduced, targetWritten, toolCalled } from "../../src/kernel/capabilities/verify/post-conditions.js";
+import {
+  isPolicyRefusalText,
+  isPolicyRefusedToolCall,
+  isPolicyRefusedWrite,
+} from "../../src/kernel/capabilities/verify/policy-refused.js";
+import { appendEntries } from "../../src/kernel/ledger/run-ledger.js";
 import { verifyDelivery } from "../../src/kernel/capabilities/verify/delivery-authority.js";
 import { classifyContractOutstanding } from "../../src/kernel/loop/contract-outstanding.js";
 import { proposeExit } from "../../src/kernel/loop/exit-gate.js";
@@ -222,5 +228,39 @@ describe("P-1: exit gate policy-refused obligations", () => {
 
     const classified = classifyContractOutstanding(state, input, "Could not write.");
     expect(classified.blocking.some((b) => b.text.includes("`file-write`") && b.basis === "declared")).toBe(true);
+  });
+});
+
+describe("typed failureKind 'refused' beats the refusal-text regex", () => {
+  it("makeObservationResult preserves failureKind 'refused'", () => {
+    const obs = makeObservationResult("file-write", false, "Access denied", { failureKind: "refused" });
+    expect(obs.failureKind).toBe("refused");
+  });
+
+  it("steps and ledger entries typed 'refused' count as policy-refused even with opaque text", () => {
+    const target = "/outside/secret.txt";
+    const action = makeStep("action", `file-write(${target})`, {
+      toolUsed: "file-write",
+      toolCall: { id: "c-ref-1", name: "file-write", arguments: { path: target, content: "x" } },
+    });
+    const obs = makeStep("observation", "opaque-error-message", {
+      toolUsed: "file-write",
+      toolCallId: "c-ref-1",
+      observationResult: makeObservationResult("file-write", false, "opaque-error-message", { failureKind: "refused" }),
+    });
+    expect(isPolicyRefusedWrite(target, [action, obs])).toBe(true);
+    expect(isPolicyRefusedToolCall("file-write", [action, obs])).toBe(true);
+
+    const ledger = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "file-write", args: { path: target }, toolCallId: "c-ref-2" },
+      { kind: "tool-result", iteration: 1, toolName: "file-write", toolCallId: "c-ref-2", success: false, failureKind: "refused", preview: "opaque-ledger-message" },
+    ]);
+    expect(isPolicyRefusedWrite(target, [], ledger)).toBe(true);
+    expect(isPolicyRefusedToolCall("file-write", [], ledger)).toBe(true);
+  });
+
+  it("isPolicyRefusalText flags allowed-roots refusals but not ENOENT", () => {
+    expect(isPolicyRefusalText("Access denied: path not found in allowed roots")).toBe(true);
+    expect(isPolicyRefusalText("ENOENT: no such file or directory, open '/workspace/missing.txt'")).toBe(false);
   });
 });

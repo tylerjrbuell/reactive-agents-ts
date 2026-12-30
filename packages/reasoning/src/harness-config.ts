@@ -41,19 +41,14 @@ import {
   verifyCommandOverride,
   stableToolListEnabled,
   compactCallConstraintsEnabled,
-  budgetAnswerTurnEnabled,
   leanThinkingEnabled,
-  parallelToolHintMode,
   resourceMeterEnabled,
-  finalTurnThinkingMode,
   fullToolSchemaFillMode,
   inputPrefetchEnabled,
   recallFromStartEnabled,
   computeOffloadEnabled,
   planToolCatalogEnabled,
   planBudgetEnabled,
-  autoTickEnabled,
-  bookkeepingRefundEnabled,
 } from "./harness-flags.js";
 import { resolveObservationMasking, type ObservationMaskingConfig, type ObservationSpilloverConfig, type ResolvedObservationMasking, type ResolvedObservationSpillover } from "./harness-observation-masking.js";
 export type { ObservationMaskingConfig, ObservationSpilloverConfig, ResolvedObservationMasking, ResolvedObservationSpillover };
@@ -224,19 +219,7 @@ export interface HarnessConfig {
    * Default OFF. (`RA_COMPACT_CALL_CONSTRAINTS=1`)
    */
   readonly compactCallConstraints?: boolean;
-  /**
-   * Budget answer turn. When the run holds validated tool evidence, no tool
-   * work is outstanding and only the answer is missing, the last think call
-   * the iteration budget allows ships with no tools, so the model writes the
-   * answer instead of making a tool call nobody answers. A guard stop (the
-   * dispatcher early-stop, a no-progress stop) that would otherwise end such
-   * a run answerless gets the same one answer turn. A verified reply ends the
-   * run as the model's own final answer. The harness never writes it.
-   * Default ON: owner decision 2026-11-19 (Cortex trace
-   * 01M7TERZAVP2RS489WEBJ3HY7H ended answerless with the evidence gathered),
-   * measured afterwards; the 2026-11-10 ablation measured +1.9pp over 3 tiers
-   * (within noise). `false` (or `RA_BUDGET_ANSWER_TURN=0`) turns it off.
-   */
+  /** No-op since 0.22: retired by the Path C lever proof. */
   readonly budgetAnswerTurn?: boolean;
   /**
    * Lean thinking. A tool-selection turn on a thinking-capable Ollama model
@@ -248,19 +231,7 @@ export interface HarnessConfig {
    * Default OFF pending a live ablation. (`RA_LEAN_THINKING=1`)
    */
   readonly leanThinking?: boolean;
-  /**
-   * Parallel tool hint. The system prompt gains one line inviting the model to
-   * make independent tool calls together in one reply (the kernel already runs
-   * every call of a reply before the next turn). `true` shows it only when the
-   * model's calibration rates parallel calls `reliable`; `"always"` shows it
-   * whatever the calibration says. Native function calling only; never on a
-   * tools-withheld turn, under plan posture, or when parallel tool calls are
-   * turned off (`nextMovesPlanning.enabled: false`).
-   * Default ON (calibration-gated, as `true`): owner decision 2026-11-19 on
-   * efficiency evidence (wiki/Research/Ablations/2026-11-18-speedups/README.md:
-   * equal pass, turns -37%, billed tokens -33..-39%). `false` turns it off.
-   * (`RA_PARALLEL_TOOL_HINT=0` / `=off` off, `=always` forced)
-   */
+  /** No-op since 0.22: retired by the Path C lever proof. */
   readonly parallelToolHint?: boolean | "always";
   /**
    * Resource meter. Each iteration's request ends with one line of at most 25
@@ -283,17 +254,7 @@ export interface HarnessConfig {
    * media are never masked; pass `{ enabled: false }` to disable.
    */
   readonly observationMasking?: ObservationMaskingConfig;
-  /**
-   * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model
-   * (`profile.thinkingModel`, a capability signal, never a model id), the
-   * answer-only final iteration (the lean final turn's rule: declared tool
-   * work all settled, every named input read) is requested with thinking OFF.
-   * Unlike `leanFinalTurn` it KEEPS the tool surface and the output budget:
-   * only that one call's thinking changes. Once per tool call, like the lean
-   * final turn. Where the rule does not hold, the run is untouched.
-   * `"off"` never changes a request. Default `"adaptive"` (adaptive gate
-   * 2026-12-02); set `"off"` here or `RA_FINAL_TURN_THINKING=off` to disable.
-   */
+  /** No-op since 0.22: retired by the Path C lever proof. */
   readonly finalTurnThinking?: "adaptive" | "off";
   /**
    * Full tool schema fill (tool schema allocator rule 3b). `"adaptive"`: on
@@ -357,22 +318,9 @@ export interface HarnessConfig {
    * success lift); `true` or `RA_PLAN_BUDGET=1` turns it on.
    */
   readonly planBudget?: boolean;
-  /**
-   * Todo auto-tick. A seeded plan step whose tool hint names a tool that just
-   * succeeded (and that no other unchecked step names) is marked done by the
-   * harness; on a list the model wrote itself, each successful call ticks the
-   * earliest open row whose hint names that tool; at the end of the run, rows
-   * the ledger evidences (and answer rows, when the answer was accepted) are
-   * closed with provenance. Default ON; `false` or `RA_AUTO_TICK=0` turns it off.
-   */
+  /** No-op since 0.22: retired by the Path C lever proof. */
   readonly autoTick?: boolean;
-  /**
-   * Bookkeeping refund. A round that only called `todo` (or, in plan posture
-   * with `planRecon`, only recon tools) does not count against
-   * `maxIterations`. Seeded plan runs: at most half the budget is refunded; a
-   * list the model wrote itself: at most 2 per pass and 4 per run. Default ON;
-   * `false` or `RA_BOOKKEEPING_REFUND=0` turns it off.
-   */
+  /** No-op since 0.22: retired by the Path C lever proof. */
   readonly bookkeepingRefund?: boolean;
   /**
    * LLM recovery budget: how many recoverable provider failures on think turns
@@ -431,9 +379,9 @@ export interface HarnessConfig {
  * forked run (fork-replay `guard:<id>`) can measure each one alone. Each is the
  * `guard` name of the mechanism's `guard-fired` activation event:
  * act-or-answer's forced retry (reason/act-or-answer.ts; any mode then acts as
- * off) and final-turn thinking (reason/final-turn-thinking.ts).
+ * off).
  */
-export const THINK_GUARD_IDS = ["act-or-answer", "final_turn_thinking"] as const;
+export const THINK_GUARD_IDS = ["act-or-answer"] as const;
 
 /**
  * The guard ids `disabledGuards` can switch off. First the act-time tool-call
@@ -682,18 +630,12 @@ export interface ResolvedHarness {
   readonly stableToolList?: true;
   /** Compact call constraints (see `HarnessConfig.compactCallConstraints`). Present only when on. */
   readonly compactCallConstraints?: true;
-  /** Budget answer turn (see `HarnessConfig.budgetAnswerTurn`). Present only when on (the default). */
-  readonly budgetAnswerTurn?: true;
   /** Lean thinking (see `HarnessConfig.leanThinking`). Present only when on. */
   readonly leanThinking?: true;
-  /** Parallel tool hint (see `HarnessConfig.parallelToolHint`). Present only when on: `true` = calibration-gated, `"always"` = forced. */
-  readonly parallelToolHint?: true | "always";
   /** Resource meter (see `HarnessConfig.resourceMeter`). Present only when on. */
   readonly resourceMeter?: true;
   /** Observation masking (see `HarnessConfig.observationMasking`), defaults filled. Present only when enabled. */
   readonly observationMasking?: ResolvedObservationMasking;
-  /** Final-turn thinking (see `HarnessConfig.finalTurnThinking`). Present only when `"adaptive"`. */
-  readonly finalTurnThinking?: "adaptive";
   /** Full tool schema fill (see `HarnessConfig.fullToolSchemaFill`). Present only when `"adaptive"`. */
   readonly fullToolSchemaFill?: "adaptive";
   /** Input prefetch (see `HarnessConfig.inputPrefetch`). Present only when on. */
@@ -706,10 +648,6 @@ export interface ResolvedHarness {
   readonly planToolCatalog?: true;
   /** Plan budget (see `HarnessConfig.planBudget`). Present only when on; absent = off (the default). */
   readonly planBudget?: true;
-  /** Auto-tick (see `HarnessConfig.autoTick`). Present only when OFF (`false`); absent = on (the default). */
-  readonly autoTick?: false;
-  /** Bookkeeping refund (see `HarnessConfig.bookkeepingRefund`). Present only when OFF (`false`); absent = on (the default). */
-  readonly bookkeepingRefund?: false;
   /**
    * LLM recovery budget (see `HarnessConfig.llmRecoveryBudget`), a whole number
    * in 0..10. Present only when configured; absent = {@link DEFAULT_LLM_RECOVERY_BUDGET}.
@@ -790,12 +728,6 @@ export function resolveHarnessConfig(
   const repetitionBackstop = clampRepetitionBackstop(config.repetitionBackstop);
   const guardIds = splitGuardIds(config.disabledGuards);
   const observationMasking = resolveObservationMasking(config.observationMasking, toolResultBudgetChars);
-  // `false` = off; `true` = calibration-gated; `"always"` = forced; unset = env.
-  const parallelHint =
-    config.parallelToolHint === undefined ? parallelToolHintMode()
-    : config.parallelToolHint === false ? undefined
-    : config.parallelToolHint;
-
   // Finding 5 (harness-control-surface final fix wave): `harness-flags.ts`
   // couples `toolDiscovery`'s and `verboseRules`' env-layer DEFAULTS to
   // `RA_LAZY_TOOLS` (see toolDiscoveryEnabled()/verboseRulesEnabled() there),
@@ -845,20 +777,15 @@ export function resolveHarnessConfig(
     ...(pick(config.compactCallConstraints, compactCallConstraintsEnabled())
       ? { compactCallConstraints: true as const }
       : {}),
-    ...(pick(config.budgetAnswerTurn, budgetAnswerTurnEnabled()) ? { budgetAnswerTurn: true as const } : {}),
     ...(pick(config.leanThinking, leanThinkingEnabled()) ? { leanThinking: true as const } : {}),
-    ...(parallelHint !== undefined ? { parallelToolHint: parallelHint } : {}),
     ...(pick(config.resourceMeter, resourceMeterEnabled()) ? { resourceMeter: true as const } : {}),
     ...(observationMasking !== undefined ? { observationMasking } : {}),
-    ...((config.finalTurnThinking ?? finalTurnThinkingMode()) === "adaptive" ? { finalTurnThinking: "adaptive" as const } : {}),
     ...((config.fullToolSchemaFill ?? fullToolSchemaFillMode()) === "adaptive" ? { fullToolSchemaFill: "adaptive" as const } : {}),
     ...(pick(config.inputPrefetch, inputPrefetchEnabled()) ? { inputPrefetch: true as const } : {}),
     ...(pick(config.recallFromStart, recallFromStartEnabled()) ? { recallFromStart: true as const } : {}),
     ...(pick(config.computeOffload, computeOffloadEnabled()) ? { computeOffload: true as const } : {}),
     ...(pick(config.planToolCatalog, planToolCatalogEnabled()) ? { planToolCatalog: true as const } : {}),
     ...(pick(config.planBudget, planBudgetEnabled()) ? { planBudget: true as const } : {}),
-    ...(pick(config.autoTick, autoTickEnabled()) ? {} : { autoTick: false as const }),
-    ...(pick(config.bookkeepingRefund, bookkeepingRefundEnabled()) ? {} : { bookkeepingRefund: false as const }),
     ...(llmRecoveryBudget !== undefined ? { llmRecoveryBudget } : {}),
     ...(repetitionBackstop !== undefined ? { repetitionBackstop } : {}),
     ...(guardIds.disabled.length > 0 ? { disabledGuards: Object.freeze(guardIds.disabled) } : {}),
@@ -871,10 +798,8 @@ export const defaultResolvedHarness = (): ResolvedHarness => resolveHarnessConfi
 
 /**
  * Thin harness profile for frontier-class models: turns off the harness's
- * default-on scaffolding switches (`budgetAnswerTurn`, `parallelToolHint`,
- * `inputPrefetch`, `autoTick`, `bookkeepingRefund`, `planToolCatalog`, and
- * `finalTurnThinking: "off"`), so a capable model runs with the least harness
- * text and intervention. It does NOT turn on the resource meter, a disclosure
+ * default-on scaffolding switches (`inputPrefetch`, `planToolCatalog`), so a
+ * capable model runs with the least harness text and intervention. It does NOT turn on the resource meter, a disclosure
  * mode or any capability layer: add those yourself.
  *
  * Spread it into `.withHarness()` and override any field after it, e.g.
@@ -883,13 +808,8 @@ export const defaultResolvedHarness = (): ResolvedHarness => resolveHarnessConfi
  */
 export function thinHarness(): HarnessConfig {
   return {
-    budgetAnswerTurn: false,
-    parallelToolHint: false,
     inputPrefetch: false,
-    autoTick: false,
-    bookkeepingRefund: false,
     planToolCatalog: false,
-    finalTurnThinking: "off",
   };
 }
 

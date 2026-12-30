@@ -176,18 +176,6 @@ export function lastExitGateRecord(steps: readonly ReasoningStep[]): ExitGateRec
   return undefined;
 }
 
-export function budgetAnswerTurnTaken(state: KernelState, maxIterations: number): boolean {
-  const record = lastExitGateRecord(gateHistory(state.steps, maxIterations));
-  const llmCalls = state.llmCalls ?? 0;
-  return (
-    record?.proposedBy === "max_iterations" &&
-    record.gateDecision === "deny-once" &&
-    record.answerTurnAt !== undefined &&
-    llmCalls > record.answerTurnAt &&
-    (llmCalls >= maxIterations || state.iteration >= maxIterations)
-  );
-}
-
 export function hasHandoffMaterial(state: KernelState): boolean {
   if (state.steps.some((s) => getDeliverableObservationContent(state, s) !== null)) return true;
   const shaped = unresolvedThoughtSet(state.steps);
@@ -283,7 +271,6 @@ export function disposeExit(args: {
   readonly maxIterations: number;
   readonly answerOnly?: boolean;
   readonly unmeetableOnly?: boolean;
-  readonly budgetAnswerTurn?: boolean;
   readonly answerTurnGiven?: boolean;
   readonly answerTurnReaskDue?: boolean;
   readonly hasToolAttempts?: boolean;
@@ -293,11 +280,9 @@ export function disposeExit(args: {
   if (args.unmeetableOnly === true) return args.hasMaterial ? "handoff" : "accept";
   if (args.proposedBy === "model") return args.modelDenialsSpent === true ? "handoff" : "deny";
   const reaskAfterAttempts = args.answerTurnReaskDue === true && args.hasToolAttempts === true && args.answerOnly === true;
-  const answerTurnFits = args.budgetAnswerTurn === true && args.answerOnly === true && args.hasMaterial;
-  const roomForOneMore =
-    args.iteration < args.maxIterations - (answerTurnFits ? 0 : 1) && args.llmCalls < args.maxIterations;
+  const roomForOneMore = args.iteration < args.maxIterations - 1 && args.llmCalls < args.maxIterations;
   if (args.kind === "soft" && !args.deniedBefore && roomForOneMore) return "deny-once";
-  if (args.kind === "soft" && (answerTurnFits || reaskAfterAttempts) && args.answerTurnGiven !== true && roomForOneMore) {
+  if (args.kind === "soft" && reaskAfterAttempts && args.answerTurnGiven !== true && roomForOneMore) {
     return "deny-once";
   }
   return args.hasMaterial ? "handoff" : "accept";
@@ -385,20 +370,6 @@ export function proposeExit(args: {
   return Effect.gen(function* () {
     const { proposal } = args;
     let state = args.state;
-    if (proposal.kind === "soft" && proposal.proposedBy !== "model" && budgetAnswerTurnTaken(state, args.maxIterations)) {
-      yield* emitGuardFired({
-        taskId: args.taskId,
-        iteration: state.iteration,
-        guard: "exit_gate",
-        outcome: "block",
-        reason: proposal.reason,
-        metadata: { proposedBy: proposal.proposedBy, gateDecision: "deferred-to-cap", outstanding: [], handoffSynthesis: false },
-      });
-      return disposed(
-        "deny",
-        transitionState(state, { status: "thinking", error: null, meta: { ...state.meta, terminatedBy: undefined } }),
-      );
-    }
     const autoJoined = yield* tryAutoJoinBackgroundChildren(state, args.taskId);
     if (autoJoined !== null) {
       return disposed(proposal.proposedBy === "model" ? "deny" : "deny-once", autoJoined);
@@ -451,7 +422,6 @@ export function proposeExit(args: {
       maxIterations: args.maxIterations,
       answerOnly,
       unmeetableOnly,
-      budgetAnswerTurn: args.input.harness?.budgetAnswerTurn === true,
       answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined) && !reaskDue,
       answerTurnReaskDue: reaskDue,
       hasToolAttempts: state.steps.some((s) => s.type === "action"),
@@ -575,24 +545,6 @@ export function proposeGuardExit(
   });
 }
 
-function answerTurnReplyExit(state: KernelState, input: KernelInput, maxIterations: number): Deliverable | undefined {
-  if (!budgetAnswerTurnTaken(state, maxIterations)) return undefined;
-  let reservedAt = -1;
-  for (let i = state.steps.length - 1; i >= 0 && reservedAt < 0; i--) {
-    if (state.steps[i]!.metadata?.exitGate !== undefined) reservedAt = i;
-  }
-  const shaped = unresolvedThoughtSet(state.steps);
-  for (let i = state.steps.length - 1; i > reservedAt; i--) {
-    const step = state.steps[i]!;
-    if (step.type !== "thought" || shaped.has(step) || (step.metadata?.assistantTurn?.callIds.length ?? 0) > 0) continue;
-    const text = deliverableTextOf(step).trim();
-    if (text.length === 0) continue;
-    const d = modelSynthesisDeliverable({ type: "thought", content: text, iteration: state.iteration });
-    return outstandingItems(state, input, d).length === 0 ? d : undefined;
-  }
-  return undefined;
-}
-
 export function proposeCapExit(args: {
   readonly state: KernelState;
   readonly currentInput: KernelInput;
@@ -615,32 +567,10 @@ export function proposeCapExit(args: {
       extraMeta: { terminalSite: "iteration-cap" },
     };
     const taskId = currentOptions.taskId ?? state.taskId;
-    const reply = answerTurnReplyExit(state, currentInput, max);
-    if (reply !== undefined) {
-      const answered = yield* proposeExit({
-        state,
-        proposal: { proposedBy: "model", kind: "soft", reason: "final_answer", deliverable: reply },
-        input: currentInput,
-        maxIterations: max,
-        taskId,
-      });
-      return answered.state;
-    }
-    const outputEmpty = typeof state.output !== "string" || state.output.trim().length === 0;
-    const salvaged = budgetAnswerTurnTaken(state, max) && outputEmpty ? latestModelDraft(state) : undefined;
-    const effectiveDeliverable =
-      salvaged !== undefined
-        ? modelSynthesisDeliverable({ type: "thought", content: salvaged, iteration: state.iteration })
-        : deliverable;
-    const effectiveProposal: ExitProposal =
-      salvaged !== undefined ? { ...proposal, deliverable: effectiveDeliverable } : proposal;
-    const outstanding = outstandingItems(state, currentInput, effectiveDeliverable);
+    const outstanding = outstandingItems(state, currentInput, deliverable);
     const onWork = outstanding.length === 0 ? artifactAnswer(state, latestModelDraft(state)) : undefined;
     if (onWork !== undefined) {
-      return (yield* proposeExit({ state, proposal: { ...effectiveProposal, deliverable: onWork }, input: currentInput, maxIterations: max, taskId })).state;
-    }
-    if (salvaged !== undefined && outstanding.length === 0) {
-      return (yield* proposeExit({ state, proposal: effectiveProposal, input: currentInput, maxIterations: max, taskId })).state;
+      return (yield* proposeExit({ state, proposal: { ...proposal, deliverable: onWork }, input: currentInput, maxIterations: max, taskId })).state;
     }
     if (outstanding.length === 0 || !hasHandoffMaterial(state)) {
       yield* emitDisposition(taskId, state, {
@@ -651,6 +581,6 @@ export function proposeCapExit(args: {
       });
       return state;
     }
-    return (yield* proposeExit({ state, proposal: effectiveProposal, input: currentInput, maxIterations: max, taskId })).state;
+    return (yield* proposeExit({ state, proposal, input: currentInput, maxIterations: max, taskId })).state;
   });
 }

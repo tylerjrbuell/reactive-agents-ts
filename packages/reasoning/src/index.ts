@@ -231,7 +231,6 @@ export type {
   ClaimEntry,
   VerdictEntry,
   HarnessSignalEntry,
-  HandoffEntry,
   CompactionMarkerEntry,
   ModelEscalationEntry,
   ModelEscalationSignal,

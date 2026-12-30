@@ -89,7 +89,7 @@ describe("input order guidance (inputCoverage on)", () => {
       currentContext: {} as KernelContext,
       prevActionCount: 0, prevStepCount: 0, prevStepCountForLearn: 0, prevDecisionLogCountForLearn: 0,
       prevArtifactCount: 0, consecutiveStalled: 0, requiredToolRedirects: 0, requiredToolNudgeCount: 0,
-      failureRecoveryRedirects: 0, switchCount: 0, triedStrategies: [], autoCheckpointed: false,
+      failureRecoveryRedirects: 0, autoCheckpointed: false,
       mutableScratchpad: new Map(),
     });
     t.pass.stepsAtPassStart = 0;

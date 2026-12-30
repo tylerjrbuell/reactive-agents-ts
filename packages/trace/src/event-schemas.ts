@@ -65,7 +65,7 @@ const RationaleSchema: Schema.Schema<Rationale> = S.Struct({
 
 const RunAbortReasonSchema: Schema.Schema<RunAbortReason> = S.Literal("timeout", "user-stop", "terminate", "abort", "guardrail")
 
-const ToolCallFailureKindSchema: Schema.Schema<ToolCallFailureKind> = S.Literal("not-executed", "failed", "timed-out")
+const ToolCallFailureKindSchema: Schema.Schema<ToolCallFailureKind> = S.Literal("not-executed", "failed", "timed-out", "refused")
 
 const ToolCallReplacedReasonSchema: Schema.Schema<ToolCallReplacedReason> = S.Literal(
   "duplicate-replay",

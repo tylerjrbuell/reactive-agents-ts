@@ -288,9 +288,9 @@ describe("(R3) the turn hands RI whether the run can switch strategy", () => {
     expect(seen.every((v) => v === false)).toBe(true);
   }, 20000);
 
-  it("switching enabled with a switch left: true", async () => {
+  it("switching enabled (a retired no-op): still false", async () => {
     const seen = await seenSwitching({ enabled: true, maxSwitches: 1 });
     expect(seen.length).toBeGreaterThan(0);
-    expect(seen.every((v) => v === true)).toBe(true);
+    expect(seen.every((v) => v === false)).toBe(true);
   }, 20000);
 });

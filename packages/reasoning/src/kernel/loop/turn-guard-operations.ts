@@ -3,7 +3,6 @@
  * `KERNEL_TURN_OPERATIONS` entries whose bodies the CI gates
  * content-match, moved verbatim out of `iterate-pass.ts`:
  *   · private run-progress counter writes — `scripts/check-run-assessment.sh`;
- *   · the two `applyStrategySwitch(` calls — `scripts/check-control-plane.sh`;
  *   · the `recompileOnAssessment(` call — `scripts/check-policy-compiler.sh`.
  * Those scripts name THIS file; the unanchored operations live in
  * `turn-operations.ts` (`SEAM_TURN_OPERATIONS`).
@@ -25,7 +24,6 @@ import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { transitionState } from "../state/kernel-state.js";
 import { contributeGuidance } from "../state/guidance-channel.js";
-import { applyStrategySwitch } from "./runner-helpers/strategy-switch.js";
 import { openSignal } from "../state/signal-ledger.js";
 import { runStallDeliverableStep } from "./runner-helpers/stall-deliverable.js";
 import { stallThresholdInForce } from "../state/stall-policy.js";
@@ -72,9 +70,7 @@ import {
 import {
   resolveF3ControlPlane,
   resolveStallControlPlane,
-  resolveSwitchControlPlane,
 } from "./iterate-control-plane-seams.js";
-import { resolveLoopSwitchEvaluation } from "./iterate-loop-switch-seam.js";
 import { escalateBeforeExit } from "./model-escalation-seam.js";
 import type { SeamOperationName, TurnOperationImpls } from "./turn-operations.js";
 
@@ -299,46 +295,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             },
           });
         }
-      }
-      return "next";
-    }),
-
-  "dispatcher-strategy-switch": (t, cfg) =>
-    Effect.gen(function* () {
-      const { options, context, hooks } = cfg;
-      if (t.state.meta.terminatedBy === "dispatcher-strategy-switch") {
-        const pending = t.state.meta.dispatchedStrategySwitch;
-        const switchCfg = options.strategySwitching;
-        const maxSwitches = switchCfg?.maxSwitches ?? 1;
-        if (pending && switchCfg?.enabled && t.switchCount < maxSwitches) {
-          const fromStrategy = t.triedStrategies[t.triedStrategies.length - 1] ?? t.currentOptions.strategy ?? "unknown";
-          const switchResult = yield* applyStrategySwitch({
-            state: t.state,
-            currentInput: t.currentInput,
-            context,
-            options,
-            hooks,
-            triedStrategies: t.triedStrategies,
-            switchCount: t.switchCount,
-            fromStrategy,
-            toStrategy: pending.to,
-            failureReason: pending.reason,
-          });
-          t.state = switchResult.state;
-          t.currentInput = switchResult.currentInput;
-          t.currentContext = switchResult.currentContext;
-          t.currentOptions = switchResult.currentOptions;
-          t.switchCount = switchResult.switchCount;
-          ({
-            prevActionCount: t.prevActionCount,
-            requiredToolRedirects: t.requiredToolRedirects,
-            consecutiveStalled: t.consecutiveStalled,
-            prevArtifactCount: t.prevArtifactCount,
-            failureRecoveryRedirects: t.failureRecoveryRedirects,
-          } = switchResult.resetCounters);
-          return "continue";
-        }
-        return yield* proposeGuardExit(t.state, "switching_exhausted", "switching_exhausted", passthroughOutputDeliverable(t.state.output), t.currentInput, t.currentOptions);
       }
       return "next";
     }),
@@ -647,10 +603,10 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
   "loop-detection": (t, cfg) =>
     Effect.gen(function* () {
       const {
-        options, context, hooks, horizon, requiredTools, emitLog,
+        options, horizon, emitLog,
         maxSameTool, maxRepeatedThought, maxConsecutiveThoughts, maxFailureRecoveryRedirects, maxRequiredToolNudges,
       } = cfg;
-      // ── Loop detection + strategy switching ─────────────────────────────
+      // ── Loop detection ──────────────────────────────────────────────────
       // Only at a TURN boundary: not terminated, and not "acting" (the turn's thought is in, its pending calls' action steps are not — a
       // streak counted here drops the calls on a switch; H3 tool-call-dropped). Act runs next pass; detection then sees the action.
       if (t.state.status !== "done" && t.state.status !== "failed" && t.state.status !== "acting") {
@@ -664,7 +620,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         const loopMsg = detection?.message ?? null;
 
         // Graduated response: a detection is answered with guidance while the
-        // run's budget lasts; the switch / stop path below needs SUSTAINED
+        // run's budget lasts; the stop path below needs SUSTAINED
         // zero-progress (runner-helpers/loop-guidance.ts).
         const guided = detection === null ? null : yield* applyLoopGuidance({
           state: t.state, detection, maxIterations: t.currentOptions.maxIterations ?? Number.MAX_SAFE_INTEGER,
@@ -680,63 +636,8 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
 
         if (loopMsg !== null) {
           if (yield* escalateBeforeExit(t, "loop")) return "continue";
-          const switchCfg = options.strategySwitching;
-          const maxSwitches = switchCfg?.maxSwitches ?? 1;
 
-          if (switchCfg?.enabled && t.switchCount < maxSwitches) {
-            t.state = transitionState(t.state, { status: "evaluating" });
-
-            const evaluation = yield* resolveLoopSwitchEvaluation({
-              state: t.state, switchCfg, currentInput: t.currentInput, triedStrategies: t.triedStrategies,
-            });
-
-            yield* hooks.onStrategySwitchEvaluated(t.state, evaluation);
-
-            if (evaluation.shouldSwitch && evaluation.recommendedStrategy) {
-              if (horizon !== undefined) {
-                const switchPlane = yield* resolveSwitchControlPlane({
-                  state: t.state, currentInput: t.currentInput, requiredTools, currentOptions: t.currentOptions, horizon,
-                });
-                t.state = switchPlane.state;
-                if (switchPlane.exit) {
-                  return switchPlane.exit;
-                }
-              }
-              const fromStrategy = t.triedStrategies[t.triedStrategies.length - 1] ?? "unknown";
-              const switchResult = yield* applyStrategySwitch({
-                state: t.state,
-                currentInput: t.currentInput,
-                context,
-                options,
-                hooks,
-                triedStrategies: t.triedStrategies,
-                switchCount: t.switchCount,
-                fromStrategy,
-                toStrategy: evaluation.recommendedStrategy,
-                failureReason:
-                  detection !== null
-                    ? `pattern=${detection.pattern.id} (${detection.pattern.name}); ${detection.message}`
-                    : loopMsg,
-              });
-              t.state = switchResult.state;
-              t.currentInput = switchResult.currentInput;
-              t.currentContext = switchResult.currentContext;
-              t.currentOptions = switchResult.currentOptions;
-              t.switchCount = switchResult.switchCount;
-              ({
-                prevActionCount: t.prevActionCount,
-                requiredToolRedirects: t.requiredToolRedirects,
-                consecutiveStalled: t.consecutiveStalled,
-                prevArtifactCount: t.prevArtifactCount,
-                failureRecoveryRedirects: t.failureRecoveryRedirects,
-              } = switchResult.resetCounters);
-
-              return "continue";
-            }
-          }
-
-          // No switch taken (disabled / exhausted / evaluator declined) — resolve
-          // the confirmed loop via the recovery / deliver / fail tree. Always
+          // Resolve the confirmed loop via the recovery / deliver / fail tree. Always
           // ends the pass: the gate's disposition when it proposed an exit, else
           // "continue" (a recovery redirect or nudge was injected).
           const loopResult = yield* resolveDetectedLoop({

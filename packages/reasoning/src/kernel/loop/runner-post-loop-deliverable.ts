@@ -20,7 +20,7 @@ import { findUnconsumedStoredKeys } from "../../kernel/capabilities/verify/uncon
 import { looksSubstantive } from "../../kernel/capabilities/verify/quality-utils.js";
 import { isSafetyPolicyRefusal } from "../../kernel/capabilities/verify/safety-refusal.js";
 import { judgmentGroundingFabricationShadowFromState } from "../../kernel/capabilities/verify/grounding-fabrication-judgment-shadow.js";
-import { carriedProtocolStrikes, chooseFallbackThought, UNRESOLVED_CAUSE, UNRESOLVED_DELIVERABLE } from "../../kernel/capabilities/reason/unresolved-tool-call.js";
+import { chooseFallbackThought, UNRESOLVED_CAUSE, UNRESOLVED_DELIVERABLE } from "../../kernel/capabilities/reason/unresolved-tool-call.js";
 import { terminate } from "./terminate.js";
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
 import {
@@ -88,7 +88,7 @@ export function applyRequiredToolsFinalCheck(args: {
         // A run whose only replies were shaped-but-unresolved tool calls keeps
         // that specific cause: it is WHY the required tools were never called.
         const onlyShaped =
-          chooseFallbackThought(state.steps, { carriedUnresolved: carriedProtocolStrikes(state.ledger) > 0 })?.kind === "unresolved";
+          chooseFallbackThought(state.steps)?.kind === "unresolved";
         state = transitionState(state, {
           status: "failed",
           output: null,
@@ -223,7 +223,7 @@ export function applyOutputOwnershipCluster(args: {
       countDeliverableCandidates(state) > 0;
     if (state.status === "done" && !state.output && !skip87ForUnconsumedEvidence) {
       // Shared chooser: never ship a shaped-reply (tagged) thought or its hint.
-      const fallback = chooseFallbackThought(state.steps, { carriedUnresolved: carriedProtocolStrikes(state.ledger) > 0 });
+      const fallback = chooseFallbackThought(state.steps);
       if (fallback?.kind === "unresolved") {
         state = terminate(state, { reason: "tool_call_unresolved", deliverable: UNRESOLVED_DELIVERABLE });
       } else if (fallback) {

@@ -99,7 +99,7 @@ Adaptive tool listing from task text (heuristic), reduces noise for small models
 
 **Carrying a to-do list across chat turns.** `agent.session({ initialTodo })` seeds the conversation with a prior to-do list; `session.todo()` reads the current list back so a host can persist it. `snapshotToTodoSeed(snapshot)` (from `@reactive-agents/runtime`) maps a streamed checklist snapshot to the seed rows. Each turn continues the list instead of starting empty.
 
-**Plan then execute.** `agent.plan(input, options?)` runs the task under plan posture and returns a typed `Plan` (`{ id, goal, steps, createdAt, source }`; each step is `{ id, title, tool?, status }`). It always has steps, or it rejects with `PlanNoStepsError`. `agent.execute(plan, options?)` and `agent.run(input, { plan })` run seeded from the plan's checklist and add `result.plan` with each step's final status. `session.plan` reads the conversation's to-do list as a `Plan`; `session.setPlan(planOrSteps)` replaces it before the next execute turn. Events: `PlanRecorded`, `PlanStepStatusChanged`. `agent.execute(plan, { strategy? })` runs the plan in the loop, `blueprint` or `plan-execute-reflect`: an explicit `strategy` wins, an agent already on one of those two adopts the plan, a plan with `dependsOn` or `args` runs in `blueprint`, free steps run in the loop. A plan that does not decode or whose `dependsOn` is unsound rejects `PlanInvalidError` before any run. Seeded-plan harness switches, both default on: `.withHarness({ autoTick: false })` (`RA_AUTO_TICK=0`) and `.withHarness({ bookkeepingRefund: false })` (`RA_BOOKKEEPING_REFUND=0`). Plan guidance names the execute-phase tools by default; `.withHarness({ planToolCatalog: false })` or `RA_PLAN_TOOL_CATALOG=0` turns that off. See the [Plan Then Execute guide](/guides/plan-then-execute/). Types (`Plan`, `PlanStep`, `isPlanEmpty`) come from `@reactive-agents/core`; `PlanNoStepsError` from `@reactive-agents/runtime`.
+**Plan then execute.** `agent.plan(input, options?)` runs the task under plan posture and returns a typed `Plan` (`{ id, goal, steps, createdAt, source }`; each step is `{ id, title, tool?, status }`). It always has steps, or it rejects with `PlanNoStepsError`. `agent.execute(plan, options?)` and `agent.run(input, { plan })` run seeded from the plan's checklist and add `result.plan` with each step's final status. `session.plan` reads the conversation's to-do list as a `Plan`; `session.setPlan(planOrSteps)` replaces it before the next execute turn. Events: `PlanRecorded`, `PlanStepStatusChanged`. `agent.execute(plan, { strategy? })` runs the plan in the loop, `blueprint` or `plan-execute-reflect`: an explicit `strategy` wins, an agent already on one of those two adopts the plan, a plan with `dependsOn` or `args` runs in `blueprint`, free steps run in the loop. A plan that does not decode or whose `dependsOn` is unsound rejects `PlanInvalidError` before any run. `autoTick` and `bookkeepingRefund` (and `RA_AUTO_TICK`, `RA_BOOKKEEPING_REFUND`) are no-ops since 0.22; the fields are still accepted. Plan guidance names the execute-phase tools by default; `.withHarness({ planToolCatalog: false })` or `RA_PLAN_TOOL_CATALOG=0` turns that off. See the [Plan Then Execute guide](/guides/plan-then-execute/). Types (`Plan`, `PlanStep`, `isPlanEmpty`) come from `@reactive-agents/core`; `PlanNoStepsError` from `@reactive-agents/runtime`.
 
 ### ReasoningOptions
 
@@ -144,22 +144,19 @@ interface ReasoningOptions {
     maxIterations?: number
 
     /**
-     * Automatically switch to a better-suited strategy when the current one appears stuck
-     * (repeated tool calls, repeated thoughts, or consecutive think-only steps).
-     * Default: false (opt-in). Measured 2026-11-05: no accuracy lift, +28% billed tokens.
+     * No-op since 0.22: accepted, no effect. The run no longer switches strategy mid-run;
+     * a loop-detect result ends the run as a failure.
+     * Before 0.22 (opt-in): 2026-11-05 ablation showed no accuracy lift, +28% billed tokens.
      */
     enableStrategySwitching?: boolean
 
     /**
-     * Maximum number of strategy switches allowed in a single run.
-     * Default: 1.
+     * No-op since 0.22: accepted, no effect (there is no switch to cap).
      */
     maxStrategySwitches?: number
 
     /**
-     * When set, bypasses the LLM evaluator and always switches to this strategy on loop
-     * detection. Useful when you want deterministic switching without the extra LLM call.
-     * Example: "plan-execute-reflect"
+     * No-op since 0.22: accepted, no effect. Loop detection no longer switches to this strategy.
      */
     fallbackStrategy?: string
 
@@ -217,11 +214,9 @@ At runtime, `ReasoningOptions` may also include a non-JSON `synthesisStrategy` f
 // Adaptive strategy (must set adaptive.enabled)
 .withReasoning({ defaultStrategy: "adaptive", adaptive: { enabled: true } })
 
-// Auto-switch when stuck, up to 2 times, via LLM evaluator
-.withReasoning({ enableStrategySwitching: true, maxStrategySwitches: 2 })
-
-// Auto-switch deterministically (no extra LLM call) to plan-execute-reflect
-.withReasoning({ enableStrategySwitching: true, fallbackStrategy: "plan-execute-reflect" })
+// To get plan-execute-reflect, choose it up front. enableStrategySwitching,
+// maxStrategySwitches and fallbackStrategy are no-ops since 0.22.
+.withReasoning({ defaultStrategy: "plan-execute-reflect" })
 
 // ICS: fast templates globally, but deep LLM synthesis when running ReAct
 .withReasoning({
@@ -230,12 +225,7 @@ At runtime, `ReasoningOptions` may also include a non-JSON `synthesisStrategy` f
 })
 ```
 
-When `enableStrategySwitching` is active, two EventBus events are emitted around each switch:
-
--   `StrategySwitchEvaluated` — after the evaluator runs, before the switch (includes `shouldSwitch`, `reasoning`, `recommendedStrategy`)
--   `StrategySwitched` — after the new strategy takes over (includes `from`, `to`, `reason`)
-
-See [Automatic Strategy Switching](/guides/choosing-strategies/#automatic-strategy-switching) for full details on loop detection triggers, handoff context, and EventBus subscription examples.
+Automatic strategy switching is a no-op since 0.22: `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are accepted but have no effect, and a loop-detect result ends the run as a failure. See [Automatic Strategy Switching](/guides/choosing-strategies/#automatic-strategy-switching) for the earlier behavior.
 
 ### RequiredToolsConfig
 

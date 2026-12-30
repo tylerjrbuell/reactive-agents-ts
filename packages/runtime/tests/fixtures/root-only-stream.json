@@ -170,8 +170,8 @@
     },
     {
       "_tag": "TrustEvent",
-      "verdict": "tool-grounded",
-      "confidence": 0.9
+      "verdict": "partially-grounded",
+      "confidence": 0.6
     },
     {
       "_tag": "StreamCompleted",
@@ -206,8 +206,8 @@
     },
     {
       "_tag": "TrustEvent",
-      "verdict": "tool-grounded",
-      "confidence": 0.9
+      "verdict": "partially-grounded",
+      "confidence": 0.6
     },
     {
       "_tag": "StreamCompleted",

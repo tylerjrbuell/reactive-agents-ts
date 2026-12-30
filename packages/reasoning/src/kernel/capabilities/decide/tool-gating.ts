@@ -127,8 +127,7 @@ export type GateRefusal<T> = {
 
 // buildToolElaborationInjection + describeToolBehavior deleted (2026-11-18): no
 // caller ever rendered them. The one batching invitation is
-// PARALLEL_CALLS_SENTENCE (attend/context-utils.ts), added by the opt-in
-// parallel tool hint (reason/parallel-tool-hint.ts) where the base prompt lacks it.
+// PARALLEL_CALLS_SENTENCE (attend/context-utils.ts).
 
 export function isParallelBatchSafeTool(name: string): boolean {
   // Explicitly safe tools — dispatching multiple in parallel is always correct.

@@ -7,14 +7,11 @@
 //   3. a supplied plan flows ReasoningService.execute -> registry -> strategy, and the
 //      run's final plan returns in metadata.extensions.plan (core shape, final statuses);
 //      adaptive routes a supplied plan to a strategy that adopts it;
-//   4. the wrap-up reserve's trace event has its own guard name (activation is countable);
-//   5. auto-tick and the bookkeeping refund have kill switches (default on).
 //
 // RED-ON-CUT: drop the loopStop line in kernelTerminalMetadata, the `corePlan`
-// arm of joinedExtensions, the `plan` field on StrategyFn/execute, the adaptive
-// plan override, the WRAP_UP_RESERVE_GUARD pick in reserveBudgetAnswerTurn, or
-// the `harness.autoTick` / `harness.bookkeepingRefund` early returns.
-import { afterEach, describe, expect, it } from "bun:test";
+// arm of joinedExtensions, the `plan` field on StrategyFn/execute, or the
+// adaptive plan override.
+import { describe, expect, it } from "bun:test";
 import { Effect, Layer } from "effect";
 import { EventBus, EventBusLive } from "@reactive-agents/core";
 import type { Plan as CorePlan } from "@reactive-agents/core";
@@ -28,15 +25,7 @@ import { StrategyRegistryLive } from "../../src/services/strategy-registry.js";
 import { executeAdaptive } from "../../src/strategies/adaptive.js";
 import { defaultReasoningConfig } from "../../src/types/config.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
-import { resolveHarnessConfig } from "../../src/harness-config.js";
-import { reserveBudgetAnswerTurn } from "../../src/kernel/loop/budget-answer-turn.js";
-import { proposeBookkeepingRefund } from "../../src/kernel/loop/iterate-bookkeeping-refund-seam.js";
-import { applyFollowPlanGuidance } from "../../src/kernel/loop/iterate-follow-plan-seam.js";
-import { seedInitialAdvisory } from "../../src/kernel/state/checklist-seed.js";
-import { viewItems, startRound } from "../../src/kernel/capabilities/act/checklist-round.js";
-import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
-import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
-import { makeKernelInput, makeKernelRunOptions, makeKernelState } from "../../src/testing/kernel-fixtures.js";
+import { makeKernelState } from "../../src/testing/kernel-fixtures.js";
 import type { KernelState } from "../../src/kernel/state/kernel-state.js";
 
 // ── 1. loopStop on the terminal metadata ─────────────────────────────────────
@@ -146,66 +135,5 @@ describe("supplied plan: ReasoningService.execute -> strategy -> metadata.extens
     // (Adaptive's own strategy classifier may call the model; the plan id proves the supplied plan ran.)
     const plan = (result.metadata.extensions as Record<string, unknown> | undefined)?.plan as CorePlan | undefined;
     expect(plan?.id).toBe("user-plan");
-  });
-});
-
-// ── 4. kill switches ─────────────────────────────────────────────────────────
-
-const SEED = [
-  { id: "1", title: "List the sites", status: "pending" as const, tool: "list_sites" },
-  { id: "2", title: "Get the traffic", status: "pending" as const, tool: "get_traffic" },
-];
-const seededState = (over: Partial<KernelState> = {}): KernelState =>
-  seedInitialAdvisory(makeKernelState({ status: "thinking", ...over } as never), { initialAdvisory: SEED });
-
-describe("auto-tick and bookkeeping refund kill switches (default on)", () => {
-  const savedTick = process.env.RA_AUTO_TICK;
-  const savedRefund = process.env.RA_BOOKKEEPING_REFUND;
-  afterEach(() => {
-    if (savedTick === undefined) delete process.env.RA_AUTO_TICK;
-    else process.env.RA_AUTO_TICK = savedTick;
-    if (savedRefund === undefined) delete process.env.RA_BOOKKEEPING_REFUND;
-    else process.env.RA_BOOKKEEPING_REFUND = savedRefund;
-  });
-
-  it("resolve: absent by default (on), present as false from config or env, config beats env", () => {
-    delete process.env.RA_AUTO_TICK;
-    delete process.env.RA_BOOKKEEPING_REFUND;
-    const dflt = resolveHarnessConfig();
-    expect("autoTick" in dflt).toBe(false);
-    expect("bookkeepingRefund" in dflt).toBe(false);
-    expect(resolveHarnessConfig({ autoTick: false, bookkeepingRefund: false })).toMatchObject({ autoTick: false, bookkeepingRefund: false });
-    process.env.RA_AUTO_TICK = "0";
-    process.env.RA_BOOKKEEPING_REFUND = "0";
-    expect(resolveHarnessConfig()).toMatchObject({ autoTick: false, bookkeepingRefund: false });
-    const forcedOn = resolveHarnessConfig({ autoTick: true, bookkeepingRefund: true });
-    expect("autoTick" in forcedOn).toBe(false);
-    expect("bookkeepingRefund" in forcedOn).toBe(false);
-  });
-
-  it("autoTick: false leaves the unambiguous hinted step unticked; default ticks it", () => {
-    const seed = [{ id: "1", title: "Fetch the price", status: "pending" as const, tool: "crypto-price" }];
-    const withObs = (s: KernelState): KernelState => ({
-      ...s,
-      steps: [...s.steps, makeStep("observation", "r", { observationResult: makeObservationResult("crypto-price", true, "r") })],
-    });
-    const state = withObs(seedInitialAdvisory(makeKernelState({ status: "thinking" } as never), { initialAdvisory: seed }));
-    const status = (s: KernelState) => viewItems(startRound(), s.ledger)[0]?.status;
-    const on = applyFollowPlanGuidance(state, makeKernelInput({ task: "t", initialAdvisory: seed }), 0);
-    expect(status(on)).toBe("completed");
-    const off = applyFollowPlanGuidance(state, makeKernelInput({ task: "t", initialAdvisory: seed, harness: resolveHarnessConfig({ autoTick: false }) }), 0);
-    expect(status(off)).toBe("pending");
-  });
-
-  it("bookkeepingRefund: false refunds nothing; default refunds a todo-only round", () => {
-    const args = (harness?: ReturnType<typeof resolveHarnessConfig>) => ({
-      state: seededState({ iteration: 1 }),
-      input: makeKernelInput({ task: "Execute the plan.", initialAdvisory: SEED, ...(harness !== undefined ? { harness } : {}) }),
-      options: makeKernelRunOptions({ maxIterations: 10 }),
-      toolsThisStep: ["todo"],
-      iterationAtPassStart: 0,
-    });
-    expect(proposeBookkeepingRefund(args())?.options.maxIterations).toBe(11);
-    expect(proposeBookkeepingRefund(args(resolveHarnessConfig({ bookkeepingRefund: false })))).toBeUndefined();
   });
 });

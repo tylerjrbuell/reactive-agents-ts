@@ -18,16 +18,12 @@ import type { BackgroundProcessEvent } from "./background-process.js";
 export type PriceSource = "provider-reported" | "price-book" | "user" | "unknown";
 
 /**
- * Why a failed tool call failed (`ToolCallCompleted.failureKind`).
- * Core-owned wire type; `@reactive-agents/tools` `ToolFailureKind` carries
- * the same three values.
- * - `"not-executed"`: the input never reached an interpreter or backend
- *   (refused input, unsupported language, tool not on the run's tool
- *   surface). Repeating the same call cannot succeed.
- * - `"failed"`: the work ran and failed (runtime error, non-zero exit).
- * - `"timed-out"`: the work ran and was killed at its timeout.
+ * Why a failed tool call failed (`ToolCallCompleted.failureKind`, mirrored by
+ * `@reactive-agents/tools` `ToolFailureKind`): `"not-executed"` (never reached
+ * backend/interpreter), `"refused"` (denied by policy, permission, or safety
+ * boundary), `"failed"` (ran and errored), `"timed-out"` (killed at timeout).
  */
-export type ToolCallFailureKind = "not-executed" | "failed" | "timed-out";
+export type ToolCallFailureKind = "not-executed" | "refused" | "failed" | "timed-out";
 
 /** Task/agent lifecycle, execution, memory, LLM, tool, reasoning, guardrail and safety events. */
 export type CoreAgentEvent =

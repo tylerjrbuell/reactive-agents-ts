@@ -87,44 +87,40 @@ agent.withHarness({
 | `writeCoverage` | `boolean` | `false` | `RA_WRITE_COVERAGE` (`=1`) |
 | `actionGrounding` | `boolean` | `false` | `RA_ACTION_GROUNDING` (`=1`); see [Action grounding and verify command](#action-grounding-and-verify-command) |
 | `verifyCommand` | `string` (unset = none) | unset | `RA_VERIFY_COMMAND` |
-| `parallelToolHint` | `boolean \| "always"` | `true` (calibration-gated) | `RA_PARALLEL_TOOL_HINT` (`=0` to disable, `=always` to force) |
-| `budgetAnswerTurn` | `boolean` | `true` | `RA_BUDGET_ANSWER_TURN` (`=0` to disable) |
+| `parallelToolHint` | `boolean \| "always"` | no-op since 0.22 (still accepted) | `RA_PARALLEL_TOOL_HINT` (ignored) |
+| `budgetAnswerTurn` | `boolean` | no-op since 0.22 (still accepted) | `RA_BUDGET_ANSWER_TURN` (ignored) |
 | `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`); final call: no tools, thinking off |
 | `resourceMeter` | `boolean` | `false` (opt-in, experimental) | `RA_RESOURCE_METER` (`=1`); see [Resource meter](#resource-meter) |
 | `observationMasking` | `boolean \| {enabled, keepRecentToolResults=4, minCharsToMask=400}` | `false` (opt-in, experimental) | none; older large tool results become a pointer, no model calls |
-| `finalTurnThinking` | `"adaptive" \| "off"` | `"adaptive"` (since 0.20) | `RA_FINAL_TURN_THINKING` (`=off` or `=0` to disable) |
+| `finalTurnThinking` | `"adaptive" \| "off"` | no-op since 0.22 (still accepted) | `RA_FINAL_TURN_THINKING` (ignored) |
 | `inputPrefetch` | `boolean` | `true` (since 0.20) | `RA_INPUT_PREFETCH` (`=0` or `=off` to disable) |
 | `fullToolSchemaFill` | `false \| "adaptive"` | `false` (opt-in, 0.20.1) | `RA_FULL_TOOL_SCHEMA_FILL` (`=adaptive` or `=1` to enable) |
 | `recallFromStart` | `boolean` | `false` | `RA_RECALL_FROM_START` (`=1`) |
 | `planBudget` | `boolean` | `false` | `RA_PLAN_BUDGET` (`=1`); see [Plan then execute](/guides/plan-then-execute/) |
-| `autoTick` | `boolean` | `true` | `RA_AUTO_TICK` (`=0` to disable) |
-| `bookkeepingRefund` | `boolean` | `true` | `RA_BOOKKEEPING_REFUND` (`=0` to disable) |
+| `autoTick` | `boolean` | no-op since 0.22 (still accepted) | `RA_AUTO_TICK` (ignored) |
+| `bookkeepingRefund` | `boolean` | no-op since 0.22 (still accepted) | `RA_BOOKKEEPING_REFUND` (ignored) |
 | `repetitionBackstop` | `{ maxCalls?, iterationFraction? }` | `{ iterationFraction: 0.75 }` | none — config-only |
 | `disabledGuards` | `string[]` (guard ids from `GUARD_IDS`) | `[]` (every guard on) | none — config-only; for measurement and ablation, see [Disabling a guard](#disabling-a-guard-for-measurement) |
 
-`budgetAnswerTurn` is on by default since v0.19.0. When a run holds tool
-evidence and only the answer is missing, the last think call its iteration
-budget allows ships with no tools, so the model writes its answer instead of a
-tool call nobody would answer. The harness never writes the answer, and a run
-with no evidence still fails. A stop (such as the RI controller's early stop)
-that would end such a run without an answer also gets this one answer iteration.
+### No-ops since 0.22
 
-### On by default since 0.20: final-turn thinking and input prefetch
+Five switches no longer change anything: `finalTurnThinking`
+(`RA_FINAL_TURN_THINKING`), `parallelToolHint` (`RA_PARALLEL_TOOL_HINT`),
+`budgetAnswerTurn` (`RA_BUDGET_ANSWER_TURN`), `autoTick` (`RA_AUTO_TICK`) and
+`bookkeepingRefund` (`RA_BOOKKEEPING_REFUND`). Their behavior was removed in
+0.22 after a lever proof found no measured lift or no activations. A config
+that sets them still loads and the env flags are ignored. Strategy
+auto-switching (`enableStrategySwitching`, `maxStrategySwitches`,
+`fallbackStrategy`) is a no-op the same way: a loop-detect result ends the run
+as a failure. Older pages (the 0.19 and 0.20 what's-new notes) describe the
+earlier behavior.
 
-Both switches went on by default in 0.20 after the same tasks were run with and
-without them on four local Ollama models of different sizes (an ablation): no
-model lost a task it solved without them, and on every model where a switch
-fired, solved tasks took fewer model calls.
+### On by default since 0.20: input prefetch
 
-`finalTurnThinking: "adaptive"` saves model time on the answer-only final
-iteration: on an Ollama model that runs a thinking mode, once the run's declared
-tool work is done and every input it names has been read, that one call is
-requested with thinking off. Unlike `leanFinalTurn`, the call keeps its tools
-and its output budget, so a model that still needs a tool can call it; if the
-reply is not the final answer, the next call thinks again. Other providers,
-models without a thinking mode and runs where the rule does not hold are
-untouched. Turn it off with `.withHarness({ finalTurnThinking: "off" })` or
-`RA_FINAL_TURN_THINKING=off`.
+Input prefetch went on by default in 0.20 after the same tasks were run with and
+without it on four local Ollama models of different sizes (an ablation): no
+model lost a task it solved without it, and on every model where it fired,
+solved tasks took fewer model calls.
 
 `inputPrefetch: true` saves the model calls that would only read the task's
 input files: before the first model call, the harness reads each input file the
@@ -145,11 +141,8 @@ first call, for models whose calibration keeps it on the tool list once a tool
 has run, so the tool list stays the same across calls and the provider can
 reuse its prompt cache.
 
-`autoTick` closes the model's open to-do rows that a successful tool call
-evidences (by the row's tool hint), and `bookkeepingRefund` stops a round that
-only updated the to-do list, or whose calls were all refused as duplicates,
-from spending an iteration (bounded). Rows with no evidence stay open and are
-listed as `unresolved` on `result.metadata.extensions.checklist`.
+To-do rows the model does not close stay open and are listed as `unresolved` on
+`result.metadata.extensions.checklist`.
 
 `repetitionBackstop` caps how many times one tool may run with new arguments
 while its results still add information: `ceil(maxIterations * iterationFraction)`
@@ -184,10 +177,10 @@ hook that replaces or drops it: [`prompt.meter`](/reference/harness-tags/#prompt
 ### Thin profile
 
 The thin harness profile, `thinHarness()`, is an experimental frontier-class
-`HarnessConfig` preset. It turns off these default-on switches:
-`budgetAnswerTurn`, `parallelToolHint`, `inputPrefetch`, `autoTick`,
-`bookkeepingRefund`, `planToolCatalog` and `finalTurnThinking` (`"off"`). It
-turns nothing on; `HarnessProfile.lean()` covers capability layers:
+`HarnessConfig` preset. Its mechanism set is
+`{ inputPrefetch: false, planToolCatalog: false }`: it turns off those two
+default-on switches. (It used to switch off five more; those are no-ops since
+0.22.) It turns nothing on; `HarnessProfile.lean()` covers capability layers:
 
 ```ts
 import { HarnessProfile, thinHarness } from "reactive-agents";
@@ -234,9 +227,8 @@ The other ids:
   skipped; claimed completed actions are still checked.
 - `act-or-answer`: the forced tool-call retry described below. Off, it acts as
   `actOrAnswer: false` whatever its mode.
-- `final_turn_thinking`: final-turn thinking, which requests the answer-only
-  final iteration with thinking off (see above). Off, it acts as
-  `finalTurnThinking: "off"` whatever its mode.
+- `final_turn_thinking`: the id of final-turn thinking, a no-op since 0.22
+  (see [No-ops since 0.22](#no-ops-since-022)). Naming it changes nothing.
 
 The tool policy gate (allowed and forbidden tools) is not a guard and stays on.
 An id that names no guard is ignored, not an error. `run-started.config` records
@@ -356,24 +348,6 @@ terminal outcome's authority is `action-grounding` when the gate decides.
 text is not recorded in traces. In an agent config, set both under
 `reasoning.harness`.
 
-`parallelToolHint` is on by default. It adds one sentence to the system
-prompt asking the model to make independent tool calls together in one reply;
-the kernel already runs every call of a reply before the next iteration. By
-default (`true`) the sentence is added only for models whose calibration rates
-parallel tool calls `reliable`. `"always"` adds it for any model.
-`.withHarness({ parallelToolHint: false })` or `RA_PARALLEL_TOOL_HINT=0` turns
-it off. The default mid, large and frontier system prompts already end with
-this sentence, so in practice it changes the local tier and custom system
-prompts; it is never added twice. It is not added with text-parse tool
-calling, on an iteration without tools, under plan posture, or when parallel tool
-calls are turned off. Each iteration it renders records a `harness-signal-injected`
-event with origin `parallel-tool-hint`. Measured effect (2026-11-18 ablation,
-two local Ollama models, gemma4:e4b and cogito:14b): the same pass rate, 37%
-fewer iterations and 33% to 39% fewer billed tokens, almost all of it on one
-multi-tool task. Wall time barely moves on Ollama, which generates batched
-calls one after another, so the saving is mostly prompt re-reads, not decode
-time. Not yet measured on hosted providers.
-
 `numCtxPolicy: "demand"` opts a run in to sizing Ollama's `num_ctx` to the
 assembled prompt each iteration instead of a fixed per-model value (D-2026-07-30-I).
 It only affects requests where `providerName === "ollama"` and only ever
@@ -459,8 +433,8 @@ With a larger tool set, keep the default `"auto"` and lower or raise
 
 - **Adding the surface changed no defaults.** With no `.withHarness()` call
   and no `RA_*` variables set, every mechanism resolves to its built-in
-  default. A later default change (such as `parallelToolHint`, on since
-  v0.19.0) is decided on measurement and listed in the release notes.
+  default. A later default change (such as `inputPrefetch`, on since
+  v0.20) is decided on measurement and listed in the release notes.
 - **`packages/tools/src/flags.ts` and `packages/a2a/src/flags.ts` are
   untouched.** They gate deployment/sandbox concerns in packages that cannot
   import `harness-flags.ts` without a dependency cycle — a different problem

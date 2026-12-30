@@ -26,8 +26,8 @@
  *   - `IterationConfig`: immutable per-run inputs (kernel, hooks, services,
  *     profile, verifier, etc.).
  *   - `IterationCarrier`: a MUTABLE holder for the spine locals that survive
- *     across iterations (counters, currentInput/Options/Context, switchCount,
- *     triedStrategies, mutableScratchpad) or are read by post-loop code. The
+ *     across iterations (counters, currentInput/Options/Context,
+ *     mutableScratchpad) or are read by post-loop code. The
  *     driver copies it into a per-pass `TurnScope` at entry; the operations
  *     mutate the scope, and the driver writes the carrier fields back EXACTLY ONCE after the turn settles (W4.0 single-writer): every exit path returns through the one write-back.
  *   - Return `"continue"` | `"break"` — outer while honors the signal.
@@ -126,10 +126,6 @@ export interface IterationCarrier {
   requiredToolNudgeCount: number;
   /** Times the harness redirected after a tool path failed. */
   failureRecoveryRedirects: number;
-  /** Number of strategy switches completed so far. */
-  switchCount: number;
-  /** Strategy names tried so far (initial + switches), in order. */
-  triedStrategies: string[];
   /** True once auto-checkpoint has fired this run (fires at most once). */
   autoCheckpointed: boolean;
   /** Mirror of state.scratchpad kept across iterations (Map identity stable). */
@@ -212,8 +208,8 @@ export function runIterationPass(
 
     // ── Single-writer write-back — the ONLY place the pass reaches the carrier ──
     // Runs once per pass after the turn settles (both "break" and "continue"); the
-    // outer loop and post-loop finalization read the carrier. triedStrategies /
-    // mutableScratchpad are reference-stable, mutated in place.
+    // outer loop and post-loop finalization read the carrier.
+    // mutableScratchpad is reference-stable, mutated in place.
     carrier.state = t.state;
     carrier.currentInput = t.currentInput;
     carrier.currentOptions = t.currentOptions;
@@ -227,7 +223,6 @@ export function runIterationPass(
     carrier.requiredToolRedirects = t.requiredToolRedirects;
     carrier.requiredToolNudgeCount = t.requiredToolNudgeCount;
     carrier.failureRecoveryRedirects = t.failureRecoveryRedirects;
-    carrier.switchCount = t.switchCount;
     carrier.autoCheckpointed = t.autoCheckpointed;
 
     return signal;

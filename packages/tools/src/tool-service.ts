@@ -630,12 +630,14 @@ export const ToolServiceLive = Layer.effect(
           );
           if (cached) {
             const executionTimeMs = Date.now() - startTime;
+            const cachedFailureKind = failureKindField(cached.success, cached.result);
             yield* eventBus.publish({
               _tag: "Custom",
               type: "tools.executed",
               payload: {
                 toolName,
                 success: cached.success,
+                ...cachedFailureKind,
                 executionTimeMs,
                 cached: true,
               },
@@ -643,7 +645,7 @@ export const ToolServiceLive = Layer.effect(
             return {
               toolName,
               success: cached.success,
-              ...failureKindField(cached.success, cached.result),
+              ...cachedFailureKind,
               result: noteName(cached.result),
               executionTimeMs,
               metadata: { cached: true, ...nameMetadata },
@@ -708,6 +710,7 @@ export const ToolServiceLive = Layer.effect(
           payload: {
             toolName,
             success: output.success,
+            ...(output.failureKind !== undefined ? { failureKind: output.failureKind } : {}),
             executionTimeMs,
           },
         });

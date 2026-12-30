@@ -69,7 +69,7 @@ import {
 import { runApprovalResumeReentry, runInteractionResumeReentry } from "./runner-resume-reentry.js";
 import { deriveForcedAbstentionInputs } from "./runner-forced-abstention-inputs.js";
 import { runKernelTerminalPipeline } from "./terminal-pipeline.js";
-import { withinLoopBound } from "./budget-answer-turn.js";
+import { withinLoopBound } from "./loop-bound.js";
 
 import {
   runIterationPass,
@@ -628,8 +628,6 @@ export function runKernel(
       requiredToolRedirects: 0,
       requiredToolNudgeCount: 0,
       failureRecoveryRedirects: 0,
-      switchCount: 0,
-      triedStrategies: [options.strategy ?? "reactive"],
       autoCheckpointed: false,
       mutableScratchpad,
     };

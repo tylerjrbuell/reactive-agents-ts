@@ -116,9 +116,9 @@ describe("END TO END: the measured traces, through the real derivation", () => {
     expect(r.toolCallStats).toEqual({ ok: 2, failed: 1 });
   });
 
-  it("the recovery (final_answer_tool) stays `tool-grounded`, despite the same ENOENT", () => {
+  it("the recovery (final_answer_tool) is not downgraded for the resolved ENOENT: `partially-grounded` only because no Check verified it", () => {
     const r = receipt(recoveryLedger, true);
-    expect(r.verdict).toBe("tool-grounded");
+    expect(r.verdict).toBe("partially-grounded");
     expect(r.toolCallStats).toEqual({ ok: 4, failed: 1 });
   });
 

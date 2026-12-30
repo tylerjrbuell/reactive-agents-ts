@@ -50,7 +50,6 @@ import {
   nextStalledCount,
 } from "../../src/kernel/assessment/guard-adapters.js";
 import { proposeExit } from "../../src/kernel/loop/exit-gate.js";
-import { budgetAnswerTurnRecord, withinLoopBound } from "../../src/kernel/loop/budget-answer-turn.js";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { buildRunEnvelope, provideTestEnvelope, RunEnvelope } from "../../src/kernel/envelope/run-envelope.js";
@@ -537,7 +536,6 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
       availableToolSchemas: [FILE_READ, FILE_WRITE],
       allToolSchemas: [FILE_READ, FILE_WRITE],
       toolCallResolver: new NativeFCStrategy(),
-      harness: resolveHarnessConfig({ budgetAnswerTurn: true }),
     });
     const gateStep = makeStep("harness_signal", "answer turn", {
       exitGate: {
@@ -577,13 +575,12 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
     expect(refusal?.metadata?.refusedCalls).toEqual(["file-read"]);
   }, 15000);
 
-  it("Root Cause B: first answer-turn slip on an owed write still gets ONE plain-text re-ask on stall_deliverable and budget_answer_turn while keeping refused-answer-turn in outstanding", async () => {
+  it("Root Cause B: first answer-turn slip on an owed write still gets ONE plain-text re-ask on stall_deliverable while keeping refused-answer-turn in outstanding", async () => {
     const task = "Write report.md summarizing the metrics.";
     const input = makeKernelInput({
       task,
       availableToolSchemas: [FILE_WRITE],
       allToolSchemas: [FILE_WRITE],
-      harness: resolveHarnessConfig({ budgetAnswerTurn: true }),
     });
     const slippedState = makeKernelState({
       iteration: 4,
@@ -615,12 +612,7 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
 
     expect(answerTurnReaskDue(slippedState.steps)).toBe(true);
 
-    // 1. budget_answer_turn: withinLoopBound & budgetAnswerTurnRecord grant the 1 extra re-ask at cap=4!
-    expect(withinLoopBound(slippedState, input, 4)).toBe(true);
-    const budgetRec = budgetAnswerTurnRecord(slippedState, input, 4);
-    expect(budgetRec).toBeDefined();
-
-    // 2. stall_deliverable: proposeExit grants ONE plain-text re-ask (deny-once + answerTurnPending)
+    // stall_deliverable: proposeExit grants ONE plain-text re-ask (deny-once + answerTurnPending)
     const reask = await Effect.runPromise(
       proposeExit({
         state: slippedState,

@@ -14,13 +14,11 @@
 //   - evidenceTicks: a successful call ticks the earliest open row naming it
 //     (in_progress first), one row per call, never a row the model already
 //     settled, never a reversed row;
-//   - the per-turn seam ticks a model-built list (no seed) with provenance;
 //   - the terminal: answer rows close on the accepted answer, rows without
-//     evidence are reported unresolved and stay open;
-//   - two scripted reactive runs reproducing the 1/6 and 2/5 shapes.
+//     evidence are reported unresolved and stay open.
+// The harness no longer ticks rows itself (the auto-tick lever was retired in
+// 0.22); these pure functions still judge which rows are owed work.
 import { describe, expect, it } from "bun:test";
-import { Effect, Layer } from "effect";
-import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { foldAdvisory, type ChecklistFact } from "@reactive-agents/core";
 import {
   checklistReconciliation,
@@ -29,14 +27,8 @@ import {
   reconcileChecklistAtTerminal,
   toolHintMatches,
 } from "../../src/kernel/capabilities/verify/checklist-evidence.js";
-import { applyFollowPlanGuidance } from "../../src/kernel/loop/iterate-follow-plan-seam.js";
 import { appendEntries, type LedgerEntryInput, type RunLedger } from "../../src/kernel/ledger/run-ledger.js";
 import { recordChecklistItems } from "../../src/kernel/ledger/emit.js";
-import { initialKernelState, transitionState, type KernelInput, type KernelState } from "../../src/kernel/state/kernel-state.js";
-import { executeReactive } from "../../src/strategies/reactive.js";
-import { defaultReasoningConfig } from "../../src/types/config.js";
-import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
-import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 
 const led = (...entries: LedgerEntryInput[]): RunLedger => appendEntries(undefined, entries);
 const add = (iteration: number, items: { id: string; title: string; tool?: string }[]): LedgerEntryInput => ({
@@ -157,30 +149,6 @@ describe("evidenceTicks: a successful call ticks the earliest open row that name
   });
 });
 
-describe("the per-turn seam ticks a model-built list (no seed), silently", () => {
-  const input = (over: Partial<KernelInput> = {}): KernelInput => ({ task: "t", ...over }) as KernelInput;
-  const fresh = (ledger: RunLedger): KernelState =>
-    transitionState(initialKernelState({ maxIterations: 8, strategy: "reactive", kernelType: "react" }), { ledger });
-
-  it("(a) ticks with provenance + call id, adds no guidance text, and is idempotent", () => {
-    const s = fresh(led(add(1, UMAMI_ROWS.slice(0, 3)), result(2, "umami/list_websites"), result(2, "umami/get_website_daterange")));
-    const applied = applyFollowPlanGuidance(s, input());
-    expect(statuses(applied.ledger)).toEqual([["1", "completed"], ["2", "completed"], ["3", "pending"]]);
-    expect(harnessFacts(applied.ledger).map((f) => [f.change, f.toolCallId, f.provenance])).toEqual([
-      [{ op: "status", id: "1", status: "completed" }, "call-umami/list_websites-2", "harness:evidence"],
-      [{ op: "status", id: "2", status: "completed" }, "call-umami/get_website_daterange-2", "harness:evidence"],
-    ]);
-    expect(applied.pendingGuidance).toEqual(s.pendingGuidance);
-    expect(applyFollowPlanGuidance(applied, input())).toBe(applied);
-  });
-
-  it("inert under the autoTick kill switch and in plan posture (state identity)", () => {
-    const s = fresh(led(add(1, UMAMI_ROWS.slice(0, 1)), result(2, "umami/list_websites")));
-    expect(applyFollowPlanGuidance(s, input({ harness: { autoTick: false } } as Partial<KernelInput>))).toBe(s);
-    expect(applyFollowPlanGuidance(s, input({ posture: "plan" } as Partial<KernelInput>))).toBe(s);
-  });
-});
-
 describe("isAnswerRow: rows the accepted answer itself delivers", () => {
   it("synthesis verbs with no file target", () => {
     expect(isAnswerRow("Compile the analysis report")).toBe(true);
@@ -248,114 +216,4 @@ describe("terminal reconciliation", () => {
     expect(checklistReconciliation(led(...answerAccepted(2)))).toBeUndefined();
     expect(reconcileChecklistAtTerminal(led(...answerAccepted(2)), 2)).toEqual([]);
   });
-});
-
-// ─── Scripted runs: the two Cortex traces, end to end ────────────────────────
-
-const UMAMI_TOOLS = [
-  "umami/list_websites",
-  "umami/get_website_daterange",
-  "umami/get_website_stats",
-  "umami/get_website_metrics",
-  "umami/get_website_traffic",
-];
-const SCHEMAS = UMAMI_TOOLS.map((name) => ({
-  name,
-  description: `umami ${name}`,
-  parameters: [{ name: "websiteId", type: "string", required: false }],
-}));
-let served = 0;
-const toolLayer = mockToolServiceLayer({
-  execute: (req: { toolName: string }) =>
-    Effect.succeed({
-      success: true,
-      result: { tool: req.toolName, data: `row ${++served}: ` + Array.from({ length: 60 }, (_, k) => `v${served}x${k}`).join(" ") },
-    }),
-  getTool: (name: string) => Effect.succeed({ name, description: "test", parameters: SCHEMAS[0]!.parameters }),
-});
-let padN = 0;
-const pad = (): string => {
-  padN += 1;
-  return Array.from({ length: 450 }, (_, i) => `t${padN}x${i}`).join(" ");
-};
-const call = (name: string, args: Record<string, unknown> = { websiteId: "w1" }) => ({ text: pad(), toolCall: { name, args } });
-const REPORT =
-  "Weekly report for docs.reactiveagents.dev: 623 pageviews, 439 visitors and 455 visits, a 66.8% bounce rate, " +
-  "with the top pages, referrers and countries listed in the metrics above.";
-
-const runReactive = (turns: Parameters<typeof TestLLMServiceLayer>[0]) =>
-  Effect.runPromise(
-    executeReactive({
-      taskDescription: "Analyze my umami website stats for the last week and give me a full report.",
-      taskType: "research",
-      memoryContext: "",
-      availableTools: UMAMI_TOOLS,
-      availableToolSchemas: SCHEMAS,
-      metaTools: { todo: true },
-      config: {
-        ...defaultReasoningConfig,
-        strategies: {
-          ...defaultReasoningConfig.strategies,
-          reactive: { ...defaultReasoningConfig.strategies.reactive, maxIterations: 12, maxIterationsExplicit: true },
-        },
-      },
-      maxIterations: 12,
-    } as never).pipe(Effect.provide(Layer.merge(TestLLMServiceLayer(turns), toolLayer)), provideTestEnvelope),
-  );
-
-const ledgerOf = (r: { readonly metadata: unknown }): RunLedger =>
-  ((r.metadata as { runLedger?: RunLedger }).runLedger ?? []) as RunLedger;
-const reconciliationOf = (r: { readonly metadata: unknown }) =>
-  (r.metadata as { extensions?: { checklist?: unknown } }).extensions?.checklist;
-
-describe("scripted runs: no run ends with silently dangling todo rows", () => {
-  it("01M7T7ESGHR5* shape (ended 1/6): every called row and the report row are closed by the harness; the uncalled row is reported", async () => {
-    const r = await runReactive([
-      call("todo", { action: "add", items: UMAMI_ROWS.map((x) => x.title), tools: UMAMI_ROWS.map((x) => x.tool ?? "") }),
-      call("umami/list_websites", {}),
-      call("todo", { action: "done", id: 1 }),
-      call("umami/get_website_daterange"),
-      { text: pad(), toolCalls: [
-        { name: "umami/get_website_stats", args: { websiteId: "w1" } },
-        { name: "umami/get_website_metrics", args: { websiteId: "w1", type: "path" } },
-      ] },
-      { text: REPORT },
-    ]);
-    expect(r.status).toBe("completed");
-    expect(statuses(ledgerOf(r))).toEqual([
-      ["1", "completed"], ["2", "completed"], ["3", "completed"], ["4", "completed"], ["5", "pending"], ["6", "completed"],
-    ]);
-    const report = reconciliationOf(r) as { done: number; total: number; unresolved: { id: string; reason: string }[]; closedByHarness: { id: string; provenance: string }[] };
-    expect([report.done, report.total]).toEqual([5, 6]);
-    expect(report.unresolved).toEqual([{ id: "5", title: UMAMI_ROWS[4]!.title, status: "pending", reason: "no evidence" }]);
-    expect(report.closedByHarness.map((c) => [c.id, c.provenance])).toEqual([
-      ["1", "harness:evidence"], ["2", "harness:evidence"], ["3", "harness:evidence"], ["4", "harness:evidence"], ["6", "harness:answer"],
-    ]);
-  }, 30000);
-
-  it("01M7T73E1AK9* shape (ended 2/5): all five rows done, nothing unresolved", async () => {
-    const rows = [
-      { title: "List all accessible websites to identify the target website", tool: "functions.umami_list_websites" },
-      { title: "Determine the available data range for the selected website", tool: "functions.umami_get_website_daterange" },
-      { title: "Collect website traffic statistics for the last week", tool: "functions.umami_get_website_stats" },
-      { title: "Fetch detailed traffic metrics to analyze visitor behavior", tool: "functions.umami_get_website_metrics" },
-      { title: "Compile a full analysis report based on the collected data", tool: "" },
-    ];
-    const r = await runReactive([
-      call("todo", { action: "add", items: rows.map((x) => x.title), tools: rows.map((x) => x.tool) }),
-      call("umami/list_websites", {}),
-      call("todo", { action: "done", id: 1 }),
-      call("umami/get_website_daterange"),
-      call("todo", { action: "done", id: 2 }),
-      call("umami/get_website_stats"),
-      call("umami/get_website_metrics", { websiteId: "w1", type: "path" }),
-      { text: REPORT },
-    ]);
-    expect(r.status).toBe("completed");
-    expect(statuses(ledgerOf(r)).map(([, s]) => s)).toEqual(["completed", "completed", "completed", "completed", "completed"]);
-    const report = reconciliationOf(r) as { unresolved: unknown[]; closedByHarness: { id: string }[] };
-    expect(report.unresolved).toEqual([]);
-    // The harness ticks right after each call, so the model's later marks of rows 1 and 2 are no-ops.
-    expect(report.closedByHarness.map((c) => c.id)).toEqual(["1", "2", "3", "4", "5"]);
-  }, 30000);
 });

@@ -331,7 +331,7 @@ The CSV was in the prompt and the model still computed the wrong number: a model
 | Verdict | Where to look |
 |---|---|
 | `harness:tool-call-corrupted` | The model printed tool calls as text and the parsed arguments were mangled. Use a model with native function calling, or check the tool-calling dialect. |
-| `harness:tool-call-dropped` | A native tool call was never executed (for example, a strategy switch discarded it). Check `enableStrategySwitching` and loop detection. |
+| `harness:tool-call-dropped` | A native tool call was never executed (for example, a loop-detect result ended the run first). Check loop detection. |
 | `harness:evidence-truncated` / `harness:evidence-missing` | The turn that wrote the answer did not see the full tool result. Check result compression and context budget. |
 | `harness:premature-stop` | An early-stop guard or iteration cap ended the run too soon, or shipped a stale answer. Raise `maxIterations` or review the stop guard. |
 | `harness:completeness-blind` | The run stopped on its own with files still missing that nothing in the harness knew were required. Name the output files in the task, or have the run declare them (for example with the `todo` tool). |

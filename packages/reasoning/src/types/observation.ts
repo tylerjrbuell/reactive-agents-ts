@@ -1,5 +1,6 @@
 // File: src/types/observation.ts
 import { Schema } from "effect";
+import type { ToolCallFailureKind } from "@reactive-agents/core";
 
 // ─── Observation Category ───
 
@@ -100,10 +101,10 @@ export const ObservationResultSchema = Schema.Struct({
   notExecuted: Schema.optional(Schema.Literal(true)),
   /**
    * Why the call failed, when the tool said so (`ToolOutput.failureKind`):
-   * `"not-executed"` | `"failed"` | `"timed-out"`. Set only on a failed
+   * `"not-executed"` | `"refused"` | `"failed"` | `"timed-out"`. Set only on a failed
    * result. Carried to `ToolCallCompleted.failureKind` by the kernel hooks.
    */
-  failureKind: Schema.optional(Schema.Literal("not-executed", "failed", "timed-out")),
+  failureKind: Schema.optional(Schema.Literal("not-executed", "refused", "failed", "timed-out")),
   /**
    * Child completion envelopes (Wave 5.3 delegation-laundering join). Stamped
    * only on delegation-tool observations (`spawn-agent` / `spawn-agents`,
@@ -124,6 +125,15 @@ export const ObservationResultSchema = Schema.Struct({
   ),
 });
 export type ObservationResult = typeof ObservationResultSchema.Type;
+
+// Compile-time drift guard: the Schema literal above must equal core's ToolCallFailureKind.
+type FailureKindDrift = [
+  Exclude<NonNullable<ObservationResult["failureKind"]>, ToolCallFailureKind>,
+  Exclude<ToolCallFailureKind, NonNullable<ObservationResult["failureKind"]>>,
+] extends [never, never]
+  ? true
+  : never;
+export const failureKindMatchesCore: FailureKindDrift = true;
 
 // ─── Category Mapping ───
 

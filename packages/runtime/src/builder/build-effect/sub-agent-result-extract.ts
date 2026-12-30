@@ -87,7 +87,6 @@ const LEDGER_KINDS: Readonly<Record<LedgerEntryKind, true>> = {
   claim: true,
   verdict: true,
   "harness-signal": true,
-  handoff: true,
   "compaction-marker": true,
   "result-truncated": true,
   "skill-activated": true,

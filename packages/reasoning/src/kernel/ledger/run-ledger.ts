@@ -24,7 +24,7 @@
 // live as pure FREE functions here (not methods) to honor that plain-data
 // contract and the codebase's readonly-immutable state convention.
 
-import type { ChecklistItemOp, ChecklistItemOrigin, TrustScope } from "@reactive-agents/core";
+import type { ChecklistItemOp, ChecklistItemOrigin, ToolCallFailureKind, TrustScope } from "@reactive-agents/core";
 import type { PostCondition } from "../capabilities/verify/post-condition-types.js";
 import type { RequirementKind } from "../contract/run-contract.js";
 
@@ -81,6 +81,8 @@ export interface ToolResultEntry extends LedgerEntryBase {
   readonly harnessAuthored?: true;
   /** The tool gate refused the call (it never ran): not a failure, not a success. */
   readonly refused?: true;
+  /** Why the call failed, when known (`ObservationResult.failureKind`). */
+  readonly failureKind?: ToolCallFailureKind;
   /**
    * The call succeeded and returned no content (blank text, no media parts), so
    * it is no evidence for an answer. `null`, `[]` and `{}` are answers, not empty.
@@ -192,26 +194,6 @@ export interface HarnessSignalEntry extends LedgerEntryBase {
   readonly signal: string;
   readonly detail?: string;
   readonly stepId?: string;
-}
-
-/**
- * A strategy switch carried context forward. Rendered by the standing frame
- * (`standing-frame.ts`) and protected by compaction (`compaction.ts`). Minted
- * by `applyStrategySwitch` via `recordHandoff` (`kernel/ledger/emit.ts`) on
- * every strategy switch (2026-09-15, wire-or-delete-hardening-wave Task 5) —
- * replaces the earlier string-fold of the handoff into `priorContext`.
- */
-export interface HandoffEntry extends LedgerEntryBase {
-  readonly kind: "handoff";
-  readonly from: string;
-  readonly to: string;
-  readonly summary: string;
-  /**
-   * Tool-call protocol strikes (unresolved/shaped replies) the leaving strategy
-   * had accrued — the count a strategy switch must NOT reset (Plan 8 K3 / R6).
-   * Absent when zero. Read by `carriedProtocolStrikes` (reason/unresolved-tool-call).
-   */
-  readonly protocolStrikes?: number;
 }
 
 /**
@@ -407,7 +389,6 @@ export type LedgerEntry =
   | ClaimEntry
   | VerdictEntry
   | HarnessSignalEntry
-  | HandoffEntry
   | CompactionMarkerEntry
   | ResultTruncatedEntry
   | ObservationSpilloverEntry

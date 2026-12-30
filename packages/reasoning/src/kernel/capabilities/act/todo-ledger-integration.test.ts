@@ -21,7 +21,6 @@ import { makeRunToolStoresSync, runToolStoresSlot } from "@reactive-agents/tools
 import { mockToolServiceLayer } from "../../../testing/tool-service-mock.js";
 import { reactKernel } from "../../loop/react-kernel.js";
 import { runPass } from "../../loop/run-pass.js";
-import { applyStrategySwitch } from "../../loop/runner-helpers/strategy-switch.js";
 import {
   initialKernelState,
   noopHooks,
@@ -291,35 +290,6 @@ describe("todo -> checklist-item ledger facts", () => {
       ]);
     });
   }
-
-  it("a strategy switch carries the list: todo list afterwards shows the prior items", async () => {
-    const first = await runScenario([todo({ action: "add", items: ["a", "b"] }), FINAL]);
-    const hooks: KernelHooks = { ...noopHooks };
-    const options = { strategy: "reactive" } as KernelRunOptions;
-    const inp = { task: "t", requiredTools: [] } as KernelInput;
-    const context = { input: inp } as KernelContext;
-    const r = await Effect.runPromise(
-      applyStrategySwitch({
-        state: first.state,
-        currentInput: inp,
-        context,
-        options,
-        hooks,
-        triedStrategies: ["reactive"],
-        switchCount: 0,
-        fromStrategy: "reactive",
-        toStrategy: "plan-execute-reflect",
-        failureReason: "loop detected",
-      }),
-    );
-    expect(foldAdvisory(checklistFacts(r.state.ledger)).map((i) => i.title)).toEqual(["a", "b"]);
-    // and a continuing pass seeded with that state lists them
-    const cont = await runScenario(
-      [todo({ action: "list" }), FINAL],
-      input({ resumeState: transitionState(r.state, { status: "thinking" }) }),
-    );
-    expect(todoObservations(cont.state)[0]).toContain("[ ] 1. a");
-  });
 
   it("a continuation pass seeded with the prior ledger keeps the full list and does not duplicate", async () => {
     const first = await runScenario([todo({ action: "add", items: ["a"] }), todo({ action: "start", id: 1 }), FINAL]);

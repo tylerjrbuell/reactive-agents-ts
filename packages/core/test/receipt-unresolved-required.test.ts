@@ -43,7 +43,7 @@ const RATES = JSON.stringify([["path", "./rates.json"]]);
 const CONFIG = JSON.stringify([["path", "./config.json"]]);
 const RESULT = JSON.stringify([["path", "./result.txt"]]);
 
-const base = { modelId: "test", now: 0, abstained: false, success: true } as const;
+const base = { modelId: "test", now: 0, abstained: false, success: true, checkVerdict: "verified" as const } as const;
 
 /** The measured fabrication: ENOENT on rates.json, stopped at end_turn. */
 const fabrication = {
@@ -187,7 +187,7 @@ describe("the earlier rules still win, in order", () => {
     expect(r.verdict).toBe("ungrounded");
   });
 
-  it("a clean finished run is unchanged: tool-grounded @ 0.8", () => {
+  it("a clean finished verified run is tool-grounded @ 0.9", () => {
     const r = computeTrustReceipt({
       ...base,
       goalAchieved: true,
@@ -197,6 +197,6 @@ describe("the earlier rules still win, in order", () => {
       ],
     });
     expect(r.verdict).toBe("tool-grounded");
-    expect(r.confidence).toBe(0.8);
+    expect(r.confidence).toBe(0.9);
   });
 });

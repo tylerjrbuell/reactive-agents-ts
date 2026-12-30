@@ -520,7 +520,6 @@ describe("M9 — Termination Oracle Validation", () => {
         "oracle_forced",
         "loop_graceful",
         "dispatcher-early-stop",
-        "dispatcher-strategy-switch",
       ];
 
       for (const reason of documentedReasons) {

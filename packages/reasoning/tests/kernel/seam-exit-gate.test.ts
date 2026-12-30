@@ -172,9 +172,7 @@ describe("seam-exit-gate (c): the iteration cap hands the evidence back, never a
     const kernel = scripted([(s) => read(`row ${++n}: value=${n * 10}`)(s)]);
     const { state, llm } = await run(kernel, [{ text: "Rows 1-4 report values 10, 20, 30 and 40." }], 4);
     expect(state.iteration).toBe(4); // the cap is a hard bound: never extended
-    // The budget answer turn is opt-in (budget-answer-turn.ts; on, it reserves
-    // the last call first, pinned in seam-budget-answer-turn.test.ts). Off by
-    // default, so the cap's handoff is the run's only gate record.
+    // The cap's handoff is the run's only gate record.
     expect(gateRecords(state)).toHaveLength(1);
     expect(gateRecords(state)[0]).toMatchObject({ proposedBy: "max_iterations", gateDecision: "handoff" });
     expect(state.status).toBe("failed");

@@ -409,7 +409,7 @@ export function shellExecuteHandler(
         const verdict = checkShellInput(args, inputPolicy, sandboxDir, getAdditionalRoots()); // + granted roots (path-policy.ts)
         if (verdict.denied) {
           if (verdict.audit) audit({ command: verdict.audit.command, allowed: false, reason: verdict.audit.reason });
-          return { executed: false, success: false, error: verdict.error };
+          return { executed: false, success: false, failureKind: "refused" as const, error: verdict.error };
         }
         const command = verdict.command;
         const cwd = sandboxDir!; // a null directory was denied by checkShellInput above
@@ -418,7 +418,7 @@ export function shellExecuteHandler(
         const refusal = background ? backgroundShellRefusal(config?.backgroundProcessService, useDockerSandbox || detectDockerEscalation(command) !== null, inputPolicy.readOnlyShell === true) : undefined;
         if (refusal) {
           audit({ command, allowed: false, reason: refusal.error });
-          return refusal;
+          return { ...refusal, failureKind: "refused" as const };
         }
 
         // ── 4a. Opt-in Docker sandbox (F1b) ──

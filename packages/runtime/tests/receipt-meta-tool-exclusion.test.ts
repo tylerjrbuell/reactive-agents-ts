@@ -73,7 +73,8 @@ describe("receiptToolCallsFromLedger — meta-tool exclusion (unit)", () => {
             ]),
         );
         expect(toolCalls).toEqual([{ name: "calculator", ok: true }]);
-        const r = computeTrustReceipt({ ...receiptBase, toolCalls });
+        // "tool-grounded" needs a verified Check; the exclusion is what is pinned here.
+        const r = computeTrustReceipt({ ...receiptBase, toolCalls, checkVerdict: "verified" });
         expect(r.verdict).toBe("tool-grounded");
         expect(r.toolsUsed).toEqual(["calculator"]);
         expect(r.toolCallStats).toEqual({ ok: 1, failed: 0 });

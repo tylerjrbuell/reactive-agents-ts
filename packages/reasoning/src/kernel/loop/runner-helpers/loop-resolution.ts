@@ -17,7 +17,7 @@ import { classifyActions, type LoopDetection } from "../../capabilities/reflect/
 import { stepsSinceLoopResume } from "../../capabilities/reflect/loop-resume-epoch.js";
 import { hasUnresolvedThoughts, lastDeliverableText } from "../../capabilities/reflect/unresolved-steps.js";
 import { injectSignal, requiredToolTarget } from "../../capabilities/reflect/signal-injection.js";
-import { UNRESOLVED_DELIVERABLE, carriedProtocolStrikes } from "../../capabilities/reason/unresolved-tool-call.js";
+import { UNRESOLVED_DELIVERABLE } from "../../capabilities/reason/unresolved-tool-call.js";
 import {
   transitionState,
   type KernelState,
@@ -342,7 +342,7 @@ export function resolveDetectedLoop(
     }
 
     const lastThoughtContent = lastDeliverableText(state.steps);
-    if (!lastThoughtContent && (hasUnresolvedThoughts(state.steps) || carriedProtocolStrikes(state.ledger) > 0)) {
+    if (!lastThoughtContent && hasUnresolvedThoughts(state.steps)) {
       const exit = proposeHarnessExit(state, {
         proposedBy: "harness",
         end: { via: "terminate", options: { reason: "tool_call_unresolved", deliverable: UNRESOLVED_DELIVERABLE } },

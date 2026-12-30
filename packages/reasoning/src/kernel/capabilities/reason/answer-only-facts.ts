@@ -1,21 +1,8 @@
 /**
- * Deterministic answer-only iteration facts: whether the run contract declared
- * tool work, that tool work is settled, and every named or prose input has been
- * read. Shared by `final-turn-thinking.ts` and `input-prefetch.ts`.
+ * Deterministic input-reading facts: which files and prose inputs the task
+ * names that no tool call has covered yet. Used by `input-prefetch.ts`.
  */
-import type { KernelContext, KernelState } from "../../state/kernel-state.js";
-import type { RequirementKind } from "../../contract/run-contract.js";
-import { toolWorkSettled } from "../../loop/budget-answer-turn.js";
 import { deriveDeliverablePaths } from "../verify/derive-conditions.js";
-
-/** Contract requirement kinds that declare TOOL work (not answer shape). */
-const TOOL_WORK_KINDS: ReadonlySet<RequirementKind> = new Set<RequirementKind>([
-  "artifact-produced",
-  "tool-coverage",
-  "action-required",
-  "input-coverage",
-  "write-coverage",
-]);
 
 // Path segments may lead with a dot (`.bench-run-1-ab/`, `~/.config/`, `./.env.local`): zoo-live 2026-11-18.
 const FILE_TOKEN =
@@ -83,35 +70,4 @@ export function unreadProseInputs(task: string, steps: readonly { readonly type:
     if (parts.length >= 2 && parts.every((p) => COUNTED_OBJECT.test(p.trim()))) wanted = Math.max(wanted, parts.length);
   }
   return Math.max(0, wanted - steps.filter((s) => s.type === "action").length);
-}
-
-/** Deterministic facts for whether the current iteration is answer-only. */
-export interface AnswerOnlyFacts {
-  readonly declaresToolWork: boolean;
-  readonly toolWorkSettled: boolean;
-  /** Every file the task names has been read (or is a write target). */
-  readonly inputsRead: boolean;
-  readonly actions: number;
-}
-
-/**
- * Read the answer-only facts from state: the contract declared tool work, it
- * is settled, every named input was read, and the action-step count (the
- * once-per-tool-call latch key). Pure.
- */
-export function answerOnlyFacts(state: KernelState, input: KernelContext["input"]): AnswerOnlyFacts {
-  return {
-    declaresToolWork: (state.meta.runContract?.requirements ?? []).some((r) => TOOL_WORK_KINDS.has(r.kind)),
-    toolWorkSettled: toolWorkSettled(state, input) !== undefined,
-    inputsRead:
-      namedInputsExtractable(input.task) &&
-      unreadNamedInputs(input.task, state.steps).length === 0 &&
-      unreadProseInputs(input.task, state.steps) === 0,
-    actions: state.steps.filter((s) => s.type === "action").length,
-  };
-}
-
-/** True when the facts make this iteration answer-only. Pure. */
-export function isAnswerOnly(f: AnswerOnlyFacts): boolean {
-  return f.declaresToolWork && f.toolWorkSettled && f.inputsRead;
 }

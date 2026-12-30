@@ -28,7 +28,7 @@ export type TerminateReason =
   | "kernel_error" | "controller_signal_veto" | "loop_detected_with_veto"
   | "end_turn" | "final_answer_tool" | "final_answer" | "llm_end_turn"
   | "content_stable" | "final_answer_regex" | "entropy_converged"
-  | "dispatcher-early-stop" | "dispatcher-strategy-switch"
+  | "dispatcher-early-stop"
   // User-initiated stop via the RunController checkpoint (P1 mission 2B —
   // routed through terminate() so the stop-checkpoint path stops bypassing the
   // single-owner termination + output-writer invariants).

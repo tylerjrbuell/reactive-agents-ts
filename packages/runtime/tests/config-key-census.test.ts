@@ -51,7 +51,9 @@ const under = (prefix: string, leaves: readonly string[], proof: Proof): Record<
   each(leaves.map((l) => `${prefix}.${l}`), proof);
 
 const CONTAINER = infra("container: presence alone sets nothing; its leaves are classified individually");
-const DISCRIMINANT = infra("tagged-union discriminant (_tag) selecting the struct shape; not a setting");
+const NOOP_HARNESS_FLAG =
+  "deprecated no-op: the harness flag was retired (Path C Wave 3a); the key is still accepted so existing configs load";
+const DISCRIMINANT =infra("tagged-union discriminant (_tag) selecting the struct shape; not a setting");
 const BSB = "builder-seam-behavioral.test.ts";
 const R = "packages/runtime/src";
 const RS = "packages/reasoning/src";
@@ -174,14 +176,14 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "reasoning.harness.verifyCommand": wired(`${K}/capabilities/sense/action-grounding-gate.ts`),
   "reasoning.harness.stableToolList": wired(TOOL_SURFACE),
   "reasoning.harness.compactCallConstraints": wired(THINK),
-  "reasoning.harness.budgetAnswerTurn": wired(`${K}/loop/budget-answer-turn.ts`),
+  "reasoning.harness.budgetAnswerTurn": infra(NOOP_HARNESS_FLAG),
   "reasoning.harness.leanThinking": wired(THINK),
   "reasoning.harness.computeOffload": wired(`${K}/loop/iterate-compute-offload-seam.ts`),
   "reasoning.harness.planToolCatalog": wired(THINK),
   "reasoning.harness.planBudget": wired(`${K}/loop/plan-budget.ts`),
-  "reasoning.harness.autoTick": wired(`${K}/loop/iterate-follow-plan-seam.ts`),
-  "reasoning.harness.bookkeepingRefund": wired(`${K}/loop/iterate-bookkeeping-refund-seam.ts`),
-  "reasoning.harness.parallelToolHint": wired(`${K}/capabilities/reason/parallel-tool-hint.ts`),
+  "reasoning.harness.autoTick": infra(NOOP_HARNESS_FLAG),
+  "reasoning.harness.bookkeepingRefund": infra(NOOP_HARNESS_FLAG),
+  "reasoning.harness.parallelToolHint": infra(NOOP_HARNESS_FLAG),
   "reasoning.harness.resourceMeter": wired(`${K}/capabilities/reason/resource-meter-turn.ts`),
   "reasoning.harness.observationMasking": wired(`${RS}/assembly/stages/observation-masking.ts`),
   "reasoning.harness.observationMasking.enabled": wired(`${RS}/harness-observation-masking.ts`),
@@ -194,7 +196,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "reasoning.harness.observationMasking.spillover.enabled": wired(`${RS}/harness-observation-masking.ts`),
   "reasoning.harness.observationMasking.spillover.minChars": wired(`${RS}/assembly/stages/observation-masking.ts`),
   "reasoning.harness.observationMasking.spillover.previewChars": wired(`${RS}/assembly/stages/observation-masking.ts`),
-  "reasoning.harness.finalTurnThinking": wired(`${K}/capabilities/reason/final-turn-thinking.ts`),
+  "reasoning.harness.finalTurnThinking": infra(NOOP_HARNESS_FLAG),
   "reasoning.harness.fullToolSchemaFill": wired(TOOL_SURFACE),
   "reasoning.harness.inputPrefetch": wired(`${K}/capabilities/act/input-prefetch.ts`),
   "reasoning.harness.recallFromStart": wired(TOOL_SURFACE),

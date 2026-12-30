@@ -6,10 +6,9 @@
 // live addendum 6: 5 of 8 refusal runs re-read twice; run 4 hit the 14-iteration
 // cap at 13/14 with one output unwritten, every written value correct).
 //
-// So such a turn does not count: the loop bound is raised by one, the same
-// mechanism and the same record as the bookkeeping refund
-// (`iterate-bookkeeping-refund-seam.ts`: one actor, one total cap of half the
-// ORIGINAL budget, the plan hard cap). Two bounds apply, so it cannot loop:
+// So such a turn does not count: the loop bound is raised by one. One actor
+// (`bookkeeping-refund`), one total cap of half the ORIGINAL budget, and the
+// plan hard cap. Two bounds apply, so it cannot loop:
 //   1. {@link MAX_CONSECUTIVE_REFUSAL_REFUNDS} refused turns in a row. Only a
 //      call that ran resets the count, so an all-refused loop gets three free
 //      turns and then spends the budget as before (the loop detector and the
@@ -31,16 +30,25 @@ import type { ReasoningStep } from "../../types/index.js";
 import { isToolGateRefusal, notRunCallIds } from "../utils/observation-helpers.js";
 import {
   transitionState,
-  type KernelInput,
   type KernelRunOptions,
   type KernelState,
 } from "../state/kernel-state.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
-import {
-  BOOKKEEPING_REFUND_ACTOR,
-  bookkeepingRefundCap,
-  bookkeepingRefundsIssued,
-} from "./iterate-bookkeeping-refund-seam.js";
+
+/** Intervention actor of a refund step; the cap counts steps by it. */
+export const BOOKKEEPING_REFUND_ACTOR = "bookkeeping-refund";
+
+/** Refunds issued so far in this run (derived from the step record: no state field). */
+export const bookkeepingRefundsIssued = (state: KernelState): number =>
+  state.steps.filter((s) => s.metadata?.intervention?.actor === BOOKKEEPING_REFUND_ACTOR).length;
+
+/**
+ * Most refunds a run may earn: half of the ORIGINAL budget. `currentMax` is the
+ * carrier's (already raised) bound, so the original is `currentMax - issued`,
+ * unless the plan budget raised it first (then `configured` is the original).
+ */
+export const bookkeepingRefundCap = (currentMax: number, issued: number, configured?: number): number =>
+  Math.floor((configured ?? currentMax - issued) / 2);
 
 export const MAX_CONSECUTIVE_REFUSAL_REFUNDS = 3;
 export const REFUSAL_REFUND_GUARD = "refusal_refund";
@@ -118,18 +126,15 @@ export function consecutiveRefusalRefunds(state: KernelState): number {
 /**
  * The refund for the act round that just ended, or undefined when it does not
  * apply: no iteration spent, not an all-duplicate-refusal round, the run is
- * over, the harness switch is off, or a bound is reached. `roundSteps` are the
- * steps the round appended.
+ * over, or a bound is reached. `roundSteps` are the steps the round appended.
  */
 export function proposeRefusalRefund(args: {
   readonly state: KernelState;
-  readonly input: KernelInput;
   readonly options: KernelRunOptions;
   readonly roundSteps: readonly ReasoningStep[];
   readonly iterationAtPassStart: number;
 }): { readonly state: KernelState; readonly options: KernelRunOptions } | undefined {
-  const { state, input, options } = args;
-  if (input.harness?.bookkeepingRefund === false) return undefined;
+  const { state, options } = args;
   if (state.status === "done" || state.status === "failed") return undefined;
   if (state.iteration <= args.iterationAtPassStart || !isDuplicateRefusalRound(state, args.roundSteps)) return undefined;
   if (consecutiveRefusalRefunds(state) >= MAX_CONSECUTIVE_REFUSAL_REFUNDS) return undefined;

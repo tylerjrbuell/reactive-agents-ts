@@ -94,16 +94,6 @@ export const W2_FIELD_CENSUS: Readonly<Record<string, Census>> = {
     test: "../../reasoning/tests/kernel/wire-payload-honesty.test.ts",
     consumer: "names-and-types",
   },
-  "classifier.skip-predicate": {
-    status: "PROVEN",
-    test: "../../reasoning/tests/kernel/classifier-skip-enforcement.test.ts",
-    consumer: "classifierReliability",
-  },
-  "classifier.skip-threading": {
-    status: "PROVEN",
-    test: "../../reasoning/tests/kernel/classifier-skip-enforcement.test.ts",
-    consumer: "strategy-switch/classifier-skip",
-  },
 
   // ─── W2e head-truncation guard ────────────────────────────────────────────
   "guard.window-binding-recommendedNumCtx": {

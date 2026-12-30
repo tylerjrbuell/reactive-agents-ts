@@ -373,8 +373,8 @@ Pick the preset that matches the workload:
 - **`HarnessProfile.lean()`** (`profile: "lean"`) — model + nothing else. Latency- and
   cost-sensitive paths; benchmark baselines.
 - **`HarnessProfile.balanced()`** (`profile: "balanced"`) — today's production defaults
-  (memory + [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), experimental + verifier). Strategy switching is opt-in:
-  `.withReasoning({ enableStrategySwitching: true })`.
+  (memory + [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), experimental + verifier). Automatic strategy switching is a no-op
+  since 0.22 (`enableStrategySwitching` is accepted, no effect).
 - **`HarnessProfile.intelligent()`** (`profile: "intelligent"`) — balanced + skill persistence
   for cross-session compounding learning.
 

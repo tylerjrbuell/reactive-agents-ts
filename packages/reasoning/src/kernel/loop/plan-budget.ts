@@ -3,8 +3,7 @@
 // Plan-sized iteration budget. A run SEEDED with a plan checklist
 // (`input.initialAdvisory`) can need more iterations than the configured
 // `maxIterations`: Cortex trace 01M7JHP80MHNZ35EVPS42JBD7T had an 18-item list
-// against maxIterations 10, and only the silent bookkeeping refund
-// (iterate-bookkeeping-refund-seam.ts) kept it going. The harness sizes the
+// against maxIterations 10. The harness sizes the
 // budget from the plan instead, once, at run start, and says so.
 //
 //   effective = clamp(configured, unchecked + reserve, hardCap)   (the TARGET)
@@ -25,9 +24,9 @@
 // (`planBudget: true` / `RA_PLAN_BUDGET=1`; default OFF since 2026-11-19):
 // undefined, nothing changes (byte-identical). The raise is
 // ONE bound: it lifts the iteration and LLM-call bounds the loop reads live from
-// the carrier's options (the bound the refund also bumps), and nothing else.
+// the carrier's options (the bound the refusal refund also bumps), and nothing else.
 // Cost, token, and time limits and kill switches are untouched and still end
-// the run. The bookkeeping refund keeps its own cap from the ORIGINAL configured
+// the run. The refusal refund keeps its own cap from the ORIGINAL configured
 // budget, and the raise plus refunds never pass `hardCap`.
 //
 // Recorded: a `harness_signal` step carrying a `plan-budget` intervention (the
@@ -168,7 +167,7 @@ const STAGE_CHECK_REMAINING = 2;
  * Stage two: near the first-stage bound, grant the rest of the plan-sized budget
  * only when the run progressed since the raise. Undefined when no second stage is
  * open, the bound is not near, or the run stalled (it then ends at stage 1).
- * `refunds` is the bookkeeping refunds already folded into `options.maxIterations`.
+ * `refunds` is the refusal refunds already folded into `options.maxIterations`.
  */
 export function proposePlanBudgetExtension(args: {
   readonly state: KernelState;

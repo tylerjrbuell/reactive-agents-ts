@@ -320,61 +320,6 @@ describe("Hook failure does NOT abort the kernel", () => {
   });
 });
 
-describe("onStrategySwitched hook fires on strategy switch", () => {
-  it("StrategySwitched event is published when loop triggers a switch", async () => {
-    const { events, layer } = makeMockEventBusLayer();
-
-    const LOOP_ACTION = JSON.stringify({ tool: "search", input: '{"q":"loop"}' });
-
-    const switchKernel: ThoughtKernel = (state, _ctx) => {
-      if (state.strategy !== "reactive") {
-        return Effect.succeed(
-          transitionState(state, {
-            status: "done",
-            output: "done after switch",
-            iteration: state.iteration + 1,
-          }),
-        );
-      }
-      return Effect.succeed(
-        transitionState(state, {
-          status: "thinking",
-          iteration: state.iteration + 1,
-          steps: [...state.steps, makeStep("action", LOOP_ACTION)],
-        }),
-      );
-    };
-
-    await Effect.runPromise(
-      runKernel(switchKernel, { task: "switch event test" }, {
-        maxIterations: 20,
-        strategy: "reactive",
-        kernelType: "react",
-        loopDetection: { maxSameToolCalls: 3 },
-        strategySwitching: {
-          enabled: true,
-          maxSwitches: 1,
-          fallbackStrategy: "plan-execute-reflect",
-          availableStrategies: ["plan-execute-reflect"],
-        },
-      }).pipe(
-        Effect.provide(Layer.merge(TestLLMServiceLayer(), layer)),
-      ),
-    );
-
-    const switchEvents = events.filter(
-      (e) => (e as Record<string, unknown>)._tag === "StrategySwitched",
-    );
-
-    // StrategySwitched should have been published once
-    expect(switchEvents.length).toBe(1);
-
-    const switchEvent = switchEvents[0] as Record<string, unknown>;
-    expect(switchEvent.from).toBe("reactive");
-    expect(switchEvent.to).toBe("plan-execute-reflect");
-  });
-});
-
 // ─── System observation filtering ─────────────────────────────────────────────
 
 describe("kernel-hooks — system observations do not emit ToolCallCompleted", () => {

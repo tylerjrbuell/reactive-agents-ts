@@ -109,14 +109,13 @@ export interface ThinkAttribution {
 /** Think's own system-prompt parts, labelled. Empty texts are skipped. */
 export function thinkSystemParts(
   trace: AssemblyTrace,
-  extra: { readonly driver: string; readonly rationale: string; readonly toolIndex: string; readonly checklist?: string; readonly parallelHint?: string },
+  extra: { readonly driver: string; readonly rationale: string; readonly toolIndex: string; readonly checklist?: string },
 ): readonly ContextPartTrace[] {
   const own: ContextPartTrace[] = [
     { section: "other", text: extra.driver },
     { section: "other", text: extra.rationale },
     { section: "tool-index", text: extra.toolIndex },
     { section: "other", text: extra.checklist ?? "" },
-    { section: "other", text: extra.parallelHint ?? "" },
   ];
   const assembled = (trace.contextParts ?? []).filter((p) => p.section !== "standing-frame");
   return [...assembled, ...own].filter((p) => p.text.length > 0);

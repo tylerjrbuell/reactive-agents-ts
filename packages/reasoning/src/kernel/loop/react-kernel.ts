@@ -28,7 +28,7 @@ import {
   type Phase,
 } from "../../kernel/state/kernel-state.js";
 import { handleThinking } from "../../kernel/capabilities/reason/think.js";
-import { carriedProtocolStrikes, chooseFallbackThought } from "../../kernel/capabilities/reason/unresolved-tool-call.js";
+import { chooseFallbackThought } from "../../kernel/capabilities/reason/unresolved-tool-call.js";
 import { handleActing } from "../../kernel/capabilities/act/act.js";
 import { envelopeFromKernelState } from "../../kernel/state/completion-envelope.js";
 
@@ -308,6 +308,6 @@ export const reActResultFromState = (state: KernelState): ReActKernelResult => {
  */
 function fallbackThoughtText(state: KernelState): string | undefined {
   if (state.meta.terminatedBy === "abstained" || state.meta.terminatedBy === "tool_call_unresolved") return undefined;
-  const f = chooseFallbackThought(state.steps, { carriedUnresolved: carriedProtocolStrikes(state.ledger) > 0 });
+  const f = chooseFallbackThought(state.steps);
   return f?.kind === "prose" ? f.content : undefined;
 }

@@ -18,7 +18,6 @@ import type { KernelInput, KernelRunOptions } from "../state/kernel-state.js";
 import { resolveControlPlane, type ControlProposal } from "../control/control-plane.js";
 import {
   proposeFromErrorRecovery,
-  proposeFromLoopDetector,
   proposeFromStallGuard,
 } from "../control/emitters.js";
 import { enumerationIncompleteProposal, inLoopAbstentionProposal } from "../control/abstention-proposal.js";
@@ -221,63 +220,3 @@ export function resolveStallControlPlane(args: {
   });
 }
 
-export function resolveSwitchControlPlane(args: {
-  state: KernelState;
-  readonly currentInput: KernelInput;
-  readonly requiredTools: readonly string[];
-  readonly currentOptions: KernelRunOptions;
-  readonly horizon: HorizonProfile;
-}): Effect.Effect<ControlPlaneSeamResult, never, never> {
-  return Effect.gen(function* () {
-    const state = args.state;
-    const { currentInput, requiredTools, currentOptions, horizon } = args;
-              // ── Control plane (F1) — resolve switch vs abstain (the P5 fix) ──
-              // Before F1 the strategy switch fired here unconditionally while
-              // forced abstention only ran POST-loop (§7.5), so a run that
-              // qualified for BOTH switched first and burned a strategy's budget
-              // only to abstain later (the P5 race). Now the switch is ONE
-              // proposal; under the long-horizon profile the in-loop abstain
-              // signal is another; the resolver's documented total order ranks
-              // abstain STRICTLY above strategy-switch, so an honest decline
-              // pre-empts the wasted switch. OFF the profile → the block is
-              // skipped entirely → byte-identical (switch proceeds as today).
-
-
-                const switchProposal = proposeFromLoopDetector({
-                  loopDetected: true,
-                  switchingViable: true,
-                  horizonActive: true,
-                  assessment: state.meta.assessment,
-                });
-                const { proposal: abstainProposal, forced } = inLoopAbstentionProposal(
-                  state,
-                  currentInput,
-                  requiredTools,
-                  currentOptions.maxIterations,
-                );
-                const enumProposal = enumerationIncompleteProposal(
-                  state.meta.runContract, state.meta.assessment, horizon !== undefined, currentOptions.maxIterations,
-                );
-                const proposals: ControlProposal[] = [];
-                if (switchProposal) proposals.push(switchProposal);
-                if (abstainProposal) proposals.push(abstainProposal);
-                if (enumProposal) proposals.push(enumProposal);
-                if (proposals.length > 0) {
-                  const resolution = resolveControlPlane(proposals);
-                  yield* emitControlResolution({
-                    taskId: currentOptions.taskId ?? state.taskId,
-                    iteration: state.iteration,
-                    action: resolution.action,
-                    reason: resolution.reason,
-                    proposals: proposals.map((p) => ({ source: p.source, action: p.action })),
-                  });
-                  // Abstain won — stand down the switch and decline honestly (the
-                  // forced decline via terminate(), identical to runner §7.5, whose
-                  // post-loop block then skips because terminatedBy === "abstained";
-                  // or the enumeration exit).
-                  const abstained = yield* actOnAbstain({ state, currentInput, currentOptions, resolution, forced });
-                  if (abstained !== null) return abstained;
-                }
-    return { state, exit: null };
-  });
-}

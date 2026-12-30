@@ -14,8 +14,6 @@
 //       once (one act, no new think) through the real runKernel path;
 //   (r) iteration cap, batch writes nothing outstanding: nothing runs, the
 //       drop is recorded (intervention step + guard event);
-//   (s) switching_exhausted (the 01M6RJS0X shape): the run ends done, the
-//       batch is recorded dropped and never executed;
 //   (e) RI early stop handed off by the gate (the pre-fa3e33b7b redirect
 //       shape): same;
 //   (p) a durable pause keeps its batch for the resume (no record);
@@ -27,7 +25,7 @@
 // RED-ON-CUT (shown during the mission, then restored):
 //   - make `pendingBatchSettlement` return "dropped" for the cap case: (c) fails
 //     (file-write never executes);
-//   - return `state` unchanged on "dropped" in `settlePendingBatch`: (r), (s),
+//   - return `state` unchanged on "dropped" in `settlePendingBatch`: (r),
 //     (e) fail (no record).
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer } from "effect";
@@ -43,9 +41,6 @@ import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import { artifactProduced } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import { handleDispatcherEarlyStop } from "../../src/kernel/loop/iterate-early-stop-seam.js";
-import { GUARD_TURN_OPERATIONS } from "../../src/kernel/loop/turn-guard-operations.js";
-import { openTurnScope } from "../../src/kernel/loop/turn-operations.js";
-import type { IterationCarrier, IterationConfig } from "../../src/kernel/loop/iterate-pass.js";
 import { pendingBatchSettlement, settlePendingBatch } from "../../src/kernel/loop/pending-batch.js";
 import type { KernelContext, KernelState, ThoughtKernel } from "../../src/kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../src/types/index.js";
@@ -196,39 +191,6 @@ const deniedOnce = (proposedBy: string, reason: string) =>
   });
 
 describe("(s)/(e) guard exits", () => {
-  it("(s) switching_exhausted: the run ends unfinished (draft partial) and the pending write is recorded dropped", async () => {
-    const carrier: IterationCarrier = {
-      state: pendingWriteState(
-        { terminatedBy: "dispatcher-strategy-switch", dispatchedStrategySwitch: { to: "plan-execute-reflect", reason: "loop" } },
-        [deniedOnce("switching_exhausted", "switching_exhausted")],
-      ),
-      currentInput: { task: TASK, availableToolSchemas: [READ, WRITE] },
-      currentOptions: { maxIterations: 14, strategy: "reactive", taskId: "pending-batch" },
-      currentContext: {} as KernelContext,
-      prevActionCount: 0, prevStepCount: 0, prevStepCountForLearn: 0, prevDecisionLogCountForLearn: 0,
-      prevArtifactCount: 0, consecutiveStalled: 0, requiredToolRedirects: 0, requiredToolNudgeCount: 0,
-      failureRecoveryRedirects: 0, switchCount: 0, triedStrategies: ["reactive"], autoCheckpointed: false,
-      mutableScratchpad: new Map(),
-    };
-    const t = openTurnScope(carrier);
-    const cfg = { options: { maxIterations: 14, strategy: "reactive" } } as IterationConfig;
-    const signal = await Effect.runPromise(GUARD_TURN_OPERATIONS["dispatcher-strategy-switch"](t, cfg));
-    expect(typeof signal === "object" ? signal.decision : signal).toBe("handoff");
-    const ended = typeof signal === "object" ? signal.state : t.state;
-    // Owner decision 2026-11-10: the handoff ships the model's draft as a
-    // refused partial (no harness-written answer).
-    expect(ended.status).toBe("done");
-    expect(ended.meta.deliverableDecision?.accepted).toBe(false);
-    expect(pendingBatchSettlement(ended)).toBe("dropped");
-
-    const { settled, kernelCalls } = await settle(ended);
-    expect(kernelCalls).toBe(0);
-    expect(settled.status).toBe("done");
-    expect(pendingRecord(settled.steps).map((s) => s.metadata?.intervention?.evidence)).toEqual([
-      `not executed: file-write(${OUT})`,
-    ]);
-  });
-
   it("(e) RI early stop handed off by the gate: same record, nothing runs", async () => {
     const denied = deniedOnce("dispatcher_early_stop", "dispatcher-early-stop");
     const state = pendingWriteState(

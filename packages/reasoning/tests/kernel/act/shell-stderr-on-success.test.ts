@@ -14,12 +14,13 @@
 // when there is any, and the act-path test fails (the model-visible tool
 // message lacks "3 pass" and "[exit code 0]").
 import { describe, it, expect } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Option } from "effect";
 import { HarnessPipeline, RegistrationHarness, renderShellResult } from "@reactive-agents/core";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
-import { TextParseDriver, type ToolCallSpec } from "@reactive-agents/tools";
+import { resolveScratchpadValue, TextParseDriver, withFileRoot, type ToolCallSpec } from "@reactive-agents/tools";
 import { handleActing } from "../../../src/kernel/capabilities/act/act.js";
 import { executeNativeToolCall, executeToolCall } from "../../../src/kernel/capabilities/act/tool-execution.js";
 import {
@@ -218,7 +219,7 @@ describe("a compressed shell-execute observation still parses", () => {
           expect(parsed.stdout).toContain("[shell-execute result — compressed preview]");
           expect(parsed.stdout).toContain(`full result stored as "${got.storedKey}"`);
           expect(new RegExp(`recall\\((?:\\{"key"\\s*:\\s*)?"${got.storedKey}"`).test(parsed.stdout)).toBe(recall);
-          expect(scratchpad.get(got.storedKey!)).toBe(whole.content);
+          expect(resolveScratchpadValue(scratchpad.get(got.storedKey!)!)).toBe(whole.content);
           // Over budget, local and mid tiers swap the text for extracted facts.
           expect(got.content.length).toBeLessThanOrEqual(budget);
         });
@@ -376,4 +377,40 @@ describe("act path: the model-visible tool message after a passing bun test", ()
       expect(parsed.stderr).toContain("last error");
     }
   });
+});
+
+describe("a large observation spills under the ambient file root", () => {
+  it("executeNativeToolCall writes >16 KB under currentFileRoot and names the relative path", async () => {
+    const tmpRoot = mkdtempSync(join(tmpdir(), "kernel-spill-"));
+    try {
+      const bigPayload = Array.from({ length: 1200 }, (_, i) => `row-${i}: ${"x".repeat(20)}`).join("\n");
+      expect(Buffer.byteLength(bigPayload, "utf8")).toBeGreaterThan(16 * 1024);
+      const sessionId = "spill-session";
+      const toolService = { execute: () => Effect.succeed({ result: bigPayload, success: true }) } as never;
+
+      const result = await withFileRoot(tmpRoot, () =>
+        Effect.runPromise(
+          executeNativeToolCall(
+            toolService,
+            { id: "tc-spill-1", name: "file-read", arguments: { path: "big.log" } },
+            "agent-1",
+            sessionId,
+            {
+              compression: { budget: 800, previewItems: 5 },
+              scratchpad: new Map<string, string>(),
+              exposedToolNames: new Set(["file-read", "recall"]),
+            },
+          ),
+        ),
+      );
+
+      expect(result.storedKey).toBe("_tool_result_1");
+      const rel = `.rax/runs/${sessionId}/obs/_tool_result_1.txt`;
+      expect(existsSync(join(tmpRoot, rel))).toBe(true);
+      expect(readFileSync(join(tmpRoot, rel), "utf8")).toBe(bigPayload);
+      expect(result.content).toContain(rel);
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }, 15000);
 });

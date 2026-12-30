@@ -27,7 +27,7 @@
  */
 import type { ProviderAdapter } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
-import type { ToolCallSpec } from "@reactive-agents/tools";
+import { looksLikeSpillMarker, type ToolCallSpec } from "@reactive-agents/tools";
 import type {
   KernelState,
   KernelContext,
@@ -133,7 +133,9 @@ function assembleConversationBase(args: {
     // shown" count and a working recall() hint (2026-07-30 — root cause of a
     // live run silently losing 21 of 25 requested commits mid-string).
     const resolvedContent =
-      fullFromScratchpad && fullFromScratchpad.length <= TOOL_RESULT_INLINE_CAP
+      fullFromScratchpad &&
+      !looksLikeSpillMarker(fullFromScratchpad) &&
+      fullFromScratchpad.length <= TOOL_RESULT_INLINE_CAP
         ? fullFromScratchpad
         : obsStep.content;
     const msg: KernelMessage = {

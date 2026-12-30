@@ -44,10 +44,8 @@ export interface ReactiveObserverSignals {
    */
   readonly redirectsIssued?: number;
   /**
-   * True when the run can still switch strategy (switching enabled and not
-   * exhausted). Forwarded so RI proposes no switch it cannot make: the
-   * dispatcher-strategy-switch turn op turns an unhonorable request into a
-   * `switching_exhausted` exit (RI census 2026-11-06: 5 of 13 dispatches).
+   * True when the run can still switch strategy. The kernel no longer honors
+   * a switch request, so the turn passes false and RI proposes none.
    * Omitted → RI keeps its prior behavior.
    */
   readonly switchingAvailable?: boolean;
@@ -487,17 +485,6 @@ export function runReactiveObserver(
                     trigger: "controller",
                   });
                   s = transitionState(s, { pendingGuidance: contributeGuidance(s.pendingGuidance, [{ kind: "toolRecovery", decision }]) });
-                  break
-                }
-                case "request-strategy-switch": {
-                  const rsp = patch as { kind: "request-strategy-switch"; to: string; reason: string };
-                  s = transitionState(s, {
-                    meta: {
-                      ...s.meta,
-                      terminatedBy: "dispatcher-strategy-switch",
-                      dispatchedStrategySwitch: { to: rsp.to, reason: rsp.reason },
-                    },
-                  });
                   break
                 }
                 default:

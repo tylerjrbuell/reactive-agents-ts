@@ -4,15 +4,29 @@ import { computeTrustReceipt } from "../src/types/receipt.js";
 const base = { terminatedBy: "final_answer_tool", goalAchieved: true, abstained: false, success: true, modelId: "qwen3:4b", now: 1000 };
 
 describe("computeTrustReceipt", () => {
-  test("tool-grounded when a substantive call succeeded", () => {
+  test("partially-grounded (<= 0.65) when a substantive call succeeded without verified check", () => {
     const r = computeTrustReceipt({ ...base, toolCalls: [{ name: "calculator", ok: true }] });
-    expect(r.verdict).toBe("tool-grounded");
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.confidence).toBeLessThanOrEqual(0.65);
     expect(r.toolsUsed).toEqual(["calculator"]);
     expect(r.toolCallStats).toEqual({ ok: 1, failed: 0 });
   });
-  test("ungrounded when zero tool calls", () => {
+  test("tool-grounded when a substantive call succeeded AND checkVerdict is verified", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      checkVerdict: "verified",
+      toolCalls: [{ name: "calculator", ok: true }],
+    });
+    expect(r.verdict).toBe("tool-grounded");
+    expect(r.confidence).toBe(0.9);
+    expect(r.checkVerdict).toBe("verified");
+    expect(r.toolsUsed).toEqual(["calculator"]);
+    expect(r.toolCallStats).toEqual({ ok: 1, failed: 0 });
+  });
+  test("ungrounded with honest confidence <= 0.65 when zero tool calls", () => {
     const r = computeTrustReceipt({ ...base, toolCalls: [] });
     expect(r.verdict).toBe("ungrounded");
+    expect(r.confidence).toBeLessThanOrEqual(0.65);
   });
   test("partially-grounded when all calls failed", () => {
     const r = computeTrustReceipt({ ...base, toolCalls: [{ name: "web", ok: false }] });
@@ -22,9 +36,42 @@ describe("computeTrustReceipt", () => {
     const r = computeTrustReceipt({ ...base, abstained: true, toolCalls: [{ name: "x", ok: true }] });
     expect(r.verdict).toBe("abstained");
   });
-  test("verifier pass raises confidence", () => {
+  test("verifier pass alone does not inflate unverified output to tool-grounded at 0.9", () => {
     const r = computeTrustReceipt({ ...base, verifierVerdict: "pass", toolCalls: [{ name: "calculator", ok: true }] });
-    expect(r.confidence).toBeGreaterThanOrEqual(0.9);
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.confidence).toBeLessThanOrEqual(0.65);
+  });
+  test("checkResult.verdict === 'verified' promotes to tool-grounded and attaches checkResult", () => {
+    const checkResult = {
+      verdict: "verified" as const,
+      strength: "strong" as const,
+      assertionsRun: 1,
+      failedAssertions: [],
+      uncoveredClaims: [],
+      reason: "all strong checks passed and covered declared claims",
+    };
+    const r = computeTrustReceipt({
+      ...base,
+      checkResult,
+      toolCalls: [{ name: "calculator", ok: true }],
+    });
+    expect(r.verdict).toBe("tool-grounded");
+    expect(r.confidence).toBe(0.9);
+    expect(r.checkVerdict).toBe("verified");
+    expect(r.checkResult).toEqual(checkResult);
+  });
+  test("checkVerdict === 'failed' or 'unverified' never returns tool-grounded", () => {
+    for (const checkVerdict of ["unverified", "failed"] as const) {
+      const r = computeTrustReceipt({
+        ...base,
+        verifierVerdict: "pass",
+        checkVerdict,
+        toolCalls: [{ name: "calculator", ok: true }],
+      });
+      expect(r.verdict).toBe("partially-grounded");
+      expect(r.confidence).toBeLessThanOrEqual(0.65);
+      expect(r.checkVerdict).toBe(checkVerdict);
+    }
   });
 
   // ── B2 (meta-loop 4a): deliverables[] passthrough ──
@@ -71,9 +118,10 @@ describe("computeTrustReceipt", () => {
     expect(r.verdict).toBe("partially-grounded");
     expect(r.confidence).toBe(0.6);
   });
-  test("all deliverables produced leaves tool-grounded untouched", () => {
+  test("all deliverables produced leaves tool-grounded untouched when checkVerdict is verified", () => {
     const r = computeTrustReceipt({
       ...base,
+      checkVerdict: "verified",
       toolCalls: [{ name: "file-write", ok: true }],
       deliverables: [{ spec: "produce the file ./show.md", produced: true }],
     });
@@ -130,14 +178,15 @@ describe("computeTrustReceipt: calls that succeeded and returned nothing", () =>
 
   // goalAchieved is null here so the unresolved-failure rule is live: counting
   // the empty call as a failure would turn this partially-grounded.
-  test("one empty and one non-empty call is tool-grounded", () => {
+  test("one empty and one non-empty call is tool-grounded when checkVerdict is verified", () => {
     const r = computeTrustReceipt({
       ...base,
       goalAchieved: null,
+      checkVerdict: "verified",
       toolCalls: [emptyCall, { name: "calculator", ok: true }],
     });
     expect(r.verdict).toBe("tool-grounded");
-    expect(r.confidence).toBe(0.8);
+    expect(r.confidence).toBe(0.9);
   });
   // The third call supplies the evidence, so only the failure's resolution
   // decides the verdict.
@@ -145,6 +194,7 @@ describe("computeTrustReceipt: calls that succeeded and returned nothing", () =>
     const r = computeTrustReceipt({
       ...base,
       goalAchieved: null,
+      checkVerdict: "verified",
       toolCalls: [
         { name: "order-status", ok: false, target: "order-1" },
         emptyCall,
@@ -154,10 +204,10 @@ describe("computeTrustReceipt: calls that succeeded and returned nothing", () =>
     expect(r.verdict).toBe("tool-grounded");
   });
 
-  test("without `empty` the receipt is byte-identical to before the field existed", () => {
+  test("without `empty` or `checkVerdict` the receipt omits optional fields cleanly", () => {
     const r = computeTrustReceipt({ ...base, verifierVerdict: "pass", toolCalls: [{ name: "calculator", ok: true }] });
     expect(JSON.stringify(r)).toBe(
-      '{"verdict":"tool-grounded","method":"heuristic","confidence":0.9,"toolsUsed":["calculator"],' +
+      '{"verdict":"partially-grounded","method":"heuristic","confidence":0.6,"toolsUsed":["calculator"],' +
         '"toolCallStats":{"ok":1,"failed":0},"terminatedBy":"final_answer_tool","verifierVerdict":"pass",' +
         '"modelId":"qwen3:4b","computedAt":1000}',
     );
@@ -202,10 +252,11 @@ describe("computeTrustReceipt: plumbing tools excluded from returnedContent grou
     }
   });
 
-  test("legitimate domain tool result alongside plumbing tool remains tool-grounded", () => {
+  test("legitimate domain tool result alongside plumbing tool remains tool-grounded when checkVerdict is verified", () => {
     const r = computeTrustReceipt({
       ...base,
       verifierVerdict: "pass",
+      checkVerdict: "verified",
       toolCalls: [
         { name: "load_mcp_server", ok: true },
         { name: "mcp_orders_lookup", ok: true },

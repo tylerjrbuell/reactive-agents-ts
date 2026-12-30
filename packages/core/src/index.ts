@@ -258,6 +258,14 @@ export { RUN_ORIGINS, isRunOrigin } from "./types/origin.js";
 export type { RunOrigin, RunAbortCause, RunAbortReason } from "./types/origin.js";
 export type { Rationale } from "./types/rationale.js";
 export type {
+  CheckVerdict,
+  CheckStrength,
+  DeclaredCheck,
+  CheckEvaluationInput,
+  CheckEvaluationResult,
+} from "./types/check.js";
+export { evaluateCheck } from "./types/check.js";
+export type {
   TrustReceipt,
   DeliverableReceipt,
   EffectReceiptRecord,

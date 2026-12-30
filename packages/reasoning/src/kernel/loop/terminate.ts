@@ -41,7 +41,7 @@ export type TerminateOptions = {
   /**
    * The `terminatedBy` reason. REQUIRED — every termination must declare why.
    * Common values: `"low_delta_guard"`, `"harness_deliverable"`, `"oracle_forced"`,
-   * `"loop_graceful"`, `"dispatcher-early-stop"`, `"dispatcher-strategy-switch"`.
+   * `"loop_graceful"`, `"dispatcher-early-stop"`.
    *
    * Constrained to `TerminateReason` so the kernel-emitted termination surface
    * stays enumerable for downstream assertions (R23 / M9 oracle witness).

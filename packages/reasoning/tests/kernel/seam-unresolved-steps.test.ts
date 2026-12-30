@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { detectLoopPattern } from "../../src/kernel/capabilities/reflect/loop-detector.js"
 import { resolveDetectedLoop } from "../../src/kernel/loop/runner-helpers/loop-resolution.js"
-import { applyStrategySwitch } from "../../src/kernel/loop/runner-helpers/strategy-switch.js"
 import { countConsecutiveUnresolved, UNRESOLVED_STEP_META } from "../../src/kernel/capabilities/reason/unresolved-tool-call.js"
 import { lastDeliverableThought, trailingUnresolvedRun } from "../../src/kernel/capabilities/reflect/unresolved-steps.js"
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js"
@@ -42,26 +41,6 @@ describe("loop-detector exempts shaped-reply thoughts", () => {
   test("plain thoughts mixed with shaped ones still count only the plain ones", () => {
     const steps = [...strike(), makeStep("thought", "p1"), makeStep("thought", "p2"), ...strike()]
     expect(detectLoopPattern(steps, 2, 9, 3)).toBeNull()
-  })
-})
-
-describe("strategy switch carries the strike run", () => {
-  test("countConsecutiveUnresolved survives applyStrategySwitch", async () => {
-    const options = makeKernelRunOptions({ strategy: "react" })
-    const input = makeKernelInput({ task: "t" })
-    const hooks = makeKernelHooks()
-    let prior = initialKernelState(options)
-    prior = transitionState(prior, { steps: [...strike(), ...strike()] })
-    expect(countConsecutiveUnresolved(prior.steps)).toBe(2)
-    const r = await Effect.runPromise(
-      applyStrategySwitch({
-        state: prior, currentInput: input, context: makeKernelContext({ input }), options, hooks,
-        triedStrategies: ["react"], switchCount: 0, fromStrategy: "react", toStrategy: "plan-execute-reflect",
-        failureReason: "loop",
-      }),
-    )
-    expect(countConsecutiveUnresolved(r.state.steps)).toBe(2)
-    expect(trailingUnresolvedRun(r.state.steps).length).toBe(4)
   })
 })
 

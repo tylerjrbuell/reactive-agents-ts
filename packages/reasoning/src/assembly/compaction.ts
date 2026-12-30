@@ -9,10 +9,10 @@
 //
 //   1. PROTECTED entry classes (declared ONCE, here) that compaction must never
 //      drop: the goal, preserved observations (`preserveOnCompaction`, audit
-//      03-F4 — now LIVE), and the most-recent evidence. Handoffs + the
+//      03-F4 — now LIVE), and the most-recent evidence. The
 //      contract's outstanding requirements are protected structurally by living
 //      in the (never-compacted) system prompt today; when Wave D moves them into
-//      the projected window they classify as `handoff` / `contract-outstanding`
+//      the projected window they classify as `contract-outstanding`
 //      here and are covered by the same declaration.
 //   2. HONEST stubs: a dropped exchange is replaced by a stub that ENUMERATES
 //      the recallable refs of what it dropped (via ref-grammar `renderRecallHint`
@@ -77,7 +77,6 @@ export type ProtectedClass =
   | "goal"
   | "preserved"
   | "recent-evidence"
-  | "handoff"
   | "contract-outstanding"
   | "pending-approval";
 
