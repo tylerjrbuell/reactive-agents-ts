@@ -9,6 +9,7 @@ import {
   getChatTurns,
   rewindChatTurns,
 } from "../db/chat-queries.js";
+import { backfillOneLog } from "../db/one-log-backfill.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { addUsageCost, completedTurnCostOf, reportedTurnCostOf, turnCostOf } from "../services/chat-turn-cost.js";
 import { EMPTY_COST_SUM } from "@reactive-agents/core";
@@ -212,6 +213,7 @@ describe("session totals, fork, rewind, compact, migration", () => {
       first.prepare(`INSERT INTO cortex_chat_turns (session_id, role, content, tokens_used) VALUES ('s','assistant','old',7)`).run();
       first.close();
       const db = openDatabase(path); // re-open runs the additive migration
+      backfillOneLog(db, { dbPath: path }); // one-time backfill imports legacy rows into session_entries
       const [turn] = getChatTurns(db, "s");
       expect(turn).toMatchObject({ costUsd: 0, costKnown: true });
       expect(getChatSessionTotals(db, "s")).toEqual({ tokens: 7, tokensIn: 0, tokensOut: 0, splitComplete: false, costUsd: 0, costKnown: true });

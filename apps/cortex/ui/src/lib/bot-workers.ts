@@ -275,40 +275,6 @@ export function workerBreadcrumbText(parentName: string, workerSlug: string): st
 }
 
 /**
- * Match an inline `ChatSubAgent` card (`runId`, `key`, `name`) to a persisted
- * `BotWorkerRecord` so clicking the card jumps directly into the worker's
- * dedicated drill-in chat view.
- */
-export function findWorkerForSubAgent(
-  workers: readonly BotWorkerRecord[],
-  agent: { readonly runId?: string; readonly key?: string; readonly name?: string },
-): BotWorkerRecord | null {
-  if (workers.length === 0) return null;
-  const runId = agent.runId?.trim();
-  const key = agent.key?.trim();
-  if (runId) {
-    const byRun = workers.find((w) => w.subAgentId === runId);
-    if (byRun) return byRun;
-  }
-  if (key) {
-    const byKey = workers.find((w) => w.subAgentId === key);
-    if (byKey) return byKey;
-  }
-  const rawName = agent.name?.trim();
-  if (rawName) {
-    const targetSlug = slugifyWorkerName(rawName);
-    const bySlug = workers.find(
-      (w) =>
-        w.slug === targetSlug ||
-        w.name.toLowerCase() === rawName.toLowerCase() ||
-        (targetSlug.length > 0 && w.slug.startsWith(`${targetSlug}-`)),
-    );
-    if (bySlug) return bySlug;
-  }
-  return null;
-}
-
-/**
  * Reconcile per-bot sidebar collapse state: preserves explicit user collapses,
  * but auto-expands a Bot's worker tree whenever a new worker spawns or an
  * active/running worker appears so live subagents are immediately visible.

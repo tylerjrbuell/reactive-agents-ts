@@ -11,7 +11,6 @@ import type { StatusTone } from "@reactive-agents/ui-core";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import {
   collapseContinuedWorkers,
-  findWorkerForSubAgent,
   type BotWorkerRecord,
   type BotWorkerStatus,
 } from "./bot-workers.js";
@@ -283,11 +282,19 @@ export function floatingRunningSummary(input: {
   const pendingRunIds = new Set(pendingApprovals.map((a) => a.runId));
   const agentRows: FloatingWorkerPopoverRow[] = [];
 
-  // Map subAgents to their persisted BotWorkerRecord so live tool steps appear on the worker row.
+  // Map subAgents to their persisted BotWorkerRecord by canonical identity so live tool steps appear on the worker row.
   const subAgentByWorkerId = new Map<string, ChatSubAgent>();
   const matchedSubAgentKeys = new Set<string>();
   for (const sa of subAgents) {
-    const match = findWorkerForSubAgent(workers, sa);
+    const key = sa.key.trim();
+    const continuedFrom = sa.continuedFrom?.trim();
+    const match = workers.find(
+      (w) =>
+        (key.length > 0 && (w.subAgentId === key || w.id === key || w.sessionId === key)) ||
+        (continuedFrom !== undefined &&
+          continuedFrom.length > 0 &&
+          (w.subAgentId === continuedFrom || w.id === continuedFrom || w.sessionId === continuedFrom)),
+    );
     if (match) {
       subAgentByWorkerId.set(match.id, sa);
       matchedSubAgentKeys.add(sa.key);

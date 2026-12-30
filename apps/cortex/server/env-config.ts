@@ -26,8 +26,6 @@ export interface CortexEnv {
   readonly mcpEnabled: boolean;
   /** `CORTEX_MCP_SCOPES`: comma-separated scopes (`read`, `write`), default `["read"]`. */
   readonly mcpScopes: readonly CortexMcpScope[];
-  /** False only when `CORTEX_ONE_LOG_READS=0` (rollback to legacy chat reads). */
-  readonly oneLogReads: boolean;
   /** The environment itself, for resolvers that take an `env` argument (`resolveCortexHostname`, `guardConfigFromEnv`). */
   readonly raw: Readonly<Record<string, string | undefined>>;
 }
@@ -63,7 +61,6 @@ export function cortexEnv(env: Readonly<Record<string, string | undefined>> = pr
     openBrowser: env.CORTEX_NO_OPEN !== "1",
     mcpEnabled: mcpRaw === "true" || mcpRaw === "1",
     mcpScopes: parseCortexMcpScopes(env.CORTEX_MCP_SCOPES),
-    oneLogReads: env.CORTEX_ONE_LOG_READS !== "0",
     raw: env,
   };
 }

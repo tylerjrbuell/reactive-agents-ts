@@ -1,10 +1,9 @@
 /**
- * One Log (G8) Step 3 read cutover: with `CORTEX_ONE_LOG_READS` unset or "1" Cortex chat history, totals
- * and the sidebar come from `session_entries` + `session_heads`; with "0" they come from the legacy
- * tables. Dual-write is active in both modes, so every flow below is replayed (no model, deterministic)
- * and the two read paths must agree.
+ * One Log (G8) Step 3/4 read cutover: Cortex chat history, totals and the sidebar read
+ * unconditionally from `session_entries` + `session_heads` with zero fallback to
+ * `cortex_chat_turns`.
  */
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { openDatabase } from "../server/db/schema.js";
@@ -16,18 +15,14 @@ import {
   getChatTurns,
   listChatSessions,
   rewindChatTurns,
-  type ChatTurnRow,
   type StoredContext,
 } from "../server/db/chat-queries.js";
-import { compareLegacyToLog } from "../server/db/one-log-parity.js";
-import { ensurePreOneLogBackup, isOneLogReadsEnabled, markRead } from "../server/db/one-log-reads.js";
+import { ensurePreOneLogBackup, markRead } from "../server/db/one-log-reads.js";
 import { CortexDurableChatStore } from "../server/services/chat-durable-session.js";
 import { forkChatSession } from "../server/services/chat-session-lifecycle.js";
 import { rmDbFiles, rmTmpDirs, tmpDbPath } from "../server/tests/helpers/tmp-db.js";
 
 type Db = ReturnType<typeof openDatabase>;
-const FLAG = "CORTEX_ONE_LOG_READS";
-const original = process.env[FLAG];
 const opened: Array<{ db: Db; path: string }> = [];
 
 function freshDb(): { db: Db; path: string } {
@@ -36,11 +31,6 @@ function freshDb(): { db: Db; path: string } {
   opened.push(cell);
   return cell;
 }
-function setFlag(value: string | undefined): void {
-  if (value === undefined) delete process.env[FLAG];
-  else process.env[FLAG] = value;
-}
-afterEach(() => setFlag(original));
 afterAll(() => {
   for (const { db, path } of opened) {
     db.close();
@@ -48,15 +38,6 @@ afterAll(() => {
   }
   rmTmpDirs();
 });
-
-/** Run `read` once per flag value. */
-function underFlags<T>(read: () => T): { on: T; off: T } {
-  setFlag("1");
-  const on = read();
-  setFlag("0");
-  const off = read();
-  return { on, off };
-}
 
 const CONTEXT: StoredContext = { tokensUsed: 900, windowTokens: 8192, utilizationPct: 10.99, level: "low" };
 const newSession = (db: Db, name = "chat"): string => createChatSession(db, { name, agentConfig: { provider: "test", model: "m" } });
@@ -78,67 +59,47 @@ function exchange(store: CortexDurableChatStore, db: Db, sessionId: string, n: n
   });
 }
 
-/** The row without `ts` (the log keeps the durable record's timestamp, the legacy row its insert time). */
-const stripTs = (rows: readonly ChatTurnRow[]): unknown[] => rows.map(({ ts: _ts, ...rest }) => rest);
-
-function expectAgreement(db: Db, sessionId: string): { turns: ChatTurnRow[] } {
-  const turns = underFlags(() => getChatTurns(db, sessionId));
-  expect(stripTs(turns.on)).toEqual(stripTs(turns.off));
-  const totals = underFlags(() => getChatSessionTotals(db, sessionId));
-  expect(totals.on.tokens).toBe(totals.off.tokens);
-  expect(totals.on.tokensIn).toBe(totals.off.tokensIn);
-  expect(totals.on.tokensOut).toBe(totals.off.tokensOut);
-  expect(totals.on.splitComplete).toBe(totals.off.splitComplete);
-  expect(totals.on.costKnown).toBe(totals.off.costKnown);
-  expect(totals.on.costUsd).toBeCloseTo(totals.off.costUsd, 9);
-  return { turns: turns.on };
-}
-
-describe("One Log Step 3: flag", () => {
-  it("is on unless CORTEX_ONE_LOG_READS is \"0\"", () => {
-    setFlag(undefined);
-    expect(isOneLogReadsEnabled()).toBe(true);
-    setFlag("1");
-    expect(isOneLogReadsEnabled()).toBe(true);
-    setFlag("0");
-    expect(isOneLogReadsEnabled()).toBe(false);
-  });
-});
-
-describe("One Log Step 3: log reads agree with legacy reads", () => {
-  it("multi-turn chat: same rows (ids, content, trace, tools, cost, context) under both flags", () => {
+describe("One Log Step 3/4: unconditional log reads", () => {
+  it("multi-turn chat: projects ids, content, trace, tools, cost, context directly from session_entries", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
     exchange(store, db, sid, 1);
     exchange(store, db, sid, 2);
     exchange(store, db, sid, 3);
-    const { turns } = expectAgreement(db, sid);
+    const turns = getChatTurns(db, sid);
     expect(turns).toHaveLength(6);
     expect(turns[1]!.toolsUsed).toEqual(["lookup"]);
     expect(turns[1]!.trace?.strategy).toBe("reactive");
+    expect(turns[1]!.trace?.reasoningSteps).toHaveLength(1);
     expect(turns[3]!.costKnown).toBe(false);
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
+    const totals = getChatSessionTotals(db, sid);
+    expect(totals.tokens).toBe(122 + 124 + 126);
+    expect(totals.costKnown).toBe(false);
+    expect(totals.costUsd).toBeCloseTo(0.0125 * 6, 9);
   });
 
-  it("rewind: both flags drop the removed exchange and keep legacy turn ids", () => {
+  it("rewind: drops the removed exchange and keeps monotonic turn ids", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
     exchange(store, db, sid, 1);
     exchange(store, db, sid, 2);
     exchange(store, db, sid, 3);
+    const beforeIds = getChatTurns(db, sid).slice(0, 2).map((t) => t.id);
     const secondUser = getChatTurns(db, sid)[2]!;
     expect(rewindChatTurns(db, sid, secondUser.id)?.removed).toBe(4);
-    store.resyncFromTurns(sid);
-    const { turns } = expectAgreement(db, sid);
-    expect(turns.map((t) => t.content)).toEqual(["question 1", "answer 1"]);
+    const afterRewind = getChatTurns(db, sid);
+    expect(afterRewind.map((t) => t.content)).toEqual(["question 1", "answer 1"]);
+    expect(afterRewind.map((t) => t.id)).toEqual(beforeIds);
     exchange(store, db, sid, 4);
-    expect(expectAgreement(db, sid).turns).toHaveLength(4);
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
+    const continued = getChatTurns(db, sid);
+    expect(continued).toHaveLength(4);
+    expect(continued[2]!.id).toBeGreaterThan(continued[1]!.id);
+    expect(continued[3]!.id).toBeGreaterThan(continued[2]!.id);
   });
 
-  it("fork: source and forks read the same under both flags", async () => {
+  it("fork: source and forks read independently from session_entries", async () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
@@ -147,27 +108,32 @@ describe("One Log Step 3: log reads agree with legacy reads", () => {
     const firstAssistant = getChatTurns(db, sid)[1]!;
     const partial = await forkChatSession(db, sid, { atTurnId: firstAssistant.id }, store);
     const whole = await forkChatSession(db, sid, {}, store);
-    expect(expectAgreement(db, partial).turns).toHaveLength(2);
-    expect(expectAgreement(db, whole).turns).toHaveLength(4);
-    expect(expectAgreement(db, sid).turns).toHaveLength(4);
+    expect(getChatTurns(db, partial)).toHaveLength(2);
+    expect(getChatTurns(db, whole)).toHaveLength(4);
+    expect(getChatTurns(db, sid)).toHaveLength(4);
     exchange(store, db, partial, 9);
-    expect(expectAgreement(db, partial).turns).toHaveLength(4);
+    expect(getChatTurns(db, partial)).toHaveLength(4);
+    expect(getChatTurns(db, sid)).toHaveLength(4);
   });
 
-  it("compaction: marker + summary + kept tail agree, and totals keep the collapsed spend", () => {
+  it("compaction: marker + summary + kept tail project cleanly, and totals keep the collapsed spend", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
     exchange(store, db, sid, 1);
     exchange(store, db, sid, 2);
     exchange(store, db, sid, 3);
+    const beforeTotals = getChatSessionTotals(db, sid);
     compactChatTurns(db, sid, 1, "## Goal\nsummary");
-    store.compact(sid, { summary: "## Goal\nsummary", keepLastTurns: 1 });
-    const { turns } = expectAgreement(db, sid);
+    const turns = getChatTurns(db, sid);
     expect(turns.map((t) => t.content)).toEqual(["[Earlier conversation compacted]", "## Goal\nsummary", "question 3", "answer 3"]);
+    const afterTotals = getChatSessionTotals(db, sid);
+    expect(afterTotals.tokens).toBe(beforeTotals.tokens);
+    expect(afterTotals.costUsd).toBeCloseTo(beforeTotals.costUsd, 9);
+    expect(afterTotals.costKnown).toBe(beforeTotals.costKnown);
   });
 
-  it("worker transcripts (legacy-only writers) read the same under both flags", () => {
+  it("worker transcripts (direct appendChatTurn writers) project continuedFrom and runId", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const worker = newSession(db, "worker");
@@ -177,22 +143,22 @@ describe("One Log Step 3: log reads agree with legacy reads", () => {
       costUsd: 0.5, costKnown: true, trace: { reasoningSteps: [], toolCalls: [], continuedFrom: "run_child_1" },
     });
     exchange(store, db, worker, 2, false);
-    const { turns } = expectAgreement(db, worker);
+    const turns = getChatTurns(db, worker);
     expect(turns[1]!.continuedFrom).toBe("run_child_1");
+    expect(turns[1]!.runId).toBe("run_child_2");
     expect(turns).toHaveLength(4);
   });
 
-  it("a session the log has never seen reads from its legacy rows", () => {
+  it("never falls back to un-backfilled rows in cortex_chat_turns", () => {
     const { db } = freshDb();
     const sid = newSession(db);
     db.prepare(`INSERT INTO cortex_chat_turns (session_id, role, content, tokens_used, cost_usd, cost_known, incomplete, ts) VALUES (?, 'user', 'old', 0, 0, 1, 0, 1)`).run(sid);
-    setFlag("1");
-    expect(getChatTurns(db, sid).map((t) => t.content)).toEqual(["old"]);
+    expect(getChatTurns(db, sid)).toEqual([]);
   });
 });
 
-describe("One Log Step 3: sidebar, totals and unread", () => {
-  it("list + totals agree and markRead appends a read_marker that clears unread", () => {
+describe("One Log Step 3/4: sidebar, totals and unread", () => {
+  it("list enriches unreadCount and markRead appends a read_marker that clears unread", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const a = newSession(db, "a");
@@ -201,11 +167,8 @@ describe("One Log Step 3: sidebar, totals and unread", () => {
     exchange(store, db, a, 2);
     exchange(store, db, b, 3);
 
-    const lists = underFlags(() => listChatSessions(db));
-    const ids = (rows: ReturnType<typeof listChatSessions>): string[] => rows.map((r) => r.sessionId);
-    expect(ids(lists.on)).toEqual(ids(lists.off));
-    expect(lists.off.every((r) => r.unreadCount === undefined)).toBe(true);
-    const unread = (sid: string): number | undefined => lists.on.find((r) => r.sessionId === sid)?.unreadCount;
+    const list = listChatSessions(db);
+    const unread = (sid: string): number | undefined => list.find((r) => r.sessionId === sid)?.unreadCount;
     expect(unread(a)).toBe(2);
     expect(unread(b)).toBe(1);
 
@@ -214,19 +177,15 @@ describe("One Log Step 3: sidebar, totals and unread", () => {
     expect(marker.kind).toBe("read_marker");
     expect((db.prepare("SELECT COUNT(*) AS n FROM session_entries WHERE kind = 'read_marker'").get() as { n: number }).n).toBe(before + 1);
     expect((db.prepare("SELECT unread_count FROM session_heads WHERE session_id = ?").get(a) as { unread_count: number }).unread_count).toBe(0);
-    setFlag("1");
     const after = listChatSessions(db);
     expect(after.find((r) => r.sessionId === a)?.unreadCount).toBe(0);
     expect(after.find((r) => r.sessionId === b)?.unreadCount).toBe(1);
-    // Dual-write stays active with reads off: a new turn still lands in the log.
-    setFlag("0");
     exchange(store, db, a, 4);
-    setFlag("1");
     expect(getChatTurns(db, a)).toHaveLength(6);
   });
 });
 
-describe("One Log Step 3: pre-cutover backup", () => {
+describe("One Log Step 3/4: pre-cutover backup", () => {
   const backups = (path: string): string[] => readdirSync(dirname(path)).filter((f) => /\.pre-onelog-.*\.bak$/.test(f));
 
   it("is created once on a non-empty db, skipped on rerun, and skipped on an empty db or :memory:", () => {

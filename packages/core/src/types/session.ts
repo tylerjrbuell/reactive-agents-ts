@@ -287,14 +287,14 @@ const baseSessionEntryFields = {
 } as const;
 
 /**
- * Precise lossless metadata record for turn entries: string, finite number,
- * or boolean values keyed by string.
+ * Precise lossless metadata record for session entries (turns and compaction
+ * boundaries): string, finite number, or boolean values keyed by string.
  */
 export const SessionEntryMetaSchema = Schema.Record({
   key: Schema.String,
   value: Schema.Union(Schema.String, Schema.Finite, Schema.Boolean),
 });
-/** Precise lossless metadata record for turn entries. */
+/** Precise lossless metadata record for session entries. */
 export type SessionEntryMeta = typeof SessionEntryMetaSchema.Type;
 
 /** A user or assistant conversational turn in the durable ChatSession DAG. */
@@ -336,6 +336,8 @@ export const TurnSessionEntrySchema = Schema.Struct({
   context: Schema.optional(SessionEntryMetaSchema),
   /** Lossless trace metadata captured for this turn (string/number/boolean values). Absent when unrecorded. */
   traceMeta: Schema.optional(SessionEntryMetaSchema),
+  /** Names of tools invoked during this turn. Absent when unrecorded. */
+  toolsUsed: Schema.optional(Schema.Array(Schema.String)),
 });
 /** A user or assistant conversational turn in the durable ChatSession DAG. */
 export type TurnSessionEntry = typeof TurnSessionEntrySchema.Type;
@@ -398,6 +400,8 @@ const CompactBoundarySessionEntryStruct = Schema.Struct({
   tokensBefore: Schema.optional(Schema.Int),
   /** Estimated prompt tokens of the summary after compaction. Absent when unmeasured. */
   tokensAfter: Schema.optional(Schema.Int),
+  /** Lossless compaction metadata (spend, context, or compaction stats with string/number/boolean values). Absent when unrecorded. */
+  meta: Schema.optional(SessionEntryMetaSchema),
 });
 
 const CompactBoundaryRawRecordSchema = Schema.Struct(

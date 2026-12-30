@@ -2,7 +2,7 @@
   import { getContext, onMount } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { statusOfSubAgent, subAgentRollup, type ChecklistSnapshotWire } from "@reactive-agents/ui-core";
-  import { findWorkerForSubAgent, type BotWorkerRecord } from "$lib/bot-workers.js";
+  import type { BotWorkerRecord } from "$lib/bot-workers.js";
   import { subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import ChatSubAgentDrawer from "$lib/components/ChatSubAgentDrawer.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -35,11 +35,28 @@
   const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
   const activeBotWorkers = $derived<readonly BotWorkerRecord[]>(botNav ? botNav.getWorkers() : []);
 
+  function matchCanonicalWorker(
+    workers: readonly BotWorkerRecord[],
+    agent: ChatSubAgent,
+  ): BotWorkerRecord | null {
+    const key = agent.key.trim();
+    const continuedFrom = agent.continuedFrom?.trim();
+    return (
+      workers.find(
+        (w) =>
+          (key.length > 0 && (w.subAgentId === key || w.id === key || w.sessionId === key)) ||
+          (continuedFrom !== undefined &&
+            continuedFrom.length > 0 &&
+            (w.subAgentId === continuedFrom || w.id === continuedFrom || w.sessionId === continuedFrom)),
+      ) ?? null
+    );
+  }
+
   const cards = $derived(
     agents.map((a) => ({
       agent: a,
       card: subAgentCard(a, now, checklist),
-      worker: botNav ? findWorkerForSubAgent(activeBotWorkers, a) : null,
+      worker: botNav ? matchCanonicalWorker(activeBotWorkers, a) : null,
     })),
   );
   const rollup = $derived(subAgentRollup(cards.map((c) => c.card)));

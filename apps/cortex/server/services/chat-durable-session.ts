@@ -27,7 +27,6 @@ import {
 import { detectToolCallShape } from "@reactive-agents/tools";
 import type { CortexDb } from "../db/toolset-queries.js";
 import { getChatActivatedSkills } from "../db/chat-carried-tools-queries.js";
-import { getChatSession } from "../db/chat-queries.js";
 import { oneLogMirrorFor, type OneLogMirror } from "../db/one-log-backfill.js";
 import { CortexError } from "../errors.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
@@ -281,24 +280,14 @@ export class CortexDurableChatStore {
     this.store = this.mirror.store;
   }
 
-  /** Bring a session's log in line with its `cortex_chat_turns` rows on first access (append-only; see `OneLogMirror.reconcile`). */
-  ensureSeededFromTurns(sessionId: string): readonly SessionEntry[] {
+  /** Active DAG chain for `sessionId` after flushing any staged durable turn. */
+  private activeChain(sessionId: string): readonly SessionEntry[] {
     this.mirror.flush(sessionId);
-    const existing = Effect.runSync(this.store.getSessionChain(sessionId));
-    if (existing.length > 0) return existing;
-    this.mirror.reconcile(sessionId);
     return Effect.runSync(this.store.getSessionChain(sessionId));
   }
 
-  /** Append any structured turn entries still waiting for their legacy rows (no-op when nothing is staged). */
+  /** Append any structured turn entries still waiting for `appendChatTurn` metadata (no-op when nothing is staged). */
   flushStaged(sessionId: string): void { this.mirror.flush(sessionId); }
-
-  /** Reconcile the log with `cortex_chat_turns` after `rewind` or `editSummary` (append-only; sticky `SessionSnapshot` untouched) and assert the resulting head with a `branch_head`. */
-  resyncFromTurns(sessionId: string): void {
-    this.mirror.flush(sessionId);
-    this.mirror.reconcile(sessionId);
-    this.mirror.assertHead(sessionId);
-  }
 
   /** Record that the reader has seen everything logged so far (`read_marker`; drives `session_heads.unread_count`). */
   markRead(sessionId: string): ReadMarkerSessionEntry { return this.mirror.markRead(sessionId); }
@@ -308,7 +297,7 @@ export class CortexDurableChatStore {
     sessionId: string,
     opts: { readonly input: TaskInput; readonly staticSystemPrompt?: string; readonly tools?: readonly unknown[]; readonly numCtx?: number; readonly volatileContext?: SessionVolatileTurnContext; readonly resumeSuspendedGoal?: boolean },
   ): CortexTurnProjectionResult {
-    const entries = excludeUnansweredExchanges(this.ensureSeededFromTurns(sessionId));
+    const entries = excludeUnansweredExchanges(this.activeChain(sessionId));
     const snapshot = this.getSnapshot(sessionId);
     const text = taskInputToText(opts.input);
     const shouldResumeSuspended = snapshot.suspendedGoal !== undefined && (isContinueMessage(text) || opts.resumeSuspendedGoal === true);
@@ -329,7 +318,7 @@ export class CortexDurableChatStore {
 
   /** Append structured `turn`/`tool_call`/`tool_result` DAG entries, GH #611 `groundedIds`, and sticky `SessionSnapshot`. */
   recordCompletedTurn(sessionId: string, record: CortexDurableTurnRecord): CortexRecordedTurnResult {
-    const activeChain = extractSessionEntryChain(this.ensureSeededFromTurns(sessionId));
+    const activeChain = extractSessionEntryChain(this.activeChain(sessionId));
     let headEntryId: string | null = activeChain.length > 0 ? activeChain[activeChain.length - 1]!.entryId : null;
     const built: SessionEntry[] = [];
     const append = (entry: SessionEntry): void => { built.push(entry); headEntryId = entry.entryId; };
@@ -408,7 +397,7 @@ export class CortexDurableChatStore {
 
   /** Apply a partial sticky `SessionSnapshot` update and record a `session_snapshot` entry when changed. */
   updateSnapshot(sessionId: string, patch: SessionSnapshotPatch): SessionSnapshot {
-    this.ensureSeededFromTurns(sessionId);
+    this.mirror.flush(sessionId);
     const nowMs = Date.now();
     const persisted = Effect.runSync(this.store.getLatestSessionSnapshot(sessionId));
     const current = persisted ?? emptySessionSnapshot(sessionId, nowMs);
@@ -457,11 +446,9 @@ export class CortexDurableChatStore {
     return computeSessionCacheTelemetry(this.getEntries(sessionId));
   }
 
-  /** Return all persisted `SessionEntry` records for `sessionId` (seeding legacy turns if needed). */
+  /** Return all persisted `SessionEntry` records for `sessionId`'s active chain. */
   getEntries(sessionId: string): readonly SessionEntry[] {
-    return getChatSession(this.db, sessionId) !== null
-      ? this.ensureSeededFromTurns(sessionId)
-      : Effect.runSync(this.store.getSessionChain(sessionId));
+    return this.activeChain(sessionId);
   }
 
   /** Raw append-only log for `sessionId` with marker entries (`read_marker`, `branch_head`) filtered out. */
@@ -471,16 +458,32 @@ export class CortexDurableChatStore {
 
   /** Fork active DAG lineage up to `fromEntryId` (or latest leaf) onto `targetSessionId`, leaving source unmutated. */
   fork(sourceSessionId: string, targetSessionId: string, fromEntryId?: string): readonly SessionEntry[] {
-    this.ensureSeededFromTurns(sourceSessionId);
+    this.mirror.flush(sourceSessionId);
     if (fromEntryId !== undefined) {
       const target = Effect.runSync(this.store.getSessionEntry(fromEntryId));
       if (target === undefined || target.sessionId !== sourceSessionId) {
         throw new CortexError({ message: `Entry ${fromEntryId} not found in session ${sourceSessionId}` });
       }
     }
-    const cloned = Effect.runSync(this.store.forkSessionEntries(sourceSessionId, targetSessionId, fromEntryId));
-    this.mirror.noteFork(targetSessionId, cloned);
-    return cloned;
+    return Effect.runSync(this.store.forkSessionEntries(sourceSessionId, targetSessionId, fromEntryId));
+  }
+
+  /** Compute pinned working state for the span that `keepLastTurns` compaction will collapse. */
+  computePinnedState(sessionId: string, keepLastTurns = 0, extra?: CompactPinnedState): CompactPinnedState | undefined {
+    const chain = extractSessionEntryChain(this.activeChain(sessionId));
+    const snapshot = this.getSnapshot(sessionId);
+    let latestBoundaryIdx = -1;
+    for (let i = chain.length - 1; i >= 0; i--) { if (chain[i]!.kind === "compact_boundary") { latestBoundaryIdx = i; break; } }
+    const activeSpan = latestBoundaryIdx >= 0 ? chain.slice(latestBoundaryIdx + 1) : chain;
+    const keepLastExchanges = Math.max(0, Math.trunc(keepLastTurns));
+    let compactedSpan = activeSpan;
+    if (keepLastExchanges > 0) {
+      const userIndices = activeSpan.reduce<number[]>((acc, e, i) => (e.kind === "turn" && e.role === "user" ? [...acc, i] : acc), []);
+      if (userIndices.length > keepLastExchanges) {
+        compactedSpan = activeSpan.slice(0, userIndices[userIndices.length - keepLastExchanges]!);
+      }
+    }
+    return buildAutoPinnedState(compactedSpan, snapshot, extra);
   }
 
   /** Append a blob-free `compact_boundary` entry summarizing the active span while preserving sticky state. */
@@ -488,7 +491,7 @@ export class CortexDurableChatStore {
     sessionId: string,
     opts: { readonly summary: string; readonly pinnedState?: CompactPinnedState; readonly keepLastTurns?: number; readonly tokensBefore?: number; readonly tokensAfter?: number; readonly runId?: string },
   ): CompactBoundarySessionEntry {
-    const chain = extractSessionEntryChain(this.ensureSeededFromTurns(sessionId));
+    const chain = extractSessionEntryChain(this.activeChain(sessionId));
     const snapshot = this.getSnapshot(sessionId);
     let latestBoundaryIdx = -1;
     for (let i = chain.length - 1; i >= 0; i--) { if (chain[i]!.kind === "compact_boundary") { latestBoundaryIdx = i; break; } }
@@ -522,16 +525,21 @@ export class CortexDurableChatStore {
     let prevId: string = boundary.entryId;
     for (const entry of keptTrailing) {
       const nextId = generateSessionEntryId();
-      Effect.runSync(this.store.appendSessionEntry({ ...entry, entryId: nextId, parentEntryId: prevId }));
+      if (entry.kind === "turn" && entry.context !== undefined) {
+        const { context: _cleared, ...rest } = entry;
+        Effect.runSync(this.store.appendSessionEntry({ ...rest, entryId: nextId, parentEntryId: prevId }));
+      } else {
+        Effect.runSync(this.store.appendSessionEntry({ ...entry, entryId: nextId, parentEntryId: prevId }));
+      }
       prevId = nextId;
     }
     return boundary;
   }
 
-  /** Clear `sessionId` via a logical reset (append-only log: appends a reset marker; rows are not deleted). */
-  clear(sessionId: string): number { return Effect.runSync(this.store.deleteSessionEntries(sessionId)); }
-  /** Delete `sessionId` via a logical reset (append-only log: appends a reset marker; rows are not deleted). */
-  delete(sessionId: string): number { return Effect.runSync(this.store.deleteSessionEntries(sessionId)); }
+  /** Clear `sessionId` via a logical append-only reset (`branch_head` -> `null`; rows are not deleted). */
+  clear(sessionId: string): number { return this.mirror.resetSession(sessionId); }
+  /** Delete `sessionId` via a logical append-only reset (`branch_head` -> `null`; rows are not deleted). */
+  delete(sessionId: string): number { return this.mirror.resetSession(sessionId); }
 
   /** Construct a framework {@link ChatSession} facade over this session's store slice. */
   createChatSessionFacade(opts: {

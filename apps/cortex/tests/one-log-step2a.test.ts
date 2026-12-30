@@ -1,14 +1,8 @@
 /**
- * One Log (G8) Step 2a exit gate: Cortex dual-writes every chat flow to `session_entries` +
- * `session_heads` alongside `cortex_chat_turns`, and the parity tool shows 0 mismatches across
- * five flows (multi-turn, rewind, fork, approval pause/resume, continued child worker turns).
- *
- * Decision rule (stated before measuring): the gate passes iff `compareLegacyToLog` reports
- * zero mismatches after each flow AND `rebuildSessionHeads` reproduces the live `session_heads`
- * rows exactly AND no row of `session_entries` was ever updated or deleted.
- *
- * Flows replay the executor's real call order (durable record first, then the legacy
- * `appendChatTurn` pair) without a model, so every run is deterministic.
+ * One Log (G8) Step 2a/Step 4 regression suite: verifies all five chat flows (multi-turn, rewind,
+ * fork, approval pause/resume, continued child worker turns), `rebuildSessionHeads` parity,
+ * one-time legacy backfill from read-only `cortex_chat_turns`, and append-only discipline on
+ * `session_entries`.
  */
 import { afterAll, describe, expect, it } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -28,7 +22,6 @@ import {
   type StoredContext,
 } from "../server/db/chat-queries.js";
 import { backfillOneLog } from "../server/db/one-log-backfill.js";
-import { compareLegacyToLog } from "../server/db/one-log-parity.js";
 import { rebuildSessionHeads } from "@reactive-agents/runtime";
 import {
   CortexDurableChatStore,
@@ -118,8 +111,11 @@ const logOf = (store: CortexDurableChatStore, sessionId: string): readonly Sessi
 const headRows = (db: Db): unknown[] => db.prepare("SELECT * FROM session_heads ORDER BY session_id").all();
 const newSession = (db: Db, name = "chat"): string => createChatSession(db, { name, agentConfig: { provider: "test", model: "m" } });
 
-describe("One Log Step 2a: dual-write parity (5 flows)", () => {
-  it("flow 1 multi-turn: lossless provider/model/cost/context/traceMeta, 0 mismatches", () => {
+const legacyRowCount = (db: Db): number =>
+  (db.prepare("SELECT COUNT(*) AS n FROM cortex_chat_turns").get() as { n: number }).n;
+
+describe("One Log Step 2a/4: single-log flows (5 flows)", () => {
+  it("flow 1 multi-turn: lossless provider/model/cost/context/toolsUsed/traceMeta with 0 legacy writes", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
@@ -127,7 +123,7 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     exchange(store, db, sid, 2, { costKnown: false });
     exchange(store, db, sid, 3, { withTools: false });
 
-    expect(compareLegacyToLog(db)).toEqual({ sessions: 1, mismatches: [] });
+    expect(legacyRowCount(db)).toBe(0);
 
     const turns = extractSessionEntryChain(store.getEntries(sid)).filter((e): e is TurnSessionEntry => e.kind === "turn");
     expect(turns).toHaveLength(6);
@@ -136,6 +132,7 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     expect(a2.model).toBe("model-0");
     expect(a2.costUsd).toBeCloseTo(0.025, 10);
     expect(a2.costKnown).toBe(false);
+    expect(a2.toolsUsed).toEqual(["lookup"]);
     expect(a2.context).toMatchObject({ tokensUsed: 900, windowTokens: 8192, level: "low", windowEstimated: true });
     expect(a2.traceMeta).toMatchObject({ strategy: "reactive", iterations: 2, durationMs: 42 });
     // Tool entries survive between the user and assistant turn of each tool exchange.
@@ -146,7 +143,7 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     expect(heads.cost_known).toBe(0);
   });
 
-  it("flow 2 rewind: legacy delete mirrors as a branch_head; nothing is deleted from the log", () => {
+  it("flow 2 rewind: appends a branch_head; nothing is deleted from the log", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
@@ -156,23 +153,22 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     const before = rawEntryCount(db, sid);
     const secondUser = getChatTurns(db, sid)[2]!;
 
-    // The lifecycle order: legacy rewind, then the durable resync.
     expect(rewindChatTurns(db, sid, secondUser.id)?.removed).toBe(4);
-    store.resyncFromTurns(sid);
+    expect(legacyRowCount(db)).toBe(0);
 
-    expect(compareLegacyToLog(db)).toEqual({ sessions: 1, mismatches: [] });
     const log = logOf(store, sid);
     expect(log.length).toBeGreaterThan(before);
     expect(log.some((e) => e.kind === "branch_head")).toBe(true);
     // The rewind is a pointer move: the first exchange keeps its tool entries (no reseed).
     expect(store.getEntries(sid).filter((e) => e.kind === "tool_call")).toHaveLength(1);
+    expect(getChatTurns(db, sid).map((t) => t.content)).toEqual(["question 1", "answer 1"]);
 
-    // The session continues after the rewind and stays at parity.
+    // The session continues after the rewind.
     exchange(store, db, sid, 4);
-    expect(compareLegacyToLog(db)).toEqual({ sessions: 1, mismatches: [] });
+    expect(getChatTurns(db, sid)).toHaveLength(4);
   });
 
-  it("flow 3 fork: a turn-id fork and an entry-id fork both stay at parity", async () => {
+  it("flow 3 fork: a turn-id fork and an entry-id fork both work without legacy writes", async () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
@@ -185,34 +181,30 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     expect(getChatTurns(db, forkByTurn)).toHaveLength(2);
     const forkWhole = await forkChatSession(db, sid, {}, store);
     expect(getChatTurns(db, forkWhole)).toHaveLength(6);
-
-    const report = compareLegacyToLog(db);
-    expect(report.mismatches).toEqual([]);
-    expect(report.sessions).toBe(3);
+    expect(legacyRowCount(db)).toBe(0);
 
     // The fork continues independently without disturbing the source.
     exchange(store, db, forkByTurn, 9);
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
+    expect(getChatTurns(db, forkByTurn)).toHaveLength(4);
     expect(getChatTurns(db, sid)).toHaveLength(6);
   });
 
-  it("flow 4 approval pause/resume: the suspended goal rides the snapshot and the resumed turn lands at parity", () => {
+  it("flow 4 approval pause/resume: the suspended goal rides the snapshot and clears on resume", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const sid = newSession(db);
     exchange(store, db, sid, 1);
-    // Paused turn: nothing is persisted to the legacy table, only the sticky goal.
     recordPausedGateGoal(store, sid, "ship the release", { runId: "run_paused", pendingApproval: { gateId: "gate_1", toolName: "shell-execute" } });
     expect(store.getSnapshot(sid).suspendedGoal?.reason).toBe("pending_decision_gate");
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
 
     // Resume: the reply lands and the gate clears.
     exchange(store, db, sid, 2);
     expect(store.getSnapshot(sid).suspendedGoal).toBeUndefined();
-    expect(compareLegacyToLog(db)).toEqual({ sessions: 1, mismatches: [] });
+    expect(getChatTurns(db, sid)).toHaveLength(4);
+    expect(legacyRowCount(db)).toBe(0);
   });
 
-  it("flow 5 continued child worker turns: legacy-only writers (no durable record) mirror with continuedFrom + runId", () => {
+  it("flow 5 continued child worker turns: direct appendChatTurn writers carry continuedFrom + runId", () => {
     const { db } = freshDb();
     const store = new CortexDurableChatStore(db);
     const worker = newSession(db, "worker");
@@ -234,7 +226,7 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     appendChatTurn(db, { sessionId: worker, role: "user", content: "again", tokensUsed: 0 });
     appendChatTurn(db, { sessionId: worker, role: "assistant", content: "", tokensUsed: 0, trace: { reasoningSteps: [], toolCalls: [], outcome: { success: false, ending: "failed", error: "boom" } } });
 
-    expect(compareLegacyToLog(db)).toEqual({ sessions: 1, mismatches: [] });
+    expect(legacyRowCount(db)).toBe(0);
     const assistant = logOf(store, worker).filter((e): e is TurnSessionEntry => e.kind === "turn" && e.role === "assistant");
     expect(assistant[0]!.traceMeta).toMatchObject({ continuedFrom: "run_child_1" });
     expect(assistant[0]!.runId).toBe("run_child_2");
@@ -248,22 +240,17 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     const sid = newSession(db);
     exchange(store, db, sid, 1);
     exchange(store, db, sid, 2);
-    // Compact (the lifecycle's order): legacy collapse, then the durable boundary.
     compactChatTurns(db, sid, 0, "## Goal\nold summary");
-    store.compact(sid, { summary: "## Goal\nold summary", keepLastTurns: 0 });
     expect(getChatTurns(db, sid).map((r) => r.content)).toEqual([COMPACTED_USER_MARKER, "## Goal\nold summary"]);
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
     const summaryTurn = getChatTurns(db, sid)[1]!;
 
     const boundariesBefore = logOf(store, sid).filter((e) => e.kind === "compact_boundary").length;
     expect(editCompactionSummary(db, sid, summaryTurn.id, "## Goal\nedited by the user")).toBe(true);
-    store.resyncFromTurns(sid);
     const boundaries = logOf(store, sid).filter((e) => e.kind === "compact_boundary");
     expect(boundaries).toHaveLength(boundariesBefore + 1);
     const latest = boundaries[boundaries.length - 1]!;
     expect(latest).toMatchObject({ summary: "## Goal\nedited by the user" });
     expect(store.projectForTurn(sid, { input: "next" }).projection.activeBoundaryEntryId).toBe(latest.entryId);
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
 
     const marker = store.markRead(sid);
     expect(marker.kind).toBe("read_marker");
@@ -282,17 +269,15 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
     exchange(store, db, a, 2, { costKnown: false });
     const rewindTo = getChatTurns(db, a)[2]!;
     rewindChatTurns(db, a, rewindTo.id);
-    store.resyncFromTurns(a);
     exchange(store, db, a, 5);
     recordPausedGateGoal(store, a, "goal", { runId: "r", pendingApproval: { gateId: "g" } });
     store.markRead(a);
     const fork = newSession(db, "fork");
     copyChatTurns(db, a, fork);
-    store.fork(a, fork);
     const worker = newSession(db, "worker");
     exchange(store, db, worker, 7, { durable: false });
 
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
+    expect(legacyRowCount(db)).toBe(0);
     const live = headRows(db);
     expect(live.length).toBeGreaterThanOrEqual(3);
     expect(rebuildSessionHeads(asDatabaseLike(db))).toBe(live.length);
@@ -300,26 +285,25 @@ describe("One Log Step 2a: dual-write parity (5 flows)", () => {
   });
 });
 
-describe("One Log Step 2a: one-log-backfill", () => {
+describe("One Log Step 2a/4: legacy one-log-backfill", () => {
   function seedLegacyOnly(db: Db): string[] {
-    // No durable store on this db yet: rows exist only in the legacy table (a pre-Step-2a database).
+    // Direct SQL into read-only cortex_chat_turns simulating a pre-Step-4 database.
     const sessions = [newSession(db, "old-1"), newSession(db, "old-2")];
+    const insert = db.prepare(
+      `INSERT INTO cortex_chat_turns (session_id, role, content, tokens_used, tokens_in, tokens_out, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+    );
     for (const sid of sessions) {
       for (let n = 1; n <= 3; n++) {
-        appendChatTurn(db, { sessionId: sid, role: "user", content: `q${n}`, tokensUsed: 0 });
-        appendChatTurn(db, {
-          sessionId: sid, role: "assistant", content: `a${n}`, tokensUsed: 50 + n, inputTokens: 40 + n, outputTokens: 10,
-          provider: "test", model: "m", costUsd: 0.01 * n, costKnown: n !== 2, runId: `run_${n}`, context: CONTEXT,
-        });
+        insert.run(sid, "user", `q${n}`, 0, null, null, null, null, 0, 1, null, null, n * 10);
+        insert.run(sid, "assistant", `a${n}`, 50 + n, 40 + n, 10, "test", "m", 0.01 * n, n !== 2 ? 1 : 0, `run_${n}`, JSON.stringify(CONTEXT), n * 10 + 1);
       }
     }
     return sessions;
   }
 
-  it("backs up the db once, mirrors every legacy row, and reruns as a no-op under 1ms with no second backup", () => {
+  it("backs up the db once, imports every legacy row, and reruns as a no-op under 1ms with no second backup", () => {
     const { db, path } = freshDb();
-    seedLegacyOnly(db);
-    expect(compareLegacyToLog(db).mismatches.length).toBeGreaterThan(0);
+    const sessions = seedLegacyOnly(db);
 
     const first = backfillOneLog(db, { dbPath: path });
     expect(first.status).toBe("backfilled");
@@ -328,7 +312,12 @@ describe("One Log Step 2a: one-log-backfill", () => {
     expect(backups()).toHaveLength(1);
     expect(backups()[0]).toMatch(new RegExp(`^test\\.db\\.bak-\\d`));
     expect(existsSync(join(dirname(path), backups()[0]!))).toBe(true);
-    expect(compareLegacyToLog(db)).toEqual({ sessions: 2, mismatches: [] });
+    for (const sid of sessions) {
+      const turns = getChatTurns(db, sid);
+      expect(turns).toHaveLength(6);
+      expect(turns[1]!.provider).toBe("test");
+      expect(turns[3]!.costKnown).toBe(false);
+    }
 
     const rows = rawEntryCount(db);
     let best = Number.POSITIVE_INFINITY;
@@ -352,7 +341,6 @@ describe("One Log Step 2a: one-log-backfill", () => {
     const again = backfillOneLog(db, { dbPath: path });
     expect(again.status).toBe("backfilled");
     expect(rawEntryCount(db)).toBe(rows);
-    expect(compareLegacyToLog(db).mismatches).toEqual([]);
   });
 
   it("is skipped (no backup) when the legacy table is empty, and the marker makes reruns no-ops", () => {
@@ -373,17 +361,19 @@ describe("One Log Step 2a: one-log-backfill", () => {
     });
     bare.flushStaged(sid);
     appendChatTurnLegacyOnly(db, sid);
-    expect(compareLegacyToLog(db).mismatches.length).toBeGreaterThan(0);
 
     const before = rawEntryCount(db, sid);
     expect(backfillOneLog(db, { dbPath: path }).status).toBe("backfilled");
-    expect(compareLegacyToLog(db)).toEqual({ sessions: 1, mismatches: [] });
     expect(rawEntryCount(db, sid)).toBeGreaterThan(before);
     expect(bare.getEntries(sid).filter((e) => e.kind === "tool_call")).toHaveLength(1);
+    const turns = getChatTurns(db, sid);
+    expect(turns).toHaveLength(2);
+    expect(turns[1]!.provider).toBe("test");
+    expect(turns[1]!.costUsd).toBeCloseTo(0.2, 6);
   });
 });
 
-/** Inserts the legacy rows straight into SQL, bypassing the mirror (a database written by an older build). */
+/** Inserts the legacy rows straight into SQL, bypassing One Log (a database written by an older build). */
 function appendChatTurnLegacyOnly(db: Db, sessionId: string): void {
   const insert = db.prepare(
     `INSERT INTO cortex_chat_turns (session_id, role, content, tokens_used, tokens_in, tokens_out, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
@@ -392,9 +382,9 @@ function appendChatTurnLegacyOnly(db: Db, sessionId: string): void {
   insert.run(sessionId, "assistant", "a1", 30, 20, 10, "test", "m", 0.2, 1, "run_1", JSON.stringify(CONTEXT), 2);
 }
 
-describe("One Log Step 2a: append-only discipline", () => {
-  it("the dual-write sources never UPDATE or DELETE session_entries", () => {
-    for (const rel of ["../server/db/one-log-backfill.ts", "../server/db/one-log-parity.ts", "../server/services/chat-durable-session.ts"]) {
+describe("One Log Step 2a/4: append-only discipline", () => {
+  it("the One Log sources never UPDATE or DELETE session_entries", () => {
+    for (const rel of ["../server/db/one-log-backfill.ts", "../server/db/one-log-reads.ts", "../server/services/chat-durable-session.ts"]) {
       const src = readFileSync(join(import.meta.dir, rel), "utf8");
       expect(src).not.toMatch(/UPDATE\s+session_entries/i);
       expect(src).not.toMatch(/DELETE\s+FROM\s+session_entries/i);

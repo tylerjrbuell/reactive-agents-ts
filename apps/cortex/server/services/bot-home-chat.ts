@@ -20,6 +20,7 @@ import {
   type ChatSessionRow,
 } from "../db/chat-queries.js";
 import { getGatewayAgent, updateGatewayAgent, type GatewayAgentRow } from "../db/queries.js";
+import { oneLogMirrorFor } from "../db/one-log-backfill.js";
 import {
   asOptionalString,
   isRecord,
@@ -405,6 +406,7 @@ export function projectBotAutonomousRuns(
   const row = getGatewayAgent(db, botId);
   const homeSessionId = row?.home_session_id ?? "";
 
+  oneLogMirrorFor(db);
   const rows = db
     .prepare(
       `SELECT
@@ -435,8 +437,9 @@ export function projectBotAutonomousRuns(
            ? = ''
            OR (
              r.run_id NOT IN (
-               SELECT run_id FROM cortex_chat_turns
-               WHERE session_id = ? AND run_id IS NOT NULL
+               SELECT DISTINCT json_extract(payload_json, '$.runId')
+               FROM session_entries
+               WHERE session_id = ? AND json_extract(payload_json, '$.runId') IS NOT NULL
              )
              AND r.run_id NOT IN (
                SELECT DISTINCT run_id FROM cortex_events

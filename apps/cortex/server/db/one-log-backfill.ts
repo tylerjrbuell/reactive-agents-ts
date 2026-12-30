@@ -1,17 +1,20 @@
 /**
- * One Log (G8) Step 2a: dual-write mirror + one-time backfill.
+ * One Log (G8) Step 4: append-only `session_entries` + `session_heads` mutation engine and
+ * one-time legacy backfill from read-only `cortex_chat_turns`.
  *
- * `cortex_chat_turns` stays the read source until Step 2b. Until then every legacy chat-history
- * mutation is mirrored into the append-only `session_entries` log (and, through the log's own
- * write path, the derived `session_heads`):
+ * Every chat-history mutation appends to `session_entries` (and, through the log's own write
+ * path, updates the derived `session_heads`):
  *
- *  - an inserted row        -> one `turn` entry carrying provider / model / cost / context / traceMeta;
- *  - a rewind               -> a `branch_head` marker pointing at the surviving entry (nothing deleted);
- *  - a summary edit         -> a replacement `compact_boundary` (+ the kept tail re-appended);
- *  - a read                 -> a `read_marker`.
+ *  - a turn          -> one `turn` entry carrying provider / model / cost / context / toolsUsed / traceMeta;
+ *  - a rewind        -> a `branch_head` marker pointing at the surviving entry (nothing deleted);
+ *  - a compaction    -> a `compact_boundary` carrying spend / context / compaction metadata (+ kept tail);
+ *  - a summary edit  -> a replacement `compact_boundary` (+ kept tail re-appended);
+ *  - a clear/reset   -> a `branch_head` marker pointing at `null` (nothing deleted);
+ *  - a read          -> a `read_marker`.
  *
- * Nothing here updates or deletes a log row: corrections are new entries. `backfillOneLog` brings a
- * database written by an older build to the same state, once, behind a completion marker.
+ * Nothing here updates or deletes a `session_entries` row: corrections are new entries.
+ * `backfillOneLog` brings a database written by an older build (with rows in read-only
+ * `cortex_chat_turns`) into `session_entries`, once, behind a completion marker.
  */
 import { Effect } from "effect";
 import {
@@ -20,23 +23,23 @@ import {
   generateSessionEntryId,
   type BranchHeadSessionEntry,
   type CompactBoundarySessionEntry,
+  type CompactPinnedState,
   type ReadMarkerSessionEntry,
   type SessionEntry,
   type SessionEntryMeta,
   type TurnSessionEntry,
 } from "@reactive-agents/core";
+import { buildCompactBoundaryEntry } from "@reactive-agents/reasoning";
 import { cloneForkedChain, initSessionEntrySchema, makeSessionEntryStore, type SessionEntryStore } from "@reactive-agents/runtime";
 import { cortexLog } from "../cortex-log.js";
 import { asDatabaseLike } from "../services/chat-durable-session.js";
-import { historyContentOf } from "../services/chat-turn-trace.js";
+import { historyContentOf, type StoredCompaction, type StoredTurnTrace } from "../services/chat-turn-trace.js";
 import {
   COMPACTED_USER_MARKER,
   getLegacyChatTurns,
-  setChatLogMirror,
-  type ChatLogMirror,
   type ChatTurnRow,
+  type StoredContext,
 } from "./chat-queries.js";
-import { registerOneLogReader } from "./one-log-reads.js";
 import type { CortexDb } from "./toolset-queries.js";
 
 /** What {@link OneLogMirror.reconcile} did to bring a session's log in line with its legacy rows. */
@@ -80,12 +83,15 @@ export const logContentOf = (row: ChatTurnRow): string =>
 
 const finiteInt = (n: number | undefined): number | undefined => (typeof n === "number" && Number.isFinite(n) ? Math.trunc(n) : undefined);
 
-/** Flat string/number/boolean facts of the legacy trace and row that the log keeps beside the turn. */
+/** Flat string/number/boolean facts of the trace and row that the log keeps beside the turn. */
 export function traceMetaOf(row: ChatTurnRow): SessionEntryMeta {
-  const meta: Record<string, string | number | boolean> = { legacyTurnId: row.id, tokensUsed: row.tokensUsed };
+  const meta: Record<string, string | number | boolean> = { tokensUsed: row.tokensUsed };
+  if (row.id > 0) meta.legacyTurnId = row.id;
   if (row.incomplete === true) meta.incomplete = true;
-  if (row.toolsUsed !== undefined && row.toolsUsed.length > 0) meta.toolsUsed = row.toolsUsed.join(",");
+  const logContent = logContentOf(row);
+  if (row.content !== logContent) meta.rawContent = row.content;
   const t = row.trace;
+  if (t !== undefined) meta.traceJson = JSON.stringify(t);
   if (t?.strategy) meta.strategy = t.strategy;
   if (typeof t?.durationMs === "number") meta.durationMs = t.durationMs;
   if (typeof t?.iterations === "number") meta.iterations = t.iterations;
@@ -114,7 +120,7 @@ function contextMetaOf(row: ChatTurnRow): SessionEntryMeta | undefined {
   return meta;
 }
 
-/** The lossless `turn` entry for one legacy row. */
+/** The lossless `turn` entry for one chat turn row. */
 export function turnEntryOfRow(row: ChatTurnRow, parentEntryId: string | null, entryId: string = generateSessionEntryId()): TurnSessionEntry {
   const failed = row.trace?.outcome?.success === false;
   const inputTokens = finiteInt(row.tokensIn);
@@ -133,6 +139,7 @@ export function turnEntryOfRow(row: ChatTurnRow, parentEntryId: string | null, e
     ...(row.model ? { model: row.model } : {}),
     ...(assistant || row.costUsd !== 0 || !row.costKnown ? { costUsd: row.costUsd, costKnown: row.costKnown } : {}),
     ...(context !== undefined ? { context } : {}),
+    ...(row.toolsUsed !== undefined && row.toolsUsed.length > 0 ? { toolsUsed: [...row.toolsUsed] } : {}),
     traceMeta: traceMetaOf(row),
   };
 }
@@ -147,15 +154,14 @@ interface StagedTurn {
 }
 
 /**
- * The dual-write mirror for one Cortex database. `CortexDurableChatStore.recordCompletedTurn`
- * stages its structured entries (user turn, tool calls/results, assistant turn); the legacy
- * `appendChatTurn` that follows hands over the row's provider / model / cost / context, and the
- * mirror then appends each staged entry once with that metadata merged in. Rows that no durable
- * record preceded (workers, failed turns, goal segments) are appended directly.
+ * The append-only One Log writer for one Cortex database. `CortexDurableChatStore.recordCompletedTurn`
+ * stages its structured entries (user turn, tool calls/results, assistant turn); `appendChatTurn`
+ * hands over the row's provider / model / cost / context / trace / toolsUsed, and the writer appends
+ * each staged entry once with that metadata merged in. Rows that no durable record preceded (workers,
+ * failed turns, goal segments, direct `appendChatTurn` calls) are appended directly.
  */
-export class OneLogMirror implements ChatLogMirror {
+export class OneLogMirror {
   private readonly staged = new Map<string, StagedTurn>();
-  private readonly forkClones = new Map<string, readonly TurnSessionEntry[]>();
 
   constructor(
     readonly db: CortexDb,
@@ -172,13 +178,13 @@ export class OneLogMirror implements ChatLogMirror {
     this.append(marker);
   }
 
-  /** Hold a durable turn's entries until its legacy rows arrive (see class doc). */
+  /** Hold a durable turn's entries until `appendChatTurn` merges its display/spend metadata. */
   stage(sessionId: string, entries: readonly SessionEntry[], assistantIdx: number): void {
     this.flush(sessionId);
     this.staged.set(sessionId, { entries, assistantIdx, cursor: 0 });
   }
 
-  /** Append whatever is still staged for `sessionId` exactly as recorded (no legacy row claimed it). */
+  /** Append whatever is still staged for `sessionId` exactly as recorded. */
   flush(sessionId: string): void {
     const st = this.staged.get(sessionId);
     if (st === undefined) return;
@@ -186,12 +192,8 @@ export class OneLogMirror implements ChatLogMirror {
     for (let i = st.cursor; i < st.entries.length; i++) this.append(st.entries[i]!);
   }
 
-  /** Entries cloned into `targetSessionId` by a fork: legacy rows the caller re-inserts for them are already mirrored. */
-  noteFork(targetSessionId: string, cloned: readonly SessionEntry[]): void {
-    this.forkClones.set(targetSessionId, cloned.filter((e): e is TurnSessionEntry => e.kind === "turn"));
-  }
-
-  turnAppended(row: ChatTurnRow): void {
+  /** Append a chat turn row to `session_entries` (merging with any staged durable turn). */
+  appendTurn(row: ChatTurnRow): void {
     const sid = row.sessionId;
     const st = this.staged.get(sid);
     if (st !== undefined) {
@@ -207,22 +209,11 @@ export class OneLogMirror implements ChatLogMirror {
       }
       this.flush(sid);
     }
-    const legacyCount = (this.db.prepare(`SELECT COUNT(*) AS n FROM cortex_chat_turns WHERE session_id = ? AND id <= ?`).get(sid, row.id) as { n: number }).n;
-    const clones = this.forkClones.get(sid);
-    if (clones !== undefined) {
-      const clone = clones[legacyCount - 1];
-      if (clone !== undefined && clone.role === row.role && contentText(clone.content) === logContentOf(row)) return;
-      if (legacyCount > clones.length) this.forkClones.delete(sid);
-    }
     const chain = this.chain(sid);
-    if (logSlotsOf(chain).length !== legacyCount - 1) {
-      this.reconcile(sid);
-      return;
-    }
     this.append(turnEntryOfRow(row, this.headOf(chain)));
   }
 
-  /** Staged structured entry + the legacy row's lossless metadata (legacy is authoritative for tokens, cost, context). */
+  /** Staged structured entry + the row's lossless metadata (tokens, cost, context, toolsUsed, trace). */
   private merged(entry: SessionEntry, row: ChatTurnRow): SessionEntry {
     if (entry.kind !== "turn") return entry;
     const base = turnEntryOfRow(row, entry.parentEntryId, entry.entryId);
@@ -238,27 +229,221 @@ export class OneLogMirror implements ChatLogMirror {
     };
   }
 
-  turnsRewound(sessionId: string): void {
+  /** Rewind to the exchange containing `turnId` via an append-only `branch_head` marker. */
+  rewind(
+    sessionId: string,
+    rows: readonly ChatTurnRow[],
+    turnId: number,
+  ): { removed: number; userMessage: string; afterTs: number } | undefined {
     this.flush(sessionId);
-    this.reconcile(sessionId);
+    const idx = rows.findIndex((r) => r.id === turnId);
+    if (idx < 0) return undefined;
+    let start = idx;
+    while (start > 0 && rows[start]!.role !== "user") start--;
+    const userMessage = rows[start]!.role === "user" ? rows[start]!.content : "";
+    const afterTs = start > 0 ? Math.max(...rows.slice(0, start).map((r) => r.ts)) : 0;
+    const chain = this.chain(sessionId);
+    const slots = logSlotsOf(chain);
+    const cut = slots[start];
+    if (start === 0 || cut === undefined || cut.entry === undefined) {
+      this.branchHead(sessionId, null);
+    } else {
+      this.branchHead(sessionId, cut.chainIdx > 0 ? chain[cut.chainIdx - 1]!.entryId : null);
+    }
+    return { removed: rows.length - start, userMessage, afterTs };
   }
 
-  /** Replace the active compaction summary: a new `compact_boundary` with the kept tail re-appended after it. */
-  summaryEdited(sessionId: string, content: string): void {
+  /** Replace the active compaction summary: a new `compact_boundary` (preserving `meta`) with the kept tail re-appended. */
+  summaryEdited(sessionId: string, rows: readonly ChatTurnRow[], turnId: number, content: string): boolean {
     this.flush(sessionId);
+    const i = rows.findIndex((r) => r.id === turnId);
+    const isSummary = i > 0 && rows[i]!.role === "assistant" && rows[i - 1]!.role === "user" && rows[i - 1]!.content === COMPACTED_USER_MARKER;
+    if (!isSummary) return false;
     const chain = this.chain(sessionId);
-    let bi = -1;
-    chain.forEach((e, i) => { if (e.kind === "compact_boundary") bi = i; });
-    const old = chain[bi];
-    if (old?.kind !== "compact_boundary" || old.summary === content) return;
-    const next: CompactBoundarySessionEntry = { ...old, entryId: generateSessionEntryId(), parentEntryId: this.headOf(chain), summary: content, timestamp: Date.now() };
-    this.append(next);
-    let prev = next.entryId;
-    for (const entry of chain.slice(bi + 1)) {
+    const slots = logSlotsOf(chain);
+    const slot = slots[i];
+    if (slot === undefined) return false;
+    if (slot.entry === undefined) {
+      const old = chain[slot.chainIdx];
+      if (old?.kind !== "compact_boundary") return false;
+      if (old.summary === content) return true;
+      const stableMarkerId = typeof old.meta?.["stableMarkerId"] === "number" ? old.meta["stableMarkerId"] : rows[i - 1]!.id;
+      const stableSummaryId = typeof old.meta?.["stableSummaryId"] === "number" ? old.meta["stableSummaryId"] : rows[i]!.id;
+      const next: CompactBoundarySessionEntry = {
+        ...old,
+        entryId: generateSessionEntryId(),
+        parentEntryId: this.headOf(chain),
+        summary: content,
+        timestamp: Date.now(),
+        meta: { ...(old.meta ?? {}), stableMarkerId, stableSummaryId },
+      };
+      this.append(next);
+      let prev = next.entryId;
+      for (const entry of chain.slice(slot.chainIdx + 1)) {
+        const id = generateSessionEntryId();
+        this.append({ ...entry, entryId: id, parentEntryId: prev });
+        prev = id;
+      }
+      return true;
+    }
+    const old = slot.entry;
+    if (contentText(old.content) === content) return true;
+    const prevParent = slot.chainIdx > 0 ? chain[slot.chainIdx - 1]!.entryId : null;
+    this.branchHead(sessionId, prevParent);
+    const cleanedMeta = old.traceMeta !== undefined ? { ...old.traceMeta } : undefined;
+    if (cleanedMeta !== undefined) delete cleanedMeta["rawContent"];
+    const replacedId = generateSessionEntryId();
+    this.append({
+      ...old,
+      entryId: replacedId,
+      parentEntryId: prevParent,
+      content,
+      ...(cleanedMeta !== undefined ? { traceMeta: cleanedMeta } : {}),
+    });
+    let prev = replacedId;
+    for (const entry of chain.slice(slot.chainIdx + 1)) {
       const id = generateSessionEntryId();
       this.append({ ...entry, entryId: id, parentEntryId: prev });
       prev = id;
     }
+    return true;
+  }
+
+  /**
+   * Append a `compact_boundary` carrying the collapsed prefix's spend / context / compaction metadata
+   * and re-append any kept trailing entries with pre-compaction `context` readings cleared.
+   */
+  compactTurns(
+    sessionId: string,
+    opts: {
+      readonly keepLast: number;
+      readonly summary: string;
+      readonly old: readonly ChatTurnRow[];
+      readonly context?: StoredContext;
+      readonly compaction?: StoredCompaction;
+      readonly pinnedState?: CompactPinnedState;
+      readonly tokensBefore?: number;
+      readonly tokensAfter?: number;
+      readonly runId?: string;
+    },
+  ): number {
+    this.flush(sessionId);
+    if (opts.old.length === 0) return 0;
+    const tokensUsed = opts.old.reduce((sum, r) => sum + r.tokensUsed, 0);
+    const costUsd = opts.old.reduce((sum, r) => sum + r.costUsd, 0);
+    const costKnown = opts.old.every((r) => r.costKnown);
+    const now = Date.now();
+    const markerTs = opts.old[0]?.ts ?? now;
+    const summaryTs = opts.old[1]?.ts ?? now;
+    const meta: Record<string, string | number | boolean> = {
+      tokensUsed,
+      costUsd,
+      costKnown,
+      markerTs,
+      summaryTs,
+    };
+    if (opts.context !== undefined) meta.contextJson = JSON.stringify(opts.context);
+    if (opts.compaction !== undefined) meta.compactionJson = JSON.stringify(opts.compaction);
+
+    const chain = this.chain(sessionId);
+    let latestBoundaryIdx = -1;
+    for (let i = chain.length - 1; i >= 0; i--) {
+      if (chain[i]!.kind === "compact_boundary") { latestBoundaryIdx = i; break; }
+    }
+    const activeSpan = latestBoundaryIdx >= 0 ? chain.slice(latestBoundaryIdx + 1) : chain;
+    const keepLastExchanges = Math.max(0, Math.trunc(opts.keepLast));
+    let compactedSpan = activeSpan;
+    let keptTrailing: readonly SessionEntry[] = [];
+    if (keepLastExchanges > 0) {
+      const userIndices = activeSpan.reduce<number[]>((acc, e, i) => (e.kind === "turn" && e.role === "user" ? [...acc, i] : acc), []);
+      if (userIndices.length > keepLastExchanges) {
+        const splitIdx = userIndices[userIndices.length - keepLastExchanges]!;
+        compactedSpan = activeSpan.slice(0, splitIdx);
+        keptTrailing = activeSpan.slice(splitIdx);
+      }
+    }
+    const headEntry = chain[chain.length - 1];
+    const boundaryBase = buildCompactBoundaryEntry({
+      sessionId,
+      parentEntryId: headEntry?.entryId ?? null,
+      compactedUpToEntryId: compactedSpan[compactedSpan.length - 1]?.entryId ?? headEntry?.entryId ?? generateSessionEntryId(),
+      compactedCount: compactedSpan.length,
+      summary: opts.summary,
+      ...(opts.pinnedState !== undefined ? { pinnedState: opts.pinnedState } : {}),
+      ...(opts.runId !== undefined ? { runId: opts.runId } : {}),
+      ...(opts.tokensBefore !== undefined ? { tokensBefore: opts.tokensBefore } : {}),
+      ...(opts.tokensAfter !== undefined ? { tokensAfter: opts.tokensAfter } : {}),
+      timestamp: now,
+    });
+    const boundary: CompactBoundarySessionEntry = { ...boundaryBase, meta };
+    this.append(boundary);
+    let prevId: string = boundary.entryId;
+    for (const entry of keptTrailing) {
+      const nextId = generateSessionEntryId();
+      if (entry.kind === "turn" && entry.context !== undefined) {
+        const { context: _cleared, ...rest } = entry;
+        this.append({ ...rest, entryId: nextId, parentEntryId: prevId });
+      } else {
+        this.append({ ...entry, entryId: nextId, parentEntryId: prevId });
+      }
+      prevId = nextId;
+    }
+    return opts.old.length - 2;
+  }
+
+  /** Logical append-only reset of `sessionId` (`branch_head` -> `null` + clear sticky snapshot). */
+  resetSession(sessionId: string): number {
+    this.flush(sessionId);
+    const log = this.log(sessionId);
+    if (log.length === 0) {
+      this.db.prepare(`DELETE FROM session_snapshots WHERE session_id = ?`).run(sessionId);
+      return 0;
+    }
+    const activeCount = extractSessionEntryChain(log).length;
+    this.branchHead(sessionId, null);
+    this.db.prepare(`DELETE FROM session_snapshots WHERE session_id = ?`).run(sessionId);
+    return activeCount;
+  }
+
+  /** Append-only upgrade of the latest assistant turn (used by worker transcript seeding). */
+  upgradeLastAssistantTurn(
+    sessionId: string,
+    lastAssistant: ChatTurnRow,
+    patch: { readonly content: string; readonly tokensUsed: number; readonly toolsUsed?: readonly string[]; readonly trace?: StoredTurnTrace },
+  ): boolean {
+    this.flush(sessionId);
+    const chain = this.chain(sessionId);
+    let idx = -1;
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const e = chain[i]!;
+      if (e.kind === "turn" && e.role === "assistant") { idx = i; break; }
+    }
+    if (idx < 0) return false;
+    const orig = chain[idx]! as TurnSessionEntry;
+    const prevParent = idx > 0 ? chain[idx - 1]!.entryId : null;
+    this.branchHead(sessionId, prevParent);
+    const upgradedRow: ChatTurnRow = {
+      ...lastAssistant,
+      content: patch.content,
+      tokensUsed: patch.tokensUsed,
+      ...(patch.toolsUsed !== undefined && patch.toolsUsed.length > 0 ? { toolsUsed: [...patch.toolsUsed] } : {}),
+      ...(patch.trace !== undefined ? { trace: patch.trace } : {}),
+    };
+    const base = turnEntryOfRow(upgradedRow, prevParent);
+    const upgradedEntry: TurnSessionEntry = {
+      ...base,
+      ...(orig.groundedIds !== undefined ? { groundedIds: orig.groundedIds } : {}),
+      ...(orig.cacheReadTokens !== undefined ? { cacheReadTokens: orig.cacheReadTokens } : {}),
+      ...(orig.cacheCreationTokens !== undefined ? { cacheCreationTokens: orig.cacheCreationTokens } : {}),
+    };
+    this.append(upgradedEntry);
+    let prev = upgradedEntry.entryId;
+    for (const entry of chain.slice(idx + 1)) {
+      const id = generateSessionEntryId();
+      this.append({ ...entry, entryId: id, parentEntryId: prev });
+      prev = id;
+    }
+    return true;
   }
 
   /** Append a `read_marker` at the log's current end (everything so far has been read). */
@@ -274,10 +459,8 @@ export class OneLogMirror implements ChatLogMirror {
   }
 
   /**
-   * Bring the session's log in line with its legacy rows using only appends: new rows extend the
-   * chain, removed rows move the head back with a `branch_head`, content that cannot be aligned is
-   * re-appended from the legacy rows, and turns that lack lossless metadata are re-appended enriched
-   * (tool entries and sticky snapshots carried over).
+   * One-time legacy backfill helper: bring the session's log in line with its read-only
+   * `cortex_chat_turns` rows using only appends.
    */
   reconcile(sessionId: string): ReconcileOutcome {
     const legacy = getLegacyChatTurns(this.db, sessionId);
@@ -347,16 +530,11 @@ export class OneLogMirror implements ChatLogMirror {
       });
     });
   }
-
-  /** Assert the reconciled head after a resync (rewind / summary edit): a no-op `branch_head` at the current head. */
-  assertHead(sessionId: string): void {
-    this.branchHead(sessionId, this.headOf(this.chain(sessionId)));
-  }
 }
 
 const mirrors = new WeakMap<object, OneLogMirror>();
 
-/** The (single) mirror of `db`: creates the log tables, registers it with the legacy chat queries. */
+/** The (single) One Log writer for `db`: lazily creates `session_entries` / `session_heads` / `session_snapshots`. */
 export function oneLogMirrorFor(db: CortexDb): OneLogMirror {
   const known = mirrors.get(db);
   if (known !== undefined) return known;
@@ -364,8 +542,6 @@ export function oneLogMirrorFor(db: CortexDb): OneLogMirror {
   initSessionEntrySchema(dbLike);
   const mirror = new OneLogMirror(db, makeSessionEntryStore(dbLike));
   mirrors.set(db, mirror);
-  setChatLogMirror(db, mirror);
-  registerOneLogReader(db, mirror);
   return mirror;
 }
 

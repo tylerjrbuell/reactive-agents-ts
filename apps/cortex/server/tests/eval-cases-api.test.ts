@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { Elysia } from "elysia";
 import { Effect } from "effect";
 import { openDatabase } from "../db/schema.js";
-import { appendChatTurn, createChatSession } from "../db/chat-queries.js";
+import { appendChatTurn, createChatSession, getChatTurns } from "../db/chat-queries.js";
 import { createCortexRuntime } from "../runtime.js";
 import { CortexRunnerService } from "../services/runner-service.js";
 import { evalsRouter } from "../api/evals.js";
@@ -263,7 +263,7 @@ describe("saved eval cases through the API", () => {
     const sessionId = createChatSession(runtime.rawDb, { agentConfig: { provider: "test", model: "m1", tools: ["web-search"], apiKey: SECRET, rawConfig: { llm: { apiKey: SECRET } } } });
     appendChatTurn(runtime.rawDb, { sessionId, role: "user", content: "Find the weather", tokensUsed: 0 });
     appendChatTurn(runtime.rawDb, { sessionId, role: "assistant", content: "Sunny.", tokensUsed: 5, provider: "test", model: "m2" });
-    const turnId = (runtime.rawDb.prepare("SELECT id FROM cortex_chat_turns WHERE session_id = ? AND role = 'assistant'").get(sessionId) as { id: number }).id;
+    const turnId = getChatTurns(runtime.rawDb, sessionId).find((t) => t.role === "assistant")!.id;
     const { json } = await call(app, "POST", "/api/evals/sets", { name: "From chat" });
     const setId = json.id as string;
 
