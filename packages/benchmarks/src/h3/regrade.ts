@@ -70,10 +70,10 @@ export interface RegradeCellInput {
   readonly dryRun?: boolean
 }
 
-/** Map an agent's file-write path (absolute into a `.bench-run-*` dir, or relative) to a workspace-relative path. */
+/** Map an agent's file-write path (absolute into a `ra-bench-*` or legacy `.bench-run-*` dir, or relative) to a workspace-relative path. */
 function workspaceRelative(p: string): string {
-  const i = p.search(/\.bench-run-[^/]+\//)
-  return i >= 0 ? p.slice(i).replace(/^\.bench-run-[^/]+\//, "") : p.replace(/^\.\//, "")
+  const i = p.search(/(?:ra-bench-|\.bench-run-)[^/]+\//)
+  return i >= 0 ? p.slice(i).replace(/^(?:ra-bench-|\.bench-run-)[^/]+\//, "") : p.replace(/^\.\//, "")
 }
 
 /** Rebuild the agent's working directory from fixtures + the trace's successful file-writes. */

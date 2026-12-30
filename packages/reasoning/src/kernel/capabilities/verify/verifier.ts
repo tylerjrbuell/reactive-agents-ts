@@ -53,6 +53,8 @@ import { isCapabilityInquiry } from "../sense/give-up-answer.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
 import { isSafetyPolicyRefusal } from "./safety-refusal.js";
 import { detectHonestToolGapReport } from "./honest-gap-report.js";
+import type { RunContract } from "../../contract/run-contract.js";
+import { unfulfilledActionContractReason } from "../../loop/action-required-check.js";
 
 const FILE_MUTATING_TOOL_RE = /(?:^|\/)(?:file-(?:edit|write)|(?:edit|write|patch)-file|apply-patch)$/;
 const ANY_MUTATING_TOOL_RE = /(?:^|\/)(?:file-(?:edit|write)|(?:edit|write|patch)-file|apply-patch|shell-execute|code-execute|terminal|bash)$/;
@@ -147,6 +149,8 @@ export interface VerificationContext {
   readonly posture?: RunPosture;
   /** Delivery scope ("step" = plan-execute sub-kernel; parent owns file writes). */
   readonly deliveryScope?: "step";
+  /** Compiled RunContract for action-required terminal verification. */
+  readonly runContract?: RunContract;
 }
 
 /**
@@ -388,13 +392,14 @@ export const defaultVerifier: Verifier = {
     // The tool handler's own success signal. Almost every other check is
     // moot if the action itself errored.
     // Severity: failure is `reject` — the action errored; output is invalid.
+    const actionContractReason =
+      ctx.terminal === true && ctx.actionSuccess ? unfulfilledActionContractReason(ctx) : undefined;
+    const actionSuccessPassed = ctx.actionSuccess && actionContractReason === undefined;
     checks.push({
       name: "action-success",
-      passed: ctx.actionSuccess,
-      severity: ctx.actionSuccess ? "pass" : "reject",
-      reason: ctx.actionSuccess
-        ? undefined
-        : `${ctx.action} returned success=false`,
+      passed: actionSuccessPassed,
+      severity: actionSuccessPassed ? "pass" : "reject",
+      reason: !ctx.actionSuccess ? `${ctx.action} returned success=false` : actionContractReason,
     });
 
     // ── Check 2: non-empty-content ───────────────────────────────────────────
@@ -413,7 +418,7 @@ export const defaultVerifier: Verifier = {
     // ── Terminal-only checks ─────────────────────────────────────────────────
     // Skip these for non-terminal actions. They're expensive and only
     // meaningful when evaluating a candidate final answer.
-    if (ctx.terminal && ctx.actionSuccess && hasContent) {
+    if (ctx.terminal && actionSuccessPassed && hasContent) {
       // Check 3a: output-is-model-authored
       // Reject outputs assembled by the harness fallback path
       // (terminatedBy="harness_deliverable"). The harness assembles raw

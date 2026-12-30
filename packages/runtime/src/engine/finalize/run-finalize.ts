@@ -27,6 +27,7 @@ import { foldRuntimeAuthority } from "./status-authority.js";
 import type { KernelVerdict } from "@reactive-agents/reasoning";
 import { kernelIterationArg, kernelVerdictArg } from "./result-verification.js";
 import { finalizeRunCost, resultCost } from "./run-cost.js";
+import { attachDeclaredCheckContext } from "./derive-checks.js";
 
 export interface RunFinalizeDeps {
   readonly ctx: ExecutionContext;
@@ -170,6 +171,14 @@ export const finalizeRun = (
       : undefined;
   if (reconciledOutcome !== undefined && !isPausedResult(result)) {
     attachReconciledOutcome(result, reconciledOutcome);
+  }
+  if (!isPausedResult(result)) {
+    attachDeclaredCheckContext(result, {
+      ...(config.requiredTools?.tools && config.requiredTools.tools.length > 0
+        ? { requiredTools: config.requiredTools.tools }
+        : {}),
+      ...(config.taskContract !== undefined ? { taskContract: config.taskContract } : {}),
+    });
   }
 
   return Effect.gen(function* () {

@@ -13,6 +13,7 @@ import { scoreTask } from "./judge.js"
 import { matchesExpected, writeFixtures } from "./run-internal.js"
 import { benchRunDirPrefix } from "./bench-dirs.js"
 import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { withFileRoot } from "@reactive-agents/tools"
 
@@ -54,7 +55,7 @@ export interface QuickSandbox {
 
 /** Create the sandbox, materializing the task's fixtures, as session mode does. */
 export const openQuickSandbox = (task: BenchmarkTask): QuickSandbox => {
-  const dir = mkdtempSync(join(process.cwd(), benchRunDirPrefix()))
+  const dir = mkdtempSync(join(tmpdir(), benchRunDirPrefix()))
   writeFixtures(task, dir)
   return {
     run: (fn) => withFileRoot(dir, fn),

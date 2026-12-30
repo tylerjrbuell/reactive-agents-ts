@@ -15,6 +15,12 @@ import { ExecutionError } from '../../errors.js'
 import { goalAchievedFromOutcome, readReconciledOutcome } from './terminal-outcome-read.js'
 import { modelEscalationFactOf } from './model-escalation-fact.js'
 import { trustGrantReceiptSummaryOf } from './trust-grant-receipt.js'
+import {
+    deriveRunCheckResult,
+    readDeclaredCheckContext,
+    type DiskFileVerifier,
+    type VerifyCommandEvidence,
+} from './derive-checks.js'
 
 /**
  * Terminal outcome of a completed run — the single computed answer to "what
@@ -77,6 +83,12 @@ export interface DeriveTaskOutcomeCtx {
      * guard — since a receipt belongs to a TERMINAL result only.
      */
     readonly isPausedRun?: boolean
+    /** Optional verifyCommand outcome for deterministic Check evaluation. */
+    readonly verifyCommand?: VerifyCommandEvidence
+    /** Working directory for resolving relative file-write paths on disk. */
+    readonly cwd?: string
+    /** Injectable disk verifier for deterministic unit tests (defaults to `node:fs`). */
+    readonly verifyFile?: DiskFileVerifier
 }
 
 /**
@@ -133,6 +145,23 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
     const runLedger = (rawMetadata as { readonly runLedger?: ReadonlyArray<RunLedgerEntryShape> }).runLedger
     const modelEscalation = modelEscalationFactOf(runLedger)
     const trustGrants = trustGrantReceiptSummaryOf(runLedger)
+    const attachedCheckCtx = readDeclaredCheckContext(taskResult)
+    const effectiveRequiredTools = ctx.requiredTools ?? attachedCheckCtx?.requiredTools
+    const effectiveTaskContract = ctx.taskContract ?? attachedCheckCtx?.taskContract
+    const checkResult = deriveRunCheckResult({
+        toolCalls,
+        ...(deliverables !== undefined ? { deliverables } : {}),
+        ...(runLedger !== undefined ? { runLedger } : {}),
+        ...(effectiveRequiredTools !== undefined ? { requiredTools: effectiveRequiredTools } : {}),
+        ...(effectiveTaskContract !== undefined ? { taskContract: effectiveTaskContract } : {}),
+        ...(ctx.posture !== undefined ? { posture: ctx.posture } : {}),
+        ...(ctx.verifyCommand !== undefined ? { verifyCommand: ctx.verifyCommand } : {}),
+        ...(rawMetadata.extensions !== undefined ? { extensions: rawMetadata.extensions } : {}),
+        ...(ctx.isPausedRun !== undefined ? { isPausedRun: ctx.isPausedRun } : {}),
+        replayed: rawMetadata.cacheHit === true,
+        ...(ctx.cwd !== undefined ? { cwd: ctx.cwd } : {}),
+        ...(ctx.verifyFile !== undefined ? { verifyFile: ctx.verifyFile } : {}),
+    })
 
     const receipt = computeTrustReceipt({
         toolCalls,
@@ -142,6 +171,7 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
         // Result-boundary verification — the verifier reaches EVERY path, so
         // this field has a writer outside the react kernel.
         ...(rawMetadata.verifierVerdict !== undefined ? { verifierVerdict: rawMetadata.verifierVerdict } : {}),
+        ...(checkResult !== undefined ? { checkResult, checkVerdict: checkResult.verdict } : {}),
         // A semantic-cache hit short-circuits the loop: no LLM call, no
         // tools, no steps. The receipt says so rather than letting a replay
         // read like an ordinary run.

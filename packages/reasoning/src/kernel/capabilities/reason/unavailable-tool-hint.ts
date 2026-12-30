@@ -17,6 +17,7 @@
  */
 import { BUILTIN_TOOL_NAMES, detectToolCallShape } from "@reactive-agents/tools";
 import type { ToolSchema } from "../attend/tool-formatting.js";
+import { detectMangledSlashToolCalls, type MangledToolMatch } from "./mangled-tool-call.js";
 
 /** Callable names listed in the hint before the rest are counted. */
 const MAX_LISTED_TOOLS = 12;
@@ -100,6 +101,24 @@ export interface LastCallNotRunInputs {
   readonly raw: string;
 }
 
+/** Concise reactive repair hint naming the exact active slash tool(s). */
+export function mangledToolRepairHint(matches: readonly MangledToolMatch[]): string | undefined {
+  if (matches.length === 0) return undefined;
+  if (matches.length === 1) {
+    const { mangled, resolved } = matches[0]!;
+    return (
+      `Tool call not executed: \`${mangled}\` was written in text instead of a tool call. ` +
+      `Invoke the exact tool \`${resolved}\` as a native tool call now.`
+    );
+  }
+  const pairs = matches.map((m) => `\`${m.mangled}\` -> \`${m.resolved}\``).join(", ");
+  const exactNames = [...new Set(matches.map((m) => `\`${m.resolved}\``))].join(", ");
+  return (
+    `Tool call not executed: ${pairs} were written in text instead of tool calls. ` +
+    `Invoke the exact tool name(s) (${exactNames}) as native tool calls now.`
+  );
+}
+
 /**
  * The hint for the next request when a shaped turn's call did not run. An
  * off-surface name gets {@link unavailableToolHint}. Otherwise the resolver's
@@ -111,6 +130,8 @@ export interface LastCallNotRunInputs {
  */
 export function lastCallNotRunHint(p: LastCallNotRunInputs): string | undefined {
   if (!p.shaped) return undefined;
+  const mangled = detectMangledSlashToolCalls(p.raw, p.callable);
+  if (mangled.length > 0) return mangledToolRepairHint(mangled);
   if (p.unavailable.length > 0) return unavailableToolHint(p.unavailable, p.callable);
   const raw = p.raw.trim();
   if (raw.length === 0) return p.resolved.trim() || undefined;
