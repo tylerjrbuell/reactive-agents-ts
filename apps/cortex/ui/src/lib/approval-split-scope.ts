@@ -71,3 +71,69 @@ export function formatGrantOptionDetail(
   }
   return `${opt.detail} ${scopePhrase} ${ttlPhrase}`;
 }
+
+const OUTSIDE_WORKSPACE_REASON_RE =
+  /\b(?:escapes?\s+workspace(?:\s+root)?|outside\s+(?:the\s+)?(?:workspace|working\s+root|sandbox))\b/i;
+
+const MUTATING_FS_TOOLS = new Set([
+  "file-write",
+  "file-edit",
+  "file-delete",
+  "file-move",
+  "file-mkdir",
+  "write_file",
+  "edit_file",
+]);
+
+function normalizePosixPath(raw: string): string {
+  const cleaned = raw.trim().replace(/\\/g, "/");
+  if (cleaned === "/") return "/";
+  return cleaned.replace(/\/+$/, "");
+}
+
+function extractApprovalPathCandidates(args: unknown): readonly string[] {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return [];
+  const rec = args as Record<string, unknown>;
+  const out: string[] = [];
+  for (const key of ["path", "filePath", "file", "destination", "dest", "target"]) {
+    const val = rec[key];
+    if (typeof val === "string" && val.trim().length > 0) out.push(val.trim());
+  }
+  return out;
+}
+
+/**
+ * True when an approval request represents a write outside the workspace root
+ * (which omits the `This session` / grant split menu and can only be approved once).
+ */
+export function isOutsideWorkspaceWriteApproval(
+  approval: {
+    readonly toolName: string;
+    readonly args?: unknown;
+    readonly effect?: string;
+    readonly pauseReasonKind?: string;
+    readonly reason?: string;
+  },
+  workspaceRoot: string | undefined,
+): boolean {
+  if (typeof approval.reason === "string" && OUTSIDE_WORKSPACE_REASON_RE.test(approval.reason)) {
+    return true;
+  }
+  const isFsWrite =
+    MUTATING_FS_TOOLS.has(approval.toolName) ||
+    (approval.toolName.startsWith("file-") &&
+      (approval.effect === "write" || approval.pauseReasonKind === "write"));
+  if (!isFsWrite) return false;
+  const root = workspaceRoot ? normalizePosixPath(workspaceRoot) : "";
+  if (!root) return false;
+  for (const candidate of extractApprovalPathCandidates(approval.args)) {
+    const normalized = normalizePosixPath(candidate);
+    if (normalized.startsWith("..") || normalized.includes("/../") || normalized.endsWith("/..")) {
+      return true;
+    }
+    if (normalized.startsWith("/") && normalized !== root && !normalized.startsWith(`${root}/`)) {
+      return true;
+    }
+  }
+  return false;
+}

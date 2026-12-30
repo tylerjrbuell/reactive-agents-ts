@@ -1,6 +1,6 @@
 import { isUserStopResult } from "@reactive-agents/ui-core";
 import { runErrorLine } from "./run-error.js";
-import { isPolicyRefused } from "./turn-receipt-pill.js";
+import { isPolicyRefused, type PillToolCallLike } from "./turn-receipt-pill.js";
 
 /** The toast a run's end deserves (`info`: a run the user stopped, neither a success nor an error). */
 export type RunEndToast = {
@@ -14,15 +14,18 @@ export type RunEndToast = {
 };
 
 const POLICY_REFUSAL_TEXT =
-  /\b(refused by policy|policy[- ]refused|denied by policy|blocked by policy|posture refusal|read-only posture|outside working root)\b/i;
+  /\b(refused by policy|policy[- ]refused|denied by policy|blocked by policy|posture refusal|read-only (?:tool )?posture|read-only mode|outside working root)\b/i;
 
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** True when a run ended in an expected policy/posture refusal rather than a crash. */
 function isExpectedPolicyRefusal(payload: Readonly<Record<string, unknown>>): boolean {
-  if (isPolicyRefused(payload).refused) return true;
-  if (isRecord(payload.receipt) && isPolicyRefused(payload.receipt).refused) return true;
+  const toolCalls = Array.isArray(payload.toolCalls)
+    ? (payload.toolCalls.filter(isRecord) as readonly PillToolCallLike[])
+    : undefined;
+  if (isPolicyRefused(payload, toolCalls).refused) return true;
+  if (isRecord(payload.receipt) && isPolicyRefused(payload.receipt, toolCalls).refused) return true;
   if (isRecord(payload.outcome) && Array.isArray(payload.outcome.outstanding)) {
     if (
       payload.outcome.outstanding.some(

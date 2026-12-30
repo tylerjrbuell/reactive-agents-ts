@@ -190,6 +190,79 @@ describe("CortexApprovalCard (Wave B)", () => {
       expect(safeFloorOut).not.toContain('data-testid="approval-split-toggle"');
     }
   });
+
+  test("renders compact outside-workspace approve-once-only note only when outside-workspace write omits split menu", () => {
+    const outsideWithReason = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r-out-1",
+        gateId: "g-out-1",
+        toolName: "file-write",
+        args: { path: "/tmp/outside-notes.txt", content: "hi" },
+        effect: "destructive",
+        pauseReasonKind: "destructive",
+        reason: 'Path "/tmp/outside-notes.txt" escapes workspace root "/repo/app" (Safe Floor).',
+        suggestedGrants: [],
+      },
+      scopeContext: { sessionId: "s1", workspaceRoot: "/repo/app" },
+      onApprove: noop,
+      onDeny: noop,
+      onStopTurn: noop,
+    });
+    expect(outsideWithReason).not.toContain('data-testid="approval-split-toggle"');
+    expect(outsideWithReason).toContain('data-testid="approval-outside-workspace-note"');
+    expect(outsideWithReason).toContain("Outside workspace — approve once only");
+
+    const outsideByPath = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r-out-2",
+        gateId: "g-out-2",
+        toolName: "file-write",
+        args: { path: "/etc/hosts", content: "x" },
+        effect: "write",
+        pauseReasonKind: "write",
+        suggestedGrants: [],
+      },
+      scopeContext: { sessionId: "s1", workspaceRoot: "/repo/app" },
+      onApprove: noop,
+      onDeny: noop,
+    });
+    expect(outsideByPath).not.toContain('data-testid="approval-split-toggle"');
+    expect(outsideByPath).toContain('data-testid="approval-outside-workspace-note"');
+
+    // Negative 1: normal in-workspace write has split menu -> no outside-workspace note
+    const insideWrite = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r-in-1",
+        gateId: "g-in-1",
+        toolName: "file-write",
+        args: { path: "src/app.ts", content: "export {};" },
+        effect: "write",
+        pauseReasonKind: "write",
+      },
+      scopeContext: { sessionId: "s1", workspaceRoot: "/repo/app" },
+      onApprove: noop,
+      onDeny: noop,
+    });
+    expect(insideWrite).toContain('data-testid="approval-split-toggle"');
+    expect(insideWrite).not.toContain('data-testid="approval-outside-workspace-note"');
+
+    // Negative 2: destructive rm -rf without outside-workspace write reason -> no outside-workspace note
+    const destructiveRm = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r-rm-1",
+        gateId: "g-rm-1",
+        toolName: "shell-execute",
+        args: { command: "rm -rf /tmp/demo" },
+        effect: "destructive",
+        pauseReasonKind: "destructive",
+      },
+      scopeContext: { sessionId: "s1", workspaceRoot: "/repo/app" },
+      onApprove: noop,
+      onDeny: noop,
+    });
+    expect(destructiveRm).not.toContain('data-testid="approval-split-toggle"');
+    expect(destructiveRm).not.toContain('data-testid="approval-outside-workspace-note"');
+  });
 });
 
 describe("TrustRulesPanel (Settings > Trust Rules)", () => {
