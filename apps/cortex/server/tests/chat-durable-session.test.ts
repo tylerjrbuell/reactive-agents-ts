@@ -350,4 +350,38 @@ describe("Cortex durable ChatSession binding (Wave 2: Item 349 + #611)", () => {
     expect(snap.activeGrants.map((g) => g.grantId)).toEqual(["grant_1"]);
     expect(snap.activeChildren.map((c) => c.runId)).toEqual(["child_run_1"]);
   });
+
+  it("append-only log: resync, clear and delete are logical resets that never delete rows and reseed from turns", async () => {
+    const sessionId = await svc.createSession({
+      name: "append-only-reset",
+      agentConfig: { provider: "test", model: "test-model", enableTools: false },
+      seedTurns: [
+        { role: "user", content: "first question" },
+        { role: "assistant", content: "first answer" },
+      ],
+    });
+    const rawCount = (): number =>
+      (db.prepare("SELECT COUNT(*) AS n FROM session_entries WHERE session_id = ?").get(sessionId) as { n: number }).n;
+    const turnEntries = (): readonly TurnSessionEntry[] =>
+      svc.durable.getEntries(sessionId).filter((e): e is TurnSessionEntry => e.kind === "turn");
+
+    expect(turnEntries().map((e) => e.content)).toEqual(["first question", "first answer"]);
+    const afterSeed = rawCount();
+
+    // resync (rewind/editSummary path): reset appended, then reseeded; old rows remain.
+    svc.durable.resyncFromTurns(sessionId);
+    expect(turnEntries().map((e) => e.content)).toEqual(["first question", "first answer"]);
+    expect(rawCount()).toBeGreaterThan(afterSeed);
+
+    // clear: logical reset; the active chain reseeds from cortex_chat_turns without row deletion.
+    const beforeClear = rawCount();
+    svc.durable.clear(sessionId);
+    expect(rawCount()).toBeGreaterThanOrEqual(beforeClear);
+    expect(turnEntries().map((e) => e.content)).toEqual(["first question", "first answer"]);
+
+    // delete: same logical reset semantics.
+    const beforeDelete = rawCount();
+    svc.durable.delete(sessionId);
+    expect(rawCount()).toBeGreaterThanOrEqual(beforeDelete);
+  });
 });
