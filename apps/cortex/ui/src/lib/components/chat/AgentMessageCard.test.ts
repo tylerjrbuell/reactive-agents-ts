@@ -41,11 +41,13 @@ describe("AgentMessageCard", () => {
     expect(html).not.toContain('data-testid="agent-message-meta"');
   });
 
-  it("is wired into ChatUserTurn and ChatAssistantTurn", () => {
+  it("is wired into ChatUserTurn and ChatAssistantTurn and suppresses TurnReceiptPill/AnswerFlag on reportEnvelope", () => {
     for (const f of ["ChatUserTurn.svelte", "ChatAssistantTurn.svelte"]) {
       const src = readFileSync(resolve(import.meta.dir, f), "utf8");
       expect(src).toContain("AgentMessageCard");
       expect(src).toContain("parseAgentMessageEnvelope");
     }
+    const assistantSrc = readFileSync(resolve(import.meta.dir, "ChatAssistantTurn.svelte"), "utf8");
+    expect(assistantSrc).toMatch(/\{#if\s+!turn\.streaming\s*&&\s*!reportEnvelope\}/);
   });
 });

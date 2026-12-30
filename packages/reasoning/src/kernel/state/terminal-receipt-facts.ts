@@ -15,7 +15,7 @@
 // Leaf module, pure: no loop state, no fs, no LLM.
 
 import { deriveInterventionsFromSteps, META_TOOLS, HARNESS_PSEUDO_TOOLS } from "@reactive-agents/core";
-import type { DeliverableReceipt, InterventionReceipt } from "@reactive-agents/core";
+import type { DeliverableReceipt, InterventionReceipt, ToolCallFailureKind } from "@reactive-agents/core";
 import { REQUEST_USER_INPUT_TOOL_NAME } from "@reactive-agents/tools";
 import { ABSTAIN_TOOL_NAME } from "../capabilities/act/meta-tool-handlers.js";
 import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
@@ -33,6 +33,8 @@ export interface ReceiptToolCall {
   readonly target?: string;
   /** The call succeeded and returned no content, so it is no evidence for the answer. */
   readonly empty?: true;
+  /** Why a failed call failed, when known (e.g. `"refused"` for policy/posture refusals). */
+  readonly failureKind?: ToolCallFailureKind;
 }
 
 /**
@@ -45,6 +47,8 @@ export interface ReceiptLedgerEntryLike {
   readonly toolCallId?: string;
   readonly success?: boolean;
   readonly empty?: boolean;
+  readonly failureKind?: ToolCallFailureKind;
+  readonly refused?: boolean;
   readonly args?: unknown;
   readonly pass?: string;
 }
@@ -117,6 +121,7 @@ export function receiptToolCallsFromLedger(
   if (!ledger || ledger.length === 0) return [];
   const own = ledger.filter((e) => !(typeof e.pass === "string" && e.pass.startsWith("sub-agent:")));
   const okByCallId = new Map<string, boolean>();
+  const failureKindByCallId = new Map<string, ToolCallFailureKind>();
   const emptyCallIds = new Set<string>();
   const provenCallIds = new Set<string>();
   for (const e of own) {
@@ -124,7 +129,15 @@ export function receiptToolCallsFromLedger(
     if (e.kind === "artifact") provenCallIds.add(e.toolCallId);
     if (e.kind === "tool-result" && typeof e.success === "boolean") {
       okByCallId.set(e.toolCallId, e.success);
-      if (e.success) (e.empty === true ? emptyCallIds : provenCallIds).add(e.toolCallId);
+      if (e.success) {
+        (e.empty === true ? emptyCallIds : provenCallIds).add(e.toolCallId);
+        failureKindByCallId.delete(e.toolCallId);
+      } else {
+        const kind: ToolCallFailureKind | undefined =
+          e.failureKind ?? (e.refused === true ? "refused" : undefined);
+        if (kind !== undefined) failureKindByCallId.set(e.toolCallId, kind);
+        else failureKindByCallId.delete(e.toolCallId);
+      }
     }
   }
   const result: ReceiptToolCall[] = [];
@@ -133,12 +146,14 @@ export function receiptToolCallsFromLedger(
     if (!isSubstantiveReceiptTool(e.toolName)) continue;
     const ok = typeof e.toolCallId === "string" ? (okByCallId.get(e.toolCallId) ?? false) : false;
     const empty = ok && typeof e.toolCallId === "string" && emptyCallIds.has(e.toolCallId) && !provenCallIds.has(e.toolCallId);
+    const failureKind = !ok && typeof e.toolCallId === "string" ? failureKindByCallId.get(e.toolCallId) : undefined;
     const target = toolCallTarget(e.args);
     result.push({
       name: e.toolName,
       ok,
       ...(target !== undefined ? { target } : {}),
       ...(empty ? { empty: true as const } : {}),
+      ...(failureKind !== undefined ? { failureKind } : {}),
     });
   }
   return result;

@@ -412,6 +412,7 @@ export class ChatSessionService {
   getSessionSnapshot(sessionId: string): SessionSnapshot { return this.durable.getSnapshot(sessionId); }
   updateSessionSnapshot(sessionId: string, patch: SessionSnapshotPatch): SessionSnapshot { return this.durable.updateSnapshot(sessionId, patch); }
   getCacheTelemetry(sessionId: string): SessionCacheTelemetry { return this.durable.getCacheTelemetry(sessionId); }
+  markRead(sessionId: string): void { this.durable.markRead(sessionId); }
 
   /** Switch the session mode (persisted, applied to the live session; chat-session-mode.ts). Entering Plan rebuilds an agent lacking the `todo` tool (after a running turn). */
   async setMode(sessionId: string, mode: RunPosture): Promise<void> {

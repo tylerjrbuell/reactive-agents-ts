@@ -54,7 +54,8 @@
 
   const canonicalRuns = $derived($canonicalRunsStore);
   const rawAutonomousRuns = $derived(Array.isArray(context?.autonomousRuns) ? context.autonomousRuns : []);
-  const autonomousRuns = $derived(reconcileBotAutonomousRuns(rawAutonomousRuns, canonicalRuns));
+  const botId = $derived(context?.botId ?? context?.entry?.id);
+  const autonomousRuns = $derived(reconcileBotAutonomousRuns(rawAutonomousRuns, canonicalRuns, botId));
   const rawEntry = $derived(context?.entry ?? null);
   const entry = $derived(
     rawEntry ? reconcileBotOverviewEntry(rawEntry, rawAutonomousRuns, autonomousRuns, canonicalRuns) : null,

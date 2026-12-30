@@ -21,6 +21,7 @@ import { guardExternalRunBody } from "./chat-external-run-guard.js";
 import { isGeneralChatSession } from "../services/bot-home-chat.js";
 import { ApprovalGrantBodySchema, BatchItemDecisionsSchema, extractApprovalOpts } from "./approval-grant-body.js";
 import { chatToolSurfaceRouter } from "./chat-tool-surface-route.js";
+import { chatReadRouter } from "./chat-read-route.js";
 import type { CortexDb } from "../db/toolset-queries.js";
 
 /**
@@ -109,6 +110,7 @@ function sseResponse(turn: DetachedTurn, fromId: number): Response {
 
 export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean, onSessionConfigPatched?: (sessionId: string, patch: Record<string, unknown>) => Promise<void>, runDefaults?: RunDefaultsResolver, db?: CortexDb) => {
   return (db ? new Elysia({ prefix: "/api/chat" }).use(chatToolSurfaceRouter(svc, db)) : new Elysia({ prefix: "/api/chat" }))
+    .use(chatReadRouter(svc))
     .get(
       "/sessions",
       ({ query }) => {

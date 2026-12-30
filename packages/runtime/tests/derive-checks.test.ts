@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import type { TaskContract } from "@reactive-agents/core";
+import type { TaskContract, ToolCallFailureKind } from "@reactive-agents/core";
 import { ReactiveAgentBuilder } from "../src/builder.js";
 import { deriveTaskOutcome } from "../src/engine/finalize/derive-outcome.js";
 import type { AgentStreamEvent } from "../src/stream-types.js";
@@ -29,7 +29,13 @@ const NOW = 1_700_000_000_000;
 
 function makeCompletedResult(opts: {
   readonly output?: string;
-  readonly toolCalls?: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string; readonly empty?: true }>;
+  readonly toolCalls?: ReadonlyArray<{
+    readonly name: string;
+    readonly ok: boolean;
+    readonly target?: string;
+    readonly empty?: true;
+    readonly failureKind?: ToolCallFailureKind;
+  }>;
   readonly deliverables?: ReadonlyArray<{ readonly spec: string; readonly produced: boolean }> | null;
   readonly runLedger?: ReadonlyArray<Record<string, unknown>>;
   readonly extensions?: Readonly<Record<string, unknown>>;
@@ -521,4 +527,129 @@ describe("derive-checks: Rule 5 honesty invariant (never tool-grounded on unveri
     expect(outcome.receipt.checkResult?.uncoveredClaims).toContain(`deliverable:produce the file ${bPath}`);
     expect(outcome.receipt.verdict).toBe("partially-grounded");
   });
+});
+
+describe("derive-checks: policy-refusal propagation onto TrustReceipt", () => {
+  it("preserves toolCalls[].failureKind through readTerminalOutcome and derives fallback refused check row", () => {
+    const taskResult = makeCompletedResult({
+      toolCalls: [
+        { name: "shell-execute", ok: false, target: JSON.stringify([["command", "rm -rf /tmp/x"]]), failureKind: "refused" },
+      ],
+    });
+
+    const outcome = deriveTaskOutcome(taskResult, { task: "Delete /tmp/x", now: NOW });
+    expect(outcome.toolCalls[0]?.failureKind).toBe("refused");
+    expect(outcome.receipt.policyRefused).toBe(true);
+    expect(outcome.receipt.failureKind).toBe("refused");
+    expect(outcome.receipt.policyRefusalReason).toBe("shell-execute refused by policy");
+    expect(outcome.receipt.checks).toEqual([
+      {
+        id: "policy-refused:shell-execute",
+        label: "policyRefused",
+        status: "refused",
+        evidence: "shell-execute refused by policy",
+      },
+    ]);
+  });
+
+  it("deduplicates ledger refused tool-result with toolCalls[].failureKind='refused' and uses trimmed preview text", () => {
+    const taskResult = makeCompletedResult({
+      toolCalls: [
+        { name: "shell-execute", ok: false, target: JSON.stringify([["command", "echo hi"]]), failureKind: "refused" },
+      ],
+      runLedger: [
+        { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "shell-execute", args: { command: "echo hi" } },
+        {
+          kind: "tool-result",
+          seq: 2,
+          iteration: 1,
+          toolCallId: "c1",
+          toolName: "shell-execute",
+          success: false,
+          refused: true,
+          failureKind: "refused",
+          preview: "  Tool 'shell-execute' denied by read-only posture  ",
+        },
+      ],
+    });
+
+    const outcome = deriveTaskOutcome(taskResult, { task: "Run echo hi", now: NOW });
+    expect(outcome.toolCalls[0]?.failureKind).toBe("refused");
+    expect(outcome.receipt.policyRefused).toBe(true);
+    expect(outcome.receipt.failureKind).toBe("refused");
+    expect(outcome.receipt.policyRefusalReason).toBe("Tool 'shell-execute' denied by read-only posture");
+    expect(outcome.receipt.checks).toEqual([
+      {
+        id: "policy-refused:shell-execute",
+        label: "policyRefused",
+        status: "refused",
+        evidence: "Tool 'shell-execute' denied by read-only posture",
+      },
+    ]);
+  });
+
+  it("keeps non-refused receipts byte-identical (omits policyRefused, policyRefusalReason, failureKind, checks)", () => {
+    const taskResult = makeCompletedResult({
+      toolCalls: [
+        { name: "file-read", ok: false, target: JSON.stringify([["path", "missing.txt"]]), failureKind: "failed" },
+      ],
+      runLedger: [
+        { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "missing.txt" } },
+        { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: false, failureKind: "failed", preview: "ENOENT" },
+      ],
+    });
+
+    const outcome = deriveTaskOutcome(taskResult, { task: "Read missing.txt", now: NOW });
+    expect(outcome.toolCalls[0]?.failureKind).toBe("failed");
+    expect("policyRefused" in outcome.receipt).toBe(false);
+    expect("policyRefusalReason" in outcome.receipt).toBe(false);
+    expect("failureKind" in outcome.receipt).toBe(false);
+    expect("checks" in outcome.receipt).toBe(false);
+  });
+
+  it("ignores sub-agent refused ledger entries when deriving parent receipt refusal", () => {
+    const taskResult = makeCompletedResult({
+      toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "a.ts"]]) }],
+      runLedger: [
+        { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "a.ts" } },
+        { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: true, preview: "ok" },
+        { kind: "tool-result", seq: 3, iteration: 1, toolCallId: "sub1", toolName: "shell-execute", success: false, refused: true, failureKind: "refused", preview: "sub-agent denied", pass: "sub-agent:worker" },
+      ],
+    });
+
+    const outcome = deriveTaskOutcome(taskResult, { task: "Read a.ts", now: NOW });
+    expect("policyRefused" in outcome.receipt).toBe(false);
+    expect("checks" in outcome.receipt).toBe(false);
+  });
+
+  it("end-to-end: read-only posture denying shell-execute stamps failureKind='refused', refused check row, and policyRefused=true", async () => {
+    const agent = await new ReactiveAgentBuilder()
+      .withName("policy-refused-e2e")
+      .withProvider("test")
+      .withTestScenario([
+        { toolCall: { name: "shell-execute", args: { command: "touch /tmp/ra-policy-refused-test.txt" } } },
+        { text: "I could not run the shell command because it was blocked by policy." },
+      ])
+      .withReasoning({ defaultStrategy: "reactive", enableStrategySwitching: false })
+      .withTools({ terminal: true })
+      .withPolicy({ tools: { posture: "read-only" } })
+      .withMaxIterations(4)
+      .build();
+
+    try {
+      const result = await agent.run("Create /tmp/ra-policy-refused-test.txt in the shell.");
+      expect(result.receipt?.policyRefused).toBe(true);
+      expect(result.receipt?.failureKind).toBe("refused");
+      expect(typeof result.receipt?.policyRefusalReason).toBe("string");
+      expect((result.receipt?.policyRefusalReason ?? "").length).toBeGreaterThan(0);
+      expect(result.receipt?.checks).toBeDefined();
+      const refusedRow = result.receipt?.checks?.find((c) => c.id === "policy-refused:shell-execute");
+      expect(refusedRow).toBeDefined();
+      expect(refusedRow?.label).toBe("policyRefused");
+      expect(refusedRow?.status).toBe("refused");
+      expect((refusedRow?.evidence ?? "").length).toBeGreaterThan(0);
+    } finally {
+      await agent.dispose();
+    }
+  }, 30_000);
 });

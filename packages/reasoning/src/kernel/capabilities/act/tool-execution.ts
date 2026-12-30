@@ -28,6 +28,7 @@ import { shapeRecallRead } from "../attend/recall-read.js";
 import {
   ToolNotFoundError,
   currentFileRoot,
+  failureKindOf,
   subAgentResultForDisplay,
   subAgentChildLedgerEntries,
   subAgentChildEnvelopes,
@@ -633,6 +634,12 @@ export function executeToolCall(
               : typeof e === "object" && e !== null && "message" in e
                 ? String((e as { message: unknown }).message)
                 : String(e);
+          const failureKind = failureKindOf(e);
+          const notExecuted = isToolNotFound(e) || failureKind === "refused";
+          const failureOpts = {
+            ...(notExecuted ? { notExecuted: true as const } : {}),
+            ...(failureKind !== undefined ? { failureKind } : {}),
+          };
           const hint = getRecoveryHint(toolRequest.tool, msg, config?.exposedToolNames);
           return toolService.getTool(toolRequest.tool).pipe(
             Effect.map((toolDef) => {
@@ -649,14 +656,14 @@ export function executeToolCall(
               const content = `[Tool error: ${msg}${schemaHint}] Expected: ${toolRequest.tool}({${paramHints}})`;
               return {
                 content,
-                observationResult: makeObservationResult(toolRequest.tool, false, content),
+                observationResult: makeObservationResult(toolRequest.tool, false, content, failureOpts),
               } satisfies ToolExecutionResult;
             }),
             Effect.catchAll(() => {
               const content = `[Tool error: ${msg}${hint}]`;
               return Effect.succeed({
                 content,
-                observationResult: makeObservationResult(toolRequest.tool, false, content),
+                observationResult: makeObservationResult(toolRequest.tool, false, content, failureOpts),
               } satisfies ToolExecutionResult);
             }),
           );
@@ -838,7 +845,7 @@ export function executeNativeToolCall(
         emitObservationFidelity(out._fidelity, toolCall.name, config?.taskId ?? sessionId, config?.iteration ?? 0),
       ),
       Effect.map(({ _fidelity: _drop, ...out }) => out),
-      Effect.catchAll((e) => {
+      Effect.catchAll((e): Effect.Effect<{ content: string; success: boolean; notExecuted?: boolean; failureKind?: ToolCallFailureKind }, never> => {
         const msg = e instanceof Error ? e.message : String(e);
         // ToolNotFoundError carries availableTools — surface them so the model can self-correct.
         const available = e instanceof ToolNotFoundError ? e.availableTools : undefined;
@@ -860,6 +867,8 @@ export function executeNativeToolCall(
             notExecuted: true,
           });
         }
+        const failureKind = failureKindOf(e);
+        const notExecuted = isToolNotFound(e) || failureKind === "refused";
         // The recovery hint used to fire only on the legacy text-parse path,
         // so every capable model (native FC is the default) got a bare errno
         // and no next step. This is the one channel that reaches the model's
@@ -868,8 +877,9 @@ export function executeNativeToolCall(
         return Effect.succeed({
           content: `[Tool error: ${msg}${getRecoveryHint(toolCall.name, msg, config?.exposedToolNames, config?.toolSchema)}]`,
           success: false,
-          // A tool not on the surface never reached a handler: nothing ran.
-          ...(isToolNotFound(e) ? { notExecuted: true } : {}),
+          // A tool not on the surface or refused by policy never reached a handler: nothing ran.
+          ...(notExecuted ? { notExecuted: true } : {}),
+          ...(failureKind !== undefined ? { failureKind } : {}),
         });
       }),
     ));

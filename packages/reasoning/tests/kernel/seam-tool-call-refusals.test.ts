@@ -160,7 +160,7 @@ describe("tool gate — refused calls are visible", () => {
     expect(s2Completes[0]!.toolName).toBe("web-search");
     expect(s2Completes[0]!.success).toBe(false);
     expect(s2Completes[0]!.notExecuted).toBe(true);
-    expect(s2Completes[0]!.failureKind).toBe("not-executed");
+    expect(s2Completes[0]!.failureKind).toBe("refused");
     expect(s2Completes[0]!.replaced).toBe("tool-policy");
     // Executed call stays clean (not replaced, not notExecuted).
     const s1Completes = completed.filter((e) => e.callId === "s1");
@@ -190,7 +190,7 @@ describe("tool gate — refused calls are visible", () => {
     expect(s1.toolName).toBe("web-search");
     expect(s1.success).toBe(false);
     expect(s1.notExecuted).toBe(true);
-    expect(s1.failureKind).toBe("not-executed");
+    expect(s1.failureKind).toBe("refused");
     expect(s1.replaced).toBe("tool-policy");
     for (const id of ["w1", "w2"]) {
       const ev = completed.find((e) => e.callId === id)!;

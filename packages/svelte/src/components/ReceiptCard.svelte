@@ -15,6 +15,7 @@
    * and `class`. Hooks: `data-ra-receipt`, `data-state`, `data-verdict`, `data-signature`,
    * `data-tone` on graded lines, `data-action="copy"`, `data-testid`.
    */
+  import type { Snippet } from "svelte";
   import { DEFAULT_RECEIPT_LABELS, countLabelParts, receiptViewOf, type ReceiptCardLabels, type ReceiptRow, type ReceiptSignatureState } from "@reactive-agents/ui-core";
   import RaButton from "./RaButton.svelte";
 
@@ -30,10 +31,12 @@
     labels?: Partial<ReceiptCardLabels>;
     /** Replaces the clipboard write of the copy action: receives the raw JSON. */
     onCopy?: ((json: string) => void) | undefined;
+    /** Optional deterministic checks panel rendered directly below the verdict header and above Provenance/Signature. */
+    checks?: Snippet;
     class?: string;
   }
 
-  const { receipt, signature, redacted = false, noneReason, labels: labelsProp, onCopy, class: className = "" }: Props = $props();
+  const { receipt, signature, redacted = false, noneReason, labels: labelsProp, onCopy, checks, class: className = "" }: Props = $props();
 
   const labels = $derived({ ...DEFAULT_RECEIPT_LABELS, ...labelsProp });
   const view = $derived(
@@ -100,6 +103,10 @@
         {labels.confidence} <span class="mono">{view.verdict.confidencePct}%</span>
         <span class="detail">{labels.confidenceOf}{#if view.verdict.method}{" "}({view.verdict.method}){/if}</span>
       </p>
+    {/if}
+
+    {#if checks}
+      {@render checks()}
     {/if}
 
     {@render rowList(view.rows)}

@@ -105,7 +105,7 @@ describe("ToolCallCompleted notExecuted / failureKind", () => {
     expect(completed).toHaveLength(1);
     expect(completed[0]!.success).toBe(false);
     expect(completed[0]!.notExecuted).toBe(true);
-    expect(completed[0]!.failureKind).toBe("not-executed");
+    expect(completed[0]!.failureKind).toBe("refused");
   });
 
   it("kernel: a call with no tool service is not executed", async () => {

@@ -598,6 +598,18 @@ function createChatStore() {
       // A stopped or broken turn is persisted too (incomplete): re-sync so rewind / edit use the stored
       // row ids, not the optimistic client ones ("Turn <id> not found"). Keeps the local view when rows differ.
       await refreshTurns(sessionId, { onlyIfSameLength: true });
+      // Active focused session: clear unread count locally and append a One Log read_marker server-side.
+      if (isCurrentStream() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+        update((s) => ({
+          ...s,
+          sessions: s.sessions.map((sess) =>
+            sess.sessionId === sessionId && sess.unreadCount !== 0 ? { ...sess, unreadCount: 0 } : sess,
+          ),
+        }));
+        void fetch(`${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}/read`, {
+          method: "POST",
+        }).catch(() => {});
+      }
       // Auto-naming lands server-side just after the first exchange (instant title, then a model-written one).
       if (outcome.streamError === undefined && isCurrentStream() && get({ subscribe }).activeTurns.length <= 2) {
         for (const delay of [0, 5_000, 12_000]) setTimeout(() => { void loadSessions().catch(() => {}); }, delay);

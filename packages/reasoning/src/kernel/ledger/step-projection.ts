@@ -5,6 +5,7 @@
 // ledger ≡ projection(steps); wiki/Decisions/2026-07-22-c1-equivalence-invariant.md).
 // Pure: no Effect, no state, no I/O.
 
+import type { ToolCallFailureKind } from "@reactive-agents/core";
 import type { ApprovalJudgedFact } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../types/index.js";
 import { evidenceFromStep } from "../../assembly/evidence-entry.js";
@@ -29,6 +30,7 @@ interface ObservationResultMeta {
   readonly success?: boolean;
   readonly toolName?: string;
   readonly delegatedToolsUsed?: readonly string[];
+  readonly failureKind?: ToolCallFailureKind;
 }
 
 interface VerificationMeta {
@@ -143,7 +145,10 @@ export function stepToEntries(step: ReasoningStep, iteration: number): LedgerEnt
           ...(ev.storedKey !== undefined ? { storedKey: ev.storedKey } : {}),
           ...(ev.extractedFact !== undefined ? { extractedFact: ev.extractedFact } : {}),
           ...(meta?.frameworkInstrumentation === GUARD_OBSERVATION_TAG ? { harnessAuthored: true as const } : {}),
-          ...(step.metadata?.intervention?.actor === TOOL_GATE_ACTOR ? { refused: true as const } : {}),
+          ...(step.metadata?.intervention?.actor === TOOL_GATE_ACTOR || obs?.failureKind === "refused"
+            ? { refused: true as const }
+            : {}),
+          ...(obs?.failureKind !== undefined ? { failureKind: obs.failureKind } : {}),
           ...(returnedNothing(step) ? { empty: true as const } : {}),
           stepId: step.id,
         },

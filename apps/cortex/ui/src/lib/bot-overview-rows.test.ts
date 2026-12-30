@@ -230,4 +230,40 @@ describe("bot-overview-rows", () => {
     expect(started.processRunning).toBe(true);
     expect(autonomicStatusBadge(started).label).toBe("Running");
   });
+
+  test("P2-1: reconcileBotAutonomousRuns merges newly arrived canonicalRuns for botId sorted newest-first", () => {
+    const existing = [makeRun("run-old", "completed", 1_000)];
+    const canonical: Record<string, CanonicalRunRecord> = {
+      "run-live-new": {
+        runId: "run-live-new",
+        agentId: "bot-1",
+        status: "completed",
+        startedAt: 5_000,
+        completedAt: 7_500,
+        durationMs: 2_500,
+        tokensUsed: 900,
+        toolCalls: 2,
+        iterations: 2,
+        summary: "Fresh WS completed run",
+        settledLive: true,
+      },
+      "run-other-bot": {
+        runId: "run-other-bot",
+        agentId: "bot-other",
+        status: "completed",
+        startedAt: 9_000,
+        completedAt: 9_500,
+        tokensUsed: 100,
+        toolCalls: 1,
+        iterations: 1,
+        summary: "Other bot run",
+      },
+    };
+
+    const merged = reconcileBotAutonomousRuns(existing, canonical, "bot-1");
+    expect(merged.map((r) => r.runId)).toEqual(["run-live-new", "run-old"]);
+    expect(merged[0]?.summary).toBe("Fresh WS completed run");
+    expect(merged[0]?.durationMs).toBe(2_500);
+    expect(groupBotRuns(merged).completed.map((r) => r.runId)).toEqual(["run-live-new", "run-old"]);
+  });
 });

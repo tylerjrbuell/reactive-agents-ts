@@ -282,6 +282,8 @@ export type ChatSession = {
   sessionSnapshot?: SessionSnapshotWire;
   /** Aggregated prompt-cache telemetry across this session's assistant turns. */
   cacheTelemetry?: SessionCacheTelemetryWire;
+  /** Unread assistant turns recorded by One Log (`session_heads.unread_count`). */
+  unreadCount?: number;
 };
 
 export type ChatSessionConfigInput = {

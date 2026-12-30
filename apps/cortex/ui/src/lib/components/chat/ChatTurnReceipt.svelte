@@ -67,8 +67,11 @@
   {:else if view.kind === "none"}
     <ReceiptCard receipt={null} noneReason={view.reason} />
   {:else}
-    <ReceiptCard receipt={view.receipt} signature={view.signature} redacted={view.redacted} />
-    <ReceiptChecksPanel receipt={view.receipt} />
+    <ReceiptCard receipt={view.receipt} signature={view.signature} redacted={view.redacted}>
+      {#snippet checks()}
+        <ReceiptChecksPanel receipt={view.receipt} />
+      {/snippet}
+    </ReceiptCard>
     {#if view.note}<p class="m-0 text-[11px] text-[var(--cortex-text-3)]" data-testid="chat-receipt-note">{view.note}</p>{/if}
     {#if view.source === "live"}
       <p class="m-0 text-[11px] text-[var(--cortex-text-3)]" data-testid="chat-receipt-live-note">From this turn's stream. The stored copy and its signature check appear once the run is saved.</p>
