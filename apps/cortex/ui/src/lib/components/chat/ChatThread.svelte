@@ -190,6 +190,13 @@
         {:else}
           <ChatAssistantTurn {turn} index={i} {entering} {idle} {provider} {model} {planHidden} isLast={turn.id === lastAssistantId} planCard={turn.id === planTurnId} pastPlanCard={turn.id === pastPlanTurnId} onExecutePlan={executePlan} {onCopy} {strategyLabel} {onRerun} {onCompactRetry} {onTrace} {onFork} />
         {/if}
+        {#if turn.rewoundHere}
+          <div class="rewind-divider" role="separator" aria-label="Rewound to here" data-testid="branch-head-rewind-divider">
+            <span class="rewind-line" aria-hidden="true"></span>
+            <span class="rewind-chip">Rewound to here</span>
+            <span class="rewind-line" aria-hidden="true"></span>
+          </div>
+        {/if}
       {/each}
       {#if compacting && compactBoundary >= turns.length && turns.length > 0}
         <div class="chat-turn-in"><ChatCompactionIndicator state={{ phase: "compacting" }} /></div>
@@ -236,4 +243,28 @@
   }
   .summary > summary { cursor: pointer; user-select: none; }
   .summary-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
+  .rewind-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: -12px 0;
+    color: var(--cortex-text-3);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-2xs);
+  }
+  .rewind-line {
+    flex: 1 1 0;
+    height: 1px;
+    background: var(--cortex-line);
+  }
+  .rewind-chip {
+    flex: 0 0 auto;
+    padding: 2px 9px;
+    border: 1px solid var(--cortex-line);
+    border-radius: 999px;
+    background: var(--cortex-surface-1);
+    color: var(--cortex-text-3);
+    white-space: nowrap;
+  }
 </style>

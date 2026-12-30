@@ -13,6 +13,7 @@ import type { LiveInteraction } from "../chat-live-interaction.js";
 import type { ChatPendingInteractionWire } from "../chat-interactions.js";
 import type { AutonomicCreateProposal, ConnectorOfferProposal } from "../chat-inline-cards.js";
 import type { ToolPosture } from "../tool-posture.js";
+import type { LivePhaseState } from "../live-phase.js";
 
 /**
  * Re-exported for backward compat. The real, single-source-of-truth union
@@ -45,6 +46,8 @@ export type ChatToolCall = {
   /** Tool output text (server-capped). */
   result?: string;
   error?: string;
+  /** Structured failure classification when `status === "failed"` (e.g. `"refused"`). */
+  failureKind?: string;
   resultTruncated?: boolean;
 };
 
@@ -186,6 +189,10 @@ export type ChatTurn = StrategyRunHolder & IterationCount & {
    * out, no token back yet; ui-core `foldModelWait`). Absent when not waiting.
    */
   awaitingModelSince?: number;
+  /** While streaming: truthful live runtime phase derived from EventBus / SSE events. */
+  livePhase?: LivePhaseState;
+  /** True when an append-only One Log `branch_head` rewind marker points to this surviving turn. */
+  rewoundHere?: boolean;
   /** Skills the turn's run had active and why (ui-core `RunSkillsView`, stored by the server). */
   skills?: RunSkillsView;
   /** Memories the turn's run recalled into its context (stored by the server); absent when it reported none. */

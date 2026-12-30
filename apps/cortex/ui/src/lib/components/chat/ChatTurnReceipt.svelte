@@ -13,6 +13,7 @@
    * stored copy answers. The host must not remount it per turn id.
    */
   import { ReceiptCard } from "@reactive-agents/svelte/components";
+  import ReceiptChecksPanel from "$lib/components/receipt/ReceiptChecksPanel.svelte";
   import { chatReceiptKey, chatReceiptRunId, chatReceiptState, holdLiveReceipt, type HeldReceipt, type ReceiptTurn } from "$lib/chat-receipt.js";
   import { fetchRunReceipt, type RunReceiptResult } from "$lib/run-receipt.js";
   import { runViewHref } from "$lib/chat-export.js";
@@ -67,6 +68,7 @@
     <ReceiptCard receipt={null} noneReason={view.reason} />
   {:else}
     <ReceiptCard receipt={view.receipt} signature={view.signature} redacted={view.redacted} />
+    <ReceiptChecksPanel receipt={view.receipt} />
     {#if view.note}<p class="m-0 text-[11px] text-[var(--cortex-text-3)]" data-testid="chat-receipt-note">{view.note}</p>{/if}
     {#if view.source === "live"}
       <p class="m-0 text-[11px] text-[var(--cortex-text-3)]" data-testid="chat-receipt-live-note">From this turn's stream. The stored copy and its signature check appear once the run is saved.</p>

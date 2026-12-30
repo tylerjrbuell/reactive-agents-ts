@@ -180,10 +180,31 @@ export function readChatTurns(db: CortexDb, sessionId: string): ChatTurnRow[] {
     .prepare(`SELECT entry_id, seq FROM session_entries WHERE session_id = ?`)
     .all(sessionId) as Array<{ entry_id: string; seq: number }>;
   const seqByEntryId = new Map(seqRows.map((r) => [r.entry_id, r.seq] as const));
-  return slots.map((slot) => {
+
+  // Identify surviving turns targeted by an append-only `branch_head` rewind marker (zero new tables).
+  const branchHeadParents = db
+    .prepare(`SELECT parent_entry_id FROM session_entries WHERE session_id = ? AND kind = 'branch_head' AND parent_entry_id IS NOT NULL`)
+    .all(sessionId) as Array<{ parent_entry_id: string }>;
+  const rewoundSlots = new Set<number>();
+  if (branchHeadParents.length > 0) {
+    const chainIdxById = new Map(chain.map((e, idx) => [e.entryId, idx] as const));
+    for (const row of branchHeadParents) {
+      const targetIdx = chainIdxById.get(row.parent_entry_id);
+      if (targetIdx === undefined) continue;
+      let slotIdx = -1;
+      for (let i = 0; i < slots.length; i++) {
+        if (slots[i]!.chainIdx <= targetIdx) slotIdx = i;
+        else break;
+      }
+      if (slotIdx >= 0) rewoundSlots.add(slotIdx);
+    }
+  }
+
+  return slots.map((slot, idx) => {
     const raw = chain[slot.chainIdx];
     const boundary = raw?.kind === "compact_boundary" ? raw : undefined;
-    return rowOfSlot(sessionId, slot, boundary, seqByEntryId);
+    const projected = rowOfSlot(sessionId, slot, boundary, seqByEntryId);
+    return rewoundSlots.has(idx) ? { ...projected, rewoundHere: true } : projected;
   });
 }
 

@@ -23,6 +23,7 @@
   import SaveEvalCaseDrawer from "$lib/components/evals/SaveEvalCaseDrawer.svelte";
   import ChatInlineCards from "./ChatInlineCards.svelte";
   import AnswerFlag from "$lib/components/answer/AnswerFlag.svelte";
+  import TurnReceiptPill from "./TurnReceiptPill.svelte";
   import { chatReceiptRunId } from "$lib/chat-receipt.js";
   import { parseAgentMessageEnvelope } from "$lib/agent-message-envelope.js";
   import AgentMessageCard from "./AgentMessageCard.svelte";
@@ -126,8 +127,9 @@
     {@render transcript()}
   {/if}
 
-  <!-- Run-level evidence grade on the answer itself: only when the receipt says the run did not back it. -->
+  <!-- Run-level evidence grade & deterministic Check receipt pill (opens Unified Inspector Receipt tab). -->
   {#if !turn.streaming}
+    <TurnReceiptPill runId={chatReceiptRunId(turn)} receipt={turn.receipt} toolCalls={turn.toolCalls} streaming={turn.streaming} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
     <AnswerFlag runId={chatReceiptRunId(turn)} receipt={turn.receipt} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
   {/if}
 

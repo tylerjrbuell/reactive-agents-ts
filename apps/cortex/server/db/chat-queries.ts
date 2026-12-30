@@ -88,6 +88,8 @@ export type ChatTurnRow = {
   model?: string;
   /** Context-window reading at the end of the turn's run, so the usage ring survives reload. */
   context?: StoredContext;
+  /** True when an append-only One Log `branch_head` rewind marker points to this surviving turn. */
+  rewoundHere?: boolean;
   /** Spend of this turn in USD (0 for user turns and pre-migration rows). */
   costUsd: number;
   /** `false` when the cost is unpriced or only a lower bound. */
