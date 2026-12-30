@@ -1,6 +1,6 @@
 /**
  * TEMPORARY One Log (G8) Step 2a exit-gate instrument: compares what the legacy chat history says
- * (`getChatTurns` + `getChatSessionTotals`) with what the append-only log projects
+ * (`getLegacyChatTurns` + `getLegacyChatSessionTotals`) with what the append-only log projects
  * (`session_entries` active chain + derived `session_heads`). Zero mismatches across the five chat
  * flows is the gate for flipping reads in Step 2b; delete this file with `cortex_chat_turns` reads.
  */
@@ -8,7 +8,7 @@ import { contentText, extractSessionEntryChain, type SessionEntryMeta } from "@r
 import { initSessionEntrySchema, makeSessionEntryStore } from "@reactive-agents/runtime";
 import { Effect } from "effect";
 import { asDatabaseLike } from "../services/chat-durable-session.js";
-import { getChatSessionTotals, getChatTurns, type ChatTurnRow } from "./chat-queries.js";
+import { getLegacyChatSessionTotals, getLegacyChatTurns, type ChatTurnRow } from "./chat-queries.js";
 import { logContentOf, logSlotsOf, type LogSlot } from "./one-log-backfill.js";
 import type { CortexDb } from "./toolset-queries.js";
 
@@ -52,8 +52,8 @@ export function compareLegacyToLog(db: CortexDb): ParityReport {
     const miss = (field: string, legacy: unknown, log: unknown, index?: number): void => {
       mismatches.push({ sessionId, field, legacy, log, ...(index !== undefined ? { index } : {}) });
     };
-    const legacy = getChatTurns(db, sessionId);
-    const totals = getChatSessionTotals(db, sessionId);
+    const legacy = getLegacyChatTurns(db, sessionId);
+    const totals = getLegacyChatSessionTotals(db, sessionId);
     const chain = extractSessionEntryChain(Effect.runSync(store.listSessionEntries(sessionId)));
     const slots = logSlotsOf(chain);
     if (slots.length !== legacy.length) miss("turnCount", legacy.length, slots.length);
