@@ -101,6 +101,7 @@ import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
 import { getCase } from "./db/eval-queries.js";
 import { ChatSessionBusyError, ChatSessionService } from "./services/chat-session-service.js";
+import { backfillOneLog } from "./db/one-log-backfill.js";
 import { sweepStaleSessionScratchDirs } from "./services/session-scratch-dir.js";
 import { ChatScheduleService } from "./services/chat-schedule-service.js";
 import { ChatGoalService } from "./services/chat-goal-service.js";
@@ -255,6 +256,9 @@ export async function startCortexServer(
   // Delegated (peer bot) child runs store their events through the same ingest service as every other run.
   const delegationIngest = await Effect.runPromise(CortexIngestService.pipe(Effect.provide(runtime.ingestLayer)));
 
+  // One Log (G8) Step 2a: mirror pre-existing chat history into session_entries once (db backup first; a marker makes reruns free).
+  const oneLog = backfillOneLog(runtime.rawDb, { dbPath: resolvedConfig.dbPath });
+  if (oneLog.status !== "already-backfilled") cortexLog("info", "storage", `one-log backfill: ${oneLog.status}`, { ...oneLog });
   const chatSessionService = new ChatSessionService(runtime.rawDb, {
     ingestLayer: runtime.ingestLayer,
     dataDir: storage.placement.dir,

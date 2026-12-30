@@ -13,7 +13,7 @@ import {
   generateSessionEntryId, normalizeContent,
   type ActivatedSkillRef, type ActiveChildRef, type ActiveGrantRef, type AgentEvent,
   type CompactBoundarySessionEntry, type CompactPinnedState, type HydratedMcpServerRef,
-  type MessageContent, type SessionCacheTelemetry, type SessionEntry, type SessionSnapshot,
+  type MessageContent, type ReadMarkerSessionEntry, type SessionCacheTelemetry, type SessionEntry, type SessionSnapshot,
   type SuspendedGoal, type ToolCallSessionEntry, type ToolResultSessionEntry, type TurnSessionEntry,
 } from "@reactive-agents/core";
 import {
@@ -21,13 +21,14 @@ import {
   type KernelMessage, type ReasoningStep, type SessionProjection, type SessionVolatileTurnContext,
 } from "@reactive-agents/reasoning";
 import {
-  ChatSession, createDurableChatSession, initSessionEntrySchema, isContinueMessage, makeSessionEntryStore,
+  ChatSession, createDurableChatSession, initSessionEntrySchema, isContinueMessage,
   type ChatReply, type ChatSessionTurnToolCall, type SessionEntryStore, type SessionSnapshotPatch, type TaskInput,
 } from "@reactive-agents/runtime";
 import { detectToolCallShape } from "@reactive-agents/tools";
 import type { CortexDb } from "../db/toolset-queries.js";
 import { getChatActivatedSkills } from "../db/chat-carried-tools-queries.js";
-import { getChatSession, getChatTurns } from "../db/chat-queries.js";
+import { getChatSession } from "../db/chat-queries.js";
+import { oneLogMirrorFor, type OneLogMirror } from "../db/one-log-backfill.js";
 import { CortexError } from "../errors.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import { historyContentOf, isInterruptedOutcome, type StoredTurnOutcome, type StoredTurnTrace } from "./chat-turn-trace.js";
@@ -210,6 +211,20 @@ function buildAutoPinnedState(entries: readonly SessionEntry[], snapshot: Sessio
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** Model history skips an exchange whose reply is an empty partial or a tool call written as text (the legacy seeding rule, now applied at read time because the log keeps every row). */
+function excludeUnansweredExchanges(entries: readonly SessionEntry[]): readonly SessionEntry[] {
+  const drop = new Set<number>();
+  entries.forEach((e, i) => {
+    if (e.kind !== "turn" || e.role !== "assistant") return;
+    const text = contentText(e.content);
+    if (!(e.traceMeta?.incomplete === true && text.trim().length === 0) && !detectToolCallShape(text, []).shaped) return;
+    drop.add(i);
+    const prev = entries[i - 1];
+    if (prev?.kind === "turn" && prev.role === "user") drop.add(i - 1);
+  });
+  return drop.size === 0 ? entries : entries.filter((_, i) => !drop.has(i));
+}
+
 function estimateEntriesTokens(entries: readonly SessionEntry[]): number {
   let chars = 0;
   for (const e of entries) {
@@ -256,77 +271,44 @@ export interface CortexRecordedTurnResult {
 /** Durable ChatSession DAG & sticky `SessionSnapshot` store backed by Cortex's existing SQLite DB (zero second DB — C1). */
 export class CortexDurableChatStore {
   private readonly db: CortexDb;
+  /** The One Log dual-write mirror of this database (legacy rows -> `session_entries`; see `db/one-log-backfill.ts`). */
+  private readonly mirror: OneLogMirror;
   readonly store: SessionEntryStore;
 
   constructor(db: CortexDb) {
     this.db = db;
-    const dbLike = asDatabaseLike(db);
-    initSessionEntrySchema(dbLike);
-    this.store = makeSessionEntryStore(dbLike);
+    this.mirror = oneLogMirrorFor(db);
+    this.store = this.mirror.store;
   }
 
-  /** Seed legacy or `seedTurns` rows from `cortex_chat_turns` into `session_entries` on first access. */
+  /** Bring a session's log in line with its `cortex_chat_turns` rows on first access (append-only; see `OneLogMirror.reconcile`). */
   ensureSeededFromTurns(sessionId: string): readonly SessionEntry[] {
+    this.mirror.flush(sessionId);
     const existing = Effect.runSync(this.store.getSessionChain(sessionId));
     if (existing.length > 0) return existing;
-    const turns = getChatTurns(this.db, sessionId);
-    if (turns.length === 0) return [];
-    const filtered: Array<{ readonly role: "user" | "assistant"; readonly content: string; readonly ts: number; readonly runId?: string; readonly groundedIds?: readonly string[]; readonly failed?: boolean; readonly error?: string; readonly inputTokens?: number; readonly outputTokens?: number }> = [];
-    for (const t of turns) {
-      if (t.role === "assistant" && t.incomplete && t.content.trim().length === 0) continue;
-      if (t.role === "assistant" && detectToolCallShape(t.content, []).shaped) {
-        if (filtered.length > 0 && filtered[filtered.length - 1]!.role === "user") filtered.pop();
-        continue;
-      }
-      if (t.role === "user") {
-        filtered.push({ role: "user", content: t.content, ts: t.ts });
-      } else {
-        const failed = t.trace?.outcome?.success === false ? true : undefined;
-        filtered.push({
-          role: "assistant",
-          content: historyContentOf(t),
-          ts: t.ts,
-          ...(t.runId ? { runId: t.runId } : {}),
-          groundedIds: t.trace?.groundedIds ? [...t.trace.groundedIds] : [],
-          ...(failed ? { failed: true, ...(t.trace?.outcome?.error ? { error: t.trace.outcome.error } : {}) } : {}),
-          ...(typeof t.tokensIn === "number" ? { inputTokens: Math.trunc(t.tokensIn) } : {}),
-          ...(typeof t.tokensOut === "number" ? { outputTokens: Math.trunc(t.tokensOut) } : {}),
-        });
-      }
-    }
-    let parentEntryId: string | null = null;
-    for (const item of filtered) {
-      const entryId = generateSessionEntryId();
-      const entry: TurnSessionEntry = {
-        entryId, parentEntryId, sessionId,
-        ...(item.runId !== undefined ? { runId: item.runId } : {}),
-        timestamp: item.ts, kind: "turn", role: item.role, content: item.content,
-        ...(item.role === "assistant" ? { groundedIds: item.groundedIds ?? [] } : {}),
-        ...(item.failed ? { failed: true } : {}),
-        ...(item.error !== undefined ? { error: item.error } : {}),
-        ...(item.inputTokens !== undefined ? { inputTokens: item.inputTokens } : {}),
-        ...(item.outputTokens !== undefined ? { outputTokens: item.outputTokens } : {}),
-      };
-      Effect.runSync(this.store.appendSessionEntry(entry));
-      parentEntryId = entryId;
-    }
+    this.mirror.reconcile(sessionId);
     return Effect.runSync(this.store.getSessionChain(sessionId));
   }
 
-  /** Resync DAG turn entries from `cortex_chat_turns` after `rewind` or `editSummary` (logical reset then reseed), preserving sticky `SessionSnapshot`. */
+  /** Append any structured turn entries still waiting for their legacy rows (no-op when nothing is staged). */
+  flushStaged(sessionId: string): void { this.mirror.flush(sessionId); }
+
+  /** Reconcile the log with `cortex_chat_turns` after `rewind` or `editSummary` (append-only; sticky `SessionSnapshot` untouched) and assert the resulting head with a `branch_head`. */
   resyncFromTurns(sessionId: string): void {
-    const preserved = Effect.runSync(this.store.getLatestSessionSnapshot(sessionId));
-    Effect.runSync(this.store.deleteSessionEntries(sessionId));
-    if (preserved !== undefined) Effect.runSync(this.store.saveSessionSnapshot(preserved));
-    this.ensureSeededFromTurns(sessionId);
+    this.mirror.flush(sessionId);
+    this.mirror.reconcile(sessionId);
+    this.mirror.assertHead(sessionId);
   }
+
+  /** Record that the reader has seen everything logged so far (`read_marker`; drives `session_heads.unread_count`). */
+  markRead(sessionId: string): ReadMarkerSessionEntry { return this.mirror.markRead(sessionId); }
 
   /** Project the active DAG lineage into structured `KernelMessage[]`, resolving `"continue"` against `suspendedGoal`. */
   projectForTurn(
     sessionId: string,
     opts: { readonly input: TaskInput; readonly staticSystemPrompt?: string; readonly tools?: readonly unknown[]; readonly numCtx?: number; readonly volatileContext?: SessionVolatileTurnContext; readonly resumeSuspendedGoal?: boolean },
   ): CortexTurnProjectionResult {
-    const entries = this.ensureSeededFromTurns(sessionId);
+    const entries = excludeUnansweredExchanges(this.ensureSeededFromTurns(sessionId));
     const snapshot = this.getSnapshot(sessionId);
     const text = taskInputToText(opts.input);
     const shouldResumeSuspended = snapshot.suspendedGoal !== undefined && (isContinueMessage(text) || opts.resumeSuspendedGoal === true);
@@ -349,7 +331,8 @@ export class CortexDurableChatStore {
   recordCompletedTurn(sessionId: string, record: CortexDurableTurnRecord): CortexRecordedTurnResult {
     const activeChain = extractSessionEntryChain(this.ensureSeededFromTurns(sessionId));
     let headEntryId: string | null = activeChain.length > 0 ? activeChain[activeChain.length - 1]!.entryId : null;
-    const append = (entry: SessionEntry): void => { Effect.runSync(this.store.appendSessionEntry(entry)); headEntryId = entry.entryId; };
+    const built: SessionEntry[] = [];
+    const append = (entry: SessionEntry): void => { built.push(entry); headEntryId = entry.entryId; };
     const tsBase = Date.now();
     append({
       entryId: generateSessionEntryId(), parentEntryId: headEntryId, sessionId,
@@ -397,6 +380,7 @@ export class CortexDurableChatStore {
       ...(typeof record.cacheCreationTokens === "number" ? { cacheCreationTokens: Math.trunc(record.cacheCreationTokens) } : {}),
     };
     append(assistantEntry);
+    const assistantIdx = built.length - 1;
     const nowAfter = Date.now();
     const persistedSnap = Effect.runSync(this.store.getLatestSessionSnapshot(sessionId));
     const currentSnap = persistedSnap ?? emptySessionSnapshot(sessionId, nowAfter);
@@ -418,7 +402,8 @@ export class CortexDurableChatStore {
         timestamp: nowAfter, kind: "session_snapshot", snapshot: nextSnap,
       });
     }
-    return { entryId: assistantEntry.entryId, groundedIds, snapshot: this.getSnapshot(sessionId), telemetry: computeSessionCacheTelemetry(this.listLogEntries(sessionId)) };
+    this.mirror.stage(sessionId, built, assistantIdx);
+    return { entryId: assistantEntry.entryId, groundedIds, snapshot: this.getSnapshot(sessionId), telemetry: computeSessionCacheTelemetry([...this.listLogEntries(sessionId), ...built]) };
   }
 
   /** Apply a partial sticky `SessionSnapshot` update and record a `session_snapshot` entry when changed. */
@@ -493,7 +478,9 @@ export class CortexDurableChatStore {
         throw new CortexError({ message: `Entry ${fromEntryId} not found in session ${sourceSessionId}` });
       }
     }
-    return Effect.runSync(this.store.forkSessionEntries(sourceSessionId, targetSessionId, fromEntryId));
+    const cloned = Effect.runSync(this.store.forkSessionEntries(sourceSessionId, targetSessionId, fromEntryId));
+    this.mirror.noteFork(targetSessionId, cloned);
+    return cloned;
   }
 
   /** Append a blob-free `compact_boundary` entry summarizing the active span while preserving sticky state. */
