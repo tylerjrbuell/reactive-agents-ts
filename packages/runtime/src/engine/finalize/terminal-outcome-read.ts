@@ -7,7 +7,7 @@
  * reconciled record instead of rebuilding from `reasoningSteps` or recompiling
  * the run contract.
  */
-import type { AgentEvent, DeliverableReceipt, InterventionReceipt, TerminatedBy } from "@reactive-agents/core";
+import type { AgentEvent, DeliverableReceipt, InterventionReceipt, TerminatedBy, ToolCallFailureKind } from "@reactive-agents/core";
 import { regradeOutputDeliverables, type OutputDeliverableCheck } from "@reactive-agents/reasoning";
 
 export type ReconciledOutcome = NonNullable<
@@ -19,6 +19,7 @@ type ReconciledToolCall = NonNullable<ReconciledOutcome["toolCalls"]>[number];
 const STATUSES: readonly string[] = ["completed", "partial", "abstained", "failed"];
 const PROVENANCES: readonly string[] = ["model-final", "synthesized", "tool-artifact", "sentinel", "none"];
 const INTERVENTION_AUTHORITIES: readonly string[] = ["deterministic", "model-grade", "lexical"];
+const FAILURE_KINDS: readonly ToolCallFailureKind[] = ["not-executed", "refused", "failed", "timed-out"];
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -51,11 +52,16 @@ function readToolCalls(v: unknown): readonly ReconciledToolCall[] | undefined {
     ) {
       return undefined;
     }
+    const failureKind =
+      typeof item.failureKind === "string" && (FAILURE_KINDS as readonly string[]).includes(item.failureKind)
+        ? (item.failureKind as ToolCallFailureKind)
+        : undefined;
     out.push({
       name: item.name,
       ok: item.ok,
       ...(item.target !== undefined ? { target: item.target } : {}),
       ...(item.empty === true ? { empty: true as const } : {}),
+      ...(failureKind !== undefined ? { failureKind } : {}),
     });
   }
   return out;

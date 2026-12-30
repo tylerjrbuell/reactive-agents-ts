@@ -128,7 +128,7 @@
   {/if}
 
   <!-- Run-level evidence grade & deterministic Check receipt pill (opens Unified Inspector Receipt tab). -->
-  {#if !turn.streaming}
+  {#if !turn.streaming && !reportEnvelope}
     <TurnReceiptPill runId={chatReceiptRunId(turn)} receipt={turn.receipt} toolCalls={turn.toolCalls} streaming={turn.streaming} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
     <AnswerFlag runId={chatReceiptRunId(turn)} receipt={turn.receipt} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
   {/if}

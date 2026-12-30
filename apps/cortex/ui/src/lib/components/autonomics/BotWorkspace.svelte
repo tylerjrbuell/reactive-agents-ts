@@ -33,7 +33,7 @@
     type BotWorkerRecord,
   } from "$lib/bot-workers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
-  import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
+  import { canonicalRunsStore, isTerminalRunStatus } from "$lib/stores/canonical-runs.js";
   import {
     reconcileBotAutonomousRuns,
     reconcileBotOverviewEntry,
@@ -97,13 +97,37 @@
   let delegationBatches = $state<readonly FleetDelegationBatch[]>([]);
   let lastNoticeRef = untrack(() => actionNotice);
   let workerBusy = $state(false);
+  let liveRefreshCounter = $state(0);
+  const seenSettledRunIds = new Set<string>();
 
   const reconciledAutonomousRuns = $derived(
-    reconcileBotAutonomousRuns(autonomousRuns, canonicalRuns),
+    reconcileBotAutonomousRuns(autonomousRuns, canonicalRuns, entry.id),
   );
   const reconciledEntry = $derived(
     reconcileBotOverviewEntry(entry, autonomousRuns, reconciledAutonomousRuns, canonicalRuns),
   );
+
+  // Trigger one server summary refresh when a live WS run for this bot settles (zero setInterval).
+  $effect(() => {
+    const id = entry.id;
+    let newlySettled = false;
+    for (const rec of Object.values(canonicalRuns)) {
+      if (
+        rec.agentId === id &&
+        rec.settledLive === true &&
+        isTerminalRunStatus(rec.status) &&
+        !seenSettledRunIds.has(rec.runId)
+      ) {
+        seenSettledRunIds.add(rec.runId);
+        newlySettled = true;
+      }
+    }
+    if (newlySettled) {
+      untrack(() => {
+        liveRefreshCounter += 1;
+      });
+    }
+  });
 
   const selectedWorkerId = $derived($page.url.searchParams.get("workerId")?.trim() || null);
   const activeWorker = $derived<BotWorkerRecord | null>(
@@ -157,6 +181,7 @@
     untrack(() => {
       if (id !== lastBotId) {
         lastBotId = id;
+        seenSettledRunIds.clear();
         homeSessionId = null;
         autonomousRuns = [];
         delegationBatches = [];
@@ -284,7 +309,7 @@
     <BotHomeChatTab
       {entry}
       {activeWorker}
-      {refreshToken}
+      refreshToken={refreshToken + liveRefreshCounter}
       onHomeChatLoaded={(payload) => {
         homeSessionId = payload.homeSessionId;
         autonomousRuns = payload.autonomousRuns;

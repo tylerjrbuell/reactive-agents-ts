@@ -37,6 +37,8 @@ export interface TraceToolCall {
   readonly args?: unknown;
   readonly result?: string;
   readonly error?: string;
+  /** Structured failure classification when `status === "failed"` (e.g. `"refused"`). */
+  readonly failureKind?: string;
   readonly resultTruncated?: boolean;
 }
 
@@ -258,6 +260,7 @@ export function foldTurnTrace(s: TurnTraceState, event: UiStreamEvent): TurnTrac
         ...(event.args !== undefined ? { args: event.args } : {}),
         ...(event.result !== undefined ? { result: event.result } : {}),
         ...(event.error !== undefined ? { error: event.error } : {}),
+        ...(event.failureKind !== undefined ? { failureKind: event.failureKind } : {}),
         ...(event.resultTruncated ? { resultTruncated: true } : {}),
       };
       const known = s.calls.some((c) => c.id === event.callId);

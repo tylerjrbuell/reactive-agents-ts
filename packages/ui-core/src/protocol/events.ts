@@ -60,6 +60,21 @@ export interface TrustReceiptWire {
   readonly verifierVerdict?: string;
   /** `true` when the answer was replayed from the semantic cache, not produced by this run. */
   readonly replayed?: boolean;
+  /** `true` when one or more tool calls in this run were refused by policy, permission, or posture. */
+  readonly policyRefused?: true;
+  /** Human-readable reason explaining why policy refused the action, when recorded. */
+  readonly policyRefusalReason?: string;
+  /** Typed failure kind surfaced on the receipt (e.g., `"refused"` when `policyRefused` is true). */
+  readonly failureKind?: string;
+  /** Structured per-check entries backing the receipt (verification checks or policy-refusal records). */
+  readonly checks?: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly status: "pass" | "fail" | "refused";
+    readonly evidence: string;
+    readonly strength?: "strong" | "weak" | "none";
+    readonly [key: string]: unknown;
+  }>;
   /** The run this run was forked from. */
   readonly forkedFrom?: string;
   readonly configHash?: string;
@@ -198,6 +213,8 @@ export interface ToolCallCompleted {
   readonly result?: string;
   /** Failure text. Present when `success` is false. */
   readonly error?: string;
+  /** Structured failure classification when `success` is false (e.g. `"refused"`). */
+  readonly failureKind?: string;
   /** True iff `result`/`error` was cut by the server-side cap. */
   readonly resultTruncated?: boolean;
 }

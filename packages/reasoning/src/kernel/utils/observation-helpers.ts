@@ -149,7 +149,11 @@ export type ToolCallOutcome = {
 export const NOT_EXECUTED_OUTCOME: ToolCallOutcome = { notExecuted: true };
 
 /** Outcome for a call the run's tool policy refused: it never ran, and the harness answered it. */
-export const TOOL_POLICY_OUTCOME: ToolCallOutcome = { notExecuted: true, replaced: "tool-policy" };
+export const TOOL_POLICY_OUTCOME: ToolCallOutcome = {
+  notExecuted: true,
+  failureKind: "refused",
+  replaced: "tool-policy",
+};
 
 /**
  * The `ToolCallCompleted` failure fields for one call. Both stay absent on a

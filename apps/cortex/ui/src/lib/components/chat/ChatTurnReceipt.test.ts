@@ -72,6 +72,30 @@ describe("ChatTurnReceipt", () => {
     expect(html).toContain('data-testid="chat-receipt-note"');
     expect(text(html)).toContain("The receipt is for the last run of the turn.");
   });
+
+  test("UX #2: ReceiptChecksPanel renders inside ReceiptCard above Provenance and Signature", async () => {
+    const withChecks = {
+      ...receipt,
+      policyRefused: true,
+      policyRefusalReason: "outside working root",
+      failureKind: "refused",
+      checks: [
+        { id: "policy-refused:file-write", label: "file-write", status: "refused", evidence: "outside working root" },
+      ],
+    };
+    const html = await renderComponent(section, {
+      turn: turn({ receipt: withChecks }),
+      stored: { receipt: withChecks, signature: "unsigned", redacted: false },
+    });
+    const checksIdx = html.indexOf('data-testid="receipt-checks-panel"');
+    const provenanceIdx = html.indexOf('data-section="provenance"');
+    const signatureIdx = html.indexOf('data-section="signature"');
+    expect(checksIdx).toBeGreaterThan(-1);
+    expect(provenanceIdx).toBeGreaterThan(-1);
+    expect(signatureIdx).toBeGreaterThan(-1);
+    expect(checksIdx).toBeLessThan(provenanceIdx);
+    expect(checksIdx).toBeLessThan(signatureIdx);
+  });
 });
 
 describe("ChatTraceDrawer: the Receipt tab", () => {

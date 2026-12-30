@@ -3,16 +3,27 @@
 // run to failure, while keeping explicit requiredTools, minIterations,
 // verifyCommand, and fabricationGuard intact.
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { modelSynthesisDeliverable } from "@reactive-agents/core";
+import { ToolAuthorizationError } from "@reactive-agents/tools";
 import {
   initialKernelState,
   transitionState,
   type KernelInput,
   type KernelState,
+  type ToolServiceInstance,
 } from "../../src/kernel/state/kernel-state.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
-import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
+import {
+  makeObservationResult,
+  TOOL_POLICY_OUTCOME,
+  toolCallFailureFields,
+} from "../../src/kernel/utils/observation-helpers.js";
+import {
+  executeNativeToolCall,
+  executeToolCall,
+} from "../../src/kernel/capabilities/act/tool-execution.js";
+import { receiptToolCallsFromLedger } from "../../src/kernel/state/terminal-receipt-facts.js";
 import { GUARD_OBSERVATION_TAG } from "../../src/kernel/state/kernel-constants.js";
 import { artifactProduced, targetWritten, toolCalled } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import {
@@ -21,6 +32,7 @@ import {
   isPolicyRefusedWrite,
 } from "../../src/kernel/capabilities/verify/policy-refused.js";
 import { appendEntries } from "../../src/kernel/ledger/run-ledger.js";
+import { stepToEntries } from "../../src/kernel/ledger/step-projection.js";
 import { verifyDelivery } from "../../src/kernel/capabilities/verify/delivery-authority.js";
 import { classifyContractOutstanding } from "../../src/kernel/loop/contract-outstanding.js";
 import { proposeExit } from "../../src/kernel/loop/exit-gate.js";
@@ -262,5 +274,159 @@ describe("typed failureKind 'refused' beats the refusal-text regex", () => {
   it("isPolicyRefusalText flags allowed-roots refusals but not ENOENT", () => {
     expect(isPolicyRefusalText("Access denied: path not found in allowed roots")).toBe(true);
     expect(isPolicyRefusalText("ENOENT: no such file or directory, open '/workspace/missing.txt'")).toBe(false);
+  });
+});
+
+describe("QA13 P1: policy/posture-refused failureKind propagation", () => {
+  it("TOOL_POLICY_OUTCOME carries failureKind 'refused' alongside notExecuted and replaced", () => {
+    expect(TOOL_POLICY_OUTCOME).toEqual({
+      notExecuted: true,
+      failureKind: "refused",
+      replaced: "tool-policy",
+    });
+    expect(toolCallFailureFields(false, TOOL_POLICY_OUTCOME)).toEqual({
+      notExecuted: true,
+      failureKind: "refused",
+    });
+  });
+
+  it("executeNativeToolCall sets failureKind 'refused' and notExecuted true on ToolAuthorizationError", async () => {
+    const authError = new ToolAuthorizationError({
+      message: "Tool 'file-write' is not allowed under read-only posture",
+      toolName: "file-write",
+      agentId: "agent-1",
+      reason: "policy-denied",
+    });
+    const service: ToolServiceInstance = {
+      execute: () => Effect.fail(authError),
+      getTool: () => Effect.succeed({ parameters: [{ name: "path", type: "string", required: true }] }),
+      listTools: () => Effect.succeed([{ name: "file-write" }]),
+    };
+
+    const outcome = await Effect.runPromise(
+      executeNativeToolCall(
+        service,
+        { id: "c-auth-1", name: "file-write", arguments: { path: "./out.md", content: "hi" } },
+        "agent-1",
+        "session-1",
+      ),
+    );
+
+    expect(outcome.success).toBe(false);
+    expect(outcome.failureKind).toBe("refused");
+    expect(outcome.notExecuted).toBe(true);
+  });
+
+  it("executeToolCall sets failureKind 'refused' and notExecuted true on ToolAuthorizationError", async () => {
+    const authError = new ToolAuthorizationError({
+      message: "Tool 'file-write' is not allowed under read-only posture",
+      toolName: "file-write",
+      agentId: "agent-1",
+      reason: "policy-denied",
+    });
+    const service: ToolServiceInstance = {
+      execute: () => Effect.fail(authError),
+      getTool: () => Effect.succeed({ parameters: [{ name: "path", type: "string", required: true }] }),
+      listTools: () => Effect.succeed([{ name: "file-write" }]),
+    };
+
+    const outcome = await Effect.runPromise(
+      executeToolCall(
+        Option.some(service),
+        { tool: "file-write", input: '{"path":"./out.md","content":"hi"}' },
+        { agentId: "agent-1", sessionId: "session-1" },
+      ),
+    );
+
+    expect(outcome.observationResult.success).toBe(false);
+    expect(outcome.observationResult.failureKind).toBe("refused");
+    expect(outcome.observationResult.notExecuted).toBe(true);
+  });
+
+  it("executeNativeToolCall preserves non-refused failureKind without marking notExecuted", async () => {
+    const service: ToolServiceInstance = {
+      execute: () => Effect.fail({ message: "Timed out", failureKind: "timed-out" }),
+      getTool: () => Effect.succeed({ parameters: [] }),
+      listTools: () => Effect.succeed([{ name: "http-get" }]),
+    };
+
+    const outcome = await Effect.runPromise(
+      executeNativeToolCall(
+        service,
+        { id: "c-to-1", name: "http-get", arguments: { url: "https://example.com" } },
+        "agent-1",
+        "session-1",
+      ),
+    );
+
+    expect(outcome.success).toBe(false);
+    expect(outcome.failureKind).toBe("timed-out");
+    expect(outcome.notExecuted).toBeUndefined();
+  });
+
+  it("receiptToolCallsFromLedger preserves failureKind from failureKind or refused===true on failed calls only", () => {
+    const calls = receiptToolCallsFromLedger([
+      { kind: "tool-invocation", toolName: "file-write", toolCallId: "c1", args: { path: "./a.md" } },
+      { kind: "tool-result", toolName: "file-write", toolCallId: "c1", success: false, failureKind: "refused" },
+      { kind: "tool-invocation", toolName: "shell-execute", toolCallId: "c2", args: { command: "rm -rf /" } },
+      { kind: "tool-result", toolName: "shell-execute", toolCallId: "c2", success: false, refused: true },
+      { kind: "tool-invocation", toolName: "file-read", toolCallId: "c3", args: { path: "./ok.md" } },
+      { kind: "tool-result", toolName: "file-read", toolCallId: "c3", success: true },
+      { kind: "tool-invocation", toolName: "http-get", toolCallId: "c4", args: { url: "https://example.com" } },
+      { kind: "tool-result", toolName: "http-get", toolCallId: "c4", success: false, failureKind: "timed-out" },
+    ]);
+
+    expect(calls).toEqual([
+      { name: "file-write", ok: false, target: '[["path","./a.md"]]', failureKind: "refused" },
+      { name: "shell-execute", ok: false, target: '[["command","rm -rf /"]]', failureKind: "refused" },
+      { name: "file-read", ok: true, target: '[["path","./ok.md"]]' },
+      { name: "http-get", ok: false, target: '[["url","https://example.com"]]', failureKind: "timed-out" },
+    ]);
+  });
+
+  it("stepToEntries projects obs.failureKind and sets refused: true for ToolPolicyGate observation steps", () => {
+    const policyObs = makeStep(
+      "observation",
+      '[Tool "file-write" was denied by tool policy. Reason: read-only posture.]',
+      {
+        toolUsed: "file-write",
+        toolCallId: "c-policy-1",
+        frameworkInstrumentation: GUARD_OBSERVATION_TAG,
+        observationResult: makeObservationResult(
+          "file-write",
+          false,
+          '[Tool "file-write" was denied by tool policy. Reason: read-only posture.]',
+          TOOL_POLICY_OUTCOME,
+        ),
+      },
+    );
+
+    const policyEntries = stepToEntries(policyObs, 1);
+    expect(policyEntries).toHaveLength(1);
+    const policyResult = policyEntries[0];
+    expect(policyResult?.kind).toBe("tool-result");
+    if (policyResult?.kind === "tool-result") {
+      expect(policyResult.success).toBe(false);
+      expect(policyResult.failureKind).toBe("refused");
+      expect(policyResult.refused).toBe(true);
+    }
+
+    const timeoutObs = makeStep("observation", "Request timed out", {
+      toolUsed: "http-get",
+      toolCallId: "c-timeout-1",
+      observationResult: makeObservationResult("http-get", false, "Request timed out", {
+        failureKind: "timed-out",
+      }),
+    });
+
+    const timeoutEntries = stepToEntries(timeoutObs, 2);
+    expect(timeoutEntries).toHaveLength(1);
+    const timeoutResult = timeoutEntries[0];
+    expect(timeoutResult?.kind).toBe("tool-result");
+    if (timeoutResult?.kind === "tool-result") {
+      expect(timeoutResult.success).toBe(false);
+      expect(timeoutResult.failureKind).toBe("timed-out");
+      expect(timeoutResult.refused).toBeUndefined();
+    }
   });
 });

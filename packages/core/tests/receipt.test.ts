@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { computeTrustReceipt } from "../src/types/receipt.js";
+import { computeTrustReceipt, type ReceiptCheckEntry } from "../src/types/receipt.js";
 
 const base = { terminatedBy: "final_answer_tool", goalAchieved: true, abstained: false, success: true, modelId: "qwen3:4b", now: 1000 };
 
@@ -295,5 +295,73 @@ describe("computeTrustReceipt: reportsToolGap passthrough (GH #648)", () => {
     expect("reportsToolGap" in rFalse).toBe(false);
     expect("reportsToolGap" in rAbsent).toBe(false);
     expect(JSON.stringify(rFalse)).toBe(JSON.stringify(rAbsent));
+  });
+});
+
+// ── Policy refusal markers & structured checks (QA R13 P1) ──
+describe("computeTrustReceipt: policyRefused, failureKind, policyRefusalReason, checks", () => {
+  test("stamps policyRefused and failureKind='refused' when any tool call has failureKind='refused'", () => {
+    const checks: readonly ReceiptCheckEntry[] = [
+      {
+        id: "posture-read-only",
+        label: "Read-only posture",
+        status: "refused",
+        evidence: "file-write refused under read-only posture",
+        strength: "strong",
+      },
+    ];
+    const r = computeTrustReceipt({
+      ...base,
+      toolCalls: [{ name: "file-write", ok: false, target: "out.txt", failureKind: "refused" }],
+      policyRefusalReason: "Read-only posture prohibits write tools",
+      checks,
+    });
+    expect(r.policyRefused).toBe(true);
+    expect(r.failureKind).toBe("refused");
+    expect(r.policyRefusalReason).toBe("Read-only posture prohibits write tools");
+    expect(r.checks).toEqual(checks);
+  });
+
+  test("stamps policyRefused and failureKind='refused' when input.policyRefused is true even without refused toolCalls", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      toolCalls: [],
+      policyRefused: true,
+      policyRefusalReason: "Blocked by guardrail policy",
+    });
+    expect(r.policyRefused).toBe(true);
+    expect(r.failureKind).toBe("refused");
+    expect(r.policyRefusalReason).toBe("Blocked by guardrail policy");
+    expect("checks" in r).toBe(false);
+  });
+
+  test("omits policyRefused, policyRefusalReason, failureKind, and checks on ordinary non-refused receipts", () => {
+    const rOrdinary = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [{ name: "calculator", ok: true }],
+    });
+    const rWithDefaults = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [{ name: "calculator", ok: true }],
+      policyRefused: false,
+      checks: [],
+    });
+    expect("policyRefused" in rOrdinary).toBe(false);
+    expect("policyRefusalReason" in rOrdinary).toBe(false);
+    expect("failureKind" in rOrdinary).toBe(false);
+    expect("checks" in rOrdinary).toBe(false);
+    expect(JSON.stringify(rWithDefaults)).toBe(JSON.stringify(rOrdinary));
+  });
+
+  test("does not stamp policyRefused for non-refused tool failure kinds", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      toolCalls: [{ name: "file-read", ok: false, target: "missing.txt", failureKind: "failed" }],
+    });
+    expect("policyRefused" in r).toBe(false);
+    expect("policyRefusalReason" in r).toBe(false);
+    expect("failureKind" in r).toBe(false);
   });
 });

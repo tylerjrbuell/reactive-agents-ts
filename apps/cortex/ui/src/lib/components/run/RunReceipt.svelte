@@ -52,8 +52,12 @@
   {:else if result.receipt === null}
     <ReceiptCard receipt={null} />
   {:else}
-    <ReceiptCard receipt={result.receipt} signature={result.signature} redacted={result.redacted} />
-    <ReceiptChecksPanel receipt={result.receipt} />
+    {@const receipt = result.receipt}
+    <ReceiptCard {receipt} signature={result.signature} redacted={result.redacted}>
+      {#snippet checks()}
+        <ReceiptChecksPanel {receipt} />
+      {/snippet}
+    </ReceiptCard>
   {/if}
 </section>
 

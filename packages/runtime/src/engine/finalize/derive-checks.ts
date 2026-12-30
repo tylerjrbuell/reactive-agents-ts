@@ -17,8 +17,10 @@ import {
   type CheckEvaluationResult,
   type DeclaredCheck,
   type DeliverableReceipt,
+  type ReceiptCheckEntry,
   type RunPosture,
   type TaskContract,
+  type ToolCallFailureKind,
 } from "@reactive-agents/core";
 import type { RunLedgerEntryShape } from "../../types.js";
 
@@ -71,6 +73,7 @@ export interface DeriveChecksInput {
     readonly ok: boolean;
     readonly target?: string;
     readonly empty?: true;
+    readonly failureKind?: ToolCallFailureKind;
   }>;
   readonly deliverables?: readonly DeliverableReceipt[];
   readonly runLedger?: ReadonlyArray<RunLedgerEntryShape>;
@@ -266,7 +269,7 @@ function collectLedgerEvidence(
       const inv = typeof e.toolCallId === "string" ? invocationsById.get(e.toolCallId) : undefined;
       const toolName = typeof e.toolName === "string" ? e.toolName : inv?.toolName;
       if (toolName === undefined) continue;
-      const refused = Reflect.get(e, "refused") === true;
+      const refused = Reflect.get(e, "refused") === true || Reflect.get(e, "failureKind") === "refused";
       const harnessAuthored = Reflect.get(e, "harnessAuthored") === true;
       const empty = Reflect.get(e, "empty") === true;
       const success = e.success === true;
@@ -626,4 +629,93 @@ export function deriveRunCheckResult(input: DeriveChecksInput): CheckEvaluationR
   }
 
   return evaluateCheck({ checks, contractClaims });
+}
+
+/** Deterministic policy-refusal evidence derived for {@link TrustReceipt}. */
+export interface PolicyRefusalEvidence {
+  readonly policyRefused: true;
+  readonly policyRefusalReason: string;
+  readonly failureKind: "refused";
+  readonly checks: readonly ReceiptCheckEntry[];
+}
+
+/** Inputs to {@link derivePolicyRefusalEvidence}. */
+export interface DerivePolicyRefusalInput {
+  readonly toolCalls: DeriveChecksInput["toolCalls"];
+  readonly runLedger?: ReadonlyArray<RunLedgerEntryShape>;
+  readonly isPausedRun?: boolean;
+  readonly replayed?: boolean;
+}
+
+/**
+ * Deterministically derive policy-refusal receipt fields (`policyRefused`,
+ * `policyRefusalReason`, `failureKind: "refused"`, and refused
+ * {@link ReceiptCheckEntry} rows) from reconciled `toolCalls` and non-sub-agent
+ * `runLedger` `tool-result` entries.
+ *
+ * Returns `undefined` when no refusal occurred (or on paused/replayed runs) so
+ * non-refused receipts remain byte-identical.
+ */
+export function derivePolicyRefusalEvidence(
+  input: DerivePolicyRefusalInput,
+): PolicyRefusalEvidence | undefined {
+  if (input.isPausedRun === true || input.replayed === true) return undefined;
+
+  const invocationsById = new Map<string, string>();
+  const checks: ReceiptCheckEntry[] = [];
+  const ledgerRefusedCountByTool = new Map<string, number>();
+
+  for (const e of input.runLedger ?? []) {
+    if (typeof e.pass === "string" && e.pass.startsWith("sub-agent:")) continue;
+    if (e.kind === "tool-invocation" && typeof e.toolName === "string" && typeof e.toolCallId === "string") {
+      invocationsById.set(e.toolCallId, e.toolName);
+      continue;
+    }
+    if (e.kind !== "tool-result") continue;
+    const isRefused = Reflect.get(e, "refused") === true || Reflect.get(e, "failureKind") === "refused";
+    if (!isRefused) continue;
+    const toolName =
+      typeof e.toolName === "string"
+        ? e.toolName
+        : typeof e.toolCallId === "string"
+          ? invocationsById.get(e.toolCallId)
+          : undefined;
+    if (toolName === undefined) continue;
+
+    const rawPreview: unknown = Reflect.get(e, "preview");
+    const trimmedPreview = typeof rawPreview === "string" ? rawPreview.trim() : "";
+    const reason = trimmedPreview.length > 0 ? trimmedPreview : `${toolName} refused by policy`;
+    checks.push({
+      id: `policy-refused:${toolName}`,
+      label: "policyRefused",
+      status: "refused",
+      evidence: reason,
+    });
+    ledgerRefusedCountByTool.set(toolName, (ledgerRefusedCountByTool.get(toolName) ?? 0) + 1);
+  }
+
+  for (const tc of input.toolCalls) {
+    if (tc.failureKind !== "refused") continue;
+    const remainingLedger = ledgerRefusedCountByTool.get(tc.name) ?? 0;
+    if (remainingLedger > 0) {
+      ledgerRefusedCountByTool.set(tc.name, remainingLedger - 1);
+      continue;
+    }
+    const reason = `${tc.name} refused by policy`;
+    checks.push({
+      id: `policy-refused:${tc.name}`,
+      label: "policyRefused",
+      status: "refused",
+      evidence: reason,
+    });
+  }
+
+  if (checks.length === 0) return undefined;
+
+  return {
+    policyRefused: true,
+    policyRefusalReason: checks[0]!.evidence,
+    failureKind: "refused",
+    checks,
+  };
 }

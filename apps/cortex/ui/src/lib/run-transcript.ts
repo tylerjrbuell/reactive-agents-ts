@@ -146,6 +146,7 @@ export function uiEventsOfRunEvent(e: RunTranscriptEvent): readonly UiStreamEven
         ...(p.args !== undefined ? { args: p.args } : {}),
         ...(success && result !== undefined ? { result } : {}),
         ...(error !== undefined ? { error } : {}),
+        ...(str(p.failureKind) !== undefined ? { failureKind: str(p.failureKind) } : {}),
         ...(p.resultTruncated === true ? { resultTruncated: true } : {}),
       }];
     }

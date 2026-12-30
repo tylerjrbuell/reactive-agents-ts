@@ -27,8 +27,42 @@ const ACTIVE_RUN_STATUSES = new Set(["running", "live", "queued", "pending"]);
 export function reconcileBotAutonomousRuns(
   runs: readonly BotAutonomousRunCard[],
   canonicalRuns: Readonly<Record<string, CanonicalRunRecord>>,
+  botId?: string,
 ): readonly BotAutonomousRunCard[] {
-  return runs.map((run) => resolveCanonicalAutonomousRun(run, canonicalRuns));
+  const reconciled = runs.map((run) => resolveCanonicalAutonomousRun(run, canonicalRuns));
+  if (!botId) return reconciled;
+
+  const seenIds = new Set(reconciled.map((r) => r.runId));
+  const synthesized: BotAutonomousRunCard[] = [];
+  for (const rec of Object.values(canonicalRuns)) {
+    if (rec.agentId !== botId || seenIds.has(rec.runId)) continue;
+    seenIds.add(rec.runId);
+    const terminal = isTerminalRunStatus(rec.status);
+    synthesized.push({
+      runId: rec.runId,
+      agentId: rec.agentId,
+      status: rec.status,
+      ending: terminal ? rec.status : null,
+      startedAt: rec.startedAt,
+      completedAt: rec.completedAt ?? null,
+      durationMs: rec.durationMs ?? null,
+      tokensUsed: rec.tokensUsed,
+      costUsd: rec.costUsd ?? 0,
+      costComplete: rec.costComplete ?? rec.costUsd !== undefined,
+      provider: null,
+      model: null,
+      triggerLabel: rec.triggerLabel ?? "Autonomous run",
+      triggerKind: null,
+      summary:
+        (rec.status === "failed" ? rec.errorMessage : undefined) ??
+        rec.summary ??
+        rec.errorMessage ??
+        (ACTIVE_RUN_STATUSES.has(rec.status) ? "Autonomous run in progress..." : rec.runId),
+    });
+  }
+
+  if (synthesized.length === 0) return reconciled;
+  return [...synthesized, ...reconciled].sort((a, b) => b.startedAt - a.startedAt);
 }
 
 /**

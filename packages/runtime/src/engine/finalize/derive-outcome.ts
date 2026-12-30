@@ -3,6 +3,7 @@ import type {
     TaskContract,
     RunPosture,
     TerminatedBy,
+    ToolCallFailureKind,
     TrustReceipt,
     EffectReceiptRecord,
     DeliverableReceipt,
@@ -16,6 +17,7 @@ import { goalAchievedFromOutcome, readReconciledOutcome } from './terminal-outco
 import { modelEscalationFactOf } from './model-escalation-fact.js'
 import { trustGrantReceiptSummaryOf } from './trust-grant-receipt.js'
 import {
+    derivePolicyRefusalEvidence,
     deriveRunCheckResult,
     readDeclaredCheckContext,
     type DiskFileVerifier,
@@ -31,7 +33,13 @@ import {
  */
 export interface TaskOutcome {
     /** `empty`: the call succeeded and returned no content, so it is no evidence for the answer. */
-    readonly toolCalls: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string; readonly empty?: true }>
+    readonly toolCalls: ReadonlyArray<{
+        readonly name: string
+        readonly ok: boolean
+        readonly target?: string
+        readonly empty?: true
+        readonly failureKind?: ToolCallFailureKind
+    }>
     readonly deliverables: readonly DeliverableReceipt[] | undefined
     readonly goalAchieved: boolean | null
     readonly receipt: TrustReceipt
@@ -163,6 +171,13 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
         ...(ctx.verifyFile !== undefined ? { verifyFile: ctx.verifyFile } : {}),
     })
 
+    const policyRefusal = derivePolicyRefusalEvidence({
+        toolCalls,
+        ...(runLedger !== undefined ? { runLedger } : {}),
+        ...(ctx.isPausedRun !== undefined ? { isPausedRun: ctx.isPausedRun } : {}),
+        replayed: rawMetadata.cacheHit === true,
+    })
+
     const receipt = computeTrustReceipt({
         toolCalls,
         ...(deliverables !== undefined ? { deliverables } : {}),
@@ -172,6 +187,14 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
         // this field has a writer outside the react kernel.
         ...(rawMetadata.verifierVerdict !== undefined ? { verifierVerdict: rawMetadata.verifierVerdict } : {}),
         ...(checkResult !== undefined ? { checkResult, checkVerdict: checkResult.verdict } : {}),
+        ...(policyRefusal !== undefined
+            ? {
+                  policyRefused: policyRefusal.policyRefused,
+                  policyRefusalReason: policyRefusal.policyRefusalReason,
+                  failureKind: policyRefusal.failureKind,
+                  checks: policyRefusal.checks,
+              }
+            : {}),
         // A semantic-cache hit short-circuits the loop: no LLM call, no
         // tools, no steps. The receipt says so rather than letting a replay
         // read like an ordinary run.

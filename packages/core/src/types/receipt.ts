@@ -1,5 +1,6 @@
 import type { TrustGrantReceiptSummary } from "./trust-grant.js";
 import type { CheckEvaluationResult, CheckVerdict } from "./check.js";
+import type { ToolCallFailureKind } from "./events/core-events.js";
 
 /**
  * TrustReceipt v1 — graded evidence about HOW an answer was produced.
@@ -88,6 +89,23 @@ export interface ModelEscalationFact {
   readonly reason: ModelEscalationReason;
   /** Run iteration (one model call) at which the escalation happened. */
   readonly iteration: number;
+}
+
+/**
+ * One structured check entry on a {@link TrustReceipt} (e.g., deterministic
+ * verification assertions or policy-refusal checks rendered in receipt UIs).
+ */
+export interface ReceiptCheckEntry {
+  /** Stable identifier for this check entry. */
+  readonly id: string;
+  /** Human-readable label describing what was checked. */
+  readonly label: string;
+  /** Outcome of this check: passed, failed, or refused by policy. */
+  readonly status: "pass" | "fail" | "refused";
+  /** Concrete evidence string backing the status. */
+  readonly evidence: string;
+  /** Optional evidence strength when the check tracks it. */
+  readonly strength?: "strong" | "weak" | "none";
 }
 
 export interface TrustReceipt {
@@ -182,6 +200,29 @@ export interface TrustReceipt {
    * (GH #648). Absent on ordinary runs so receipts stay byte-identical.
    */
   readonly reportsToolGap?: true;
+  /**
+   * True when one or more tool calls in this run were refused by policy,
+   * permission, or posture (e.g., read-only posture blocking a write tool).
+   * Absent on non-refused runs so ordinary receipts stay byte-identical.
+   */
+  readonly policyRefused?: true;
+  /**
+   * Human-readable reason explaining why policy refused the action, when
+   * available. Absent on non-refused runs or when no reason was recorded.
+   */
+  readonly policyRefusalReason?: string;
+  /**
+   * Typed failure kind surfaced on the receipt (e.g., `"refused"` when
+   * `policyRefused` is true). Absent on ordinary runs so receipts stay
+   * byte-identical.
+   */
+  readonly failureKind?: ToolCallFailureKind;
+  /**
+   * Structured per-check entries backing the receipt (verification checks or
+   * policy-refusal records). Absent when empty or not supplied so ordinary
+   * receipts stay byte-identical.
+   */
+  readonly checks?: readonly ReceiptCheckEntry[];
   /** Fork lineage when this run was forked (Task 6). */
   readonly forkedFrom?: string;
   /** Model + config identity for provenance. */
@@ -324,6 +365,12 @@ export function computeTrustReceipt(input: {
      * resolves an earlier failure on the same `target`.
      */
     readonly empty?: true;
+    /**
+     * Typed reason a failed tool call failed (`"refused"` marks a policy,
+     * permission, or posture refusal). Absent on successful calls and on
+     * callers that do not track failure kinds.
+     */
+    readonly failureKind?: ToolCallFailureKind;
   }[];
   readonly terminatedBy?: string;
   readonly verifierVerdict?: string;
@@ -387,6 +434,28 @@ export function computeTrustReceipt(input: {
   readonly checkVerdict?: CheckVerdict;
   /** Optional full deterministic Check evaluation result (its `verdict` supplies `checkVerdict` when omitted). */
   readonly checkResult?: CheckEvaluationResult;
+  /**
+   * True when the run was refused by policy/posture. Stamps
+   * {@link TrustReceipt.policyRefused} and `failureKind: "refused"`; omit on
+   * ordinary runs so the receipt stays byte-identical.
+   */
+  readonly policyRefused?: boolean;
+  /**
+   * Human-readable policy refusal reason, stamped onto
+   * {@link TrustReceipt.policyRefusalReason} when the run was policy-refused.
+   */
+  readonly policyRefusalReason?: string;
+  /**
+   * Optional typed failure kind to surface on {@link TrustReceipt.failureKind}.
+   * Defaults to `"refused"` when `policyRefused` is true or any tool call has
+   * `failureKind === "refused"`.
+   */
+  readonly failureKind?: ToolCallFailureKind;
+  /**
+   * Structured check entries to pass through onto {@link TrustReceipt.checks}.
+   * Omit (or pass empty) on ordinary runs so the receipt stays byte-identical.
+   */
+  readonly checks?: readonly ReceiptCheckEntry[];
   readonly now: number;
 }): TrustReceipt {
   const ok = input.toolCalls.filter((tc) => tc.ok).length;
@@ -407,6 +476,11 @@ export function computeTrustReceipt(input: {
   );
 
   const effectiveCheckVerdict = input.checkVerdict ?? input.checkResult?.verdict;
+  const anyPolicyRefused =
+    input.policyRefused === true ||
+    input.toolCalls.some((tc) => tc.failureKind === "refused");
+  const effectiveFailureKind: ToolCallFailureKind | undefined =
+    input.failureKind ?? (anyPolicyRefused ? "refused" : undefined);
 
   const verdict = ((): TrustReceipt["verdict"] => {
     if (input.abstained) return "abstained";
@@ -464,6 +538,16 @@ export function computeTrustReceipt(input: {
       : {}),
     ...(input.replayed === true ? { replayed: true as const } : {}),
     ...(input.reportsToolGap === true ? { reportsToolGap: true as const } : {}),
+    ...(anyPolicyRefused ? { policyRefused: true as const } : {}),
+    ...(anyPolicyRefused &&
+    input.policyRefusalReason !== undefined &&
+    input.policyRefusalReason.length > 0
+      ? { policyRefusalReason: input.policyRefusalReason }
+      : {}),
+    ...(effectiveFailureKind !== undefined ? { failureKind: effectiveFailureKind } : {}),
+    ...(input.checks !== undefined && input.checks.length > 0
+      ? { checks: input.checks }
+      : {}),
     ...(input.effects !== undefined && input.effects.length > 0
       ? { effects: input.effects }
       : {}),

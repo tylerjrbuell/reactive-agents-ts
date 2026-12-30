@@ -167,10 +167,19 @@ describe("One Log Step 4: zero writes to cortex_chat_turns across all flows", ()
     expect(store.getSnapshot(sid).suspendedGoal).toBeUndefined();
     expect(legacyCount(db)).toBe(0);
 
-    // 6. markRead clears unread
+    // 6. markRead clears unread (direct DB + HTTP POST /api/chat/sessions/:sessionId/read)
     expect(listChatSessions(db).find((s) => s.sessionId === sid)?.unreadCount).toBeGreaterThan(0);
-    markRead(db, sid);
+    const { ChatSessionService } = await import("../server/services/chat-session-service.js");
+    const { chatRouter } = await import("../server/api/chat.js");
+    const svc = new ChatSessionService(db);
+    const router = chatRouter(svc);
+    const readRes = await router.handle(new Request(`http://localhost/api/chat/sessions/${sid}/read`, { method: "POST" }));
+    expect(readRes.status).toBe(200);
+    expect(await readRes.json()).toEqual({ ok: true });
     expect(listChatSessions(db).find((s) => s.sessionId === sid)?.unreadCount).toBe(0);
+    const missingRes = await router.handle(new Request("http://localhost/api/chat/sessions/does-not-exist/read", { method: "POST" }));
+    expect(missingRes.status).toBe(404);
+    markRead(db, sid);
     expect(legacyCount(db)).toBe(0);
 
     // 7. Worker turns + upsertWorkerAssistantSeed upgrade (append-only, 0 cortex_chat_turns writes)

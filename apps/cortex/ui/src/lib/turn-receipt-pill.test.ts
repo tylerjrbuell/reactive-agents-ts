@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { foldTurnTrace, initialTurnTrace } from "@reactive-agents/ui-core";
 import { turnReceiptPillOf } from "./turn-receipt-pill.js";
 
 describe("turnReceiptPillOf", () => {
@@ -102,6 +103,21 @@ describe("turnReceiptPillOf", () => {
       toolCalls: [{ name: "file-write", status: "failed", failureKind: "refused", error: "outside working root" }],
     });
     expect(fromToolCall).toMatchObject({ tier: "refused", tone: "bad", label: "Refused by policy" });
+
+    let trace = initialTurnTrace();
+    trace = foldTurnTrace(trace, { _tag: "ToolCallStarted", toolName: "file-write", callId: "c-refuse" });
+    trace = foldTurnTrace(trace, {
+      _tag: "ToolCallCompleted",
+      toolName: "file-write",
+      callId: "c-refuse",
+      durationMs: 12,
+      success: false,
+      error: "outside working root",
+      failureKind: "refused",
+    });
+    expect(trace.calls[0]?.failureKind).toBe("refused");
+    const fromFoldedTrace = turnReceiptPillOf({ toolCalls: trace.calls });
+    expect(fromFoldedTrace).toMatchObject({ tier: "refused", tone: "bad", label: "Refused by policy" });
   });
 
   test("ungrounded: maps non-replayed ungrounded receipt to neutral Ungrounded pill", () => {
