@@ -12,6 +12,7 @@ import {
   type StoredTurnTrace,
 } from "../services/chat-turn-trace.js";
 import { migrateLegacyCliToolsInConfig } from "../services/legacy-cli-tools.js";
+import { cortexLog } from "../cortex-log.js";
 
 /**
  * How full the model's context window was on a turn's last LLM call. The window
@@ -108,6 +109,39 @@ export type ChatSessionTotals = {
   costUsd: number;
   costKnown: boolean;
 };
+
+/**
+ * One Log (G8) Step 2a dual-write seam: every legacy chat-history mutation below notifies the mirror
+ * registered for its database (`one-log-backfill.ts` `OneLogMirror`), which appends the same fact to
+ * `session_entries`. Absent a mirror (a bare database) the functions behave exactly as before.
+ */
+export interface ChatLogMirror {
+  /** A legacy row was inserted. */
+  turnAppended(row: ChatTurnRow): void;
+  /** Legacy rows were deleted by a rewind. */
+  turnsRewound(sessionId: string): void;
+  /** A compaction summary row was rewritten. */
+  summaryEdited(sessionId: string, content: string): void;
+}
+
+const chatLogMirrors = new WeakMap<object, ChatLogMirror>();
+
+/** Register (or with `undefined`, remove) the dual-write mirror for `db`. */
+export function setChatLogMirror(db: Database, mirror: ChatLogMirror | undefined): void {
+  if (mirror === undefined) chatLogMirrors.delete(db);
+  else chatLogMirrors.set(db, mirror);
+}
+
+/** Dual-write is best effort: a failed mirror is logged (and caught by the parity tool), never fatal to the chat. */
+function notifyMirror(db: Database, what: string, fn: (mirror: ChatLogMirror) => void): void {
+  const mirror = chatLogMirrors.get(db);
+  if (mirror === undefined) return;
+  try {
+    fn(mirror);
+  } catch (e) {
+    cortexLog("warn", "one-log", `dual-write ${what} failed`, { error: e instanceof Object && "message" in e ? String(e.message) : String(e) });
+  }
+}
 
 export function createChatSession(
   db: Database,
@@ -227,7 +261,7 @@ export function appendChatTurn(
   const traceJson = turn.trace ? JSON.stringify(turn.trace) : null;
   const toolsJson =
     turn.toolsUsed && turn.toolsUsed.length > 0 ? JSON.stringify([...turn.toolsUsed]) : null;
-  db.prepare(
+  const inserted = db.prepare(
     `INSERT INTO cortex_chat_turns (session_id, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     turn.sessionId,
@@ -247,14 +281,13 @@ export function appendChatTurn(
     turn.incomplete === true ? 1 : 0,
     Date.now(),
   );
+  notifyMirror(db, "turn", (mirror) => {
+    const row = getChatTurnById(db, Number(inserted.lastInsertRowid));
+    if (row) mirror.turnAppended(row);
+  });
 }
 
-export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
-  const rows = db
-    .prepare(
-      `SELECT id, session_id, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts FROM cortex_chat_turns WHERE session_id = ? ORDER BY id ASC`,
-    )
-    .all(sessionId) as Array<{
+type ChatTurnDbRow = {
     id: number;
     session_id: string;
     role: string;
@@ -272,8 +305,24 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
     context_json: string | null;
     incomplete: number;
     ts: number;
-  }>;
-  return rows.map((r) => {
+};
+
+const CHAT_TURN_COLUMNS = `id, session_id, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts`;
+
+export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
+  const rows = db
+    .prepare(`SELECT ${CHAT_TURN_COLUMNS} FROM cortex_chat_turns WHERE session_id = ? ORDER BY id ASC`)
+    .all(sessionId) as ChatTurnDbRow[];
+  return rows.map(chatTurnOfRow);
+}
+
+/** One legacy row by id (the dual-write mirror reads back the row it was just handed). */
+export function getChatTurnById(db: Database, id: number): ChatTurnRow | undefined {
+  const row = db.prepare(`SELECT ${CHAT_TURN_COLUMNS} FROM cortex_chat_turns WHERE id = ?`).get(id) as ChatTurnDbRow | null | undefined;
+  return row ? chatTurnOfRow(row) : undefined;
+}
+
+function chatTurnOfRow(r: ChatTurnDbRow): ChatTurnRow {
     let toolsUsed: string[] | undefined;
     if (r.tools_json) {
       try {
@@ -362,7 +411,6 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
       incomplete: r.incomplete !== 0,
       ts: r.ts,
     };
-  });
 }
 
 /** Tokens and cost across a session's turns; `costKnown` is false if any turn is unpriced or a lower bound. */
@@ -434,7 +482,9 @@ export function editCompactionSummary(db: Database, sessionId: string, turnId: n
   const i = rows.findIndex((r) => r.id === turnId);
   const isSummary = i > 0 && rows[i]!.role === "assistant" && rows[i - 1]!.role === "user" && rows[i - 1]!.content === COMPACTED_USER_MARKER;
   if (!isSummary) return false;
-  return db.prepare(`UPDATE cortex_chat_turns SET content = ? WHERE id = ?`).run(content, turnId).changes > 0;
+  const edited = db.prepare(`UPDATE cortex_chat_turns SET content = ? WHERE id = ?`).run(content, turnId).changes > 0;
+  if (edited) notifyMirror(db, "summary edit", (mirror) => mirror.summaryEdited(sessionId, content));
+  return edited;
 }
 
 /**
@@ -460,6 +510,7 @@ export function rewindChatTurns(
     .prepare(`SELECT MAX(ts) AS ts FROM cortex_chat_turns WHERE session_id = ? AND id < ?`)
     .get(sessionId, cutoff) as { ts: number | null };
   const res = db.prepare(`DELETE FROM cortex_chat_turns WHERE session_id = ? AND id >= ?`).run(sessionId, cutoff);
+  notifyMirror(db, "rewind", (mirror) => mirror.turnsRewound(sessionId));
   return { removed: res.changes, userMessage, afterTs: prev.ts ?? 0 };
 }
 
