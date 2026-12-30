@@ -7,6 +7,7 @@
    * were kept) shows the card's empty state. Client and reload rule: `lib/run-receipt.ts`.
    */
   import { ReceiptCard } from "@reactive-agents/svelte/components";
+  import ReceiptChecksPanel from "$lib/components/receipt/ReceiptChecksPanel.svelte";
   import { fetchRunReceipt, shouldFetchRunReceipt, type RunReceiptResult } from "$lib/run-receipt.js";
   import RunAssessmentCard from "./RunAssessmentCard.svelte";
 
@@ -52,6 +53,7 @@
     <ReceiptCard receipt={null} />
   {:else}
     <ReceiptCard receipt={result.receipt} signature={result.signature} redacted={result.redacted} />
+    <ReceiptChecksPanel receipt={result.receipt} />
   {/if}
 </section>
 

@@ -1,0 +1,73 @@
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { renderComponent } from "../kit/test-render.js";
+
+const pillFile = join(import.meta.dir, "TurnReceiptPill.svelte");
+const text = (html: string): string =>
+  html.replace(/<!--[^]*?-->/g, "").replace(/<style[^]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+describe("TurnReceiptPill", () => {
+  test("renders Verified · N checks pill for strong verified checks", async () => {
+    const html = await renderComponent(pillFile, {
+      receipt: {
+        verdict: "tool-grounded",
+        checkVerdict: "verified",
+        checkResult: {
+          verdict: "verified",
+          strength: "strong",
+          assertionsRun: 2,
+          failedAssertions: [],
+          uncoveredClaims: [],
+          reason: "all strong checks passed",
+        },
+      },
+    });
+    expect(html).toContain('data-testid="turn-receipt-pill"');
+    expect(html).toContain('data-tier="verified"');
+    expect(html).toContain('data-tone="ok"');
+    expect(text(html)).toContain("Verified · 2 checks");
+  });
+
+  test("renders Partially grounded, Refused by policy, and Ungrounded tiers honestly", async () => {
+    const partial = await renderComponent(pillFile, {
+      receipt: { verdict: "partially-grounded" },
+    });
+    expect(partial).toContain('data-tier="partial"');
+    expect(text(partial)).toContain("Partially grounded");
+
+    const refused = await renderComponent(pillFile, {
+      receipt: { verdict: "failed", failureKind: "refused", reason: "outside working root" },
+    });
+    expect(refused).toContain('data-tier="refused"');
+    expect(refused).toContain('data-tone="bad"');
+    expect(text(refused)).toContain("Refused by policy");
+
+    const ungrounded = await renderComponent(pillFile, {
+      receipt: { verdict: "ungrounded" },
+    });
+    expect(ungrounded).toContain('data-tier="ungrounded"');
+    expect(text(ungrounded)).toContain("Ungrounded");
+  });
+
+  test("renders nothing while streaming and handles long refused tool names cleanly", async () => {
+    const live = await renderComponent(pillFile, {
+      streaming: true,
+      receipt: { verdict: "ungrounded" },
+    });
+    expect(live).not.toContain('data-testid="turn-receipt-pill"');
+
+    const longTool = await renderComponent(pillFile, {
+      toolCalls: [
+        {
+          name: "mcp__enterprise_observability_cluster__write_unbounded_production_config_file",
+          status: "failed",
+          failureKind: "refused",
+          error: "outside working root",
+        },
+      ],
+    });
+    expect(longTool).toContain('data-testid="turn-receipt-pill"');
+    expect(longTool).toContain('data-tier="refused"');
+    expect(text(longTool)).toContain("Refused by policy");
+  });
+});

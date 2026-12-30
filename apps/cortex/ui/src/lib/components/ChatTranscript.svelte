@@ -39,6 +39,7 @@
   import ChatCompactionIndicator from "$lib/components/chat/ChatCompactionIndicator.svelte";
   import { splitBodyAtCompaction } from "$lib/chat-compaction.js";
   import { shouldCollapseWorkAccordion, workStepSummary } from "$lib/work-step-accordion.js";
+  import { displayLivePhaseOf } from "$lib/live-phase.js";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
 
@@ -189,8 +190,9 @@
       : undefined,
   );
   // The strategy's current phase ("Critiquing 1", "Exploring options, level 2") names what the idle
-  // line is doing; a strategy with no phase to name keeps "Thinking".
+  // line is doing; otherwise fall back to the truthful live runtime phase ("Loading model", etc.).
   const phaseLine = $derived(turn.strategyRun ? strategyStatusOf(turn.strategyRun) : undefined);
+  const livePhase = $derived(displayLivePhaseOf(turn.livePhase, phaseLine));
   // The goal-checks card already draws a plan strategy's plan: the strategy card adds nothing then.
   const hasPlan = $derived(turn.checklist !== undefined && planCardModel(turn.checklist, { ended: !turn.streaming }).plan.length > 0);
   // The ReAct loop the reactive card draws: thought, action, observation per iteration (args redacted by previewArgs).
@@ -400,11 +402,28 @@
     <ChatCompactionIndicator state={turn.compaction} />
   {/if}
 
-  {#if showIdle && turn.awaitingModelSince !== undefined}
+  {#if showIdle && turn.awaitingModelSince !== undefined && (!turn.livePhase || turn.livePhase.kind === "loading-model")}
     <ChatModelWait since={turn.awaitingModelSince} provider={turn.provider} {stepLine} />
   {:else if showIdle}
-    <p class="thinking" data-testid="turn-thinking">
-      <Icon name="think" size="sm" />{phaseLine ?? "Thinking"}{#if stepLine}<span class="wait">{stepLine}</span>{/if}<span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <p
+      class="thinking live-phase"
+      data-testid="turn-thinking"
+      data-live-phase={livePhase.kind}
+      data-tone={livePhase.tone}
+      use:tooltip={livePhase.label}
+    >
+      <span class="phase-ic" aria-hidden="true">
+        {#if livePhase.tone === "bad"}
+          <Icon name="x" size="sm" />
+        {:else if livePhase.tone === "warn"}
+          <Icon name="alert" size="sm" />
+        {:else}
+          <Status tone="running" label={livePhase.label} dotOnly />
+        {/if}
+      </span>
+      <span class="phase-label">{livePhase.label}</span>
+      {#if stepLine}<span class="wait">{stepLine}</span>{/if}
+      <span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
     </p>
   {/if}
 
@@ -636,9 +655,43 @@
   }
   .spawn-pill-chev { display: inline-flex; flex: 0 0 auto; color: var(--cortex-text-3); }
 
-  .thinking { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
-  .wait { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
-  .chat-dots { display: inline-flex; align-items: center; gap: 2px; }
+  .thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 10px;
+    width: fit-content;
+    border: 1px solid var(--cortex-line);
+    border-radius: 999px;
+    background: var(--cortex-surface-1);
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text-2);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .thinking[data-tone="warn"] {
+    border-color: color-mix(in srgb, var(--cortex-warn) 40%, var(--cortex-line));
+    background: var(--cortex-warn-tint);
+    color: var(--cortex-warn);
+  }
+  .thinking[data-tone="bad"] {
+    border-color: color-mix(in srgb, var(--cortex-bad) 45%, var(--cortex-line));
+    background: var(--cortex-bad-tint);
+    color: var(--cortex-bad);
+  }
+  .phase-ic { display: inline-flex; flex: 0 0 auto; align-items: center; }
+  .phase-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .wait { flex: 0 0 auto; font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
+  .chat-dots { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; }
 
   .turn-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .summary {

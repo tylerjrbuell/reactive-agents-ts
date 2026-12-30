@@ -65,6 +65,7 @@ import { controlFactsOfStreamEvent, onChatControlEvent } from "./chat-control.js
 import { rowsAfter, steeringSignalOf, type SteeringRow, type SteeringSignal } from "../chat-steering.js";
 import { compactionFinished, compactionFromStreamEvent, EMPTY_COMPACTION, type CompactionState } from "../chat-compaction.js";
 import { preferPeakContext } from "../chat-context.js";
+import { initialLivePhase, reduceLivePhase, type LivePhaseState } from "../live-phase.js";
 
 /**
  * Single SSE → ChatTurn reduction shared by the desk Chat store and the run-view
@@ -144,6 +145,7 @@ export function failTurn(turns: ChatTurn[], id: number, cause: unknown): ChatTur
     streaming: false,
     streamProgress: undefined,
     awaitingModelSince: undefined,
+    livePhase: undefined,
     liveText: undefined,
     runFailed: failedBeforeStream(cause),
   }));
@@ -270,6 +272,8 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
   let steeringRows: readonly SteeringRow[] = [];
   // Inline context compaction state (`LedgerEntry` compaction-marker -> done on next delta/tool/end).
   let compaction: CompactionState = EMPTY_COMPACTION;
+  // Truthful live runtime phase pill state derived from live stream events.
+  let livePhase: LivePhaseState = initialLivePhase();
   let peakContext: ChatContext | undefined;
   let resetPeakContext = false;
 
@@ -286,6 +290,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     trackStrategy(event);
     trackSteering(event);
     trackCompaction(event);
+    trackLivePhase(event);
     reduceEvent(event);
   }
   // Flush any coalesced text deltas before persistence / return.
@@ -301,6 +306,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
       streaming: false,
       streamProgress: undefined,
       awaitingModelSince: undefined,
+      livePhase: undefined,
       // reasoningSteps intentionally kept for post-stream inspection
       // Safety net: stream ended without StreamCompleted output
       content: t.content || (t.liveText ?? ""),
@@ -379,6 +385,15 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     if (next.phase !== "idle") resetPeakContext = true;
     flushPending();
     apply((turns) => patchTurn(turns, id, (t) => ({ ...t, compaction: next })));
+  }
+
+  /** Fold live runtime events into the turn's truthful live phase pill. */
+  function trackLivePhase(event: UiStreamEvent): void {
+    const next = reduceLivePhase(livePhase, event);
+    if (next === livePhase) return;
+    livePhase = next;
+    flushPending();
+    apply((turns) => patchTurn(turns, id, (t) => ({ ...t, livePhase: next })));
   }
 
   /** Set or clear the turn's live approval wait (chat-live-approval.ts) and sync shared pendingApprovals. */

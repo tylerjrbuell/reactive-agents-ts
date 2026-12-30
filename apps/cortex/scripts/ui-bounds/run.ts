@@ -333,6 +333,8 @@ export async function runUiBoundsCheck(): Promise<UiBoundsResult> {
     ...(process.env as Record<string, string>),
     HOME: demoDir,
     USERPROFILE: demoDir,
+    REACTIVE_AGENTS_HOME: demoDir,
+    REACTIVE_AGENTS_TRACE_DIR: join(demoDir, "traces"),
     XDG_CONFIG_HOME: join(demoDir, ".config"),
     XDG_DATA_HOME: join(demoDir, ".local", "share"),
     DEMO_DIR: demoDir,
