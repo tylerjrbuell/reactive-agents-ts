@@ -167,7 +167,8 @@ describe("C1 SessionEntryStore on existing RunStore (zero second DB)", () => {
 
           const deleted = yield* store.deleteSessionEntries("dst");
           expect(deleted).toBe(2);
-          expect(yield* store.listSessionEntries("dst")).toHaveLength(0);
+          expect(yield* store.getSessionChain("dst")).toHaveLength(0);
+          expect(yield* store.listSessionEntries("dst")).toHaveLength(3);
           expect(yield* store.getLatestSessionSnapshot("dst")).toBeUndefined();
           expect(yield* store.listSessionEntries("src")).toHaveLength(3);
         }),

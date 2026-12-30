@@ -26,15 +26,17 @@ export type SessionEntryId = typeof SessionEntryId.Type;
 export const generateSessionEntryId = (): SessionEntryId =>
   `se_${ulid()}` as SessionEntryId;
 
-/** Discriminator union identifying the five durable ChatSession DAG entry kinds. */
+/** Discriminator union identifying the seven durable ChatSession DAG entry kinds. */
 export const SessionEntryKindSchema = Schema.Literal(
   "turn",
   "tool_call",
   "tool_result",
   "compact_boundary",
   "session_snapshot",
+  "read_marker",
+  "branch_head",
 );
-/** Discriminator union identifying the five durable ChatSession DAG entry kinds. */
+/** Discriminator union identifying the seven durable ChatSession DAG entry kinds. */
 export type SessionEntryKind = typeof SessionEntryKindSchema.Type;
 
 // ─── Sticky SessionSnapshot Schemas ───
@@ -203,6 +205,8 @@ const SESSION_ENTRY_KIND_SET: ReadonlySet<string> = new Set([
   "tool_result",
   "compact_boundary",
   "session_snapshot",
+  "read_marker",
+  "branch_head",
 ]);
 
 const isEmbeddedEntryLike = (value: unknown): boolean => {
@@ -282,6 +286,17 @@ const baseSessionEntryFields = {
   timestamp: Schema.Finite,
 } as const;
 
+/**
+ * Precise lossless metadata record for turn entries: string, finite number,
+ * or boolean values keyed by string.
+ */
+export const SessionEntryMetaSchema = Schema.Record({
+  key: Schema.String,
+  value: Schema.Union(Schema.String, Schema.Finite, Schema.Boolean),
+});
+/** Precise lossless metadata record for turn entries. */
+export type SessionEntryMeta = typeof SessionEntryMetaSchema.Type;
+
 /** A user or assistant conversational turn in the durable ChatSession DAG. */
 export const TurnSessionEntrySchema = Schema.Struct({
   ...baseSessionEntryFields,
@@ -309,6 +324,18 @@ export const TurnSessionEntrySchema = Schema.Struct({
   cacheReadTokens: Schema.optional(Schema.Int),
   /** Prompt tokens written into provider prompt cache. Absent when unreported or unsupported. */
   cacheCreationTokens: Schema.optional(Schema.Int),
+  /** Provider that served this turn. Absent when unrecorded. */
+  provider: Schema.optional(Schema.String),
+  /** Model that served this turn. Absent when unrecorded. */
+  model: Schema.optional(Schema.String),
+  /** Cost of this turn in USD. Absent when unrecorded; see `costKnown`. */
+  costUsd: Schema.optional(Schema.Finite),
+  /** `true` when `costUsd` is a real priced figure, `false` when pricing was unknown. Absent when unrecorded. */
+  costKnown: Schema.optional(Schema.Boolean),
+  /** Lossless run context captured for this turn (string/number/boolean values). Absent when unrecorded. */
+  context: Schema.optional(SessionEntryMetaSchema),
+  /** Lossless trace metadata captured for this turn (string/number/boolean values). Absent when unrecorded. */
+  traceMeta: Schema.optional(SessionEntryMetaSchema),
 });
 /** A user or assistant conversational turn in the durable ChatSession DAG. */
 export type TurnSessionEntry = typeof TurnSessionEntrySchema.Type;
@@ -424,6 +451,33 @@ export const SessionSnapshotEntrySchema = Schema.Struct({
 /** A durable sticky-state checkpoint entry in the ChatSession DAG. */
 export type SessionSnapshotEntry = typeof SessionSnapshotEntrySchema.Type;
 
+/**
+ * Append-only read-state marker: the reader has read the log up to `lastReadSeq`.
+ * Never part of a conversation chain.
+ */
+export const ReadMarkerSessionEntrySchema = Schema.Struct({
+  ...baseSessionEntryFields,
+  /** Entry discriminator for read markers. */
+  kind: Schema.Literal("read_marker"),
+  /** Highest log sequence number the reader has read (non-negative integer). */
+  lastReadSeq: Schema.Int.pipe(Schema.greaterThanOrEqualTo(0)),
+});
+/** Append-only read-state marker entry. */
+export type ReadMarkerSessionEntry = typeof ReadMarkerSessionEntrySchema.Type;
+
+/**
+ * Append-only rewind marker. Its `parentEntryId` is the surviving turn the
+ * session rewinds to; `null` means rewind to empty (reset). Never part of a
+ * conversation chain.
+ */
+export const BranchHeadSessionEntrySchema = Schema.Struct({
+  ...baseSessionEntryFields,
+  /** Entry discriminator for branch-head (rewind) markers. */
+  kind: Schema.Literal("branch_head"),
+});
+/** Append-only rewind marker entry. */
+export type BranchHeadSessionEntry = typeof BranchHeadSessionEntrySchema.Type;
+
 /** Discriminated union of all durable ChatSession DAG entry kinds (keyed on `kind`). */
 export const SessionEntrySchema = Schema.Union(
   TurnSessionEntrySchema,
@@ -431,6 +485,8 @@ export const SessionEntrySchema = Schema.Union(
   ToolResultSessionEntrySchema,
   CompactBoundarySessionEntrySchema,
   SessionSnapshotEntrySchema,
+  ReadMarkerSessionEntrySchema,
+  BranchHeadSessionEntrySchema,
 );
 /** Discriminated union of all durable ChatSession DAG entry kinds. */
 export type SessionEntry = typeof SessionEntrySchema.Type;
@@ -524,12 +580,33 @@ export const computeSessionCacheTelemetry = (
  * guards against malformed parent cycles with a visited set.
  *
  * @param entries - Unordered or partially ordered DAG entries.
- * @param headEntryId - Optional target leaf or fork-point entry id. When omitted, selects the leaf with the highest `timestamp` (breaking ties by later position in `entries`).
+ * `read_marker` and `branch_head` entries never appear in the result. When
+ * `headEntryId` is omitted and the log contains a `branch_head`, the LAST one
+ * (in array/log order) defines the head: its `parentEntryId` is the surviving
+ * turn (`null` = rewound to empty), advanced by any later entries that continue
+ * directly from it. With no `branch_head`, behavior is unchanged.
+ *
+ * @param entries - DAG entries in log order (the order they were appended).
+ * @param headEntryId - Optional target leaf or fork-point entry id. When omitted, selects the leaf with the highest `timestamp` (breaking ties by later position in `entries`), unless a `branch_head` defines the head.
  */
 export const extractSessionEntryChain = (
   entries: readonly SessionEntry[],
   headEntryId?: string,
 ): readonly SessionEntry[] => {
+  if (entries.length === 0) {
+    return [];
+  }
+
+  let lastBranchHeadIdx = -1;
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i]!.kind === "branch_head") lastBranchHeadIdx = i;
+  }
+
+  // Marker entries (read_marker, branch_head) are never part of a chain.
+  const isChainEntry = (entry: SessionEntry): boolean =>
+    entry.kind !== "read_marker" && entry.kind !== "branch_head";
+  const all = entries;
+  entries = entries.filter(isChainEntry);
   if (entries.length === 0) {
     return [];
   }
@@ -540,7 +617,24 @@ export const extractSessionEntryChain = (
   }
 
   let head: SessionEntry | undefined;
-  if (headEntryId !== undefined) {
+  if (headEntryId === undefined && lastBranchHeadIdx >= 0) {
+    // Rewind: start at the surviving turn, then follow entries appended after
+    // the rewind that continue directly from the current head.
+    let currentId: string | null = all[lastBranchHeadIdx]!.parentEntryId;
+    for (let i = lastBranchHeadIdx + 1; i < all.length; i++) {
+      const later = all[i]!;
+      if (isChainEntry(later) && later.parentEntryId === currentId) {
+        currentId = later.entryId;
+      }
+    }
+    if (currentId === null) {
+      return [];
+    }
+    head = byId.get(currentId);
+    if (head === undefined) {
+      return [];
+    }
+  } else if (headEntryId !== undefined) {
     head = byId.get(headEntryId);
     if (head === undefined) {
       return [];

@@ -8,6 +8,7 @@
 import { Effect } from "effect";
 import {
   extractSessionEntryChain,
+  generateSessionEntryId,
   hasEmbeddedHistoryBlob,
   type SessionEntry,
   type SessionSnapshot,
@@ -26,14 +27,7 @@ export function makeInMemorySessionEntryStore(): SessionEntryStore {
     if (entry.kind === "compact_boundary" && hasEmbeddedHistoryBlob(entry)) {
       return;
     }
-    const existing = byId.get(entry.entryId);
-    if (existing !== undefined) {
-      const prevBucket = bySession.get(existing.sessionId);
-      if (prevBucket !== undefined) {
-        const idx = prevBucket.findIndex((e) => e.entryId === entry.entryId);
-        if (idx >= 0) prevBucket.splice(idx, 1);
-      }
-    }
+    if (byId.has(entry.entryId)) return; // append-only: first write of an entryId wins
     byId.set(entry.entryId, entry);
     let bucket = bySession.get(entry.sessionId);
     if (bucket === undefined) {
@@ -90,14 +84,16 @@ export function makeInMemorySessionEntryStore(): SessionEntryStore {
     deleteSessionEntries: (sessionId) =>
       Effect.sync(() => {
         const bucket = bySession.get(sessionId);
-        const count = bucket?.length ?? 0;
-        if (bucket !== undefined) {
-          for (const entry of bucket) {
-            byId.delete(entry.entryId);
-          }
-          bySession.delete(sessionId);
-        }
         snapshots.delete(sessionId);
+        if (bucket === undefined || bucket.length === 0) return 0;
+        const count = extractSessionEntryChain(bucket).length;
+        insertEntry({
+          entryId: generateSessionEntryId(),
+          parentEntryId: null,
+          sessionId,
+          timestamp: Date.now(),
+          kind: "branch_head",
+        });
         return count;
       }),
   };

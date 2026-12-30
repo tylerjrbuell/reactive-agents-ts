@@ -267,7 +267,7 @@ export class CortexDurableChatStore {
 
   /** Seed legacy or `seedTurns` rows from `cortex_chat_turns` into `session_entries` on first access. */
   ensureSeededFromTurns(sessionId: string): readonly SessionEntry[] {
-    const existing = Effect.runSync(this.store.listSessionEntries(sessionId));
+    const existing = Effect.runSync(this.store.getSessionChain(sessionId));
     if (existing.length > 0) return existing;
     const turns = getChatTurns(this.db, sessionId);
     if (turns.length === 0) return [];
@@ -310,10 +310,10 @@ export class CortexDurableChatStore {
       Effect.runSync(this.store.appendSessionEntry(entry));
       parentEntryId = entryId;
     }
-    return Effect.runSync(this.store.listSessionEntries(sessionId));
+    return Effect.runSync(this.store.getSessionChain(sessionId));
   }
 
-  /** Resync DAG turn entries from `cortex_chat_turns` after `rewind` or `editSummary`, preserving sticky `SessionSnapshot`. */
+  /** Resync DAG turn entries from `cortex_chat_turns` after `rewind` or `editSummary` (logical reset then reseed), preserving sticky `SessionSnapshot`. */
   resyncFromTurns(sessionId: string): void {
     const preserved = Effect.runSync(this.store.getLatestSessionSnapshot(sessionId));
     Effect.runSync(this.store.deleteSessionEntries(sessionId));
@@ -418,7 +418,7 @@ export class CortexDurableChatStore {
         timestamp: nowAfter, kind: "session_snapshot", snapshot: nextSnap,
       });
     }
-    return { entryId: assistantEntry.entryId, groundedIds, snapshot: this.getSnapshot(sessionId), telemetry: computeSessionCacheTelemetry(Effect.runSync(this.store.listSessionEntries(sessionId))) };
+    return { entryId: assistantEntry.entryId, groundedIds, snapshot: this.getSnapshot(sessionId), telemetry: computeSessionCacheTelemetry(this.listLogEntries(sessionId)) };
   }
 
   /** Apply a partial sticky `SessionSnapshot` update and record a `session_snapshot` entry when changed. */
@@ -476,7 +476,12 @@ export class CortexDurableChatStore {
   getEntries(sessionId: string): readonly SessionEntry[] {
     return getChatSession(this.db, sessionId) !== null
       ? this.ensureSeededFromTurns(sessionId)
-      : Effect.runSync(this.store.listSessionEntries(sessionId));
+      : Effect.runSync(this.store.getSessionChain(sessionId));
+  }
+
+  /** Raw append-only log for `sessionId` with marker entries (`read_marker`, `branch_head`) filtered out. */
+  private listLogEntries(sessionId: string): readonly SessionEntry[] {
+    return Effect.runSync(this.store.listSessionEntries(sessionId)).filter((e) => e.kind !== "read_marker" && e.kind !== "branch_head");
   }
 
   /** Fork active DAG lineage up to `fromEntryId` (or latest leaf) onto `targetSessionId`, leaving source unmutated. */
@@ -536,9 +541,9 @@ export class CortexDurableChatStore {
     return boundary;
   }
 
-  /** Clear all DAG entries and sticky snapshot for `sessionId`. */
+  /** Clear `sessionId` via a logical reset (append-only log: appends a reset marker; rows are not deleted). */
   clear(sessionId: string): number { return Effect.runSync(this.store.deleteSessionEntries(sessionId)); }
-  /** Delete all DAG entries and sticky snapshot for `sessionId`. */
+  /** Delete `sessionId` via a logical reset (append-only log: appends a reset marker; rows are not deleted). */
   delete(sessionId: string): number { return Effect.runSync(this.store.deleteSessionEntries(sessionId)); }
 
   /** Construct a framework {@link ChatSession} facade over this session's store slice. */

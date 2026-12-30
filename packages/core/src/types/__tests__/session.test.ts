@@ -237,6 +237,10 @@ describe("SessionEntrySchema encode/decode for all 5 kinds", () => {
           return `compact:${entry.compactedCount}`;
         case "session_snapshot":
           return `snapshot:${entry.snapshot.activatedSkills.length}`;
+        case "read_marker":
+          return `read:${entry.lastReadSeq}`;
+        case "branch_head":
+          return "head";
         default: {
           const _exhaustive: never = entry;
           return _exhaustive;

@@ -2,6 +2,8 @@
 
 **Terms:** [[../Design-Specs/2026-12-01-reactive-agents-ontology|the Reactive Agents ontology]] (ratified 2026-12-01) is the single source for harness, kernel, strategy, gates and units of work; "Strand K — Kernel" below names the harness overhaul programme, and "kernel" elsewhere means the one reasoning loop.
 
+**Amended 2026-12-30** (ratification event; owner ratification of One Log / `G8` Steps 1–4): §3 C1 rewritten as "One event store" over append-only `session_entries` + derived `session_heads`.
+
 **Status:** CANONICAL sequencing + convergence authority for all Reactive Agents work.
 **Rewritten in place 2026-08-12** (ratification event). This replaces a 354-line
 document whose last ~260 lines were a chronological amendment stack (07-22 → 07-29),
@@ -128,11 +130,27 @@ K makes agents capable. P makes them governable. T keeps both honest.
 
 ## 3. Convergence rulings (binding — where documents would collide)
 
-- **C1 — One event store.** RunLedger (`runs.db`) is the substrate — holding both
-  within-run reasoning/tool facts and between-run persistent bot facts (`WorkItem`,
-  `DecisionGate`, `StimulusEvaluated`, PR #421). Trace JSONL, EventBus, `run_events`,
-  Cortex Bot Inbox (#424), and `steps[]` are projections. No second store. Raw LLM I/O
-  stays a linked replay record, deliberately **not** ledger data.
+- **C1 — One event store (AMENDED 2026-12-30, owner ratification — One Log / `G8`).**
+  `session_entries` (append-only SQLite table inside `runs.db` / Cortex's single DB) is the
+  one durable log for conversation and execution history — holding turns, tool calls, tool
+  results, compaction boundaries, snapshots, read markers, and persistent bot facts
+  (`WorkItem`, `DecisionGate`, `StimulusEvaluated`).
+  - **What changes:** Cortex's second conversation table (`cortex_chat_turns`), its sync
+    bridges (`resyncFromTurns`, `ensureSeededFromTurns`), and the 4-namespace subagent ID
+    alias layer (`recordSubAgentAlias` / `resolveCanonicalSubId` / `findWorkerForSubAgent`)
+    are retired. Fast sidebar/inbox queries read a derived, rebuildable `session_heads`
+    projection table (`<= 20 ms` p95; Stage 0 V2 measured `2.16 ms` p95 at 200K entries).
+    `RunLedger` becomes a computed view over the same log rather than a separate mutable
+    store. SQLite `BEFORE UPDATE` / `BEFORE DELETE` triggers enforce append-only immutability
+    on `session_entries` (rewind and summary edits append new branch/boundary entries; they
+    never rewrite or delete rows).
+  - **What stays protected:** Raw LLM I/O stays a linked replay record, **not** log data.
+    Session-level configuration (`cortex_chat_sessions` name, agent config, mode, todo list)
+    stays a lightweight metadata row, never a second transcript store. `Trace JSONL`,
+    `EventBus`, `run_events`, Cortex Bot Inbox, and `steps[]` remain projections.
+  - **What stays reversible:** Migration runs in 4 gated steps (triggers + `session_heads` →
+    dual-write parity gate → flag-guarded read cutover with automatic DB backup → retirement)
+    so any step can roll back in one env flag without data loss.
 - **C2 — One contract.** RunContract is the single typed answer to "what does done mean" —
   read by the terminal gate, the receipt, Arc 2's policy boundary, and the bench.
 - **C3 — One trust spine.** evidence (ledger) → decision (gate) → record (receipt).
