@@ -34,6 +34,111 @@ import { syncRuntimeSubAgentIngestEvent } from "./bot-worker-runtime-bridge.js";
 /** An `AgentEvent` as the loose record the run-fold helpers and wire payloads read (the one cast, in one place). */
 const eventRecord = (event: AgentEvent): Record<string, unknown> => event as unknown as Record<string, unknown>;
 
+const POLICY_REFUSAL_ERROR_RE =
+  /\b(refused by policy|policy[- ]refused|denied by policy|blocked by policy|posture refusal|read-only (?:tool )?posture|read-only mode|outside (?:the )?(?:working|workspace) root)\b/i;
+
+const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function isPolicyRefusedRecord(rec: Readonly<Record<string, unknown>>): boolean {
+  if (rec["policyRefused"] === true) return true;
+  if (rec["failureKind"] === "refused" || rec["terminatedBy"] === "policy-refused") return true;
+  if (isRecord(rec["receipt"]) && isPolicyRefusedRecord(rec["receipt"])) return true;
+  if (Array.isArray(rec["checks"])) {
+    for (const item of rec["checks"]) {
+      if (isRecord(item) && (item["status"] === "refused" || item["failureKind"] === "refused")) {
+        return true;
+      }
+    }
+  }
+  if (Array.isArray(rec["interventions"])) {
+    for (const item of rec["interventions"]) {
+      if (!isRecord(item)) continue;
+      const actor = typeof item["actor"] === "string" ? item["actor"] : "";
+      const evidence = typeof item["evidence"] === "string" ? item["evidence"] : "";
+      const whatChanged = typeof item["whatChanged"] === "string" ? item["whatChanged"] : "";
+      if (
+        /policy|refus/i.test(actor) &&
+        /refus|denied|blocked|outside (?:the )?(?:working|workspace) root/i.test(`${evidence} ${whatChanged}`)
+      ) {
+        return true;
+      }
+    }
+  }
+  if (isRecord(rec["outcome"]) && Array.isArray(rec["outcome"]["outstanding"])) {
+    if (
+      rec["outcome"]["outstanding"].some(
+        (item) => typeof item === "string" && /^policy-refused\b/i.test(item.trim()),
+      )
+    ) {
+      return true;
+    }
+  }
+  if (Array.isArray(rec["toolCalls"])) {
+    for (const tc of rec["toolCalls"]) {
+      if (isRecord(tc) && tc["failureKind"] === "refused") return true;
+    }
+  }
+  if (typeof rec["error"] === "string" && POLICY_REFUSAL_ERROR_RE.test(rec["error"])) return true;
+  if (typeof rec["reason"] === "string" && POLICY_REFUSAL_ERROR_RE.test(rec["reason"])) return true;
+  return false;
+}
+
+function hasPriorPolicyRefusalEvent(db: Database, runId: string): boolean {
+  const rows = db
+    .prepare(
+      "SELECT type, payload FROM cortex_events WHERE run_id = ? AND type IN (?, 'ToolCallCompleted') ORDER BY seq DESC",
+    )
+    .all(runId, RUN_RECEIPT_EVENT) as Array<{ type: string; payload: string }>;
+  for (const row of rows) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(row.payload);
+    } catch {
+      continue;
+    }
+    if (!isRecord(parsed)) continue;
+    if (row.type === RUN_RECEIPT_EVENT) {
+      if (isPolicyRefusedRecord(parsed)) return true;
+    } else if (row.type === "ToolCallCompleted") {
+      if (parsed["failureKind"] === "refused") return true;
+      if (
+        parsed["success"] === false &&
+        typeof parsed["error"] === "string" &&
+        POLICY_REFUSAL_ERROR_RE.test(parsed["error"])
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Enrich failed terminal WS events (`AgentCompleted` with `success === false`, or `TaskFailed`)
+ * with structured policy-refusal metadata when either the event itself or prior run events
+ * (`RunReceiptRecorded` / `ToolCallCompleted`) record a policy/posture refusal.
+ */
+function enrichTerminalLivePayload(
+  db: Database,
+  runId: string,
+  event: AgentEvent,
+): Record<string, unknown> {
+  const base = eventRecord(event);
+  const isFailedTerminal =
+    event._tag === "TaskFailed" || (event._tag === "AgentCompleted" && base["success"] === false);
+  if (!isFailedTerminal) return base;
+  if (isPolicyRefusedRecord(base) || hasPriorPolicyRefusalEvent(db, runId)) {
+    return {
+      ...base,
+      policyRefused: true,
+      failureKind: "refused",
+      terminatedBy: "policy-refused",
+    };
+  }
+  return base;
+}
+
 export class CortexIngestService extends Context.Tag("CortexIngestService")<
   CortexIngestService,
   {
@@ -264,10 +369,12 @@ export const CortexIngestServiceLive = (db: Database) =>
               insertEvent(db, normalizedMsg, seq);
               const patch = deriveRunStats(msg.event);
               if (Object.keys(patch).length > 0) updateRunStats(db, runId, patch);
-              return normalizedAgentId;
+              const livePayload = enrichTerminalLivePayload(db, runId, storedEvent);
+              return { normalizedAgentId, livePayload };
             }).pipe(
-              Effect.flatMap((normalizedAgentId) => {
-                if (normalizedAgentId === undefined) return Effect.void;
+              Effect.flatMap((result) => {
+                if (result === undefined) return Effect.void;
+                const { normalizedAgentId, livePayload } = result;
                 const liveMsg: CortexLiveMessage = {
                   v: 1,
                   ts: Date.now(),
@@ -276,7 +383,7 @@ export const CortexIngestServiceLive = (db: Database) =>
                   ...(msg.sessionId ? { sessionId: msg.sessionId } : {}),
                   source: "eventbus",
                   type: msg.event._tag,
-                  payload: eventRecord(msg.event),
+                  payload: livePayload,
                 };
                 return Effect.all([
                   bridge.broadcast(normalizedAgentId, liveMsg),

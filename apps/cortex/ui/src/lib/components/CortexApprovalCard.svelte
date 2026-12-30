@@ -26,6 +26,7 @@
     type TrustScopeWire,
   } from "@reactive-agents/ui-core";
   import type { BatchItemDecisionsWire } from "$lib/chat-approvals.js";
+  import { isOutsideWorkspaceWriteApproval } from "$lib/approval-split-scope.js";
   import ApprovalBatchList from "$lib/components/ApprovalBatchList.svelte";
   import ApprovalSplitActions from "$lib/components/ApprovalSplitActions.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -75,6 +76,9 @@
   const hasBot = $derived(Boolean(scopeContext?.botId));
   const grantOptions = $derived(suggestGrantOptionsForApproval(approval, { hasWorkspace }));
   const hasSplitMenu = $derived(!blockedBroad && grantOptions.length > 0);
+  const outsideWorkspaceApproveOnce = $derived(
+    !hasSplitMenu && isOutsideWorkspaceWriteApproval(approval, scopeContext?.workspaceRoot),
+  );
   const batchItems = $derived(approval.batch?.items ?? []);
   const isBatch = $derived(batchItems.length > 1);
 
@@ -351,6 +355,7 @@
       <ApprovalSplitActions
         primaryLabel={primaryApproveLabel}
         {hasSplitMenu}
+        {outsideWorkspaceApproveOnce}
         {grantOptions}
         {hasWorkspace}
         {hasBot}

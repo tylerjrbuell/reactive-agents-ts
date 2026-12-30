@@ -91,4 +91,42 @@ describe("runEndToast: expected policy/posture refusals", () => {
       }),
     ).toBeNull();
   });
+
+  it("suppresses red failed toasts on read-only tool posture, read-only mode, and refused toolCalls", () => {
+    expect(
+      runEndToast({
+        type: "AgentCompleted",
+        runId: "r14",
+        name: "chat-abc",
+        payload: {
+          success: false,
+          error: "Denied by read-only tool posture: shell-execute is blocked",
+        },
+      }),
+    ).toBeNull();
+
+    expect(
+      runEndToast({
+        type: "TaskFailed",
+        runId: "r15",
+        name: "chat-abc",
+        payload: {
+          error: "Write blocked in read-only mode",
+        },
+      }),
+    ).toBeNull();
+
+    expect(
+      runEndToast({
+        type: "AgentCompleted",
+        runId: "r16",
+        name: "chat-abc",
+        payload: {
+          success: false,
+          error: "Turn ended without completing",
+          toolCalls: [{ name: "shell-execute", status: "failed", failureKind: "refused" }],
+        },
+      }),
+    ).toBeNull();
+  });
 });

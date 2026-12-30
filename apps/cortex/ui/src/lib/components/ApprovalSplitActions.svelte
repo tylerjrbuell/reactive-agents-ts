@@ -24,6 +24,7 @@
   interface Props {
     primaryLabel: string;
     hasSplitMenu: boolean;
+    outsideWorkspaceApproveOnce?: boolean;
     grantOptions: readonly ApprovalGrantOption[];
     hasWorkspace: boolean;
     hasBot: boolean;
@@ -40,6 +41,7 @@
   const {
     primaryLabel,
     hasSplitMenu,
+    outsideWorkspaceApproveOnce = false,
     grantOptions,
     hasWorkspace,
     hasBot,
@@ -311,6 +313,12 @@
           Stop turn
         </Button>
       {/if}
+
+      {#if outsideWorkspaceApproveOnce}
+        <span class="outside-note" data-testid="approval-outside-workspace-note">
+          Outside workspace — approve once only
+        </span>
+      {/if}
     </div>
 
     <a class="manage-link" href="/settings#trust-rules" data-testid="manage-trust-rules-link">
@@ -467,5 +475,12 @@
   .manage-link:hover {
     color: var(--cortex-text);
     text-decoration: underline;
+  }
+  .outside-note {
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text-3);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 </style>

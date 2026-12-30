@@ -60,6 +60,7 @@ describe("ReceiptChecksPanel", () => {
         deliverables: [{ spec: "report.md", produced: true }],
       },
     });
+    expect(html).toContain('data-testid="receipt-checks-panel"');
     expect(html).toContain('data-testid="receipt-checks-caveat"');
     expect(html).toContain('data-testid="receipt-checks-uncovered"');
     expect(text(html)).toContain("not semantic correctness");

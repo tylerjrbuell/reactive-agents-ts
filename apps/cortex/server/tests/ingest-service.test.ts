@@ -1,7 +1,8 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer } from "effect";
 import { CortexIngestService, CortexIngestServiceLive } from "../services/ingest-service.js";
-import { CortexEventBridgeLive } from "../services/event-bridge.js";
+import { CortexEventBridge, CortexEventBridgeLive } from "../services/event-bridge.js";
+import type { CortexLiveMessage } from "../types.js";
 import { installResourceEventEmitter } from "../services/resource-events.js";
 import { Database } from "bun:sqlite";
 import { applySchema } from "../db/schema.js";
@@ -324,5 +325,154 @@ describe("CortexIngestService", () => {
     await Effect.runPromise(program.pipe(Effect.provide(makeTestLayer(db))));
     const rows = db.prepare("SELECT * FROM cortex_runs WHERE run_id = 'structured-output'").all();
     expect(rows).toHaveLength(0);
+  });
+
+  it("propagates structured policy-refusal metadata onto WS AgentCompleted and TaskFailed from prior run events", async () => {
+    const db = makeTestDb();
+    const received: CortexLiveMessage[] = [];
+    const bridgeLayer = CortexEventBridgeLive;
+    const ingestLayer = CortexIngestServiceLive(db).pipe(Layer.provide(bridgeLayer));
+    const fullLayer = Layer.merge(bridgeLayer, ingestLayer);
+
+    const program = Effect.gen(function* () {
+      const bridge = yield* CortexEventBridge;
+      const svc = yield* CortexIngestService;
+      const fakeWs = {
+        send: (data: string) => {
+          received.push(JSON.parse(data) as CortexLiveMessage);
+        },
+      } as unknown as import("bun").ServerWebSocket<unknown>;
+      yield* bridge.subscribe("a", fakeWs);
+      try {
+        // Case 1: Prior ToolCallCompleted with read-only tool posture denial enriches failed AgentCompleted
+        yield* svc.handleEvent("a", "r-posture", {
+          v: 1,
+          agentId: "a",
+          runId: "r-posture",
+          event: {
+            _tag: "ToolCallCompleted",
+            taskId: "r-posture",
+            toolName: "shell-execute",
+            callId: "c1",
+            durationMs: 2,
+            success: false,
+            error: "Denied by read-only tool posture: shell-execute is blocked",
+          } as never,
+        });
+        yield* svc.handleEvent("a", "r-posture", {
+          v: 1,
+          agentId: "a",
+          runId: "r-posture",
+          event: {
+            _tag: "AgentCompleted",
+            taskId: "r-posture",
+            agentId: "a",
+            success: false,
+            totalIterations: 1,
+            totalTokens: 10,
+            durationMs: 20,
+          },
+        });
+
+        // Case 2: Prior RunReceiptRecorded with policyRefused enriches TaskFailed
+        yield* svc.handleEvent("a", "r-receipt-refused", {
+          v: 1,
+          agentId: "a",
+          runId: "r-receipt-refused",
+          event: {
+            _tag: "RunReceiptRecorded",
+            taskId: "r-receipt-refused",
+            receipt: {
+              verdict: "failed",
+              confidence: "high",
+              computedAt: Date.now(),
+              modelId: "m",
+              policyRefused: true,
+              policyRefusalReason: "read-only tool posture",
+            },
+          } as never,
+        });
+        yield* svc.handleEvent("a", "r-receipt-refused", {
+          v: 1,
+          agentId: "a",
+          runId: "r-receipt-refused",
+          event: {
+            _tag: "TaskFailed",
+            taskId: "r-receipt-refused",
+            error: "Run aborted",
+          },
+        });
+
+        // Case 3: Ordinary crash does NOT receive policyRefused metadata
+        yield* svc.handleEvent("a", "r-crash", {
+          v: 1,
+          agentId: "a",
+          runId: "r-crash",
+          event: {
+            _tag: "AgentCompleted",
+            taskId: "r-crash",
+            agentId: "a",
+            success: false,
+            error: "400 Your credit balance is too low",
+            totalIterations: 1,
+            totalTokens: 0,
+            durationMs: 5,
+          },
+        });
+
+        // Case 4: Successful AgentCompleted after a refused tool call is NOT marked policyRefused
+        yield* svc.handleEvent("a", "r-recovered", {
+          v: 1,
+          agentId: "a",
+          runId: "r-recovered",
+          event: {
+            _tag: "ToolCallCompleted",
+            taskId: "r-recovered",
+            toolName: "shell-execute",
+            callId: "c2",
+            durationMs: 2,
+            success: false,
+            failureKind: "refused",
+            error: "Denied by read-only tool posture",
+          } as never,
+        });
+        yield* svc.handleEvent("a", "r-recovered", {
+          v: 1,
+          agentId: "a",
+          runId: "r-recovered",
+          event: {
+            _tag: "AgentCompleted",
+            taskId: "r-recovered",
+            agentId: "a",
+            success: true,
+            totalIterations: 2,
+            totalTokens: 20,
+            durationMs: 30,
+          },
+        });
+      } finally {
+        yield* bridge.unsubscribe("a", fakeWs);
+      }
+    });
+
+    await Effect.runPromise(program.pipe(Effect.provide(fullLayer)));
+
+    const postureDone = received.find((m) => m.runId === "r-posture" && m.type === "AgentCompleted");
+    expect(postureDone?.payload["policyRefused"]).toBe(true);
+    expect(postureDone?.payload["failureKind"]).toBe("refused");
+    expect(postureDone?.payload["terminatedBy"]).toBe("policy-refused");
+
+    const receiptFailed = received.find((m) => m.runId === "r-receipt-refused" && m.type === "TaskFailed");
+    expect(receiptFailed?.payload["policyRefused"]).toBe(true);
+    expect(receiptFailed?.payload["failureKind"]).toBe("refused");
+    expect(receiptFailed?.payload["terminatedBy"]).toBe("policy-refused");
+
+    const crashDone = received.find((m) => m.runId === "r-crash" && m.type === "AgentCompleted");
+    expect(crashDone?.payload["policyRefused"]).toBeUndefined();
+    expect(crashDone?.payload["failureKind"]).toBeUndefined();
+
+    const recoveredDone = received.find((m) => m.runId === "r-recovered" && m.type === "AgentCompleted");
+    expect(recoveredDone?.payload["policyRefused"]).toBeUndefined();
+    expect(recoveredDone?.payload["failureKind"]).toBeUndefined();
   });
 });

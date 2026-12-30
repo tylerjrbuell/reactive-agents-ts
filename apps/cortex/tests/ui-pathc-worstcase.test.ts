@@ -11,12 +11,10 @@
  * - 0 leaked traces in `~/.reactive-agents/traces/`
  */
 import { describe, expect, test } from "bun:test";
-import { createRequire } from "node:module";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { Browser } from "playwright-core";
 import { builtUiProblem, chromiumAvailable, VIEWPORTS } from "../scripts/ui-bounds/run.js";
 import { openDatabase } from "../server/db/schema.js";
 import { appendChatTurn, createChatSession, getChatTurns, rewindChatTurns } from "../server/db/chat-queries.js";
@@ -25,20 +23,6 @@ import { RUN_RECEIPT_EVENT } from "../server/services/run-receipt.js";
 const cortexRoot = resolve(new URL("..", import.meta.url).pathname);
 const required = process.env.CORTEX_UI_BOUNDS_REQUIRE === "1";
 const haveChromium = chromiumAvailable();
-
-function loadPlaywright(): typeof import("playwright-core") | undefined {
-  const req = createRequire(import.meta.url);
-  const cache = join(homedir(), ".bun/install/cache/playwright-core");
-  const candidates = ["playwright-core", ...(existsSync(cache) ? readdirSync(cache).map((d) => join(cache, d)) : [])];
-  for (const c of candidates) {
-    try {
-      return req(c) as typeof import("playwright-core");
-    } catch {
-      /* next */
-    }
-  }
-  return undefined;
-}
 
 async function freePort(): Promise<number> {
   return await new Promise<number>((res, rej) => {
@@ -56,6 +40,132 @@ function countRealHomeTraces(): number {
   const dir = join(homedir(), ".reactive-agents", "traces");
   if (!existsSync(dir)) return 0;
   return readdirSync(dir).length;
+}
+
+const tail = (log: string): string => (existsSync(log) ? readFileSync(log, "utf8").slice(-1500) : "(no log)");
+
+interface MeasuredRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scrollWidth: number;
+  readonly clientWidth: number;
+}
+
+interface MeasuredCell {
+  readonly theme: "dark" | "light";
+  readonly vw: number;
+  readonly vh: number;
+  readonly consoleErrors: readonly string[];
+  readonly docOverflow: boolean;
+  readonly bodyOverflow: boolean;
+  readonly pill: MeasuredRect | null;
+  readonly divider: MeasuredRect | null;
+  readonly drawer: MeasuredRect | null;
+  readonly checksPanel: MeasuredRect | null;
+  readonly composer: MeasuredRect | null;
+  readonly statuses: readonly (string | null)[];
+}
+
+/**
+ * Isolated Playwright runner script executed in a fresh Bun subprocess so its `playwright-core`
+ * Node driver never shares IPC state with earlier Playwright tests in the same `bun test` process.
+ */
+const PLAYWRIGHT_CELL_RUNNER = `
+import { createRequire } from "node:module";
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const req = createRequire(import.meta.url);
+const cache = join(homedir(), ".bun/install/cache/playwright-core");
+const candidates = ["playwright-core", ...(existsSync(cache) ? readdirSync(cache).map((d) => join(cache, d)) : [])];
+let pw;
+for (const c of candidates) {
+  try { pw = req(c); break; } catch {}
+}
+if (!pw) throw new Error("playwright-core not found");
+
+const base = process.env.PW_BASE;
+const sessionId = process.env.PW_SESSION_ID;
+const viewports = JSON.parse(process.env.PW_VIEWPORTS);
+const results = [];
+
+const browser = await pw.chromium.launch({ headless: true });
+try {
+  for (const theme of ["dark", "light"]) {
+    for (const viewport of viewports) {
+      const ctx = await browser.newContext({ viewport, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC" });
+      const consoleErrors = [];
+      try {
+        const page = await ctx.newPage();
+        page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
+        page.on("pageerror", (err) => consoleErrors.push(err.message));
+        page.on("response", (res) => { if (res.status() >= 400) consoleErrors.push(\`HTTP \${res.status()} \${res.url()}\`); });
+        await page.addInitScript((t) => {
+          localStorage.setItem("cortex-theme", t);
+          document.addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.theme = t; });
+        }, theme);
+        await page.goto(\`\${base}/chat?session=\${encodeURIComponent(sessionId)}\`, { waitUntil: "domcontentloaded" });
+        await page.locator('[data-testid="branch-head-rewind-divider"]').waitFor({ timeout: 20_000 });
+        await page.locator('[data-testid="turn-receipt-pill"]').waitFor({ timeout: 20_000 });
+        await page.locator('[data-testid="turn-receipt-pill"]').click();
+        await page.locator('[data-testid="receipt-checks-panel"]').waitFor({ timeout: 20_000 });
+        await page.waitForTimeout(300);
+
+        const geom = await page.evaluate(() => {
+          const rectOf = (sel) => {
+            const el = document.querySelector(sel);
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+          };
+          const statuses = [...document.querySelectorAll('[data-testid="receipt-check-row"]')].map((el) => el.getAttribute("data-status"));
+          return {
+            vw: window.innerWidth,
+            vh: window.innerHeight,
+            docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            bodyOverflow: document.body.scrollWidth > document.body.clientWidth,
+            pill: rectOf('[data-testid="turn-receipt-pill"]'),
+            divider: rectOf('[data-testid="branch-head-rewind-divider"]'),
+            drawer: rectOf('[data-testid="chat-trace-drawer"]'),
+            checksPanel: rectOf('[data-testid="receipt-checks-panel"]'),
+            composer: rectOf("[data-ra-composer-input]"),
+            statuses,
+          };
+        });
+        results.push({ theme, consoleErrors, ...geom });
+      } finally {
+        await ctx.close().catch(() => undefined);
+      }
+    }
+  }
+} finally {
+  await browser.close().catch(() => undefined);
+}
+process.stdout.write(JSON.stringify(results));
+`;
+
+/** Kill a child and wait until it is gone (SIGKILL after 5 s). */
+async function stop(proc: ReturnType<typeof Bun.spawn>): Promise<void> {
+  if (proc.exitCode !== null) return;
+  try {
+    proc.kill();
+  } catch {
+    /* gone */
+  }
+  const timer = setTimeout(() => {
+    try {
+      proc.kill("SIGKILL");
+    } catch {
+      /* gone */
+    }
+  }, 5000);
+  await proc.exited;
+  clearTimeout(timer);
 }
 
 function seedWorstCaseDb(dbPath: string): { readonly sessionId: string } {
@@ -174,9 +284,6 @@ describe("Path C Cortex polish worst-case headless Playwright checks", () => {
   test(
     "Dark & Light themes at 1280x720 & 1440x900: 0 console errors, 0 overflow, 0 overlap, 0 leaked traces",
     async () => {
-      const pw = loadPlaywright();
-      expect(pw).toBeDefined();
-
       const tracesBefore = countRealHomeTraces();
       const demoDir = mkdtempSync(join(tmpdir(), "cortex-pathc-worstcase-"));
       mkdirSync(join(demoDir, "cortex"), { recursive: true });
@@ -208,7 +315,7 @@ describe("Path C Cortex polish worst-case headless Playwright checks", () => {
       };
 
       let server: ReturnType<typeof Bun.spawn> | undefined;
-      let browser: Browser | undefined;
+      let pwProc: ReturnType<typeof Bun.spawn> | undefined;
       try {
         server = Bun.spawn(["bun", "run", join(cortexRoot, "scripts/docs-screenshots/demo-server.ts")], {
           cwd: cortexRoot,
@@ -223,9 +330,16 @@ describe("Path C Cortex polish worst-case headless Playwright checks", () => {
           } catch {
             up = false;
           }
-          if (!up) await Bun.sleep(250);
+          if (!up) {
+            if (server.exitCode !== null) {
+              throw new Error(`demo server exited (${server.exitCode}):\n${tail(log)}`);
+            }
+            await Bun.sleep(250);
+          }
         }
-        expect(up).toBe(true);
+        if (!up) {
+          throw new Error(`demo server did not become healthy on ${base}:\n${tail(log)}`);
+        }
 
         const version = (JSON.parse(readFileSync(join(cortexRoot, "package.json"), "utf8")) as { version: string }).version;
         const versionFile = join(cortexRoot, "../../VERSION");
@@ -236,98 +350,55 @@ describe("Path C Cortex polish worst-case headless Playwright checks", () => {
           body: JSON.stringify({ seenOnboarding: true, lastSeenVersion }),
         });
 
-        browser = await pw!.chromium.launch({ headless: true });
+        pwProc = Bun.spawn(["bun", "-e", PLAYWRIGHT_CELL_RUNNER], {
+          cwd: cortexRoot,
+          env: {
+            ...(process.env as Record<string, string>),
+            PW_BASE: base,
+            PW_SESSION_ID: sessionId,
+            PW_VIEWPORTS: JSON.stringify(VIEWPORTS),
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [exitCode, stdout, stderr] = await Promise.all([
+          pwProc.exited,
+          new Response(pwProc.stdout as ReadableStream).text(),
+          new Response(pwProc.stderr as ReadableStream).text(),
+        ]);
+        if (exitCode !== 0) {
+          throw new Error(`Playwright runner failed (exit ${exitCode}):\n${stderr.slice(-2000)}\nServer log:\n${tail(log)}`);
+        }
 
-        for (const theme of ["dark", "light"] as const) {
-          for (const viewport of VIEWPORTS) {
-            const ctx = await browser.newContext({ viewport, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC" });
-            const consoleErrors: string[] = [];
-            try {
-              const page = await ctx.newPage();
-              page.on("console", (msg) => {
-                if (msg.type() === "error") consoleErrors.push(msg.text());
-              });
-              page.on("pageerror", (err) => consoleErrors.push(err.message));
-              page.on("response", (res) => {
-                if (res.status() >= 400) consoleErrors.push(`HTTP ${res.status()} ${res.url()}`);
-              });
+        const cells = JSON.parse(stdout) as readonly MeasuredCell[];
+        expect(cells).toHaveLength(VIEWPORTS.length * 2);
 
-              await page.addInitScript((t) => {
-                localStorage.setItem("cortex-theme", t);
-                document.addEventListener("DOMContentLoaded", () => {
-                  document.documentElement.dataset.theme = t;
-                });
-              }, theme);
+        for (const geom of cells) {
+          expect(geom.consoleErrors).toEqual([]);
+          expect(geom.docOverflow).toBe(false);
+          expect(geom.bodyOverflow).toBe(false);
+          expect(geom.pill).not.toBeNull();
+          expect(geom.pill!.height).toBeLessThanOrEqual(30);
+          expect(geom.divider).not.toBeNull();
+          expect(geom.drawer).not.toBeNull();
+          expect(geom.checksPanel).not.toBeNull();
+          expect(geom.checksPanel!.scrollWidth).toBeLessThanOrEqual(geom.checksPanel!.clientWidth + 1);
+          expect(geom.statuses).toContain("pass");
+          expect(geom.statuses).toContain("fail");
+          expect(geom.statuses).toContain("refused");
 
-              await page.goto(`${base}/chat?session=${encodeURIComponent(sessionId)}`, { waitUntil: "domcontentloaded" });
-              await page.locator('[data-testid="branch-head-rewind-divider"]').waitFor({ timeout: 20_000 });
-              await page.locator('[data-testid="turn-receipt-pill"]').waitFor({ timeout: 20_000 });
-
-              // Click the turn receipt pill -> opens Unified Inspector to the Receipt tab with deterministic check rows
-              await page.locator('[data-testid="turn-receipt-pill"]').click();
-              await page.locator('[data-testid="receipt-checks-panel"]').waitFor({ timeout: 20_000 });
-              await page.waitForTimeout(300);
-
-              const geom = await page.evaluate(() => {
-                const rectOf = (sel: string) => {
-                  const el = document.querySelector(sel);
-                  if (!el) return null;
-                  const r = el.getBoundingClientRect();
-                  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
-                };
-                const statuses = [...document.querySelectorAll('[data-testid="receipt-check-row"]')].map((el) =>
-                  el.getAttribute("data-status"),
-                );
-                return {
-                  vw: window.innerWidth,
-                  vh: window.innerHeight,
-                  docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-                  bodyOverflow: document.body.scrollWidth > document.body.clientWidth,
-                  pill: rectOf('[data-testid="turn-receipt-pill"]'),
-                  divider: rectOf('[data-testid="branch-head-rewind-divider"]'),
-                  drawer: rectOf('[data-testid="chat-trace-drawer"]'),
-                  checksPanel: rectOf('[data-testid="receipt-checks-panel"]'),
-                  composer: rectOf("[data-ra-composer-input]"),
-                  statuses,
-                };
-              });
-
-              expect(consoleErrors).toEqual([]);
-              expect(geom.docOverflow).toBe(false);
-              expect(geom.bodyOverflow).toBe(false);
-              expect(geom.pill).not.toBeNull();
-              expect(geom.pill!.height).toBeLessThanOrEqual(30);
-              expect(geom.divider).not.toBeNull();
-              expect(geom.drawer).not.toBeNull();
-              expect(geom.checksPanel).not.toBeNull();
-              expect(geom.checksPanel!.scrollWidth).toBeLessThanOrEqual(geom.checksPanel!.clientWidth + 1);
-              expect(geom.statuses).toContain("pass");
-              expect(geom.statuses).toContain("fail");
-              expect(geom.statuses).toContain("refused");
-
-              // Drawer must not overlap composer input
-              const eps = 0.5;
-              const overlaps =
-                geom.drawer !== null &&
-                geom.composer !== null &&
-                Math.min(geom.drawer.right, geom.composer.right) - Math.max(geom.drawer.left, geom.composer.left) > eps &&
-                Math.min(geom.drawer.bottom, geom.composer.bottom) - Math.max(geom.drawer.top, geom.composer.top) > eps;
-              expect(overlaps).toBe(false);
-            } finally {
-              await ctx.close().catch(() => undefined);
-            }
-          }
+          // Drawer must not overlap composer input
+          const eps = 0.5;
+          const overlaps =
+            geom.drawer !== null &&
+            geom.composer !== null &&
+            Math.min(geom.drawer.right, geom.composer.right) - Math.max(geom.drawer.left, geom.composer.left) > eps &&
+            Math.min(geom.drawer.bottom, geom.composer.bottom) - Math.max(geom.drawer.top, geom.composer.top) > eps;
+          expect(overlaps).toBe(false);
         }
       } finally {
-        await browser?.close().catch(() => undefined);
-        if (server && server.exitCode === null) {
-          try {
-            server.kill();
-          } catch {
-            /* gone */
-          }
-          await server.exited;
-        }
+        if (pwProc) await stop(pwProc);
+        if (server) await stop(server);
         rmSync(demoDir, { recursive: true, force: true });
       }
 
