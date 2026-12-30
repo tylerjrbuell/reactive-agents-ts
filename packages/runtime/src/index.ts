@@ -869,6 +869,7 @@ export {
   initSessionEntrySchema,
   makeSessionEntryStore,
   cloneForkedChain,
+  rebuildSessionHeads,
 } from "./services/session-entry-store.js";
 export type { SessionEntryStore } from "./services/session-entry-store.js";
 export { makeInMemorySessionEntryStore } from "./services/in-memory-session-entry-store.js";

@@ -31,11 +31,12 @@ import { asDatabaseLike } from "../services/chat-durable-session.js";
 import { historyContentOf } from "../services/chat-turn-trace.js";
 import {
   COMPACTED_USER_MARKER,
-  getChatTurns,
+  getLegacyChatTurns,
   setChatLogMirror,
   type ChatLogMirror,
   type ChatTurnRow,
 } from "./chat-queries.js";
+import { registerOneLogReader } from "./one-log-reads.js";
 import type { CortexDb } from "./toolset-queries.js";
 
 /** What {@link OneLogMirror.reconcile} did to bring a session's log in line with its legacy rows. */
@@ -279,7 +280,7 @@ export class OneLogMirror implements ChatLogMirror {
    * (tool entries and sticky snapshots carried over).
    */
   reconcile(sessionId: string): ReconcileOutcome {
-    const legacy = getChatTurns(this.db, sessionId);
+    const legacy = getLegacyChatTurns(this.db, sessionId);
     let chain = this.chain(sessionId);
     let slots = logSlotsOf(chain);
     let k = 0;
@@ -364,6 +365,7 @@ export function oneLogMirrorFor(db: CortexDb): OneLogMirror {
   const mirror = new OneLogMirror(db, makeSessionEntryStore(dbLike));
   mirrors.set(db, mirror);
   setChatLogMirror(db, mirror);
+  registerOneLogReader(db, mirror);
   return mirror;
 }
 

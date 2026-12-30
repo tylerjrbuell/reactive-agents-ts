@@ -64,6 +64,8 @@ export type ChatSessionRow = {
   stableAgentId?: string;
   /** Session mode: `plan` = reasoning only, no tools, until switched to `execute`. */
   mode: "plan" | "execute";
+  /** Assistant turns the reader has not seen (`session_heads.unread_count`); set only while One Log reads are on. */
+  unreadCount?: number;
 };
 
 export type ChatTurnRow = {
@@ -122,6 +124,35 @@ export interface ChatLogMirror {
   turnsRewound(sessionId: string): void;
   /** A compaction summary row was rewritten. */
   summaryEdited(sessionId: string, content: string): void;
+}
+
+/**
+ * One Log (G8) Step 3 read seam: when a reader is registered for a database and `active()` is true
+ * (`CORTEX_ONE_LOG_READS` is not "0"), history, totals and the sidebar list come from `session_entries` +
+ * `session_heads` (`one-log-reads.ts`). Otherwise the legacy tables answer exactly as before.
+ */
+export interface ChatLogReader {
+  /** True while reads should come from the log (re-evaluated per call, so the flag flips instantly). */
+  active(): boolean;
+  /** A session's transcript projected from the active chain. */
+  turns(sessionId: string): ChatTurnRow[];
+  /** A session's totals from `session_heads`. */
+  totals(sessionId: string): ChatSessionTotals;
+  /** Sidebar rows enriched with the unread count from `session_heads`. */
+  sessions(rows: ChatSessionRow[]): ChatSessionRow[];
+}
+
+const chatLogReaders = new WeakMap<object, ChatLogReader>();
+
+/** Register (or with `undefined`, remove) the One Log reader for `db`. */
+export function setChatLogReader(db: Database, reader: ChatLogReader | undefined): void {
+  if (reader === undefined) chatLogReaders.delete(db);
+  else chatLogReaders.set(db, reader);
+}
+
+function activeReader(db: Database): ChatLogReader | undefined {
+  const reader = chatLogReaders.get(db);
+  return reader !== undefined && reader.active() ? reader : undefined;
 }
 
 const chatLogMirrors = new WeakMap<object, ChatLogMirror>();
@@ -205,7 +236,7 @@ export function listChatSessions(db: Database): ChatSessionRow[] {
     created_at: number;
     last_used_at: number;
   }>;
-  return rows.map((r) => ({
+  const sessions = rows.map((r) => ({
     sessionId: r.session_id,
     name: r.name,
     agentConfig: migrateLegacyCliToolsInConfig(JSON.parse(r.agent_config) as Record<string, unknown>),
@@ -214,6 +245,7 @@ export function listChatSessions(db: Database): ChatSessionRow[] {
     createdAt: r.created_at,
     lastUsedAt: r.last_used_at,
   }));
+  return activeReader(db)?.sessions(sessions) ?? sessions;
 }
 
 export function deleteChatSession(db: Database, sessionId: string): boolean {
@@ -309,7 +341,13 @@ type ChatTurnDbRow = {
 
 const CHAT_TURN_COLUMNS = `id, session_id, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts`;
 
+/** A session's transcript: from the One Log when reads are cut over (see {@link ChatLogReader}), else the legacy table. */
 export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
+  return activeReader(db)?.turns(sessionId) ?? getLegacyChatTurns(db, sessionId);
+}
+
+/** The legacy `cortex_chat_turns` rows: the dual-write mirror's reconcile source and the parity tool's baseline. */
+export function getLegacyChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
   const rows = db
     .prepare(`SELECT ${CHAT_TURN_COLUMNS} FROM cortex_chat_turns WHERE session_id = ? ORDER BY id ASC`)
     .all(sessionId) as ChatTurnDbRow[];
@@ -415,6 +453,11 @@ function chatTurnOfRow(r: ChatTurnDbRow): ChatTurnRow {
 
 /** Tokens and cost across a session's turns; `costKnown` is false if any turn is unpriced or a lower bound. */
 export function getChatSessionTotals(db: Database, sessionId: string): ChatSessionTotals {
+  return activeReader(db)?.totals(sessionId) ?? getLegacyChatSessionTotals(db, sessionId);
+}
+
+/** Totals summed from the legacy table (the parity tool's baseline). */
+export function getLegacyChatSessionTotals(db: Database, sessionId: string): ChatSessionTotals {
   const r = db
     .prepare(
       `SELECT COALESCE(SUM(tokens_used), 0) AS tokens,

@@ -29,7 +29,7 @@ import {
 } from "../server/db/chat-queries.js";
 import { backfillOneLog } from "../server/db/one-log-backfill.js";
 import { compareLegacyToLog } from "../server/db/one-log-parity.js";
-import { rebuildSessionHeads } from "../../../packages/runtime/src/services/session-entry-store.js";
+import { rebuildSessionHeads } from "@reactive-agents/runtime";
 import {
   CortexDurableChatStore,
   asDatabaseLike,
