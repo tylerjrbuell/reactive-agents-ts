@@ -197,4 +197,81 @@ describe("In-place subagent continuation in bot-worker-runtime-bridge", () => {
     expect(afterSecond.workers[0]!.tokensUsed).toBe(280);
     expect(afterSecond.workers[0]!.attempts).toBe(2);
   });
+
+  it("handles multi-hop continuation (run-1 -> run-2 -> run-3) via canonical persisted worker state without an alias registry", () => {
+    upsertRun(db, "lead-bot", "root-run-multi", "Lead Bot");
+
+    // Attempt 1
+    syncRuntimeSubAgentIngestEvent(db, "researcher-1", "run-1", {
+      _tag: "AgentStarted",
+      parentRunId: "root-run-multi",
+      agentDisplayName: "researcher",
+      task: "Step 1",
+    });
+    syncRuntimeSubAgentIngestEvent(db, "researcher-1", "run-1", {
+      _tag: "AgentCompleted",
+      success: true,
+      output: "Result 1",
+      totalTokens: 100,
+    });
+
+    const w1 = listBotWorkers(db, "lead-bot");
+    expect(w1.ok && w1.workers.length).toBe(1);
+    const workerId = w1.ok ? w1.workers[0]!.id : "";
+    const sessionId = w1.ok ? w1.workers[0]!.sessionId : "";
+
+    // Attempt 2: new subAgentId run-2, continuedFrom run-1, followed by events carrying only run-2
+    syncRuntimeSubAgentIngestEvent(db, "researcher-2", "run-2", {
+      _tag: "AgentStarted",
+      parentRunId: "root-run-multi",
+      continuedFrom: "run-1",
+      agentDisplayName: "researcher",
+      task: "Step 2",
+    });
+    syncRuntimeSubAgentIngestEvent(db, "researcher-2", "run-2", {
+      _tag: "ToolCallCompleted",
+      callId: "tc-run-2",
+      toolName: "web-search",
+      success: true,
+      result: "Found data",
+    });
+    syncRuntimeSubAgentIngestEvent(db, "researcher-2", "run-2", {
+      _tag: "AgentCompleted",
+      success: true,
+      output: "Result 2",
+      totalTokens: 120,
+    });
+
+    // Attempt 3: new subAgentId run-3, continuedFrom run-2
+    syncRuntimeSubAgentIngestEvent(db, "researcher-3", "run-3", {
+      _tag: "AgentStarted",
+      parentRunId: "root-run-multi",
+      continuedFrom: "run-2",
+      agentDisplayName: "researcher",
+      task: "Step 3",
+    });
+    syncRuntimeSubAgentIngestEvent(db, "researcher-3", "run-3", {
+      _tag: "AgentCompleted",
+      success: true,
+      output: "Result 3",
+      totalTokens: 150,
+    });
+
+    const finalList = listBotWorkers(db, "lead-bot");
+    expect(finalList.ok).toBe(true);
+    if (!finalList.ok) return;
+    expect(finalList.workers).toHaveLength(1);
+    const finalWorker = finalList.workers[0]!;
+    expect(finalWorker.id).toBe(workerId);
+    expect(finalWorker.sessionId).toBe(sessionId);
+    expect(finalWorker.subAgentId).toBe("run-3");
+    expect(finalWorker.status).toBe("completed");
+    expect(finalWorker.attempts).toBe(3);
+    expect(finalWorker.tokensUsed).toBe(370);
+
+    const turns = getChatTurns(db, sessionId);
+    expect(turns).toHaveLength(6);
+    expect(turns[3]!.toolsUsed).toContain("web-search");
+    expect(turns[5]!.content).toContain("Result 3");
+  });
 });

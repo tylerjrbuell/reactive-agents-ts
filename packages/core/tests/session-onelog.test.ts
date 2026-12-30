@@ -60,11 +60,80 @@ describe("One Log session entries", () => {
       costKnown: true,
       context: { a: "x", n: 1, f: false },
       traceMeta: { runId: "r1" },
+      toolsUsed: ["web-search", "file-read"],
     };
     const enc = Schema.encodeSync(SessionEntrySchema)(rich);
     expect(Schema.decodeUnknownSync(SessionEntrySchema)(enc)).toEqual(rich);
     expect(() =>
       Schema.decodeUnknownSync(SessionEntrySchema)({ ...rich, context: { a: { nested: 1 } } }),
+    ).toThrow();
+    expect(() =>
+      Schema.decodeUnknownSync(SessionEntrySchema)({ ...rich, toolsUsed: [123] }),
+    ).toThrow();
+  });
+
+  test("turn toolsUsed supports empty array and round-trips", () => {
+    const emptyTools: SessionEntry = {
+      ...base("t-empty", null, 2),
+      kind: "turn",
+      role: "assistant",
+      content: "no tools",
+      toolsUsed: [],
+    };
+    const enc = Schema.encodeSync(SessionEntrySchema)(emptyTools);
+    expect(Schema.decodeUnknownSync(SessionEntrySchema)(enc)).toEqual(emptyTools);
+  });
+
+  test("compact_boundary optional meta round-trips and embedded-history-blob rejection still holds", () => {
+    const legacyCompact: SessionEntry = {
+      ...base("cb-1", "a", 10),
+      kind: "compact_boundary",
+      summary: "Summary of turns",
+      compactedUpToEntryId: "a",
+      compactedCount: 3,
+    };
+    expect(Schema.decodeUnknownSync(SessionEntrySchema)(legacyCompact)).toEqual(legacyCompact);
+
+    const richCompact: SessionEntry = {
+      ...base("cb-2", "cb-1", 11),
+      kind: "compact_boundary",
+      summary: "Summary with metadata",
+      compactedUpToEntryId: "cb-1",
+      compactedCount: 5,
+      tokensBefore: 12000,
+      tokensAfter: 1800,
+      meta: {
+        costUsd: 0.0042,
+        provider: "anthropic",
+        model: "claude-sonnet-4-20250514",
+        auto: true,
+      },
+    };
+    const enc = Schema.encodeSync(SessionEntrySchema)(richCompact);
+    expect(Schema.decodeUnknownSync(SessionEntrySchema)(enc)).toEqual(richCompact);
+
+    // Rejects nested/non-primitive meta values
+    expect(() =>
+      Schema.decodeUnknownSync(SessionEntrySchema)({
+        ...richCompact,
+        meta: { nested: { bad: true } },
+      }),
+    ).toThrow();
+
+    // Still rejects forbidden history-blob keys even when meta is present
+    expect(() =>
+      Schema.decodeUnknownSync(SessionEntrySchema)({
+        ...richCompact,
+        replacement_history: [{ role: "user", content: "hi" }],
+      }),
+    ).toThrow();
+
+    // Still rejects embedded SessionEntry-like arrays on arbitrary keys
+    expect(() =>
+      Schema.decodeUnknownSync(SessionEntrySchema)({
+        ...richCompact,
+        extra: [turn("a", null, 1)],
+      }),
     ).toThrow();
   });
 

@@ -9,7 +9,7 @@ import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import { Elysia } from "elysia";
 import { applySchema } from "../db/schema.js";
-import { appendChatTurn, createChatSession, getChatSession, getChatTodo, updateSessionAgentConfig } from "../db/chat-queries.js";
+import { appendChatTurn, createChatSession, getChatSession, getChatTodo, getChatTurns, updateSessionAgentConfig } from "../db/chat-queries.js";
 import { ChatScheduleService } from "../services/chat-schedule-service.js";
 import { ChatGoalService } from "../services/chat-goal-service.js";
 import { ChatProposalService, type ProposalHost } from "../services/chat-proposal-service.js";
@@ -58,10 +58,8 @@ describe("proposal banners follow the transcript", () => {
   });
 
   const turn = (role: "user" | "assistant", content: string, ts: number): number => {
-    appendChatTurn(db, { sessionId: sid, role, content, tokensUsed: 1 });
-    const { id } = db.prepare("SELECT MAX(id) AS id FROM cortex_chat_turns WHERE session_id = ?").get(sid) as { id: number };
-    db.prepare("UPDATE cortex_chat_turns SET ts = ? WHERE id = ?").run(ts, id);
-    return id;
+    appendChatTurn(db, { sessionId: sid, role, content, tokensUsed: 1, ts });
+    return getChatTurns(db, sid).at(-1)!.id;
   };
   const propose = async (at: number, objective: string) => {
     clock = at;

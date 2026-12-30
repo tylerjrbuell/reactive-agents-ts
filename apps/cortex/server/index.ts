@@ -256,7 +256,7 @@ export async function startCortexServer(
   // Delegated (peer bot) child runs store their events through the same ingest service as every other run.
   const delegationIngest = await Effect.runPromise(CortexIngestService.pipe(Effect.provide(runtime.ingestLayer)));
 
-  // One Log (G8): backfill session_entries once, then (reads on, CORTEX_ONE_LOG_READS) keep one pre-cutover db copy.
+  // One Log (G8): backfill legacy cortex_chat_turns once, then keep one pre-cutover db copy.
   startOneLog(runtime.rawDb, resolvedConfig.dbPath);
   const chatSessionService = new ChatSessionService(runtime.rawDb, {
     ingestLayer: runtime.ingestLayer,

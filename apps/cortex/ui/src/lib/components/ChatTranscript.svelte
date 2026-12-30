@@ -9,7 +9,7 @@
   import ChatModelWait from "$lib/components/ChatModelWait.svelte";
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
   import SubAgentSessionSheet from "$lib/components/chat/SubAgentSessionSheet.svelte";
-  import { findWorkerForSubAgent, type BotWorkerRecord } from "$lib/bot-workers.js";
+  import type { BotWorkerRecord } from "$lib/bot-workers.js";
   import { collapseSubAgentLineage, subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import { clock } from "$lib/stores/clock.js";
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
@@ -136,11 +136,24 @@
     if (list.length === 0) return [];
     const workers = botNav ? botNav.getWorkers() : [];
     const nowMs = $clock;
-    return list.map((agent) => ({
-      agent,
-      card: subAgentCard(agent, nowMs, turn.checklist),
-      worker: botNav ? findWorkerForSubAgent(workers, agent) : null,
-    }));
+    return list.map((agent) => {
+      const key = agent.key.trim();
+      const continuedFrom = agent.continuedFrom?.trim();
+      const worker = botNav
+        ? (workers.find(
+            (w) =>
+              (key.length > 0 && (w.subAgentId === key || w.id === key || w.sessionId === key)) ||
+              (continuedFrom !== undefined &&
+                continuedFrom.length > 0 &&
+                (w.subAgentId === continuedFrom || w.id === continuedFrom || w.sessionId === continuedFrom)),
+          ) ?? null)
+        : null;
+      return {
+        agent,
+        card: subAgentCard(agent, nowMs, turn.checklist),
+        worker,
+      };
+    });
   });
   let openSubAgentKey = $state<string | null>(null);
   let openSubAgentErrorDetail = $state<string | null>(null);

@@ -402,7 +402,10 @@ export function spawnBotWorker(
   return getBotWorker(db, parentBotId, id);
 }
 
-/** Look up a single worker by its runtime `subAgentId` (optionally scoped to `parentBotId`). */
+/**
+ * Look up a single worker by canonical identity (`sub_agent_id`, `id`, `session_id`, or
+ * `continued_from`), optionally scoped to `parentBotId`.
+ */
 export function findBotWorkerBySubAgentId(
   db: BotWorkersDb,
   subAgentId: string,
@@ -415,20 +418,50 @@ export function findBotWorkerBySubAgentId(
                   tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
                   parent_run_id, sub_agent_id, tokens_used, attempts, continued_from
            FROM cortex_bot_workers
-           WHERE parent_bot_id = ? AND sub_agent_id = ?
+           WHERE parent_bot_id = ?
+             AND (sub_agent_id = ? OR id = ? OR session_id = ? OR continued_from = ?)
+           ORDER BY CASE
+             WHEN sub_agent_id = ? THEN 0
+             WHEN id = ? THEN 1
+             WHEN session_id = ? THEN 2
+             ELSE 3
+           END
            LIMIT 1`,
         )
-        .get(parentBotId, subAgentId) as WorkerRow | null)
+        .get(
+          parentBotId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+        ) as WorkerRow | null)
     : (db
         .prepare(
           `SELECT id, parent_bot_id, name, slug, session_id, status, provider, model,
                   tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
                   parent_run_id, sub_agent_id, tokens_used, attempts, continued_from
            FROM cortex_bot_workers
-           WHERE sub_agent_id = ?
+           WHERE sub_agent_id = ? OR id = ? OR session_id = ? OR continued_from = ?
+           ORDER BY CASE
+             WHEN sub_agent_id = ? THEN 0
+             WHEN id = ? THEN 1
+             WHEN session_id = ? THEN 2
+             ELSE 3
+           END
            LIMIT 1`,
         )
-        .get(subAgentId) as WorkerRow | null);
+        .get(
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+          subAgentId,
+        ) as WorkerRow | null);
   return row ? rowToWorker(row) : null;
 }
 
@@ -439,6 +472,7 @@ export function updateBotWorkerRuntimeState(
   workerId: string,
   patch: {
     readonly status?: BotWorkerStatus;
+    readonly subAgentId?: string;
     readonly costUsd?: number;
     readonly addCostUsd?: number;
     readonly tokensUsed?: number;
@@ -450,6 +484,7 @@ export function updateBotWorkerRuntimeState(
   const existing = getBotWorker(db, parentBotId, workerId);
   if (!existing.ok) return null;
   const nextStatus = patch.status ?? existing.worker.status;
+  const nextSubAgentId = patch.subAgentId ?? existing.worker.subAgentId ?? null;
   const nextCost =
     typeof patch.addCostUsd === "number" && Number.isFinite(patch.addCostUsd) && patch.addCostUsd > 0
       ? existing.worker.costUsd + patch.addCostUsd
@@ -471,9 +506,19 @@ export function updateBotWorkerRuntimeState(
   const nextTs = patch.lastActiveAt ?? Date.now();
   db.prepare(
     `UPDATE cortex_bot_workers
-     SET status = ?, cost_usd = ?, tokens_used = ?, attempts = ?, continued_from = ?, last_active_at = ?
+     SET status = ?, sub_agent_id = ?, cost_usd = ?, tokens_used = ?, attempts = ?, continued_from = ?, last_active_at = ?
      WHERE id = ? AND parent_bot_id = ?`,
-  ).run(nextStatus, nextCost, nextTokens, nextAttempts, nextContinuedFrom, nextTs, existing.worker.id, parentBotId);
+  ).run(
+    nextStatus,
+    nextSubAgentId,
+    nextCost,
+    nextTokens,
+    nextAttempts,
+    nextContinuedFrom,
+    nextTs,
+    existing.worker.id,
+    parentBotId,
+  );
   const updated = getBotWorker(db, parentBotId, existing.worker.id);
   return updated.ok ? updated.worker : null;
 }

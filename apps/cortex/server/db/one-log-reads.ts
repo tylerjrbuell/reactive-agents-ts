@@ -1,38 +1,37 @@
 /**
- * One Log (G8) Step 3: Cortex chat reads come from the append-only `session_entries` log and its
- * derived `session_heads`, behind `CORTEX_ONE_LOG_READS` (default on; `"0"` is the instant rollback
- * to the legacy tables). Dual-write (`one-log-backfill.ts`) stays active in both modes, so flipping
- * the flag never loses data. The seam is `ChatLogReader` in `chat-queries.ts`: `getChatTurns`,
- * `getChatSessionTotals` and `listChatSessions` consult the reader registered for the database, so no
- * call site changes.
+ * One Log (G8) Step 4: Cortex chat reads come unconditionally from the append-only
+ * `session_entries` log and its derived `session_heads`, with zero fallback to `cortex_chat_turns`.
  *
- * The log carries the lossless turn facts (role, text, tokens, cost, provider/model, context,
- * `traceMeta`). It does not carry the full `StoredTurnTrace` (thinking, tool detail) nor the
- * compaction rows' own spend; those are enriched from the legacy row that sits in the same slot
- * until Step 4 moves them. Step 4 deletes this enrichment with the legacy tables.
+ * Every `ChatTurnRow` field is projected losslessly from `session_entries`:
+ *  - `id`: deterministic monotonic id derived from `session_entries.seq` (`seq * 2` for `turn`,
+ *    `seq * 2 - 1` / `seq * 2` for `compact_boundary` virtual marker/summary rows);
+ *  - `toolsUsed`: `TurnSessionEntry.toolsUsed` (with fallback to pre-Step-4 `traceMeta.toolsUsed`);
+ *  - `trace`: full `StoredTurnTrace` from `traceMeta.traceJson` (with fallback to `minimalTraceOf`);
+ *  - `content`: `traceMeta.rawContent` when display text differs from model history text;
+ *  - compaction spend / context / compaction stats: `CompactBoundarySessionEntry.meta`.
  */
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { contentText, type ReadMarkerSessionEntry, type SessionEntryMeta, type TurnSessionEntry } from "@reactive-agents/core";
-import { cortexLog } from "../cortex-log.js";
-import { cortexEnv } from "../env-config.js";
-import type { StoredTurnTrace } from "../services/chat-turn-trace.js";
 import {
-  getLegacyChatTurns,
-  setChatLogReader,
-  type ChatLogReader,
+  contentText,
+  type CompactBoundarySessionEntry,
+  type ReadMarkerSessionEntry,
+  type SessionEntryMeta,
+  type TurnSessionEntry,
+} from "@reactive-agents/core";
+import { cortexLog } from "../cortex-log.js";
+import { readStoredCompaction, withTurnCompaction, type StoredTurnTrace } from "../services/chat-turn-trace.js";
+import {
+  COMPACTED_USER_MARKER,
+  parseStoredContext,
+  parseStoredTrace,
   type ChatSessionRow,
   type ChatSessionTotals,
   type ChatTurnRow,
   type StoredContext,
 } from "./chat-queries.js";
-import { backfillOneLog, logContentOf, logSlotsOf, oneLogMirrorFor, type LogSlot, type OneLogMirror } from "./one-log-backfill.js";
+import { backfillOneLog, logSlotsOf, oneLogMirrorFor, type LogSlot } from "./one-log-backfill.js";
 import type { CortexDb } from "./toolset-queries.js";
-
-/** True unless `CORTEX_ONE_LOG_READS` is `"0"` (the rollback switch). Read on every call. */
-export function isOneLogReadsEnabled(): boolean {
-  return cortexEnv().oneLogReads;
-}
 
 const metaNum = (m: SessionEntryMeta | undefined, k: string): number | undefined => (typeof m?.[k] === "number" ? (m[k] as number) : undefined);
 const metaStr = (m: SessionEntryMeta | undefined, k: string): string | undefined => (typeof m?.[k] === "string" ? (m[k] as string) : undefined);
@@ -55,7 +54,7 @@ function storedContextOf(meta: SessionEntryMeta | undefined): StoredContext | un
   return out;
 }
 
-/** The facts of the legacy trace that `traceMetaOf` keeps in the log, as a minimal trace. */
+/** Minimal trace fallback for pre-Step-4 entries that predated `traceMeta.traceJson`. */
 function minimalTraceOf(meta: SessionEntryMeta | undefined): StoredTurnTrace | undefined {
   const strategy = metaStr(meta, "strategy");
   const durationMs = metaNum(meta, "durationMs");
@@ -72,43 +71,82 @@ function minimalTraceOf(meta: SessionEntryMeta | undefined): StoredTurnTrace | u
   };
 }
 
-/** Project one chain slot to the legacy row shape; `legacy` is the row in the same slot (rich-field enrichment only). */
-function rowOfSlot(sessionId: string, slot: LogSlot, legacy: ChatTurnRow | undefined, boundaryTs: number | undefined): ChatTurnRow {
-  const entry = slot.entry;
-  if (entry === undefined) {
-    // The two compaction rows are not log entries: their spend, context and trace come from the legacy slot.
-    return {
-      id: legacy?.id ?? 0, sessionId, role: slot.role, content: slot.virtualContent ?? "",
-      tokensUsed: legacy?.tokensUsed ?? 0, costUsd: legacy?.costUsd ?? 0, costKnown: legacy?.costKnown ?? true,
-      ...(legacy?.context ? { context: legacy.context } : {}),
-      ...(legacy?.trace ? { trace: legacy.trace } : {}),
-      incomplete: false, ts: legacy?.ts ?? 0,
-    };
+function parseCompactionTrace(raw: string | undefined): StoredTurnTrace | undefined {
+  if (!raw) return undefined;
+  try {
+    const compaction = readStoredCompaction(JSON.parse(raw) as unknown);
+    return compaction ? withTurnCompaction(compaction) : undefined;
+  } catch {
+    return undefined;
   }
-  const row = rowOfEntry(sessionId, entry, legacy);
-  // Compaction clears the context reading of every kept row (it describes pre-compaction history), and the
-  // log keeps the original: while a boundary is active the legacy slot is the authority for the reading.
-  if (boundaryTs === undefined || legacy === undefined || legacy.role !== entry.role) return row;
-  const { context: _logged, ...rest } = row;
-  return legacy.context !== undefined ? { ...rest, context: legacy.context } : rest;
 }
 
-function rowOfEntry(sessionId: string, entry: TurnSessionEntry, legacy: ChatTurnRow | undefined): ChatTurnRow {
+/** Project one chain slot to `ChatTurnRow` using `seq`-derived monotonic ids. */
+function rowOfSlot(
+  sessionId: string,
+  slot: LogSlot,
+  boundary: CompactBoundarySessionEntry | undefined,
+  seqByEntryId: ReadonlyMap<string, number>,
+): ChatTurnRow {
+  const entry = slot.entry;
+  if (entry === undefined) {
+    const seq = boundary !== undefined ? (seqByEntryId.get(boundary.entryId) ?? 0) : 0;
+    const meta = boundary?.meta;
+    if (slot.role === "user") {
+      const trace = parseCompactionTrace(metaStr(meta, "compactionJson"));
+      return {
+        id: metaNum(meta, "stableMarkerId") ?? Math.max(1, seq * 2 - 1),
+        sessionId,
+        role: "user",
+        content: slot.virtualContent ?? COMPACTED_USER_MARKER,
+        tokensUsed: 0,
+        costUsd: 0,
+        costKnown: true,
+        ...(trace ? { trace } : {}),
+        incomplete: false,
+        ts: metaNum(meta, "markerTs") ?? boundary?.timestamp ?? 0,
+      };
+    }
+    const context = parseStoredContext(metaStr(meta, "contextJson") ?? null);
+    return {
+      id: metaNum(meta, "stableSummaryId") ?? Math.max(1, seq * 2),
+      sessionId,
+      role: "assistant",
+      content: slot.virtualContent ?? boundary?.summary ?? "",
+      tokensUsed: metaNum(meta, "tokensUsed") ?? 0,
+      costUsd: metaNum(meta, "costUsd") ?? 0,
+      costKnown: meta?.["costKnown"] !== false,
+      ...(context ? { context } : {}),
+      incomplete: false,
+      ts: metaNum(meta, "summaryTs") ?? boundary?.timestamp ?? 0,
+    };
+  }
+  const seq = seqByEntryId.get(entry.entryId) ?? 0;
+  return rowOfEntry(sessionId, entry, Math.max(1, seq * 2));
+}
+
+function rowOfEntry(sessionId: string, entry: TurnSessionEntry, id: number): ChatTurnRow {
   const meta = entry.traceMeta;
   const text = contentText(entry.content);
-  const sameSlot = legacy !== undefined && legacy.role === entry.role && logContentOf(legacy) === text ? legacy : undefined;
+  const rawContent = metaStr(meta, "rawContent");
   const toolsMeta = metaStr(meta, "toolsUsed");
-  const toolsUsed = sameSlot?.toolsUsed ?? (toolsMeta !== undefined && toolsMeta !== "" ? toolsMeta.split(",") : undefined);
-  const trace = sameSlot?.trace ?? minimalTraceOf(meta);
+  const toolsUsed =
+    entry.toolsUsed !== undefined && entry.toolsUsed.length > 0
+      ? [...entry.toolsUsed]
+      : toolsMeta !== undefined && toolsMeta !== ""
+        ? toolsMeta.split(",")
+        : undefined;
+  const traceJson = metaStr(meta, "traceJson");
+  const trace = (traceJson !== undefined ? parseStoredTrace(traceJson) : undefined) ?? minimalTraceOf(meta);
   const context = storedContextOf(entry.context);
-  const continuedFrom = metaStr(meta, "continuedFrom");
-  const legacyId = sameSlot?.id ?? metaNum(meta, "legacyTurnId") ?? 0;
+  const continuedFrom = trace?.continuedFrom ?? metaStr(meta, "continuedFrom");
+  const tokensUsed = metaNum(meta, "tokensUsed") ?? ((entry.inputTokens ?? 0) + (entry.outputTokens ?? 0));
   return {
-    id: legacyId,
+    id,
     sessionId,
     role: entry.role,
-    content: sameSlot?.content ?? text,
-    tokensUsed: metaNum(meta, "tokensUsed") ?? 0,
+    content: rawContent ?? text,
+    tokensUsed,
     ...(entry.inputTokens !== undefined ? { tokensIn: entry.inputTokens } : {}),
     ...(entry.outputTokens !== undefined ? { tokensOut: entry.outputTokens } : {}),
     ...(toolsUsed !== undefined && toolsUsed.length > 0 ? { toolsUsed } : {}),
@@ -132,55 +170,53 @@ interface HeadsDbRow {
   readonly cost_known: number;
 }
 
-/** The reader behind {@link registerOneLogReader}: turns from the active chain, totals and unread from `session_heads`. */
-class OneLogReader implements ChatLogReader {
-  constructor(private readonly db: CortexDb, private readonly mirror: OneLogMirror) {}
-
-  active(): boolean { return isOneLogReadsEnabled(); }
-
-  turns(sessionId: string): ChatTurnRow[] {
-    const slots = logSlotsOf(this.mirror.chain(sessionId));
-    // A session the log has not seen yet (mirror failed, backfill pending) still reads from its legacy rows.
-    if (slots.length === 0) return getLegacyChatTurns(this.db, sessionId);
-    const legacy = getLegacyChatTurns(this.db, sessionId);
-    const byId = new Map(legacy.map((r) => [r.id, r] as const));
-    const boundary = this.mirror.chain(sessionId).filter((e) => e.kind === "compact_boundary").pop();
-    return slots.map((slot, j) => {
-      const positional = legacy[j];
-      const byMeta = slot.entry !== undefined ? byId.get(metaNum(slot.entry.traceMeta, "legacyTurnId") ?? -1) : undefined;
-      return rowOfSlot(sessionId, slot, positional?.role === slot.role ? positional : byMeta, boundary?.timestamp);
-    });
-  }
-
-  totals(sessionId: string): ChatSessionTotals {
-    const rows = this.turns(sessionId);
-    const heads = this.db.prepare(`SELECT tokens_in, tokens_out, cost_usd, cost_known FROM session_heads WHERE session_id = ?`).get(sessionId) as HeadsDbRow | null | undefined;
-    const compacted = logSlotsOf(this.mirror.chain(sessionId)).some((s) => s.entry === undefined);
-    const sum = (f: (r: ChatTurnRow) => number): number => rows.reduce((acc, r) => acc + f(r), 0);
-    // A compaction row drops the collapsed rows' token split, so only an uncompacted session reads its split from the heads.
-    const useHeads = heads !== null && heads !== undefined && !compacted;
-    // Compaction re-appends the kept tail after its boundary, so the heads count it twice: a compacted session sums its projected rows.
-    return {
-      tokens: sum((r) => r.tokensUsed),
-      tokensIn: useHeads ? heads.tokens_in : sum((r) => r.tokensIn ?? 0),
-      tokensOut: useHeads ? heads.tokens_out : sum((r) => r.tokensOut ?? 0),
-      splitComplete: !rows.some((r) => r.role === "assistant" && r.tokensUsed > 0 && (r.tokensIn === undefined || r.tokensOut === undefined)),
-      costUsd: useHeads ? heads.cost_usd : sum((r) => r.costUsd),
-      costKnown: useHeads ? heads.cost_known !== 0 : rows.every((r) => r.costKnown),
-    };
-  }
-
-  sessions(rows: ChatSessionRow[]): ChatSessionRow[] {
-    const unread = new Map(
-      (this.db.prepare(`SELECT session_id, unread_count FROM session_heads`).all() as Array<{ session_id: string; unread_count: number }>).map((r) => [r.session_id, r.unread_count] as const),
-    );
-    return rows.map((r) => ({ ...r, unreadCount: unread.get(r.sessionId) ?? 0 }));
-  }
+/** Read a session's transcript unconditionally from `session_entries`. */
+export function readChatTurns(db: CortexDb, sessionId: string): ChatTurnRow[] {
+  const mirror = oneLogMirrorFor(db);
+  const chain = mirror.chain(sessionId);
+  const slots = logSlotsOf(chain);
+  if (slots.length === 0) return [];
+  const seqRows = db
+    .prepare(`SELECT entry_id, seq FROM session_entries WHERE session_id = ?`)
+    .all(sessionId) as Array<{ entry_id: string; seq: number }>;
+  const seqByEntryId = new Map(seqRows.map((r) => [r.entry_id, r.seq] as const));
+  return slots.map((slot) => {
+    const raw = chain[slot.chainIdx];
+    const boundary = raw?.kind === "compact_boundary" ? raw : undefined;
+    return rowOfSlot(sessionId, slot, boundary, seqByEntryId);
+  });
 }
 
-/** Register the One Log reader for `db` (called where the dual-write mirror is registered). */
-export function registerOneLogReader(db: CortexDb, mirror: OneLogMirror): void {
-  setChatLogReader(db, new OneLogReader(db, mirror));
+/** Read a session's token/cost totals from `session_heads` + active `session_entries`. */
+export function readChatSessionTotals(db: CortexDb, sessionId: string): ChatSessionTotals {
+  const mirror = oneLogMirrorFor(db);
+  const rows = readChatTurns(db, sessionId);
+  const heads = db
+    .prepare(`SELECT tokens_in, tokens_out, cost_usd, cost_known FROM session_heads WHERE session_id = ?`)
+    .get(sessionId) as HeadsDbRow | null | undefined;
+  const compacted = logSlotsOf(mirror.chain(sessionId)).some((s) => s.entry === undefined);
+  const sum = (f: (r: ChatTurnRow) => number): number => rows.reduce((acc, r) => acc + f(r), 0);
+  // Compaction drops collapsed token splits and re-appends the kept tail after the boundary: sum projected rows.
+  const useHeads = heads !== null && heads !== undefined && !compacted;
+  return {
+    tokens: sum((r) => r.tokensUsed),
+    tokensIn: useHeads ? heads.tokens_in : sum((r) => r.tokensIn ?? 0),
+    tokensOut: useHeads ? heads.tokens_out : sum((r) => r.tokensOut ?? 0),
+    splitComplete: !rows.some((r) => r.role === "assistant" && r.tokensUsed > 0 && (r.tokensIn === undefined || r.tokensOut === undefined)),
+    costUsd: useHeads ? heads.cost_usd : sum((r) => r.costUsd),
+    costKnown: useHeads ? heads.cost_known !== 0 : rows.every((r) => r.costKnown),
+  };
+}
+
+/** Enrich sidebar session rows with `unreadCount` from `session_heads`. */
+export function enrichSessionsWithUnread(db: CortexDb, rows: ChatSessionRow[]): ChatSessionRow[] {
+  oneLogMirrorFor(db);
+  const unread = new Map(
+    (db.prepare(`SELECT session_id, unread_count FROM session_heads`).all() as Array<{ session_id: string; unread_count: number }>).map(
+      (r) => [r.session_id, r.unread_count] as const,
+    ),
+  );
+  return rows.map((r) => ({ ...r, unreadCount: unread.get(r.sessionId) ?? 0 }));
 }
 
 /**
@@ -192,13 +228,12 @@ export function markRead(db: CortexDb, sessionId: string): ReadMarkerSessionEntr
 }
 
 /**
- * Server start-up for One Log: backfill the log from legacy rows once, then (reads on) keep one
- * pre-cutover copy of a non-empty database. Logs what it did.
+ * Server start-up for One Log: backfill the log from read-only legacy `cortex_chat_turns` once,
+ * then keep one pre-cutover copy of a non-empty database. Logs what it did.
  */
 export function startOneLog(db: CortexDb, dbPath: string): void {
   const oneLog = backfillOneLog(db, { dbPath });
   if (oneLog.status !== "already-backfilled") cortexLog("info", "storage", `one-log backfill: ${oneLog.status}`, { ...oneLog });
-  if (!isOneLogReadsEnabled()) return;
   const preBackup = ensurePreOneLogBackup(db, dbPath);
   if (preBackup.status === "created" || preBackup.status === "failed") cortexLog("info", "storage", `one-log pre-cutover backup: ${preBackup.status}`, { ...preBackup });
 }

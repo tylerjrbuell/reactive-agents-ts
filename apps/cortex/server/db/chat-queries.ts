@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { generateTaskId } from "@reactive-agents/core";
+import { Effect } from "effect";
+import { generateTaskId, type CompactPinnedState } from "@reactive-agents/core";
 import { runNotesFromStorage, strategyRunFromStorage } from "@reactive-agents/ui-core";
 import {
   readStoredAttachments,
@@ -7,12 +8,12 @@ import {
   readStoredDeliverables,
   readStoredOutcome,
   readStoredSteering,
-  withTurnCompaction,
   type StoredCompaction,
   type StoredTurnTrace,
 } from "../services/chat-turn-trace.js";
 import { migrateLegacyCliToolsInConfig } from "../services/legacy-cli-tools.js";
-import { cortexLog } from "../cortex-log.js";
+import { logSlotsOf, oneLogMirrorFor } from "./one-log-backfill.js";
+import { enrichSessionsWithUnread, readChatSessionTotals, readChatTurns } from "./one-log-reads.js";
 
 /**
  * How full the model's context window was on a turn's last LLM call. The window
@@ -34,7 +35,7 @@ export type StoredContext = {
 
 const CONTEXT_LEVELS = ["low", "medium", "high", "critical"];
 
-function parseStoredContext(raw: string | null): StoredContext | undefined {
+export function parseStoredContext(raw: string | null): StoredContext | undefined {
   if (!raw) return undefined;
   try {
     const p = JSON.parse(raw) as Partial<StoredContext>;
@@ -64,7 +65,7 @@ export type ChatSessionRow = {
   stableAgentId?: string;
   /** Session mode: `plan` = reasoning only, no tools, until switched to `execute`. */
   mode: "plan" | "execute";
-  /** Assistant turns the reader has not seen (`session_heads.unread_count`); set only while One Log reads are on. */
+  /** Assistant turns the reader has not seen (`session_heads.unread_count`). */
   unreadCount?: number;
 };
 
@@ -111,68 +112,6 @@ export type ChatSessionTotals = {
   costUsd: number;
   costKnown: boolean;
 };
-
-/**
- * One Log (G8) Step 2a dual-write seam: every legacy chat-history mutation below notifies the mirror
- * registered for its database (`one-log-backfill.ts` `OneLogMirror`), which appends the same fact to
- * `session_entries`. Absent a mirror (a bare database) the functions behave exactly as before.
- */
-export interface ChatLogMirror {
-  /** A legacy row was inserted. */
-  turnAppended(row: ChatTurnRow): void;
-  /** Legacy rows were deleted by a rewind. */
-  turnsRewound(sessionId: string): void;
-  /** A compaction summary row was rewritten. */
-  summaryEdited(sessionId: string, content: string): void;
-}
-
-/**
- * One Log (G8) Step 3 read seam: when a reader is registered for a database and `active()` is true
- * (`CORTEX_ONE_LOG_READS` is not "0"), history, totals and the sidebar list come from `session_entries` +
- * `session_heads` (`one-log-reads.ts`). Otherwise the legacy tables answer exactly as before.
- */
-export interface ChatLogReader {
-  /** True while reads should come from the log (re-evaluated per call, so the flag flips instantly). */
-  active(): boolean;
-  /** A session's transcript projected from the active chain. */
-  turns(sessionId: string): ChatTurnRow[];
-  /** A session's totals from `session_heads`. */
-  totals(sessionId: string): ChatSessionTotals;
-  /** Sidebar rows enriched with the unread count from `session_heads`. */
-  sessions(rows: ChatSessionRow[]): ChatSessionRow[];
-}
-
-const chatLogReaders = new WeakMap<object, ChatLogReader>();
-
-/** Register (or with `undefined`, remove) the One Log reader for `db`. */
-export function setChatLogReader(db: Database, reader: ChatLogReader | undefined): void {
-  if (reader === undefined) chatLogReaders.delete(db);
-  else chatLogReaders.set(db, reader);
-}
-
-function activeReader(db: Database): ChatLogReader | undefined {
-  const reader = chatLogReaders.get(db);
-  return reader !== undefined && reader.active() ? reader : undefined;
-}
-
-const chatLogMirrors = new WeakMap<object, ChatLogMirror>();
-
-/** Register (or with `undefined`, remove) the dual-write mirror for `db`. */
-export function setChatLogMirror(db: Database, mirror: ChatLogMirror | undefined): void {
-  if (mirror === undefined) chatLogMirrors.delete(db);
-  else chatLogMirrors.set(db, mirror);
-}
-
-/** Dual-write is best effort: a failed mirror is logged (and caught by the parity tool), never fatal to the chat. */
-function notifyMirror(db: Database, what: string, fn: (mirror: ChatLogMirror) => void): void {
-  const mirror = chatLogMirrors.get(db);
-  if (mirror === undefined) return;
-  try {
-    fn(mirror);
-  } catch (e) {
-    cortexLog("warn", "one-log", `dual-write ${what} failed`, { error: e instanceof Object && "message" in e ? String(e.message) : String(e) });
-  }
-}
 
 export function createChatSession(
   db: Database,
@@ -245,26 +184,34 @@ export function listChatSessions(db: Database): ChatSessionRow[] {
     createdAt: r.created_at,
     lastUsedAt: r.last_used_at,
   }));
-  return activeReader(db)?.sessions(sessions) ?? sessions;
+  return enrichSessionsWithUnread(db, sessions);
 }
 
 export function deleteChatSession(db: Database, sessionId: string): boolean {
   const result = db.prepare(`DELETE FROM cortex_chat_sessions WHERE session_id = ?`).run(sessionId);
+  if (result.changes > 0) oneLogMirrorFor(db).resetSession(sessionId);
   return result.changes > 0;
 }
 
 /**
  * Delete chat sessions whose persisted `agent_config` includes this `runId`
- * (run-scoped desk / run-panel chat). Turns cascade via FK on `cortex_chat_turns`.
+ * (run-scoped desk / run-panel chat) and logically reset their One Log chains.
  */
 export function deleteChatSessionsForRun(db: Database, runId: string): number {
   const trimmed = runId.trim();
   if (trimmed.length === 0) return 0;
+  const ids = (
+    db
+      .prepare(`SELECT session_id FROM cortex_chat_sessions WHERE json_extract(agent_config, '$.runId') = ?`)
+      .all(trimmed) as Array<{ session_id: string }>
+  ).map((r) => r.session_id);
   const result = db
     .prepare(
       `DELETE FROM cortex_chat_sessions WHERE json_extract(agent_config, '$.runId') = ?`,
     )
     .run(trimmed) as { changes?: number };
+  const mirror = ids.length > 0 ? oneLogMirrorFor(db) : undefined;
+  for (const sid of ids) mirror?.resetSession(sid);
   return result.changes ?? 0;
 }
 
@@ -288,35 +235,31 @@ export function appendChatTurn(
     context?: StoredContext;
     /** Cancelled / errored turn whose spend and partial reply are still recorded. */
     incomplete?: boolean;
+    /** Optional explicit timestamp (defaults to `Date.now()`). */
+    ts?: number;
   },
 ): void {
-  const traceJson = turn.trace ? JSON.stringify(turn.trace) : null;
-  const toolsJson =
-    turn.toolsUsed && turn.toolsUsed.length > 0 ? JSON.stringify([...turn.toolsUsed]) : null;
-  const inserted = db.prepare(
-    `INSERT INTO cortex_chat_turns (session_id, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    turn.sessionId,
-    turn.role,
-    turn.content,
-    turn.tokensUsed,
-    turn.inputTokens ?? null,
-    turn.outputTokens ?? null,
-    toolsJson,
-    traceJson,
-    turn.provider ?? null,
-    turn.model ?? null,
-    turn.costUsd ?? 0,
-    turn.costKnown === false ? 0 : 1,
-    turn.runId ?? null,
-    turn.context ? JSON.stringify(turn.context) : null,
-    turn.incomplete === true ? 1 : 0,
-    Date.now(),
-  );
-  notifyMirror(db, "turn", (mirror) => {
-    const row = getChatTurnById(db, Number(inserted.lastInsertRowid));
-    if (row) mirror.turnAppended(row);
-  });
+  const row: ChatTurnRow = {
+    id: 0,
+    sessionId: turn.sessionId,
+    role: turn.role,
+    content: turn.content,
+    tokensUsed: turn.tokensUsed,
+    ...(turn.inputTokens !== undefined ? { tokensIn: turn.inputTokens } : {}),
+    ...(turn.outputTokens !== undefined ? { tokensOut: turn.outputTokens } : {}),
+    ...(turn.toolsUsed && turn.toolsUsed.length > 0 ? { toolsUsed: [...turn.toolsUsed] } : {}),
+    ...(turn.trace ? { trace: turn.trace } : {}),
+    ...(turn.provider ? { provider: turn.provider } : {}),
+    ...(turn.model ? { model: turn.model } : {}),
+    costUsd: turn.costUsd ?? 0,
+    costKnown: turn.costKnown !== false,
+    ...(turn.runId ? { runId: turn.runId } : {}),
+    ...(turn.trace?.continuedFrom ? { continuedFrom: turn.trace.continuedFrom } : {}),
+    ...(turn.context ? { context: turn.context } : {}),
+    incomplete: turn.incomplete === true,
+    ts: turn.ts ?? Date.now(),
+  };
+  oneLogMirrorFor(db).appendTurn(row);
 }
 
 type ChatTurnDbRow = {
@@ -341,12 +284,12 @@ type ChatTurnDbRow = {
 
 const CHAT_TURN_COLUMNS = `id, session_id, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts`;
 
-/** A session's transcript: from the One Log when reads are cut over (see {@link ChatLogReader}), else the legacy table. */
+/** A session's transcript, read unconditionally from `session_entries`. */
 export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
-  return activeReader(db)?.turns(sessionId) ?? getLegacyChatTurns(db, sessionId);
+  return readChatTurns(db, sessionId);
 }
 
-/** The legacy `cortex_chat_turns` rows: the dual-write mirror's reconcile source and the parity tool's baseline. */
+/** Read-only access to legacy `cortex_chat_turns` rows, used exclusively by `one-log-backfill.ts`. */
 export function getLegacyChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
   const rows = db
     .prepare(`SELECT ${CHAT_TURN_COLUMNS} FROM cortex_chat_turns WHERE session_id = ? ORDER BY id ASC`)
@@ -354,10 +297,55 @@ export function getLegacyChatTurns(db: Database, sessionId: string): ChatTurnRow
   return rows.map(chatTurnOfRow);
 }
 
-/** One legacy row by id (the dual-write mirror reads back the row it was just handed). */
-export function getChatTurnById(db: Database, id: number): ChatTurnRow | undefined {
-  const row = db.prepare(`SELECT ${CHAT_TURN_COLUMNS} FROM cortex_chat_turns WHERE id = ?`).get(id) as ChatTurnDbRow | null | undefined;
-  return row ? chatTurnOfRow(row) : undefined;
+/** Parse a JSON-serialized {@link StoredTurnTrace} (shared by One Log projection and legacy backfill). */
+export function parseStoredTrace(raw: string | null): StoredTurnTrace | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredTurnTrace>;
+    if (Array.isArray(parsed.reasoningSteps) && Array.isArray(parsed.toolCalls)) {
+      const checklist = parsed.checklist;
+      const outcome = readStoredOutcome(parsed.outcome);
+      const deliverables = readStoredDeliverables(parsed.deliverables);
+      const attachments = readStoredAttachments(parsed.attachments);
+      const strategyRun = strategyRunFromStorage(parsed.strategyRun);
+      const runNotes = runNotesFromStorage(parsed.runNotes);
+      const steering = readStoredSteering(parsed.steering);
+      const compaction = readStoredCompaction(parsed.compaction);
+      return {
+        reasoningSteps: parsed.reasoningSteps,
+        toolCalls: parsed.toolCalls,
+        ...(checklist && typeof checklist === "object" && "root" in checklist ? { checklist } : {}),
+        ...(Array.isArray(parsed.subAgents) && parsed.subAgents.length > 0 ? { subAgents: parsed.subAgents } : {}),
+        ...(parsed.usage && Array.isArray(parsed.usage.calls) && parsed.usage.calls.length > 0
+          ? { usage: parsed.usage }
+          : {}),
+        ...(parsed.context && typeof parsed.context.windowTokens === "number" ? { context: parsed.context } : {}),
+        ...(outcome ? { outcome } : {}),
+        ...(deliverables ? { deliverables } : {}),
+        ...(typeof parsed.strategy === "string" && parsed.strategy !== "" ? { strategy: parsed.strategy } : {}),
+        ...(typeof parsed.durationMs === "number" && parsed.durationMs >= 0 ? { durationMs: parsed.durationMs } : {}),
+        ...(typeof parsed.iterations === "number" && parsed.iterations > 0 ? { iterations: parsed.iterations } : {}),
+        ...(typeof parsed.iterations === "number" && parsed.iterations > 0 && typeof parsed.maxIterations === "number" && parsed.maxIterations > 0 ? { maxIterations: parsed.maxIterations } : {}),
+        ...(parsed.skills && Array.isArray(parsed.skills.activations) ? { skills: parsed.skills } : {}),
+        ...(Array.isArray(parsed.recalled) ? { recalled: parsed.recalled } : {}),
+        ...(parsed.claimsFiltered && typeof parsed.claimsFiltered.semantic === "number" && typeof parsed.claimsFiltered.episodic === "number"
+          ? { claimsFiltered: { semantic: parsed.claimsFiltered.semantic, episodic: parsed.claimsFiltered.episodic } }
+          : {}),
+        ...(attachments ? { attachments } : {}),
+        ...(typeof parsed.continuedFrom === "string" && parsed.continuedFrom !== "" ? { continuedFrom: parsed.continuedFrom } : {}),
+        ...(strategyRun ? { strategyRun } : {}),
+        ...(runNotes ? { runNotes } : {}),
+        ...(steering ? { steering } : {}),
+        ...(compaction ? { compaction } : {}),
+        ...(Array.isArray(parsed.groundedIds) && parsed.groundedIds.length > 0
+          ? { groundedIds: parsed.groundedIds.filter((x): x is string => typeof x === "string") }
+          : {}),
+      };
+    }
+  } catch {
+    /* ignore a corrupt trace — the turn still renders from content */
+  }
+  return undefined;
 }
 
 function chatTurnOfRow(r: ChatTurnDbRow): ChatTurnRow {
@@ -372,62 +360,7 @@ function chatTurnOfRow(r: ChatTurnDbRow): ChatTurnRow {
         /* ignore */
       }
     }
-    let trace: StoredTurnTrace | undefined;
-    if (r.trace_json) {
-      try {
-        const parsed = JSON.parse(r.trace_json) as Partial<StoredTurnTrace>;
-        if (Array.isArray(parsed.reasoningSteps) && Array.isArray(parsed.toolCalls)) {
-          const checklist = parsed.checklist;
-          const outcome = readStoredOutcome(parsed.outcome);
-          const deliverables = readStoredDeliverables(parsed.deliverables);
-          const attachments = readStoredAttachments(parsed.attachments);
-          const strategyRun = strategyRunFromStorage(parsed.strategyRun);
-          const runNotes = runNotesFromStorage(parsed.runNotes);
-          const steering = readStoredSteering(parsed.steering);
-          const compaction = readStoredCompaction(parsed.compaction);
-          trace = {
-            reasoningSteps: parsed.reasoningSteps,
-            toolCalls: parsed.toolCalls,
-            // Optional fields written by the ui-core fold; keep them across reload (a whitelist here dropped them).
-            ...(checklist && typeof checklist === "object" && "root" in checklist ? { checklist } : {}),
-            ...(Array.isArray(parsed.subAgents) && parsed.subAgents.length > 0 ? { subAgents: parsed.subAgents } : {}),
-            ...(parsed.usage && Array.isArray(parsed.usage.calls) && parsed.usage.calls.length > 0
-              ? { usage: parsed.usage }
-              : {}),
-            ...(parsed.context && typeof parsed.context.windowTokens === "number" ? { context: parsed.context } : {}),
-            ...(outcome ? { outcome } : {}),
-            ...(deliverables ? { deliverables } : {}),
-            // Reported by the run (StreamCompleted.metadata): the chat action row's strategy chip and "Ran 42s".
-            ...(typeof parsed.strategy === "string" && parsed.strategy !== "" ? { strategy: parsed.strategy } : {}),
-            ...(typeof parsed.durationMs === "number" && parsed.durationMs >= 0 ? { durationMs: parsed.durationMs } : {}),
-            // Model calls the run spent: the footer's "N iterations" after a reload; absent on older rows.
-            ...(typeof parsed.iterations === "number" && parsed.iterations > 0 ? { iterations: parsed.iterations } : {}),
-            ...(typeof parsed.iterations === "number" && parsed.iterations > 0 && typeof parsed.maxIterations === "number" && parsed.maxIterations > 0 ? { maxIterations: parsed.maxIterations } : {}),
-            // Skills the run had active and why (chat-turn-skills.ts).
-            ...(parsed.skills && Array.isArray(parsed.skills.activations) ? { skills: parsed.skills } : {}),
-            // Memories the run recalled (chat-turn-recall.ts); [] = reported, recalled nothing.
-            ...(Array.isArray(parsed.recalled) ? { recalled: parsed.recalled } : {}),
-            // Memories recall ignored for claiming tool access (chat-turn-recall.ts).
-            ...(parsed.claimsFiltered && typeof parsed.claimsFiltered.semantic === "number" && typeof parsed.claimsFiltered.episodic === "number"
-              ? { claimsFiltered: { semantic: parsed.claimsFiltered.semantic, episodic: parsed.claimsFiltered.episodic } }
-              : {}),
-            // What the user attached to this (user) message: names and sizes only (chat-attachments.ts).
-            ...(attachments ? { attachments } : {}),
-            ...(typeof parsed.continuedFrom === "string" && parsed.continuedFrom !== "" ? { continuedFrom: parsed.continuedFrom } : {}),
-            // The strategy card's folded phases (chat-turn-trace.ts); absent on older rows.
-            ...(strategyRun ? { strategyRun } : {}),
-            // How the run ended beyond success or failure: to-do outcome, unread-results note, authority (ui-core run-notes).
-            ...(runNotes ? { runNotes } : {}),
-            // Steering messages the kernel applied to the turn (the trace's steering rows).
-            ...(steering ? { steering } : {}),
-            // Context compaction token savings (in-turn auto-compaction or manual /compact marker row).
-            ...(compaction ? { compaction } : {}),
-          };
-        }
-      } catch {
-        /* ignore a corrupt trace — the turn still renders from content */
-      }
-    }
+    const trace = parseStoredTrace(r.trace_json);
     const context = parseStoredContext(r.context_json);
     return {
       id: r.id,
@@ -453,38 +386,7 @@ function chatTurnOfRow(r: ChatTurnDbRow): ChatTurnRow {
 
 /** Tokens and cost across a session's turns; `costKnown` is false if any turn is unpriced or a lower bound. */
 export function getChatSessionTotals(db: Database, sessionId: string): ChatSessionTotals {
-  return activeReader(db)?.totals(sessionId) ?? getLegacyChatSessionTotals(db, sessionId);
-}
-
-/** Totals summed from the legacy table (the parity tool's baseline). */
-export function getLegacyChatSessionTotals(db: Database, sessionId: string): ChatSessionTotals {
-  const r = db
-    .prepare(
-      `SELECT COALESCE(SUM(tokens_used), 0) AS tokens,
-              COALESCE(SUM(tokens_in), 0) AS tokens_in,
-              COALESCE(SUM(tokens_out), 0) AS tokens_out,
-              COALESCE(SUM(CASE WHEN role = 'assistant' AND tokens_used > 0
-                                AND (tokens_in IS NULL OR tokens_out IS NULL) THEN 1 ELSE 0 END), 0) AS incomplete_splits,
-              COALESCE(SUM(cost_usd), 0) AS cost,
-              COALESCE(MIN(cost_known), 1) AS known
-       FROM cortex_chat_turns WHERE session_id = ?`,
-    )
-    .get(sessionId) as {
-    tokens: number;
-    tokens_in: number;
-    tokens_out: number;
-    incomplete_splits: number;
-    cost: number;
-    known: number;
-  };
-  return {
-    tokens: r.tokens,
-    tokensIn: r.tokens_in,
-    tokensOut: r.tokens_out,
-    splitComplete: r.incomplete_splits === 0,
-    costUsd: r.cost,
-    costKnown: r.known !== 0,
-  };
+  return readChatSessionTotals(db, sessionId);
 }
 
 export function updateSessionLastUsed(db: Database, sessionId: string): void {
@@ -509,52 +411,28 @@ export function updateSessionAgentConfig(
 /** Marker the compaction summary pair carries so UIs can label it. */
 export const COMPACTED_USER_MARKER = "[Earlier conversation compacted]";
 
-/** All rows of a session in order, id + role + content only (cheap history walks). */
-function turnRefs(db: Database, sessionId: string): Array<{ id: number; role: string; content: string }> {
-  return db
-    .prepare(`SELECT id, role, content FROM cortex_chat_turns WHERE session_id = ? ORDER BY id ASC`)
-    .all(sessionId) as Array<{ id: number; role: string; content: string }>;
-}
-
 /**
  * Replace the text of a compaction summary. Only the assistant row directly after a
  * compaction marker qualifies, so this can never rewrite an ordinary answer.
  */
 export function editCompactionSummary(db: Database, sessionId: string, turnId: number, content: string): boolean {
-  const rows = turnRefs(db, sessionId);
-  const i = rows.findIndex((r) => r.id === turnId);
-  const isSummary = i > 0 && rows[i]!.role === "assistant" && rows[i - 1]!.role === "user" && rows[i - 1]!.content === COMPACTED_USER_MARKER;
-  if (!isSummary) return false;
-  const edited = db.prepare(`UPDATE cortex_chat_turns SET content = ? WHERE id = ?`).run(content, turnId).changes > 0;
-  if (edited) notifyMirror(db, "summary edit", (mirror) => mirror.summaryEdited(sessionId, content));
-  return edited;
+  const rows = getChatTurns(db, sessionId);
+  return oneLogMirrorFor(db).summaryEdited(sessionId, rows, turnId, content);
 }
 
 /**
- * Rewind: delete the exchange that `turnId` belongs to and everything after it.
- * An assistant turn id rewinds to the user turn that prompted it. Returns the
- * removed user message (for edit / rerun) or `undefined` if the turn is unknown.
+ * Rewind: logically drop the exchange that `turnId` belongs to and everything after it
+ * via an append-only `branch_head` marker. An assistant turn id rewinds to the user turn
+ * that prompted it. Returns the removed user message (for edit / rerun) or `undefined`
+ * if the turn is unknown.
  */
 export function rewindChatTurns(
   db: Database,
   sessionId: string,
   turnId: number,
 ): { removed: number; userMessage: string; /** `ts` of the last surviving row (0 when none): session records made after it (proposals) belonged to the removed turns. */ afterTs: number } | undefined {
-  const rows = turnRefs(db, sessionId);
-  const idx = rows.findIndex((r) => r.id === turnId);
-  if (idx < 0) return undefined;
-  let start = idx;
-  while (start > 0 && rows[start]!.role !== "user") start--;
-  const userMessage = rows[start]!.role === "user" ? rows[start]!.content : "";
-  const cutoff = rows[start]!.id;
-  // A turn's rows are written when it ends, so a proposal made DURING a removed turn predates that
-  // turn's own row: the boundary is the last row that survives.
-  const prev = db
-    .prepare(`SELECT MAX(ts) AS ts FROM cortex_chat_turns WHERE session_id = ? AND id < ?`)
-    .get(sessionId, cutoff) as { ts: number | null };
-  const res = db.prepare(`DELETE FROM cortex_chat_turns WHERE session_id = ? AND id >= ?`).run(sessionId, cutoff);
-  notifyMirror(db, "rewind", (mirror) => mirror.turnsRewound(sessionId));
-  return { removed: res.changes, userMessage, afterTs: prev.ts ?? 0 };
+  const rows = getChatTurns(db, sessionId);
+  return oneLogMirrorFor(db).rewind(sessionId, rows, turnId);
 }
 
 /** One persisted to-do row (the conversation-level list; mirrors the runtime's `TodoSeedItem`). */
@@ -611,37 +489,43 @@ export function rotateStableAgentId(db: Database, sessionId: string, agentId: st
   db.prepare(`UPDATE cortex_chat_sessions SET stable_agent_id = ? WHERE session_id = ?`).run(agentId, sessionId);
 }
 
-/** Delete every turn of a session. */
+/** Logically clear every turn of a session (append-only `branch_head` -> `null`). */
 export function clearChatTurns(db: Database, sessionId: string): number {
-  return db.prepare(`DELETE FROM cortex_chat_turns WHERE session_id = ?`).run(sessionId).changes;
+  const count = getChatTurns(db, sessionId).length;
+  oneLogMirrorFor(db).resetSession(sessionId);
+  return count;
 }
 
 /**
- * Copy turns (with their stored tool/thinking trace) from one session to another.
+ * Copy turns (and their structured DAG entries + sticky snapshot) from one session to another.
  * `uptoTurnId` is inclusive; when it lands on a user turn its assistant reply is
  * included too so a fork never ends mid-exchange. Omit to copy everything.
  */
 export function copyChatTurns(db: Database, fromSessionId: string, toSessionId: string, uptoTurnId?: number): number {
-  const rows = turnRefs(db, fromSessionId);
-  let end = rows.length;
-  if (uptoTurnId !== undefined) {
-    const idx = rows.findIndex((r) => r.id === uptoTurnId);
-    if (idx < 0) return 0;
-    end = idx + 1;
-    if (rows[idx]!.role === "user" && rows[idx + 1]?.role === "assistant") end = idx + 2;
+  const mirror = oneLogMirrorFor(db);
+  mirror.flush(fromSessionId);
+  const rows = getChatTurns(db, fromSessionId);
+  if (rows.length === 0) return 0;
+  if (uptoTurnId === undefined) {
+    Effect.runSync(mirror.store.forkSessionEntries(fromSessionId, toSessionId));
+    return rows.length;
   }
-  const ids = rows.slice(0, end).map((r) => r.id);
-  const insert = db.prepare(
-    `INSERT INTO cortex_chat_turns (session_id, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts)
-     SELECT ?, role, content, tokens_used, tokens_in, tokens_out, tools_json, trace_json, provider, model, cost_usd, cost_known, run_id, context_json, incomplete, ts FROM cortex_chat_turns WHERE id = ?`,
-  );
-  for (const id of ids) insert.run(toSessionId, id);
-  return ids.length;
+  const idx = rows.findIndex((r) => r.id === uptoTurnId);
+  if (idx < 0) return 0;
+  let end = idx + 1;
+  if (rows[idx]!.role === "user" && rows[idx + 1]?.role === "assistant") end = idx + 2;
+  const chain = mirror.chain(fromSessionId);
+  const slots = logSlotsOf(chain);
+  const cutoffSlot = slots[end - 1];
+  const cutoffEntryId = cutoffSlot !== undefined ? chain[cutoffSlot.chainIdx]?.entryId : undefined;
+  if (cutoffEntryId === undefined) return 0;
+  Effect.runSync(mirror.store.forkSessionEntries(fromSessionId, toSessionId, cutoffEntryId));
+  return end;
 }
 
 /** Number of user exchanges in a session. */
 export function countChatExchanges(db: Database, sessionId: string): number {
-  return turnRefs(db, sessionId).filter((r) => r.role === "user").length;
+  return getChatTurns(db, sessionId).filter((r) => r.role === "user").length;
 }
 
 /**
@@ -652,8 +536,8 @@ export function compactableTurns(
   db: Database,
   sessionId: string,
   keepLast: number,
-): Array<{ id: number; role: string; content: string }> {
-  const rows = turnRefs(db, sessionId);
+): ChatTurnRow[] {
+  const rows = getChatTurns(db, sessionId);
   const userIdx = rows.flatMap((r, i) => (r.role === "user" ? [i] : []));
   if (userIdx.length <= keepLast) return [];
   const boundary = keepLast === 0 ? rows.length : userIdx[userIdx.length - keepLast]!;
@@ -664,14 +548,9 @@ export function compactableTurns(
 }
 
 /**
- * Compact: collapse the compactable prefix into ONE summary exchange, in place
- * (the first two old rows are overwritten so ids stay ordered ahead of the kept
- * tail). The summary row carries the collapsed rows' summed tokens/cost (and ANDed
- * `cost_known`) so `getChatSessionTotals` is unchanged. Returns how many rows were collapsed away.
- *
- * `context` is the estimate for the transcript the next turn sees. It goes on the summary
- * row, and readings on the kept rows are cleared: they describe history from before the
- * compaction, so the newest reading must be the estimate.
+ * Compact: append a `compact_boundary` carrying the collapsed prefix's summed spend,
+ * context estimate, and compaction metadata, and re-append any kept trailing entries
+ * with pre-compaction context readings cleared. Returns how many rows were collapsed away.
  */
 export function compactChatTurns(
   db: Database,
@@ -680,40 +559,21 @@ export function compactChatTurns(
   summary: string,
   context?: StoredContext,
   compaction?: StoredCompaction,
+  extra?: { readonly pinnedState?: CompactPinnedState; readonly tokensBefore?: number; readonly tokensAfter?: number; readonly runId?: string },
 ): number {
   const old = compactableTurns(db, sessionId, keepLast);
   if (old.length === 0) return 0;
-  const [first, second, ...rest] = old;
-  const markerTraceJson = compaction ? JSON.stringify(withTurnCompaction(compaction)) : null;
-  db.transaction(() => {
-    // The summary row inherits the collapsed rows' spend so session totals stay constant.
-    const marks = old.map(() => "?").join(",");
-    const spent = db
-      .prepare(
-        `SELECT COALESCE(SUM(tokens_used), 0) AS tokens, COALESCE(SUM(cost_usd), 0) AS cost, COALESCE(MIN(cost_known), 1) AS known FROM cortex_chat_turns WHERE id IN (${marks})`,
-      )
-      .get(...old.map((r) => r.id)) as { tokens: number; cost: number; known: number };
-    db.prepare(`UPDATE cortex_chat_turns SET role = 'user', content = ?, tokens_used = 0, tokens_in = NULL, tokens_out = NULL, tools_json = NULL, trace_json = ?, provider = NULL, model = NULL, cost_usd = 0, cost_known = 1, run_id = NULL WHERE id = ?`).run(
-      COMPACTED_USER_MARKER,
-      markerTraceJson,
-      first!.id,
-    );
-    db.prepare(`UPDATE cortex_chat_turns SET role = 'assistant', content = ?, tokens_used = 0, tokens_in = NULL, tokens_out = NULL, tools_json = NULL, trace_json = NULL, provider = NULL, model = NULL, cost_usd = 0, cost_known = 1, run_id = NULL WHERE id = ?`).run(
-      summary,
-      second!.id,
-    );
-    db.prepare(`UPDATE cortex_chat_turns SET tokens_used = ?, cost_usd = ?, cost_known = ?, context_json = ? WHERE id = ?`).run(
-      spent.tokens,
-      spent.cost,
-      spent.known !== 0 ? 1 : 0,
-      context ? JSON.stringify(context) : null,
-      second!.id,
-    );
-    for (const r of rest) db.prepare(`DELETE FROM cortex_chat_turns WHERE id = ?`).run(r.id);
-    // Every row after the summary is a kept row; its reading predates the compaction.
-    db.prepare(`UPDATE cortex_chat_turns SET context_json = NULL WHERE session_id = ? AND id > ?`).run(sessionId, second!.id);
-  })();
-  return old.length - 2;
+  return oneLogMirrorFor(db).compactTurns(sessionId, {
+    keepLast,
+    summary,
+    old,
+    ...(context !== undefined ? { context } : {}),
+    ...(compaction !== undefined ? { compaction } : {}),
+    ...(extra?.pinnedState !== undefined ? { pinnedState: extra.pinnedState } : {}),
+    ...(extra?.tokensBefore !== undefined ? { tokensBefore: extra.tokensBefore } : {}),
+    ...(extra?.tokensAfter !== undefined ? { tokensAfter: extra.tokensAfter } : {}),
+    ...(extra?.runId !== undefined ? { runId: extra.runId } : {}),
+  });
 }
 
 /**
@@ -727,7 +587,7 @@ export function compactedTranscript(
   keepLast: number,
   summary: string,
 ): Array<{ role: string; content: string }> {
-  const rows = turnRefs(db, sessionId);
+  const rows = getChatTurns(db, sessionId);
   const old = compactableTurns(db, sessionId, keepLast);
   if (old.length === 0) return rows;
   return [
@@ -742,11 +602,9 @@ export function compactedTranscript(
  * a compaction estimate, because the window is a property of the model, not the turn.
  */
 export function latestWindowedContext(db: Database, sessionId: string): StoredContext | undefined {
-  const rows = db
-    .prepare(`SELECT context_json FROM cortex_chat_turns WHERE session_id = ? AND context_json IS NOT NULL ORDER BY id DESC`)
-    .all(sessionId) as Array<{ context_json: string | null }>;
-  for (const r of rows) {
-    const c = parseStoredContext(r.context_json);
+  const rows = getChatTurns(db, sessionId);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const c = rows[i]!.context;
     if (c?.windowTokens !== undefined) return c;
   }
   return undefined;
