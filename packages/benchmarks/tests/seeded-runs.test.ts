@@ -103,7 +103,7 @@ describe("runSession seeded paired runs", () => {
     expect(b.map((s) => s.llmSeed)).toEqual(["100", "101", "102"])
     expect(a.map((s) => s.raSeed)).toEqual(["100", "101", "102"])
     expect(b.map((s) => s.tmpDir)).toEqual(a.map((s) => s.tmpDir))
-    expect(a[0]!.tmpDir).toBe(seededWorkDirPath(process.cwd(), 100, probeTask.id))
+    expect(a[0]!.tmpDir).toBe(seededWorkDirPath(tmpdir(), 100, probeTask.id))
     expect(new Set(a.map((s) => s.tmpDir)).size).toBe(3)
     // Recorded per run, and the work dir is cleaned up after.
     for (const tr of report.taskReports ?? []) {
@@ -120,7 +120,10 @@ describe("runSession seeded paired runs", () => {
     const report = await runPaired(2)
     expect(seen.map((s) => s.llmSeed)).toEqual([undefined, undefined, undefined, undefined])
     expect(seen.map((s) => s.raSeed)).toEqual([undefined, undefined, undefined, undefined])
-    for (const s of seen) expect(s.tmpDir).toContain(`.bench-run-${process.pid}-`)
+    for (const s of seen) {
+      expect(s.tmpDir.startsWith(tmpdir())).toBe(true)
+      expect(s.tmpDir).toContain(`ra-bench-${process.pid}-`)
+    }
     expect(new Set(seen.map((s) => s.tmpDir)).size).toBe(4)
     for (const tr of report.taskReports ?? []) for (const r of tr.runs) {
       expect(r.seed).toBeUndefined()

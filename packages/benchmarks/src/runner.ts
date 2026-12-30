@@ -790,7 +790,7 @@ export async function runSession(
         const runScores: RunScore[] = []
 
         for (let i = 0; i < runCount; i++) {
-          const { dir: tmpDir, run: seeded, fields: seedFields } = openRunDir(process.cwd(), session.seed, i, task.id) // --seed: base+i, pinned dir (seed.ts)
+          const { dir: tmpDir, run: seeded, fields: seedFields } = openRunDir(undefined, session.seed, i, task.id) // --seed: base+i, pinned dir (seed.ts)
           try {
             writeFixtures(task, tmpDir)
             // Suppress agent output in silent and progress modes

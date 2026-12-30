@@ -15,7 +15,7 @@
 //   bun run src/spikes/catalyst-reality/run.ts --provider ollama --tier qwen3:4b --k 3 \
 //     --out <abs.json> --trace-root <abs dir> [--scenario cr-spill-recall,...] [--budget-sec 585] [--allow-contention]
 //   bun run src/spikes/catalyst-reality/run.ts --provider anthropic --tier claude-haiku-4-5 ...   (skips at $0.00 without a key)
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 import { execSync } from "node:child_process"
 import { checkContention, formatContention } from "../../preflight-provenance.js"
@@ -204,7 +204,12 @@ async function runSuite(opts: RunOpts & { readonly out: string; readonly traceRo
         scenario, model: modelFor(opts.provider, cell.tier), traceDir, timeoutMs: opts.cellTimeoutSec * 1000,
         ...(opts.provider === "ollama" ? { modelParams: OLLAMA_MODEL_PARAMS } : {}),
       })
-      const violations = lintDir(traceDir, () => ({ requiredTools: r.instance.lint.requiredTools }))
+      let violations: ReadonlyArray<LintViolation>
+      try {
+        violations = lintDir(traceDir, () => ({ requiredTools: r.instance.lint.requiredTools }))
+      } finally {
+        rmSync(r.cellDir, { recursive: true, force: true })
+      }
       const rec: CellRecord = {
         ...cell, solved: r.solved, accuracy: r.accuracy, status: r.status, error: r.error, billedTokens: r.billedTokens, tokens: r.tokens,
         durationMs: r.durationMs, traceDir, violations, clean: r.accuracy === 1 && violations.length === 0, startedAt,

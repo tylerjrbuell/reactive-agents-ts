@@ -109,6 +109,7 @@ export function runTerminalVerifierGate(args: {
       posture: effectiveInput.posture,
       deliveryScope: effectiveInput.deliveryScope,
       terminatedBy: state.meta.terminatedBy,
+      runContract: state.meta.runContract,
     });
 
     let verifiedContent = state.output;

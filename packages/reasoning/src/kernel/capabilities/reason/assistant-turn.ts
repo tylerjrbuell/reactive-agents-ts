@@ -21,6 +21,8 @@ import type { ResolverInput, ResolverToolHint, ToolCallingDriver, ToolCallResolv
 import type { ReasoningStep, StepMetadata } from "../../../types/index.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
+import { detectMangledSlashToolCalls } from "./mangled-tool-call.js";
+import { mangledToolRepairHint } from "./unavailable-tool-hint.js";
 
 /** The typed annotation stamped on a thought step (`metadata.assistantTurn`). */
 export type AssistantTurnMeta = NonNullable<StepMetadata["assistantTurn"]>;
@@ -289,6 +291,19 @@ export function resolveAssistantTurn(params: ResolveAssistantTurnParams): Effect
       };
     }
     if (params.provedNative === true && nativeCalls.length === 0 && isCleanEnd(params.stopReason) && params.content.trim() !== "") {
+      const mangled = detectMangledSlashToolCalls(params.content, params.surface);
+      if (mangled.length > 0) {
+        const hint = mangledToolRepairHint(mangled)!;
+        const upgraded: AssistantTurnResolution = {
+          result: {
+            _tag: "thinking",
+            content: [params.content, hint].filter((s) => s.trim().length > 0).join("\n\n"),
+            reason: "unresolved-tool-call",
+          },
+          dialect: "none",
+        };
+        return { meta: describeResolution(upgraded, params), resolution: upgraded };
+      }
       // The resolver is bypassed (its text tiers would read fenced examples as
       // calls); the verdict is the one it gives a plain prose end of turn.
       return {
@@ -304,9 +319,27 @@ export function resolveAssistantTurn(params: ResolveAssistantTurnParams): Effect
     };
     const hints = params.surface.map(toolHintOf);
     // resolveWithDialect captures which tier fired (native-fc / fenced-json / pseudo-code / ...).
-    const resolution: AssistantTurnResolution = resolver.resolveWithDialect
+    let resolution: AssistantTurnResolution = resolver.resolveWithDialect
       ? yield* resolver.resolveWithDialect(resolverInput, hints)
       : { result: yield* resolver.resolve(resolverInput, hints), dialect: "none" };
+    if (
+      nativeCalls.length === 0 &&
+      resolution.result._tag !== "tool_calls" &&
+      !(resolution.result._tag === "thinking" && resolution.result.reason === "unresolved-tool-call")
+    ) {
+      const mangled = detectMangledSlashToolCalls(params.content, params.surface);
+      if (mangled.length > 0) {
+        const hint = mangledToolRepairHint(mangled)!;
+        resolution = {
+          result: {
+            _tag: "thinking",
+            content: [params.content, hint].filter((s) => s.trim().length > 0).join("\n\n"),
+            reason: "unresolved-tool-call",
+          },
+          dialect: resolution.dialect,
+        };
+      }
+    }
     const described = describeResolution(resolution, params);
     if (params.firstTurnExamples === true && nativeCalls.length === 0 && isCleanEnd(params.stopReason) && isIllustrativeExample(resolution.result, described)) {
       return {

@@ -1,15 +1,21 @@
 /**
- * Per-cell benchmark temp dirs (`.bench-run-<pid>-*`, or the pinned
- * `.bench-run-seed<seed>-<task>` of a seeded run), how a run opens one, and the sweep that
- * removes ones leaked by killed/crashed runs without touching a concurrent
- * session's live fixtures.
+ * Per-cell benchmark temp dirs (`ra-bench-<pid>-*`, or the pinned
+ * `ra-bench-seed<seed>-<task>` of a seeded run) under `os.tmpdir()`, how a run
+ * opens one, and the sweep that removes ones leaked by killed/crashed runs
+ * without touching a concurrent session's live fixtures.
  */
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { localDateOf, seedForRun, seededWorkDir, withRunSeed } from "./seed.js"
 
-/** Prefix of a per-cell temp dir owned by this process: `.bench-run-<pid>-`. */
-export const benchRunDirPrefix = (pid: number = process.pid): string => `.bench-run-${pid}-`
+/** Prefix of a per-cell temp dir owned by this process: `ra-bench-<pid>-`. */
+export const benchRunDirPrefix = (pid: number = process.pid): string => `ra-bench-${pid}-`
+
+/** Directory prefixes recognized as ephemeral benchmark run dirs (current + legacy). */
+const BENCH_DIR_PREFIXES = ["ra-bench-", ".bench-run-"] as const
+
+const isBenchDirName = (name: string): boolean => BENCH_DIR_PREFIXES.some((p) => name.startsWith(p))
 
 /** Legacy dirs (no owner pid in the name) are swept only once this old. */
 const LEGACY_BENCH_DIR_MAX_AGE_MS = 6 * 60 * 60 * 1000
@@ -25,12 +31,12 @@ const pidAlive = (pid: number): boolean => {
 }
 
 /**
- * Whether a `.bench-run-*` dir is stale: its owner pid is dead, or (legacy
- * name without a pid) it is older than {@link LEGACY_BENCH_DIR_MAX_AGE_MS}.
+ * Whether an ephemeral benchmark dir is stale: its owner pid is dead, or
+ * (legacy/seeded name without a pid) it is older than {@link LEGACY_BENCH_DIR_MAX_AGE_MS}.
  * A dir owned by a live process (a concurrent session) is never stale.
  */
 const isStaleBenchDir = (baseDir: string, name: string, now: number): boolean => {
-  const owner = /^\.bench-run-(\d+)-/.exec(name)
+  const owner = /^(?:ra-bench-|\.bench-run-)(\d+)-/.exec(name)
   if (owner) return !pidAlive(Number(owner[1]))
   try {
     return now - statSync(join(baseDir, name)).mtimeMs > LEGACY_BENCH_DIR_MAX_AGE_MS
@@ -40,17 +46,17 @@ const isStaleBenchDir = (baseDir: string, name: string, now: number): boolean =>
 }
 
 /**
- * Remove leftover `.bench-run-*` temp dirs from prior killed/crashed runs.
- * Only dirs whose owning process is gone are removed, so two sessions sharing a
- * cwd never delete each other's live fixtures.
+ * Remove leftover `ra-bench-*` and legacy `.bench-run-*` temp dirs from prior
+ * killed/crashed runs. Only dirs whose owning process is gone are removed, so
+ * two sessions sharing a base dir never delete each other's live fixtures.
  * Best-effort — swallows all errors so cleanup never aborts a benchmark.
  */
-export function cleanupStaleBenchDirs(baseDir: string = process.cwd()): number {
+export function cleanupStaleBenchDirs(baseDir: string = tmpdir()): number {
   let removed = 0
   const now = Date.now()
   try {
     for (const entry of readdirSync(baseDir, { withFileTypes: true })) {
-      if (entry.isDirectory() && entry.name.startsWith(".bench-run-") && isStaleBenchDir(baseDir, entry.name, now)) {
+      if (entry.isDirectory() && isBenchDirName(entry.name) && isStaleBenchDir(baseDir, entry.name, now)) {
         try {
           rmSync(join(baseDir, entry.name), { recursive: true, force: true })
           removed++
@@ -60,7 +66,7 @@ export function cleanupStaleBenchDirs(baseDir: string = process.cwd()): number {
       }
     }
   } catch {
-    /* readdir failed (cwd gone?) — nothing to sweep */
+    /* readdir failed (dir gone?) — nothing to sweep */
   }
   return removed
 }
@@ -76,12 +82,17 @@ export interface RunDir {
 }
 
 /**
- * Open the work dir for repeat `runIndex` of a cell. Unseeded: a fresh
- * pid-scoped random dir, as always. Seeded (`seedBase` set): seed
- * `seedBase + runIndex` and a pinned dir, so arm A run i and arm B run i send
- * the same task text and decode with the same seed.
+ * Open the work dir for repeat `runIndex` of a cell under `baseDir` (defaults
+ * to `os.tmpdir()`). Unseeded: a fresh pid-scoped random dir (`ra-bench-<pid>-*`).
+ * Seeded (`seedBase` set): seed `seedBase + runIndex` and a pinned dir, so arm A
+ * run i and arm B run i send the same task text and decode with the same seed.
  */
-export function openRunDir(baseDir: string, seedBase: number | undefined, runIndex: number, taskId: string): RunDir {
+export function openRunDir(
+  baseDir: string = tmpdir(),
+  seedBase: number | undefined = undefined,
+  runIndex: number = 0,
+  taskId: string = "",
+): RunDir {
   const seed = seedForRun(seedBase, runIndex)
   if (seed === undefined) {
     return { dir: mkdtempSync(join(baseDir, benchRunDirPrefix())), run: (fn) => fn(), fields: {} }

@@ -29,6 +29,7 @@ import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { looksLikeHarnessInternalText } from "../verify/harness-internal-text.js";
 import { deliverableTextOf, hasNoDeliverableText } from "./assistant-turn.js";
 import { unavailableToolHint, type UnavailableTool } from "./unavailable-tool-hint.js";
+import { detectMangledSlashToolCalls } from "./mangled-tool-call.js";
 import {
   UNRESOLVED_TOOL_CALL_TAG,
   countUnresolvedSinceSuccess,
@@ -46,7 +47,8 @@ export { UNRESOLVED_TOOL_CALL_TAG };
  * sees them (shared detector — no regex copy).
  */
 export const isToolCallShaped = (text: string, tools: readonly { readonly name: string }[]): boolean =>
-  detectToolCallShape(text, tools.map((t) => t.name)).shaped;
+  detectToolCallShape(text, tools.map((t) => t.name)).shaped ||
+  detectMangledSlashToolCalls(text, tools).length > 0;
 
 /** Strikes after which the next think call is made with tools withheld. */
 export const TOOLS_WITHHELD_AFTER = 2;

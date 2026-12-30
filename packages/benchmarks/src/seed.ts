@@ -22,8 +22,8 @@
  * Seeding pins the decoding seed only. Two other inputs differ between runs
  * unless pinned:
  * - the per-run work dir, which fixture tasks put in the task text: under a
- *   seed it is `<cwd>/.bench-run-seed<seed>-<task>` (see {@link seededWorkDir}),
- *   so both arms see the same path when they run from the same cwd;
+ *   seed it is `<tmpdir>/ra-bench-seed<seed>-<task>` (see {@link seededWorkDir}),
+ *   so both arms see the same short path regardless of worktree cwd;
  * - the `Date:` line of the system prompt (reasoning
  *   `context/context-engine.ts` `buildEnvironmentContext`, `new Date()`), which
  *   the bench cannot pin. Each seeded run records the local date it started on
@@ -100,13 +100,13 @@ export function envSeed(env: Readonly<Record<string, string | undefined>> = proc
 
 /** Deterministic work-dir path for a seeded run: no pid, no random suffix. */
 export const seededWorkDirPath = (baseDir: string, seed: number, taskId: string): string =>
-  join(baseDir, `.bench-run-seed${seed}-${taskId.replace(/[^\w.-]/g, "_")}`)
+  join(baseDir, `ra-bench-seed${seed}-${taskId.replace(/[^\w.-]/g, "_")}`)
 
 /**
  * Create the seeded run's work dir, fresh. A dir left at this path is a
  * leftover from a killed run with the same seed and task (cells run one at a
  * time per host: the contention preflight refuses a second bench client), so
- * it is removed first. The name starts `.bench-run-`, so the stale-dir sweep
+ * it is removed first. The name starts `ra-bench-`, so the stale-dir sweep
  * covers it too.
  */
 export function seededWorkDir(baseDir: string, seed: number, taskId: string): string {

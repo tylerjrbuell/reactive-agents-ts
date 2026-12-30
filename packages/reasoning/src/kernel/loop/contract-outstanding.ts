@@ -18,6 +18,7 @@ import { blocksTerminal, type RequirementBasis } from "../contract/requirement-b
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
 import { isCallerExplicitRequiredTool, isExcusedUpstreamRequiredTool } from "./upstream-tool-fallback.js";
 import { isPolicyRefusedToolCall } from "../capabilities/verify/policy-refused.js";
+import { evaluateActionRequiredContract } from "./action-required-check.js";
 
 /** One outstanding contract item and what entitles it to block. */
 export interface BasedItem {
@@ -88,6 +89,22 @@ export function classifyContractOutstanding(
       const basis: RequirementBasis = c.kind === "ToolCalled" ? "declared" : "evidence";
       add(itemOf(describeUnmet([c])), basis);
     }
+  }
+  const actionCheck = evaluateActionRequiredContract({
+    contract: state.meta.runContract,
+    steps: state.steps,
+    ledger: state.ledger,
+    availableToolNames: input.availableToolSchemas?.map((t) => t.name),
+    task: input.task,
+    output,
+    posture: input.posture,
+    deliveryScope: input.deliveryScope,
+  });
+  for (const note of actionCheck.advisory) {
+    if (!advisory.includes(note)) advisory.push(note);
+  }
+  for (const item of actionCheck.blocking) {
+    add(item, "evidence");
   }
   if (resolveFabricationGuardMode(input.fabricationGuard) !== "off") {
     const tools = (input.availableToolSchemas ?? []).map((t) => t.name).filter((t) => !missing.includes(t));
