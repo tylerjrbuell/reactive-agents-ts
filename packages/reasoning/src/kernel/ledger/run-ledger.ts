@@ -24,7 +24,18 @@
 // live as pure FREE functions here (not methods) to honor that plain-data
 // contract and the codebase's readonly-immutable state convention.
 
-import type { ChecklistItemOp, ChecklistItemOrigin, ToolCallFailureKind, TrustScope } from "@reactive-agents/core";
+import {
+  contentText,
+  extractSessionEntryChain,
+  type ChecklistItemOp,
+  type ChecklistItemOrigin,
+  type SessionEntry,
+  type ToolCallFailureKind,
+  type ToolResultSessionEntry,
+  type TrustScope,
+  type TurnSessionEntry,
+} from "@reactive-agents/core";
+import { extractArtifactFacts, failureKindOf, resolveProduces } from "@reactive-agents/tools";
 import type { PostCondition } from "../capabilities/verify/post-condition-types.js";
 import type { RequirementKind } from "../contract/run-contract.js";
 
@@ -490,4 +501,197 @@ export function ledgerEntriesForEvent(
   entries: RunLedger,
 ): ReadonlyArray<Record<string, unknown>> {
   return entries as unknown as ReadonlyArray<Record<string, unknown>>;
+}
+
+// ─── One Log Projection (Path C / G8 Step 2b) ───────────────────────────────────
+
+const PROJECTION_PREVIEW_MAX = 240;
+
+const EXTRA_POLICY_REFUSAL_RE =
+  /\b(?:denied by (?:tool )?policy|access denied|read-only(?:\s+root)?|outside the (?:working )?root|outside the sandbox|out-of-scope absolute path)\b/i;
+
+const POLICY_DENIAL_RE =
+  /(?:\b(?:blocked|forbidden|sandbox)\b|\bnot allowed\b|allow(?:list|edtools?)\b|path traversal|permission denied|outside the working root)/i;
+
+const ORDINARY_TOOL_ERROR_RE =
+  /\b(?:no such file|enoent|filenotfounderror|not found|does not exist|traceback)\b/i;
+
+function isProjectionRefusalText(text: string): boolean {
+  if (text.length === 0) return false;
+  if (EXTRA_POLICY_REFUSAL_RE.test(text)) return true;
+  if (ORDINARY_TOOL_ERROR_RE.test(text)) return false;
+  return POLICY_DENIAL_RE.test(text);
+}
+
+function parseJsonRecord(text: string): Readonly<Record<string, unknown>> | undefined {
+  if (!text.trimStart().startsWith("{")) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isChildSubAgentTurn(entry: TurnSessionEntry): boolean {
+  const tracePass = entry.traceMeta?.pass;
+  const ctxPass = entry.context?.pass;
+  return (
+    (typeof tracePass === "string" && tracePass.startsWith("sub-agent:")) ||
+    (typeof ctxPass === "string" && ctxPass.startsWith("sub-agent:")) ||
+    entry.traceMeta?.subAgent === true ||
+    entry.context?.subAgent === true
+  );
+}
+
+interface ProjectedToolOutcome {
+  readonly success: boolean;
+  readonly refused: boolean;
+  readonly harnessAuthored: boolean;
+  readonly failureKind?: ToolCallFailureKind;
+  readonly empty: boolean;
+}
+
+function resolveToolResultOutcome(entry: ToolResultSessionEntry, text: string): ProjectedToolOutcome {
+  const payload = parseJsonRecord(text);
+  const explicitKind = failureKindOf(entry) ?? failureKindOf(payload);
+  const okFalse =
+    Reflect.get(entry, "ok") === false || payload?.ok === false || payload?.success === false;
+  const explicitRefused =
+    Reflect.get(entry, "refused") === true || payload?.refused === true || explicitKind === "refused";
+  const notExecuted =
+    Reflect.get(entry, "notExecuted") === true ||
+    payload?.notExecuted === true ||
+    (payload !== undefined && payload.executed === false && !("exitCode" in payload)) ||
+    explicitKind === "not-executed";
+  const refused =
+    explicitRefused ||
+    EXTRA_POLICY_REFUSAL_RE.test(text) ||
+    ((entry.isError === true || okFalse) && isProjectionRefusalText(text));
+  const failureKind: ToolCallFailureKind | undefined =
+    explicitKind ?? (refused ? "refused" : notExecuted ? "not-executed" : undefined);
+  const harnessAuthored = Reflect.get(entry, "harnessAuthored") === true || (!refused && notExecuted);
+  const success = !(entry.isError === true || okFalse || refused || notExecuted || failureKind !== undefined);
+  const hasMediaParts = Array.isArray(entry.content) && entry.content.some((p) => p.type !== "text");
+  const empty = success && text.trim() === "" && !hasMediaParts && !harnessAuthored && !refused;
+  return { success, refused, harnessAuthored, ...(failureKind !== undefined ? { failureKind } : {}), empty };
+}
+
+/**
+ * Purely project a {@link RunLedger} view for `runId` from a durable
+ * `SessionEntry[]` log.
+ *
+ * Resolves the active lineage via {@link extractSessionEntryChain} (honoring
+ * `branch_head` rewinds and excluding abandoned branches and markers), filters
+ * to `runId`, excludes child sub-agent answers (`sub-agent:*` passes or foreign
+ * `runId`s), preserves `toolCallId` parity and PR #723 `refused` /
+ * `failureKind` / `notExecuted` / `ok` truthfulness, and derives `artifact`
+ * entries for successful `produces: "file"` tool calls.
+ *
+ * @param entries - Durable session DAG entries in log order.
+ * @param runId - Target run identifier to project.
+ */
+export function projectRunLedgerFromEntries(
+  entries: readonly SessionEntry[],
+  runId: string,
+): RunLedger {
+  if (entries.length === 0 || runId.length === 0) return [];
+  const activeChain = extractSessionEntryChain(entries);
+  const callsById = new Map<
+    string,
+    { readonly toolName: string; readonly args: Record<string, unknown>; readonly iteration: number }
+  >();
+  const inputs: LedgerEntryInput[] = [];
+  let iteration = 0;
+  let sawResultInRound = false;
+  let answerSatisfied = false;
+
+  for (const entry of activeChain) {
+    if (entry.runId !== runId) continue;
+
+    if (entry.kind === "tool_call") {
+      if (sawResultInRound) {
+        iteration += 1;
+        sawResultInRound = false;
+      }
+      callsById.set(entry.toolCallId, {
+        toolName: entry.toolName,
+        args: entry.arguments,
+        iteration,
+      });
+      inputs.push({
+        kind: "tool-invocation",
+        iteration,
+        toolName: entry.toolName,
+        args: entry.arguments,
+        toolCallId: entry.toolCallId,
+      });
+      continue;
+    }
+
+    if (entry.kind === "tool_result") {
+      const call = callsById.get(entry.toolCallId);
+      const iter = call?.iteration ?? iteration;
+      sawResultInRound = true;
+      const text = contentText(entry.content);
+      const outcome = resolveToolResultOutcome(entry, text);
+
+      inputs.push({
+        kind: "tool-result",
+        iteration: iter,
+        toolName: entry.toolName,
+        toolCallId: entry.toolCallId,
+        success: outcome.success,
+        preview: text.slice(0, PROJECTION_PREVIEW_MAX),
+        ...(entry.storedKey !== undefined && entry.storedKey.length > 0
+          ? { storedKey: entry.storedKey }
+          : {}),
+        ...(outcome.harnessAuthored ? { harnessAuthored: true as const } : {}),
+        ...(outcome.refused ? { refused: true as const } : {}),
+        ...(outcome.failureKind !== undefined ? { failureKind: outcome.failureKind } : {}),
+        ...(outcome.empty ? { empty: true as const } : {}),
+      });
+
+      if (outcome.success && !outcome.harnessAuthored && !outcome.refused && call !== undefined) {
+        const produces = resolveProduces(call.toolName);
+        if (produces === "file") {
+          for (const fact of extractArtifactFacts(call.toolName, call.args, produces)) {
+            inputs.push({
+              kind: "artifact",
+              iteration: iter,
+              path: fact.path,
+              op: fact.op,
+              ...(fact.digest !== undefined ? { digest: fact.digest } : {}),
+              toolCallId: entry.toolCallId,
+            });
+          }
+        }
+      }
+      continue;
+    }
+
+    if (entry.kind === "turn" && entry.role === "assistant") {
+      if (isChildSubAgentTurn(entry)) continue;
+      sawResultInRound = true;
+      if (
+        !answerSatisfied &&
+        entry.failed !== true &&
+        entry.traceMeta?.abstained !== true &&
+        entry.context?.abstained !== true &&
+        contentText(entry.content).trim().length > 0
+      ) {
+        answerSatisfied = true;
+        inputs.push({
+          kind: "requirement",
+          iteration,
+          requirementId: "answer",
+          status: "satisfied",
+        });
+      }
+    }
+  }
+
+  return appendEntries(undefined, inputs);
 }
