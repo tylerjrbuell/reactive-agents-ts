@@ -37,6 +37,7 @@ import { effectiveMissingRequired } from "../verify/requirement-state.js";
 import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { refusedCallsOfTurn, refusalResults } from "../decide/tool-call-refusals.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
+import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { toolResultMessageContent } from "./tool-result-content.js";
 import { ownRowsOpen } from "../reflect/checklist-reminder.js";
 const REQUIRED_TOOLS_SATISFIED_PREFIX = "Required tool calls are satisfied";
@@ -243,7 +244,15 @@ function assembleConversationBase(args: {
   // ANY tool succeeded (not just a declared-required one) closes that gap
   // without touching the missing-required-tools mandatory push above, which
   // still only fires when a real contract exists.
-  const hasNoContractButUsedTools = reqTools.length === 0 && usedSoFar.length > 0;
+  const hasSuccessfulToolResult =
+    Object.values(successfulToolCounts).some((count) => count > 0) ||
+    allSteps.some(
+      (s) =>
+        s.type === "observation" &&
+        s.metadata?.observationResult?.success === true &&
+        s.metadata?.frameworkInstrumentation !== GUARD_OBSERVATION_TAG,
+    );
+  const hasNoContractButUsedTools = reqTools.length === 0 && hasSuccessfulToolResult;
   // Held while the model's own todo rows are open: "give your final answer now"
   // after the first tool round ended a run with 3 of its 4 rows unresolved
   // (qwen4 run 01M93JJ61V60W6R6ZC0BMJ4245). Not marked sent, so it fires once

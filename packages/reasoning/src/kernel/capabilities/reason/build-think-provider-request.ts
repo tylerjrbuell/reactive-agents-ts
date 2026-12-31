@@ -85,21 +85,22 @@ export function buildThinkProviderRequest(
   /** Whether the active provider/model supports prompt caching (from `resolveCapability`). */
   supportsPromptCaching?: boolean,
 ): Projection {
-  // A withheld call offers no tools, so the prompt shows none either: the
-  // text-parse tool reference ("Required tools (call these)") would otherwise
-  // steer toward a call the turn cannot make (N1 residual, 2026-11-06).
-  const shownSchemas = toolsWithheld ? [] : promptSchemas;
-  const displaySchemas = shownSchemas.map((ts) => ({
-    ...ts,
-    name: sanitizeToolName(ts.name),
-  }));
+  const sanitize = (list: readonly ToolSchema[]) =>
+    list.map((ts) => ({ ...ts, name: sanitizeToolName(ts.name) }));
+  // A withheld call ships zero wire tools and omits the text-parse tool reference,
+  // while preserving run-level schemas/orientation for `systemPromptStage` so the
+  // cached system-prompt prefix stays byte-identical on exit-gate answer turns.
+  const displaySchemas = toolsWithheld ? [] : sanitize(promptSchemas);
+  const withheldFromSchemas =
+    toolsWithheld && promptSchemas.length > 0 ? sanitize(promptSchemas) : undefined;
   const tools = {
     schemas: displaySchemas,
+    ...(withheldFromSchemas !== undefined ? { withheldFromSchemas } : {}),
     ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}),
-    ...(!toolsWithheld && orientationContext?.lazyServers && orientationContext.lazyServers.length > 0
+    ...(orientationContext?.lazyServers && orientationContext.lazyServers.length > 0
       ? { lazyServers: orientationContext.lazyServers }
       : {}),
-    ...(!toolsWithheld && orientationContext?.hasDeferredTools === true
+    ...(orientationContext?.hasDeferredTools === true
       ? { hasDeferredTools: true }
       : {}),
   };

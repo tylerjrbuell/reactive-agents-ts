@@ -35,6 +35,16 @@ const wellFormed: Record<string, ToolJSONSchema> = {
     },
     required: ["query"],
   },
+  shellExecute: {
+    type: "object",
+    properties: {
+      command: { type: "string", description: "Shell command" },
+      background: { type: "boolean", description: "Run in background" },
+      label: { type: "string", description: "Optional background label." },
+      isDaemon: { type: "boolean", description: "Mark background command as a daemon." },
+    },
+    required: ["command"],
+  },
   nested: {
     type: "object",
     properties: {
@@ -215,5 +225,13 @@ describe("every provider mapper sends the normalized schema", () => {
   });
   it("ollama (local)", () => {
     expect(toOllamaTools([def])?.[0]?.function.parameters).toEqual(repaired);
+  });
+  it("ollama (local) preserves shell-execute required and optional properties verbatim", () => {
+    const out = toOllamaTools([
+      { name: "shell-execute", description: "run shell", inputSchema: wellFormed.shellExecute as Record<string, unknown> },
+      { name: "web-search", description: "search web", inputSchema: wellFormed.webSearch as Record<string, unknown> },
+    ]);
+    expect(out?.[0]?.function.parameters).toEqual(wellFormed.shellExecute);
+    expect(out?.[1]?.function.parameters).toEqual(wellFormed.webSearch);
   });
 });

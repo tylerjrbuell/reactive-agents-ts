@@ -13,6 +13,7 @@ import type { TaskIntent } from "../../kernel/capabilities/comprehend/task-inten
 import { runTerminalSynthesis } from "./terminal-synthesis.js";
 import { buildSynthesisPrompt } from "./output-synthesis.js";
 import { authorityOf } from "../../kernel/capabilities/decide/authority.js";
+import { decideGiveUpGate, reachesDomainTool } from "../../kernel/capabilities/sense/give-up-answer.js";
 import { makeStep } from "../../kernel/capabilities/sense/step-utils.js";
 import { guardDisabled } from "../../harness-config.js";
 import {
@@ -76,12 +77,36 @@ export function runTerminalVerifierGate(args: {
     const taskId = currentOptions.taskId ?? state.taskId;
     yield* emitKernelStateSnapshot({ state, taskId, iteration: state.iteration });
 
+    const by = state.meta.terminatedBy;
+    const isDispatcherEarlyStop =
+      by === "dispatcher-early-stop" ||
+      by === "dispatcher_early_stop" ||
+      (typeof by === "string" && by.startsWith("controller_early_stop"));
+    const toolsVisible =
+      effectiveInput.availableToolSchemas !== undefined || effectiveInput.allToolSchemas !== undefined
+        ? reachesDomainTool(effectiveInput)
+        : undefined;
+    const willAbstainOnEarlyStop =
+      state.meta.abstention !== undefined ||
+      (isDispatcherEarlyStop &&
+        decideGiveUpGate({
+          text: state.output ?? "",
+          settled: false,
+          rawTerminal: by,
+          steps: state.steps,
+          toolsVisible,
+          requiredToolCount: effectiveInput.requiredTools?.length ?? 0,
+          posture: effectiveInput.posture,
+          task: effectiveInput.currentTurnText ?? effectiveInput.task,
+        }).fires);
+
     if (
       state.status !== "done" ||
       !state.output ||
       isAwaitingApproval ||
       isAwaitingInteraction ||
       isAbstained ||
+      willAbstainOnEarlyStop ||
       isBudgetTerminal ||
       isUserStop ||
       state.meta.deliverableDecision?.exitGate?.gateDecision === "handoff"

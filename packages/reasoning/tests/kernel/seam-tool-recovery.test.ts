@@ -79,7 +79,9 @@ describe("(1) the rule", () => {
     expect(decideToolRecovery(facts({ argumentRejected: true, repeats: 3 }))).toBe("retry");
     expect(decideToolRecovery(facts({ policy: { excerpt: "outside the working root" } }))).toBe("retry");
     expect(decideToolRecovery(facts({ notExecuted: true }))).toBe("switch");
-    expect(decideToolRecovery(facts({ notExecuted: true, argumentRejected: true }))).toBe("switch");
+    expect(decideToolRecovery(facts({ notExecuted: true, argumentRejected: true, repeats: 1 }))).toBe("retry");
+    expect(decideToolRecovery(facts({ notExecuted: true, argumentRejected: true, repeats: 2 }))).toBe("switch");
+    expect(decideToolRecovery(facts({ notExecuted: true, argumentRejected: true, repeats: 1, loop: { note: "Loop detected" } }))).toBe("switch");
     expect(decideToolRecovery(facts({ repeats: 2 }))).toBe("switch");
     expect(decideToolRecovery(facts({ route: "http-get" }))).toBe("switch");
     expect(decideToolRecovery(facts({ unavailable: { streak: 4 } }))).toBe("switch");
@@ -118,6 +120,17 @@ describe("(2) a fixable failure gives one retry instruction", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatch(RETRY);
     expect(sent[0]).not.toMatch(SWITCH);
+  });
+
+  it("first missing-parameter validation failure with notExecuted=true retries instead of switching", async () => {
+    const r = await stall(stateOf([failedObs("shell-execute", 'Missing required parameter "command"', true)]));
+    expect(r.outcome).toBe("next");
+    expect(r.state.pendingGuidance?.toolRecovery?.branch).toBe("retry");
+    const sent = recoveryLines(r.state.pendingGuidance);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(RETRY);
+    expect(sent[0]).not.toMatch(SWITCH);
+    expect(sent[0]).not.toContain("did not run");
   });
 });
 

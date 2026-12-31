@@ -226,6 +226,16 @@ describe("seam-answer-turn-reask: a tool call on the answer turn is re-asked onc
     expect(end.decision).toBe("accept");
   }, 20000);
 
+  it("dispatcher_early_stop strictly honors once-only deny-once and never double-denies after an answer-turn slip", async () => {
+    const input = inputWith([UPDATE, LIST_READ]);
+    const slipped = await slipOnce(renamed(), input, SLIP, "dispatcher_early_stop");
+    expect(refusals(slipped)).toBe(1);
+    expect(answerTurnReaskDue(slipped.steps)).toBe(true);
+    const second = await propose(slipped, input, "dispatcher_early_stop");
+    expect(second.decision).not.toBe("deny-once");
+    expect(second.decision).toBe("handoff");
+  }, 20000);
+
   it("answerTurnReaskDue: only the answer turn's own refused reply counts as a slip", () => {
     const gate = (answerTurnAt?: number) =>
       makeStep("harness_signal", "gate", {

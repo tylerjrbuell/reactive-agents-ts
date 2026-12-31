@@ -486,3 +486,73 @@ describe("validateToolInput: compact 1-line typed arg-schema hint for MCP/struct
     expect(error.message).toContain("page_id");
   });
 });
+
+describe("validateToolInput: empty-object {} calls missing required parameters", () => {
+  it("notes empty arguments {}, names the missing parameter/type, and shows exact required JSON shape + valid call", async () => {
+    const shellLike: ToolDefinition = {
+      name: "shell-execute",
+      description: "Execute a shell command.",
+      parameters: [
+        {
+          name: "command",
+          type: "string",
+          description: "Shell command to execute. Example: 'git log --oneline -5'.",
+          required: true,
+        },
+        {
+          name: "background",
+          type: "boolean",
+          description: "Run in background.",
+          required: false,
+        },
+      ],
+      riskLevel: "high",
+      timeoutMs: 30_000,
+      requiresApproval: true,
+      source: "builtin",
+    };
+
+    const error = await Effect.runPromise(
+      validateToolInput(shellLike, {}).pipe(Effect.flip),
+    );
+    expect(error._tag).toBe("ToolValidationError");
+    expect(error.parameter).toBe("command");
+    expect(error.message).toContain('Empty arguments {} passed to "shell-execute"');
+    expect(error.message).toContain('Missing required parameter "command"');
+    expect(error.message).toContain("command: string");
+    expect(error.message).toContain('Required JSON shape: {"command":"<string>"}');
+    expect(error.message).toContain('Valid call: shell-execute({"command":"git log --oneline -5"})');
+  });
+
+  it("lists all missing required parameters in Required JSON shape when multiple are required", async () => {
+    const writeLike = makeDef([
+      { name: "path", type: "string", description: "File path", required: true },
+      { name: "content", type: "string", description: "File content", required: true },
+      { name: "append", type: "boolean", description: "Append mode", required: false },
+    ]);
+
+    const error = await Effect.runPromise(
+      validateToolInput(writeLike, {}).pipe(Effect.flip),
+    );
+    expect(error._tag).toBe("ToolValidationError");
+    expect(error.message).toContain('Empty arguments {} passed to "test-tool"');
+    expect(error.message).toContain("path: string, content: string");
+    expect(error.message).toContain('Required JSON shape: {"path":"<string>","content":"<string>"}');
+    expect(error.message).toContain('Valid call: test-tool({"path":"<path>","content":"<content>"})');
+  });
+
+  it("does not say Empty arguments {} when some arguments were provided", async () => {
+    const writeLike = makeDef([
+      { name: "path", type: "string", description: "File path", required: true },
+      { name: "content", type: "string", description: "File content", required: true },
+    ]);
+
+    const error = await Effect.runPromise(
+      validateToolInput(writeLike, { path: "notes.txt" }).pipe(Effect.flip),
+    );
+    expect(error._tag).toBe("ToolValidationError");
+    expect(error.parameter).toBe("content");
+    expect(error.message).toContain('Missing required parameter "content"');
+    expect(error.message).not.toContain("Empty arguments {}");
+  });
+});

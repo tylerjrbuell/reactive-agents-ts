@@ -94,6 +94,9 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
     expect(answerTurn.system + answerTurn.messages).not.toContain("tool-call text that could not be executed");
     const ordinary = await thinkOnce(makeKernelState({ ...base, llmCalls: 5 }));
     expect(ordinary.tools).toBeGreaterThan(0);
+    // Prefix stability: withholding tools on the answer turn must NOT strip tool-using
+    // persona doctrine or orientation from systemPrompt on native-fc runs.
+    expect(answerTurn.system).toBe(ordinary.system);
   });
 
   it("(c) the answer turn's prompt carries the task plus the compacted evidence and fits an 8k window", async () => {

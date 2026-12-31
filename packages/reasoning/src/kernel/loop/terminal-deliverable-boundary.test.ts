@@ -216,4 +216,47 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
     const s = terminate(declaredState(), { reason: "harness_deliverable", deliverable: sentinelDeliverable("no_substantive_output") });
     expect(s.meta.deliverableProvenance).toBe("sentinel");
   });
+
+  it("controller_early_stop:dispatcher_early_stop without grounded evidence does not emit a vacuous verified:true verdict", async () => {
+    let verifyCalled = false;
+    const spyOk: Verifier = {
+      verify: (c) => {
+        verifyCalled = true;
+        return ok.verify(c);
+      },
+    };
+    const base = terminate(declaredState(), {
+      reason: "dispatcher-early-stop",
+      deliverable: modelSynthesisDeliverable({ type: "thought", content: "I could not finish the request.", iteration: 2 }),
+    });
+    const done: KernelState = {
+      ...base,
+      meta: { ...base.meta, terminatedBy: "controller_early_stop:dispatcher_early_stop" },
+    };
+    const out = await gate(done, spyOk);
+    expect(verifyCalled).toBe(false);
+    expect(out.meta.deliverableDecision?.verifier?.verified).not.toBe(true);
+    expect(out.meta.deliverableDecision?.kernelVerdict).toBeUndefined();
+  });
+
+  it("state.meta.abstention skips terminal verifier even if status is done", async () => {
+    let verifyCalled = false;
+    const spyOk: Verifier = {
+      verify: (c) => {
+        verifyCalled = true;
+        return ok.verify(c);
+      },
+    };
+    const base = terminate(declaredState(), {
+      reason: "dispatcher-early-stop",
+      deliverable: modelSynthesisDeliverable({ type: "thought", content: "Cannot complete.", iteration: 2 }),
+    });
+    const abstainedState: KernelState = {
+      ...base,
+      meta: { ...base.meta, abstention: { reason: "No tool succeeded", missing: [] } },
+    };
+    const out = await gate(abstainedState, spyOk);
+    expect(verifyCalled).toBe(false);
+    expect(out.meta.deliverableDecision?.kernelVerdict).toBeUndefined();
+  });
 });
