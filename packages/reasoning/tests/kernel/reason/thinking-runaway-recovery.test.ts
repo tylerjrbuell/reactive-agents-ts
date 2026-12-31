@@ -16,6 +16,8 @@ import { LLMService, TestLLMService, type CompletionRequest, type StreamEvent } 
 import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import { NativeFCDriver, TextParseDriver } from "@reactive-agents/tools";
 import { handleThinking } from "../../../src/kernel/capabilities/reason/think.js";
+import { prepareThinkGatewayCall } from "../../../src/kernel/capabilities/reason/prepare-think-gateway-call.js";
+import { resolveHarnessConfig } from "../../../src/harness-config.js";
 import { noopHooks, type KernelContext, type KernelState } from "../../../src/kernel/state/kernel-state.js";
 import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
 import { NO_TOOL_EVIDENCE } from "../../../src/kernel/capabilities/verify/requirement-state.js";
@@ -564,5 +566,123 @@ describe("RC-1 — iter-0 thinking runaway tool-first recovery", () => {
     expect(call3.result.status).toBe("failed");
     expect(call3.result.error).toContain("thinking runaway");
     expect(call3.result.maxOutputTokensOverride).toBeUndefined();
+  });
+});
+
+// W6b-A: 0-tool thinking-runaway retries force toolChoice: "required" when active
+// non-text-parse tools exist and params.toolChoice is unset; omit otherwise.
+describe("W6b-A — forced toolChoice on 0-tool thinking-runaway retry", () => {
+  const sampleTools = [
+    {
+      name: "file-read",
+      description: "Read a file",
+      inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+    },
+  ];
+  const baseH = resolveHarnessConfig();
+
+  async function captureRequest(opts: {
+    state: KernelState;
+    driver: KernelContext["toolCallingDriver"];
+    llmTools?: typeof sampleTools;
+    toolChoice?: CompletionRequest["toolChoice"];
+  }): Promise<CompletionRequest> {
+    const requests: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "" }]);
+    const events: StreamEvent[] = [
+      { type: "content_complete", content: "", stopReason: "end_turn" },
+      { type: "usage", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 } },
+    ];
+    const layer = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...base,
+        stream: (req: CompletionRequest) => {
+          requests.push(req);
+          return Effect.succeed(Stream.fromIterable(events));
+        },
+      }),
+    );
+    const ctx: KernelContext = {
+      ...context,
+      input: { task: "Read pricing.txt", availableToolSchemas: [], providerName: "ollama", modelId: "qwen3:4b" },
+      profile: { ...CONTEXT_PROFILES["local"], thinkingModel: true },
+      toolCallingDriver: opts.driver,
+    } as KernelContext;
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const prepared = yield* prepareThinkGatewayCall({
+          state: opts.state,
+          context: ctx,
+          h: baseH,
+          llmTools: opts.llmTools ?? sampleTools,
+          systemPromptWithDriver: "You are a helpful agent.",
+          messagesForRequest: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],
+          ...(opts.toolChoice !== undefined ? { toolChoice: opts.toolChoice } : {}),
+        });
+        const stream = yield* prepared.llmStreamEffect;
+        yield* Stream.runDrain(stream);
+      }).pipe(Effect.provide(Layer.mergeAll(layer, EventBusLive))),
+    );
+    expect(requests).toHaveLength(1);
+    return requests[0]!;
+  }
+
+  const runawayRetryState = () =>
+    makeState({
+      messages: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],
+      maxOutputTokensRecoveryCount: 1,
+    });
+
+  it("sets toolChoice: 'required' on 0-tool runaway retry with active NativeFC tools", async () => {
+    const req = await captureRequest({
+      state: runawayRetryState(),
+      driver: new NativeFCDriver(),
+    });
+    expect(req.thinking).toBe(false);
+    expect(req.toolChoice).toBe("required");
+  });
+
+  it("omits toolChoice when a tool has already been used (toolsUsed.size > 0)", async () => {
+    const req = await captureRequest({
+      state: makeState({
+        messages: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],
+        maxOutputTokensRecoveryCount: 1,
+        toolsUsed: new Set(["file-read"]),
+      }),
+      driver: new NativeFCDriver(),
+    });
+    expect(req.thinking).toBe(false);
+    expect(req.toolChoice).toBeUndefined();
+  });
+
+  it("omits toolChoice when wireTools is empty", async () => {
+    const req = await captureRequest({
+      state: runawayRetryState(),
+      driver: new NativeFCDriver(),
+      llmTools: [],
+    });
+    expect(req.thinking).toBe(false);
+    expect(req.toolChoice).toBeUndefined();
+  });
+
+  it("omits toolChoice when text-parse driver is active", async () => {
+    const req = await captureRequest({
+      state: runawayRetryState(),
+      driver: new TextParseDriver(),
+    });
+    expect(req.thinking).toBe(false);
+    expect(req.toolChoice).toBeUndefined();
+  });
+
+  it("preserves caller-supplied params.toolChoice when already set", async () => {
+    const req = await captureRequest({
+      state: runawayRetryState(),
+      driver: new NativeFCDriver(),
+      toolChoice: "auto",
+    });
+    expect(req.thinking).toBe(false);
+    expect(req.toolChoice).toBe("auto");
   });
 });

@@ -134,6 +134,8 @@ export interface ToolObserveConfig {
   readonly emitToolCallEvents?: boolean;
   readonly eventBus?: StrategyServices["eventBus"];
   readonly taskId?: string;
+  readonly iteration?: number;
+  readonly systemPrompt?: string;
   readonly kernelPass?: string;
   readonly agentId?: string;
   readonly sessionId?: string;
@@ -852,7 +854,8 @@ export function executeToolAndObserve(
         exec.content,
         args,
         config.compression?.budget ?? 800,
-        config.taskId ? { taskId: config.taskId } : undefined,
+        { ...(config.taskId !== undefined ? { taskId: config.taskId } : {}), iteration: config.iteration ?? ctx.iteration },
+        config.systemPrompt,
       );
       if (extracted) obsContent = `[${toolName} result — key facts]\n${extracted}`;
     }

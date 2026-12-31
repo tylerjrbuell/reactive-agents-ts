@@ -621,6 +621,56 @@ describe("extractObservationFacts", () => {
     );
     expect(result).toBe("- status: ok\n- items: 1, 2, 3");
   });
+
+  // W6b-B: systemPrompt and traceContext forwarding into gatewayComplete
+  it("forwards explicit systemPrompt and traceContext (taskId + iteration) to LLMService.complete", async () => {
+    let capturedReq: { systemPrompt?: string; traceContext?: { taskId?: string; iteration?: number } } | undefined;
+    const mockLLMLayer = Layer.succeed(LLMService, {
+      complete: (params: { systemPrompt?: string; traceContext?: { taskId?: string; iteration?: number } }) => {
+        capturedReq = params;
+        return Effect.succeed({ content: "- price: $1.34" });
+      },
+    } as any);
+
+    const result = await Effect.runPromise(
+      extractObservationFacts(
+        "web-search",
+        "XRP price is $1.34. " + "x".repeat(1000),
+        { query: "XRP" },
+        100,
+        { taskId: "task-w6b", iteration: 3 },
+        "Pinned system prompt prefix",
+      ).pipe(Effect.provide(mockLLMLayer)),
+    );
+
+    expect(result).toBe("- price: $1.34");
+    expect(capturedReq?.systemPrompt).toBe("Pinned system prompt prefix");
+    expect(capturedReq?.traceContext).toEqual({ taskId: "task-w6b", iteration: 3 });
+  });
+
+  it("falls back to withEnvContext(undefined) when systemPrompt is omitted", async () => {
+    let capturedSystemPrompt: string | undefined;
+    const mockLLMLayer = Layer.succeed(LLMService, {
+      complete: (params: { systemPrompt?: string }) => {
+        capturedSystemPrompt = params.systemPrompt;
+        return Effect.succeed({ content: "- ok: true" });
+      },
+    } as any);
+
+    const result = await Effect.runPromise(
+      extractObservationFacts(
+        "web-search",
+        "status ok " + "x".repeat(1000),
+        { query: "status" },
+        100,
+        { taskId: "task-fallback", iteration: 1 },
+      ).pipe(Effect.provide(mockLLMLayer)),
+    );
+
+    expect(result).toBe("- ok: true");
+    expect(typeof capturedSystemPrompt).toBe("string");
+    expect((capturedSystemPrompt ?? "").length).toBeGreaterThan(0);
+  });
 });
 
 // ── #58: a tool result that fails JSON.stringify fails loudly, at the point
