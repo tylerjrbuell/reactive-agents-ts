@@ -363,15 +363,15 @@ export function finishTurnTrace(s: TurnTraceState, opts: { readonly resultCap?: 
   const clip = (text: string | undefined): { text?: string; cut: boolean } =>
     text === undefined ? { cut: false } : text.length > cap ? { text: text.slice(0, cap), cut: true } : { text, cut: false };
   const toolCalls = s.calls.map((c): TraceToolCall => {
-    // A shell result keeps its exit code and stderr, which come last in the text.
+    // A shell result keeps its exit code and stderr, which come last in the text (whether on result or error).
     const result = c.result === undefined ? undefined : clipToolResultText(c.name, c.result, cap);
-    const e = clip(c.error);
+    const error = c.error === undefined ? undefined : clipToolResultText(c.name, c.error, cap);
     return {
       ...c,
       status: c.status === "running" ? "done" : c.status,
       ...(result !== undefined ? { result } : {}),
-      ...(e.text !== undefined ? { error: e.text } : {}),
-      ...(result !== c.result || e.cut ? { resultTruncated: true } : {}),
+      ...(error !== undefined ? { error } : {}),
+      ...(result !== c.result || error !== c.error ? { resultTruncated: true } : {}),
     };
   });
   const reasoningSteps = visibleIterations(s).map((v): PersistedReasoningStep => ({

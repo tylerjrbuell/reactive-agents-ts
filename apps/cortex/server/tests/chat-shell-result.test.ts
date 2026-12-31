@@ -92,7 +92,7 @@ async function runInChat(command: string): Promise<ShellCalls> {
 function onlyShellCall(calls: readonly TraceToolCall[] | undefined): TraceToolCall {
   const found = (calls ?? []).filter((c) => c.name === "shell-execute");
   expect(found).toHaveLength(1);
-  expect(found[0]!.status).toBe("done");
+  expect(found[0]!.status).toBe("failed");
   return found[0]!;
 }
 
@@ -123,7 +123,7 @@ describe.each([
     const calls = await runInChat(commandOf(SHORT));
     expect(calls.approved).toBe(approved);
     for (const call of [calls.live, calls.stored]) {
-      const shell = parseShellResult(call.name, call.result);
+      const shell = parseShellResult(call.name, call.error ?? call.result);
       expect(shell?.exitCode).toBe(2);
       // The kernel folds runs of blank lines, which takes the newline that ends each stream.
       expect(shell?.stdout.trimEnd()).toBe("OUT_LINE");
@@ -141,8 +141,9 @@ describe.each([
   it("keeps stderr and the exit code of an output far over the kernel's budget", async () => {
     const calls = await runInChat(commandOf(LONG));
     for (const call of [calls.live, calls.stored]) {
-      expect(call.result!.length).toBeLessThan(14_000);
-      const shell = parseShellResult(call.name, call.result);
+      const text = call.error ?? call.result;
+      expect(text!.length).toBeLessThan(14_000);
+      const shell = parseShellResult(call.name, text);
       expect(shell?.exitCode).toBe(2);
       expect(shell?.stdout).toStartWith("OUT_1\n");
       expect(shell?.stdout).not.toContain("ERR_");
