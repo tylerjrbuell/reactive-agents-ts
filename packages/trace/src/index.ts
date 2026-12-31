@@ -123,3 +123,14 @@ export type {
   WorkItemTransition,
   WorkItemsSummary,
 } from "./bot-facts.js"
+/** Zero-token deterministic trace invariant linter (Path C Wave 8a). */
+export { lintTraceEvents, lintTraceFile, clusterTraceLintResults } from "./trace-lint.js"
+export type {
+  TraceLintRuleId,
+  TraceLintSeverity,
+  TraceLintViolation,
+  TraceLintOptions,
+  TraceLintReport,
+  TraceLintCluster,
+  TraceLintClusterSummary,
+} from "./trace-lint.js"

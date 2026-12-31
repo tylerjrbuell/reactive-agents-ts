@@ -4,6 +4,8 @@
 // `rax-diagnose` binary remains available for backwards compatibility but
 // this is the canonical entry point in v0.11+.
 
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import {
   listCommand,
   replayCommand,
@@ -16,6 +18,12 @@ import {
   causeCommand,
   attributeCommand,
 } from "@reactive-agents/diagnose";
+import {
+  lintTraceFile,
+  clusterTraceLintResults,
+  type TraceLintReport,
+  type TraceLintClusterSummary,
+} from "@reactive-agents/trace";
 import { fail, info } from "../ui.js";
 import { DIAGNOSE_SUBCOMMANDS } from "./diagnose-subcommands.js";
 
@@ -38,6 +46,8 @@ const HELP = `
     cause --all [dir] [--real]               Tally causes across a directory of traces (--real drops synthetic traces)
     attribute <runId|path> [--json]          Is it the harness or the model? Verdict, reason, divergence turn, evidence
     attribute --all [dir] [--real]           Tally attributions across a directory of traces (counts by verdict/reason)
+    lint <trace-file-or-dir> [--json] [--strict]
+                                             Run zero-token deterministic invariant checks on a trace file or directory
 
   Run IDs:
     - bare ULID resolves under ~/.reactive-agents/traces/
@@ -52,11 +62,77 @@ const HELP = `
     rax diagnose diff 01KQ80... 01KQ81...
     rax diagnose replay-run latest --json
     rax diagnose bot-facts latest --json
+    rax diagnose lint ~/.reactive-agents/traces --strict
 
   Env:
     REACTIVE_AGENTS_TRACE_DIR  override the default trace directory
     REACTIVE_AGENTS_TRACE=off  disable trace recording in agent runs
 `.trimEnd();
+
+function collectTraceFiles(targetPath: string): string[] {
+  const stat = statSync(targetPath);
+  if (stat.isFile()) return [targetPath];
+  if (!stat.isDirectory()) {
+    throw new Error(`lint target is neither a file nor a directory: ${targetPath}`);
+  }
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
+        files.push(fullPath);
+      }
+    }
+  };
+  walk(targetPath);
+  files.sort();
+  return files;
+}
+
+function renderLintReport(
+  target: string,
+  strict: boolean,
+  summary: TraceLintClusterSummary,
+  reports: readonly TraceLintReport[],
+): string {
+  const lines: string[] = [
+    `Trace lint: ${summary.totalRuns} run(s), ${summary.cleanRuns} clean, ${summary.errorCount} error(s), ${summary.warnCount} warn(s)${strict ? " [strict]" : ""}`,
+  ];
+  if (summary.totalRuns === 0) {
+    lines.push(`  No .jsonl trace files found under ${target}`);
+    return lines.join("\n");
+  }
+  if (summary.errorCount === 0 && summary.warnCount === 0) {
+    lines.push("  All traces passed invariant checks.");
+    return lines.join("\n");
+  }
+  if (summary.topClusters.length > 0) {
+    lines.push("", "Top clusters:");
+    const ruleW = Math.max(4, ...summary.topClusters.map((c) => c.ruleId.length));
+    const modelW = Math.max(5, ...summary.topClusters.map((c) => c.model.length));
+    lines.push(
+      `  ${"SEVERITY".padEnd(8)}  ${"RULE".padEnd(ruleW)}  ${"MODEL".padEnd(modelW)}  ${"RUNS".padStart(4)}  ${"IMPACT".padStart(6)}`,
+    );
+    for (const c of summary.topClusters) {
+      lines.push(
+        `  ${c.severity.padEnd(8)}  ${c.ruleId.padEnd(ruleW)}  ${c.model.padEnd(modelW)}  ${String(c.affectedRuns).padStart(4)}  ${String(c.impact).padStart(6)}`,
+      );
+    }
+  }
+  lines.push("", "Violations:");
+  for (const r of reports) {
+    for (const v of r.violations) {
+      const loc: string[] = [];
+      if (v.seq !== undefined) loc.push(`seq=${v.seq}`);
+      if (v.iter !== undefined) loc.push(`iter=${v.iter}`);
+      const locSuffix = loc.length > 0 ? ` (${loc.join(", ")})` : "";
+      lines.push(`  [${v.severity}] ${v.runId} ${v.ruleId}${locSuffix}: ${v.detail}`);
+    }
+  }
+  return lines.join("\n");
+}
 
 function parseFlags(argv: readonly string[]): {
   positional: string[];
@@ -161,6 +237,28 @@ export async function runDiagnose(argv: string[]): Promise<void> {
       const target = positional[0];
       if (!target) throw new Error("attribute requires a runId or path. Try: rax diagnose attribute latest (or: attribute --all [dir])");
       await attributeCommand(target, { json });
+      return;
+    }
+    case "lint": {
+      const target = positional[0];
+      if (!target) {
+        throw new Error("lint requires a trace file or directory. Try: rax diagnose lint <trace-file-or-dir>");
+      }
+      const json = Boolean(flags.get("json"));
+      const strict = Boolean(flags.get("strict"));
+      const files = collectTraceFiles(target);
+      const reports: TraceLintReport[] = [];
+      for (const file of files) {
+        reports.push(await lintTraceFile(file));
+      }
+      const summary = clusterTraceLintResults(reports);
+      if (json) {
+        console.log(JSON.stringify({ target, strict, ...summary, reports }, null, 2));
+      } else {
+        console.log(renderLintReport(target, strict, summary, reports));
+      }
+      const failed = summary.errorCount > 0 || (strict && summary.warnCount > 0);
+      process.exitCode = failed ? 1 : 0;
       return;
     }
     default:
