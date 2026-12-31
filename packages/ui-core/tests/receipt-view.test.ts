@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { RECEIPT_FOOTNOTE, answerFlagOf, receiptViewOf, type ReceiptPresentView } from "../src/state/receipt-view.js";
+import {
+  RECEIPT_FOOTNOTE,
+  answerFlagOf,
+  isMetaToolName,
+  isMetaToolOnlyRun,
+  receiptViewOf,
+  type ReceiptPresentView,
+} from "../src/state/receipt-view.js";
 import type { TrustReceiptWire } from "../src/protocol/events.js";
 
 /** A clean run: the fields `computeTrustReceipt` always writes, nothing optional. */
@@ -259,6 +266,45 @@ describe("receiptViewOf: run-level wording", () => {
     const { meaning } = present({ ...clean, verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } }).verdict;
     expect(meaning).toContain("expected for a question that needs no tools");
     expect(meaning).toContain("If the answer reports tool output, no tool call in this run backs it.");
+  });
+
+  it("meta-tool-only ungrounded runs explain that only skill/meta-tools ran without promoting the verdict", () => {
+    expect(isMetaToolName("activate-skill")).toBe(true);
+    expect(isMetaToolName("load_mcp_server")).toBe(true);
+    expect(isMetaToolName("final-answer")).toBe(true);
+    expect(isMetaToolName("file-read")).toBe(false);
+    expect(isMetaToolOnlyRun(["activate-skill"])).toBe(true);
+    expect(isMetaToolOnlyRun(["activate-skill", "load_mcp_server", "brief"])).toBe(true);
+    expect(isMetaToolOnlyRun(["activate-skill", "file-read"])).toBe(false);
+    expect(isMetaToolOnlyRun([])).toBe(false);
+
+    const expectedMeaning =
+      "Skill / meta-tool call only — no external workspace or web checks run. External claims are not backed by external tools.";
+    expect(expectedMeaning).not.toMatch(/\b(true|correct|accurate|verified|proven)\b/i);
+
+    // Via options.invokedTools (receipt.toolsUsed omits meta-tools)
+    const viaOptions = receiptViewOf(
+      { ...clean, verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+      { invokedTools: ["activate-skill"] },
+    );
+    if (viaOptions.state !== "present") throw new Error("expected present");
+    expect(viaOptions.verdict.value).toBe("ungrounded");
+    expect(viaOptions.verdict.label).toBe("Ungrounded");
+    expect(viaOptions.verdict.tone).toBe("neutral");
+    expect(viaOptions.verdict.meaning).toBe(expectedMeaning);
+
+    // Via receipt.toolsUsed containing only meta-tools
+    const viaReceipt = present({ ...clean, verdict: "ungrounded", toolsUsed: ["activate-skill", "brief"], toolCallStats: { ok: 2, failed: 0 } });
+    expect(viaReceipt.verdict.value).toBe("ungrounded");
+    expect(viaReceipt.verdict.meaning).toBe(expectedMeaning);
+
+    // When an external tool also ran, do not label as meta-tool-only
+    const mixed = receiptViewOf(
+      { ...clean, verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+      { invokedTools: ["activate-skill", "web-search"] },
+    );
+    if (mixed.state !== "present") throw new Error("expected present");
+    expect(mixed.verdict.meaning).not.toBe(expectedMeaning);
   });
 
   it("partially-grounded names every cause the grade can have", () => {

@@ -183,4 +183,34 @@ describe("turnReceiptPillOf", () => {
     ];
     expect(hasPriorGroundedTurn(turnsUngroundedOnly, 3)).toBe(false);
   });
+
+  test("meta-tool-only: shows 'Skill / meta-tool only' pill and does not count as prior external grounding", () => {
+    const pill = turnReceiptPillOf({
+      receipt: { verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+      toolCalls: [{ name: "activate-skill", status: "done" }],
+      priorGrounded: true,
+    });
+    expect(pill).toMatchObject({
+      tier: "ungrounded",
+      tone: "neutral",
+      label: "Skill / meta-tool only",
+    });
+    expect(pill?.title).toContain("Skill / meta-tool call only");
+    expect(pill?.title).toContain("no external workspace or web checks run");
+
+    // A prior turn that only invoked a meta-tool does NOT count as prior external grounding.
+    const turnsMetaOnly = [
+      { role: "user" as const, content: "activate skill" },
+      {
+        role: "assistant" as const,
+        content: "Skill activated.",
+        toolCalls: [{ name: "activate-skill", status: "done" }],
+        toolsUsed: ["activate-skill"],
+        receipt: { verdict: "ungrounded" },
+      },
+      { role: "user" as const, content: "follow up" },
+      { role: "assistant" as const, content: "answer", toolCalls: [], receipt: { verdict: "ungrounded" } },
+    ];
+    expect(hasPriorGroundedTurn(turnsMetaOnly, 3)).toBe(false);
+  });
 });

@@ -9,6 +9,8 @@
  * command exit code) ran.
  */
 
+import { isMetaToolOnlyRun } from "@reactive-agents/ui-core";
+
 /** Deterministic 3-state status for one check evidence row. */
 export type ReceiptCheckStatus = "pass" | "fail" | "refused";
 
@@ -71,10 +73,19 @@ export function cleanCheckEvidence(raw: string, maxLen = DEFAULT_EVIDENCE_MAX_LE
   return `${cut.replace(/[,;:\-–—]+$/, "").trimEnd()}…`;
 }
 
+/** Options for {@link receiptChecksOf}. */
+export interface ReceiptChecksOptions {
+  /** Tool names invoked during the turn (including meta-tools such as `activate-skill`). */
+  readonly invokedTools?: readonly string[];
+}
+
 /**
  * Project deterministic `Check` evidence rows and honest caveats from a `TrustReceipt`.
  */
-export function receiptChecksOf(receipt: Readonly<Record<string, unknown>> | null | undefined): ReceiptChecksView {
+export function receiptChecksOf(
+  receipt: Readonly<Record<string, unknown>> | null | undefined,
+  options?: ReceiptChecksOptions,
+): ReceiptChecksView {
   if (!receipt) return { verdict: null, rows: [], uncoveredClaims: [] };
 
   const rows: ReceiptCheckRow[] = [];
@@ -286,13 +297,21 @@ export function receiptChecksOf(receipt: Readonly<Record<string, unknown>> | nul
             : "unverified"
         : null;
 
-  // Honest caveat: never imply semantic perfection when only weak/existence checks ran.
+  // Honest caveat: never imply semantic perfection when only weak/existence checks ran,
+  // and explain meta-tool-only runs when no external checks ran.
+  const receiptTools = Array.isArray(receipt.toolsUsed)
+    ? receipt.toolsUsed.filter((t): t is string => typeof t === "string")
+    : [];
+  const combinedTools =
+    options?.invokedTools !== undefined ? [...receiptTools, ...options.invokedTools] : receiptTools;
   let caveat: string | undefined;
   if (!hasStrongCheck && (hasWeakOrExistenceOnly || checkResultStrength === "weak" || checkResultStrength === "none")) {
     caveat =
       checkResultStrength === "weak" || hasWeakOrExistenceOnly
         ? "These checks verified file existence or command exit status only — not semantic correctness of the answer."
         : "No strong deterministic checks ran for this answer.";
+  } else if (!hasStrongCheck && rows.length === 0 && isMetaToolOnlyRun(combinedTools)) {
+    caveat = "Skill / meta-tool call only — no external workspace or web checks run.";
   }
 
   return {

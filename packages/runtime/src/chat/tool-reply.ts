@@ -67,6 +67,8 @@ export function assembleToolReply(
     ...(result.pendingInteraction !== undefined ? { pendingInteraction: result.pendingInteraction } : {}),
     // The durable run behind this turn (the handle for resumeRun) and, when a loop guard stopped it, why + whether Continue works.
     ...(result.runId !== undefined ? { runId: result.runId } : {}),
+    ...(result.taskId !== undefined ? { taskId: result.taskId } : {}),
+    ...(result.receipt !== undefined ? { receipt: result.receipt } : {}),
     ...(result.loopStop !== undefined ? { loopStop: result.loopStop } : {}),
     ...(result.resumable !== undefined ? { resumable: result.resumable } : {}),
     // A failed run is not an answer: say so, with its cause (paused runs are not failures).

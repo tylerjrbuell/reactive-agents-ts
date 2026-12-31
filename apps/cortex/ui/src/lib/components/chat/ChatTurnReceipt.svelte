@@ -14,7 +14,7 @@
    */
   import { ReceiptCard } from "@reactive-agents/svelte/components";
   import ReceiptChecksPanel from "$lib/components/receipt/ReceiptChecksPanel.svelte";
-  import { chatReceiptKey, chatReceiptRunId, chatReceiptState, holdLiveReceipt, type HeldReceipt, type ReceiptTurn } from "$lib/chat-receipt.js";
+  import { chatReceiptKey, chatReceiptRunId, chatReceiptState, holdLiveReceipt, invokedToolsOfTurn, type HeldReceipt, type ReceiptTurn } from "$lib/chat-receipt.js";
   import { fetchRunReceipt, type RunReceiptResult } from "$lib/run-receipt.js";
   import { runViewHref } from "$lib/chat-export.js";
 
@@ -53,6 +53,7 @@
   });
 
   const answer = $derived(stored ?? (fetched !== null && fetched.runId === runId ? fetched.result : undefined));
+  const invokedTools = $derived(invokedToolsOfTurn(turn));
   // Not reactive state: the last live receipt seen, read only while computing `view`.
   let held: HeldReceipt | undefined;
   const view = $derived.by(() => {
@@ -67,9 +68,9 @@
   {:else if view.kind === "none"}
     <ReceiptCard receipt={null} noneReason={view.reason} />
   {:else}
-    <ReceiptCard receipt={view.receipt} signature={view.signature} redacted={view.redacted}>
+    <ReceiptCard receipt={view.receipt} signature={view.signature} redacted={view.redacted} {invokedTools}>
       {#snippet checks()}
-        <ReceiptChecksPanel receipt={view.receipt} />
+        <ReceiptChecksPanel receipt={view.receipt} {invokedTools} />
       {/snippet}
     </ReceiptCard>
     {#if view.note}<p class="m-0 text-[11px] text-[var(--cortex-text-3)]" data-testid="chat-receipt-note">{view.note}</p>{/if}

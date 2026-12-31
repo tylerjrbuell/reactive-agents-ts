@@ -58,4 +58,25 @@ describe("assembleToolReply split", () => {
     expect("inputTokens" in reply).toBe(false);
     expect("outputTokens" in reply).toBe(false);
   });
+
+  it("forwards taskId and receipt from AgentResult when present", () => {
+    const receipt: NonNullable<AgentResult["receipt"]> = {
+      verdict: "tool-grounded",
+      method: "heuristic",
+      confidence: 0.9,
+      toolsUsed: ["file-read"],
+      toolCallStats: { ok: 1, failed: 0 },
+      modelId: "test",
+      computedAt: 1700000000000,
+    };
+    const reply: ChatReply = assembleToolReply({ ...base, taskId: "task-42", receipt }, {}, {});
+    expect(reply.taskId).toBe("task-42");
+    expect(reply.receipt).toEqual(receipt);
+  });
+
+  it("forwards taskId and omits receipt when AgentResult has no receipt", () => {
+    const reply: ChatReply = assembleToolReply(base, {}, {});
+    expect(reply.taskId).toBe("t");
+    expect("receipt" in reply).toBe(false);
+  });
 });

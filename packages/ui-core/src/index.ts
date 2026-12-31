@@ -326,6 +326,8 @@ export {
 } from "./state/throughput.js";
 export {
   RECEIPT_FOOTNOTE,
+  isMetaToolName,
+  isMetaToolOnlyRun,
   receiptViewOf,
   answerFlagOf,
   type AnswerFlagKind,

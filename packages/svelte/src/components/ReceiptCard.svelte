@@ -28,6 +28,8 @@
     redacted?: boolean;
     /** Why there is no receipt, in the host's words (shown in the empty state). */
     noneReason?: string | undefined;
+    /** Tool names invoked during the turn (including meta-tools such as `activate-skill`). */
+    invokedTools?: readonly string[] | undefined;
     labels?: Partial<ReceiptCardLabels>;
     /** Replaces the clipboard write of the copy action: receives the raw JSON. */
     onCopy?: ((json: string) => void) | undefined;
@@ -36,11 +38,16 @@
     class?: string;
   }
 
-  const { receipt, signature, redacted = false, noneReason, labels: labelsProp, onCopy, checks, class: className = "" }: Props = $props();
+  const { receipt, signature, redacted = false, noneReason, invokedTools, labels: labelsProp, onCopy, checks, class: className = "" }: Props = $props();
 
   const labels = $derived({ ...DEFAULT_RECEIPT_LABELS, ...labelsProp });
   const view = $derived(
-    receiptViewOf(receipt, { ...(signature !== undefined ? { signature } : {}), ...(redacted ? { redacted } : {}), ...(noneReason !== undefined ? { noneReason } : {}) }),
+    receiptViewOf(receipt, {
+      ...(signature !== undefined ? { signature } : {}),
+      ...(redacted ? { redacted } : {}),
+      ...(noneReason !== undefined ? { noneReason } : {}),
+      ...(invokedTools !== undefined ? { invokedTools } : {}),
+    }),
   );
   let copied = $state(false);
 

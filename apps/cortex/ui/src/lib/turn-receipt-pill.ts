@@ -55,13 +55,15 @@ export interface PriorGroundedTurnLike {
   readonly receipt?: Readonly<Record<string, unknown>>;
 }
 
+import { isMetaToolName, isMetaToolOnlyRun } from "@reactive-agents/ui-core";
 import { parseAgentMessageEnvelope } from "./agent-message-envelope.js";
 import { cleanCheckEvidence } from "./receipt-checks.js";
 
 /**
  * True when at least one earlier completed assistant turn in the same session was
- * tool-grounded (succeeded tool calls or `tool-grounded` receipt) or delivered an
- * `AgentMessageCard` (autonomous run / worker report envelope).
+ * tool-grounded (succeeded external tool calls or `tool-grounded` receipt) or delivered an
+ * `AgentMessageCard` (autonomous run / worker report envelope). Meta-tool-only turns
+ * (e.g. `activate-skill` alone) do not count as prior external grounding.
  */
 export function hasPriorGroundedTurn(
   turns: readonly PriorGroundedTurnLike[],
@@ -75,9 +77,15 @@ export function hasPriorGroundedTurn(
     if (t.role !== "assistant") continue;
     const verdict = t.receipt ? strOf(t.receipt.verdict) : undefined;
     if (verdict === "tool-grounded") return true;
-    if (t.toolCalls?.some((c) => c.status === "done")) return true;
     if (
-      (t.toolsUsed?.length ?? 0) > 0 &&
+      t.toolCalls?.some(
+        (c) => c.status === "done" && (c.name === undefined || !isMetaToolName(c.name)),
+      )
+    ) {
+      return true;
+    }
+    if (
+      t.toolsUsed?.some((name) => !isMetaToolName(name)) &&
       verdict !== "failed" &&
       verdict !== "ungrounded"
     ) {
@@ -241,6 +249,25 @@ export function turnReceiptPillOf(input: TurnReceiptPillInput): TurnReceiptPill 
   }
 
   if (verdict === "ungrounded" && receipt.replayed !== true) {
+    const invokedNames: string[] = [];
+    if (Array.isArray(receipt.toolsUsed)) {
+      for (const t of receipt.toolsUsed) {
+        if (typeof t === "string" && t.trim().length > 0) invokedNames.push(t.trim());
+      }
+    }
+    if (input.toolCalls) {
+      for (const tc of input.toolCalls) {
+        if (typeof tc.name === "string" && tc.name.trim().length > 0) invokedNames.push(tc.name.trim());
+      }
+    }
+    if (isMetaToolOnlyRun(invokedNames)) {
+      return {
+        tier: "ungrounded",
+        tone: "neutral",
+        label: "Skill / meta-tool only",
+        title: "Skill / meta-tool call only — no external workspace or web checks run. Click to inspect the receipt.",
+      };
+    }
     const stats = isRecord(receipt.toolCallStats) ? receipt.toolCallStats : undefined;
     const statsTotal = (stats ? numOf(stats.ok) ?? 0 : 0) + (stats ? numOf(stats.failed) ?? 0 : 0);
     const receiptTools = Array.isArray(receipt.toolsUsed) ? receipt.toolsUsed.length : 0;

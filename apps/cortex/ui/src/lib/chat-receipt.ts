@@ -31,6 +31,10 @@ export interface ReceiptTurn {
   readonly continuedFrom?: string;
   /** The receipt on the live turn's `StreamCompleted`, when it carried one. */
   readonly receipt?: Record<string, unknown>;
+  /** Tool calls recorded on the turn (including meta-tools such as `activate-skill`). */
+  readonly toolCalls?: ReadonlyArray<{ readonly name?: string }>;
+  /** Flat list of tool names used on the turn, when present. */
+  readonly toolsUsed?: readonly string[];
 }
 
 /** A live receipt the section already showed, and the run it belongs to. */
@@ -68,6 +72,28 @@ export const NO_RECEIPT_REASON = {
 
 const noteOf = (turn: ReceiptTurn): { readonly note?: string } =>
   turn.continuedFrom ? { note: "This turn continued an earlier run as a new run. The receipt is for the last run of the turn." } : {};
+
+/**
+ * Distinct tool names invoked on `turn` (from `toolCalls` and `toolsUsed`, preserving first-seen order).
+ */
+export function invokedToolsOfTurn(turn: ReceiptTurn | undefined): readonly string[] {
+  if (!turn) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: string | undefined): void => {
+    const name = raw?.trim();
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    out.push(name);
+  };
+  if (turn.toolCalls) {
+    for (const tc of turn.toolCalls) add(tc.name);
+  }
+  if (turn.toolsUsed) {
+    for (const name of turn.toolsUsed) add(name);
+  }
+  return out;
+}
 
 /**
  * The run whose receipt the section reads: the stored turn's run id, else the one the live turn's

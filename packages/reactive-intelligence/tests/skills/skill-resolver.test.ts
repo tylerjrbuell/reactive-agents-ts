@@ -4,6 +4,7 @@ import {
   SkillResolverService,
   makeSkillResolverService,
   buildSkillCatalog,
+  selectActivated,
 } from "../../src/skills/skill-resolver.js";
 import { parseSKILLmdContent } from "../../src/skills/skill-registry.js";
 import type { SkillRecord, SkillFragmentConfig } from "@reactive-agents/core";
@@ -813,5 +814,133 @@ describe("SkillResolverService", () => {
         expect(xml.endsWith("</available_skills>")).toBe(true);
       }),
     );
+  });
+
+  // ── Progressive disclosure (Path C Wave 4b) ──
+  // When progressiveDisclosure is true, incidental keyword collisions (e.g.
+  // "package" -> build-package, "report" -> upward-report) must NOT eagerly
+  // auto-activate full SKILL.md bodies; only expert learned skills, explicit
+  // `activate` pins, exact skill-name mentions (standalone or `/<name>`), and
+  // their transitive prerequisites activate.
+  it("resolve() with progressiveDisclosure: true does NOT auto-activate on incidental keyword collisions (Case B)", async () => {
+    const dir = path.join(TMP_DIR, "progressive-case-b");
+    writeSkill(dir, "build-package", "Add a new package to the workspace monorepo.");
+    writeSkill(dir, "upward-report", "Mandatory closing report block for warden responses.");
+    await run(
+      makeLayerAct([dir]),
+      Effect.gen(function* () {
+        const resolver = yield* SkillResolverService;
+        const result = yield* resolver.resolve({
+          taskDescription: "Read package.json and report the workspace name and version in one sentence.",
+          modelId: "test",
+          agentId: "agent-1",
+          progressiveDisclosure: true,
+        });
+        expect(result.catalog.map((s) => s.name).sort()).toEqual(["build-package", "upward-report"]);
+        expect(result.autoActivate).toHaveLength(0);
+      }),
+    );
+  });
+
+  it("resolve() with progressiveDisclosure: false or omitted preserves legacy keyword auto-activation", async () => {
+    const dir = path.join(TMP_DIR, "progressive-legacy");
+    writeSkill(dir, "build-package", "Add a new package to the workspace monorepo.");
+    writeSkill(dir, "upward-report", "Mandatory closing report block for warden responses.");
+    await run(
+      makeLayerAct([dir]),
+      Effect.gen(function* () {
+        const resolver = yield* SkillResolverService;
+        const prompt = "Read package.json and report the workspace name and version in one sentence.";
+        const omitted = yield* resolver.resolve({
+          taskDescription: prompt,
+          modelId: "test",
+          agentId: "agent-1",
+        });
+        const explicitFalse = yield* resolver.resolve({
+          taskDescription: prompt,
+          modelId: "test",
+          agentId: "agent-1",
+          progressiveDisclosure: false,
+        });
+        expect(omitted.autoActivate.map((s) => s.name).sort()).toEqual(["build-package", "upward-report"]);
+        expect(explicitFalse.autoActivate.map((s) => s.name).sort()).toEqual(["build-package", "upward-report"]);
+      }),
+    );
+  });
+
+  it("resolve() with progressiveDisclosure: true activates explicit pins, exact /skill-name or standalone mentions, and prerequisites", async () => {
+    const dir = path.join(TMP_DIR, "progressive-explicit");
+    writeSkillBody(
+      dir,
+      "build-package",
+      "Add a new package.",
+      "> **PREREQUISITE:** Read `../pkg-shared/SKILL.md` first.\nBuild instructions.",
+    );
+    writeSkill(dir, "pkg-shared", "Shared package conventions.");
+    writeSkill(dir, "upward-report", "Closing report format.");
+    writeSkill(dir, "unrelated-skill", "Unrelated helper.");
+
+    await run(
+      makeLayerAct([dir], ["unrelated-skill"]),
+      Effect.gen(function* () {
+        const resolver = yield* SkillResolverService;
+
+        // 1. Slash-command exact mention (/build-package) + prerequisite + explicit pin
+        const slashResult = yield* resolver.resolve({
+          taskDescription: "Use /build-package to scaffold a new package and write a report.",
+          modelId: "test",
+          agentId: "agent-1",
+          progressiveDisclosure: true,
+        });
+        expect(slashResult.autoActivate.map((s) => s.name).sort()).toEqual([
+          "build-package",
+          "pkg-shared",
+          "unrelated-skill",
+        ]);
+
+        // 2. Standalone exact name mention (case-insensitive) + explicit pin
+        const standaloneResult = yield* resolver.resolve({
+          taskDescription: "Please format the output using UPWARD-REPORT.",
+          modelId: "test",
+          agentId: "agent-1",
+          progressiveDisclosure: true,
+        });
+        expect(standaloneResult.autoActivate.map((s) => s.name).sort()).toEqual([
+          "unrelated-skill",
+          "upward-report",
+        ]);
+      }),
+    );
+  });
+
+  it("selectActivated() with progressiveDisclosure: true keeps expert skills and rejects partial/path collisions", () => {
+    const skills: SkillRecord[] = [
+      learnedRecord("expert-skill", { confidence: "expert", description: "Always active" }),
+      learnedRecord("build-package", { confidence: "trusted", description: "Build a package" }),
+      learnedRecord("upward-report", { confidence: "trusted", description: "Report format" }),
+      learnedRecord("tentative-skill", { confidence: "tentative", description: "Unverified" }),
+    ];
+
+    // Partial substrings, hyphen/underscore neighbors, and file paths must NOT match.
+    const noMatch = selectActivated(
+      skills,
+      "Check my-build-package, build-package-v2, path/to/build-package, and upward-report_extra plus tentative-skill.",
+      undefined,
+      { progressiveDisclosure: true },
+    );
+    expect(noMatch.map((s) => s.name)).toEqual(["expert-skill"]);
+
+    // Exact standalone or /<name> mention activates non-tentative skills alongside expert skills.
+    const matched = selectActivated(
+      skills,
+      "Run /build-package and follow upward-report.",
+      undefined,
+      { progressiveDisclosure: true },
+    );
+    expect(matched.map((s) => s.name).sort()).toEqual([
+      "build-package",
+      "expert-skill",
+      "upward-report",
+    ]);
   });
 });
