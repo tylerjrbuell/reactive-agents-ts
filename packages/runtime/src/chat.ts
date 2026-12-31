@@ -166,6 +166,10 @@ export interface ChatReply {
   error?: string;
   /** Tool-capable path on a `.withDurableRuns()` agent: the durable run id behind this turn (`agent.resumeRun(runId)`). */
   runId?: AgentResult["runId"];
+  /** Tool-capable path only: unique task ID for the execution (`AgentResult.taskId`), used to link persisted traces. */
+  taskId?: string;
+  /** Tool-capable path only: deterministic trust receipt (`AgentResult.receipt`) grading the run's evidence trail. */
+  receipt?: AgentResult["receipt"];
   /** Tool-capable path: set when a loop guard stopped the turn's run (reason, repeated tool, tools done, unfinished). */
   loopStop?: AgentResult["loopStop"];
   /** Tool-capable path: `true` when `agent.resumeRun(runId)` can continue the turn's run (the host's Continue action). */

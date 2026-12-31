@@ -27,6 +27,7 @@ import {
   skillScanPaths,
   type ResolvedSkills,
 } from "@reactive-agents/reactive-intelligence";
+import { ToolService } from "@reactive-agents/tools";
 import { capturedFileRoot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
 import type { ReactiveAgentsConfig } from "../../types.js";
 import { extractIntentText } from "../util.js";
@@ -128,6 +129,37 @@ export const buildRunSkillsRecord = (args: {
   ...(args.workspace === false ? { workspace: false as const } : {}),
 });
 
+const MAX_CATALOG_WITH_ACTIVE_CHARS = 650;
+const CATALOG_CLOSING_TAG = "</available_skills>";
+
+const appendActiveSkillsToCatalog = (
+  catalogXml: string,
+  unloaded: readonly SkillRecord[],
+  loaded: ReadonlySet<string>,
+): string => {
+  if (!catalogXml || loaded.size === 0 || !catalogXml.endsWith(CATALOG_CLOSING_TAG)) {
+    return catalogXml;
+  }
+  const activeNames = [...loaded].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const activeList = activeNames.join(", ");
+  const head = catalogXml.slice(0, -CATALOG_CLOSING_TAG.length);
+
+  if (!catalogXml.includes("\n")) {
+    return `${head}; active: ${activeList}${CATALOG_CLOSING_TAG}`;
+  }
+
+  const sep = head.endsWith("\n") ? "" : "\n";
+  const multiLine = `${head}${sep}active: ${activeList}\n${CATALOG_CLOSING_TAG}`;
+  if (multiLine.length <= MAX_CATALOG_WITH_ACTIVE_CHARS) {
+    return multiLine;
+  }
+
+  const unloadedNames = [...new Set(unloaded.map((s) => s.name))].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  return `<available_skills count="${unloadedNames.length}">activate-skill accepts any of: ${unloadedNames.join(", ")}; active: ${activeList}${CATALOG_CLOSING_TAG}`;
+};
+
 /** Resolve this run's skills; `undefined` when no `SkillResolverService` is registered. */
 export const resolveRunSkills = (args: {
   readonly task: Task;
@@ -140,6 +172,9 @@ export const resolveRunSkills = (args: {
     if (Option.isNone(resolverOpt)) return undefined;
     const resolver = resolverOpt.value;
     const settings = Option.getOrUndefined(yield* Effect.serviceOption(AgentSkills));
+    const toolServiceOpt = yield* Effect.serviceOption(ToolService);
+    const progressiveDisclosure =
+      Option.isSome(toolServiceOpt) && !config.forbiddenTools?.includes("activate-skill");
     const bound = (yield* getRunSlot(fileRootSlot)) ?? capturedFileRoot();
     const root = bound ?? settings?.fallbackRoot;
     const runPins = readRunSkillPins(task);
@@ -153,6 +188,7 @@ export const resolveRunSkills = (args: {
         agentId: config.agentId,
         ...(root !== undefined ? { root } : {}),
         ...(settings ? { includeGlobal: settings.global } : {}),
+        ...(progressiveDisclosure ? { progressiveDisclosure: true } : {}),
       })
       .pipe(
         Effect.map((r) => {
@@ -166,13 +202,8 @@ export const resolveRunSkills = (args: {
 
     const loaded = new Set(resolved.autoActivate.map((s) => s.name));
     const unloaded = resolved.catalog.filter((s) => !loaded.has(s.name));
-    let catalogXml = unloaded.length > 0 ? resolver.generateCatalogXml(unloaded) : "";
-    if (catalogXml && loaded.size > 0 && catalogXml.endsWith("</available_skills>")) {
-      const activeTags = [...loaded]
-        .map((n) => `  <skill status="active"><name>${n}</name><description>already active in context — do not re-activate</description></skill>`)
-        .join("\n");
-      catalogXml = catalogXml.replace("</available_skills>", `${activeTags}\n</available_skills>`);
-    }
+    const rawCatalogXml = unloaded.length > 0 ? resolver.generateCatalogXml(unloaded) : "";
+    const catalogXml = appendActiveSkillsToCatalog(rawCatalogXml, unloaded, loaded);
     const scanRoot = root ?? process.cwd();
     const scanOptions = {
       agentId: config.agentId,

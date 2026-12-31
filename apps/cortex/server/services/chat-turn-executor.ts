@@ -121,6 +121,8 @@ export type CortexChatResult = {
    */
   goalAchieved?: boolean | null;
   outstandingCriteria?: readonly string[];
+  /** The run / task id behind this turn when it ran through the traced engine path. */
+  runId?: string;
 };
 
 export interface CachedChatSession {
@@ -240,15 +242,16 @@ export async function executeChatTurn(
     const entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
     lease = entry.shellLease;
     lease?.begin();
+    entry.ingest?.beginTurn();
     if (enableTools) await entry.preHydrateMcpForTurn?.(message);
 
     /**
-     * Only the user's "tools off" switch is Cortex's own call (`useTools: false`, so the turn
-     * never reaches a tool). When tools are on, the framework decides from the agent's
-     * capability (tool loop iff it has built-in tools), whatever the message wording.
+     * Match `executeChatStream`: when `enableTools` is true, pass `useTools: true` so the turn
+     * always runs the traced engine path and flushes `.jsonl` traces + receipts; when false,
+     * `useTools: false` keeps the direct conversational path.
      */
     const chatOpts: ChatOptions = {
-      ...(enableTools ? {} : { useTools: false }),
+      useTools: enableTools,
       ...(opts.posture !== undefined ? { posture: opts.posture } : {}),
       ...toolPostureRunOption(resolveToolPosture(cfg)),
     };
@@ -275,7 +278,9 @@ export async function executeChatTurn(
     const reply = chatReply.message;
     const tokensUsed = chatReply.tokens ?? 0;
     const toolsUsed = chatReply.toolsUsed;
+    const runId = chatReply.taskId ?? chatReply.runId;
     const evidence = turnEvidenceOf(chatReply.reasoningSteps, todoBefore, entry.session.todo());
+    entry.ingest?.storeReceipt(chatReply);
 
     // Persist the pair only after the engine recorded it: a failed turn leaves no
     // orphan user row, so DB-seeded engine history stays symmetric after eviction.
@@ -288,7 +293,7 @@ export async function executeChatTurn(
       const recorded = recordNonStreamDurableTurn(deps.durableStore, sessionId, {
         message,
         activeGoal,
-        reply: chatReply,
+        reply: runId ? { ...chatReply, runId } : chatReply,
         activatedSkills: entry.session.activatedSkills(),
         ...(busCache ? { busCache } : {}),
       });
@@ -301,7 +306,7 @@ export async function executeChatTurn(
         recorded ? withTurnGroundedIds(undefined, recorded.groundedIds) : undefined,
         producedBy(cfg),
         completedTurnCostOf(chatReply, undefined),
-        chatReply.runId,
+        runId,
         undefined,
         { inputTokens: chatReply.inputTokens, outputTokens: chatReply.outputTokens },
       );
@@ -316,6 +321,7 @@ export async function executeChatTurn(
       ...(toolsUsed && toolsUsed.length > 0 ? { toolsUsed } : {}),
       ...(chatReply.steps != null ? { steps: chatReply.steps } : {}),
       ...(chatReply.cost != null ? { cost: chatReply.cost } : {}),
+      ...(runId ? { runId } : {}),
       evidence,
       turnEvents,
     };

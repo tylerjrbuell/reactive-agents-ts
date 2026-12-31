@@ -10,10 +10,14 @@
 
   interface Props {
     receipt: Record<string, unknown> | null | undefined;
+    /** Tool names invoked during the turn (including meta-tools such as `activate-skill`). */
+    invokedTools?: readonly string[] | undefined;
   }
-  const { receipt }: Props = $props();
+  const { receipt, invokedTools }: Props = $props();
 
-  const view = $derived(receiptChecksOf(receipt));
+  const view = $derived(
+    receiptChecksOf(receipt, invokedTools !== undefined ? { invokedTools } : undefined),
+  );
   const visible = $derived(
     view.rows.length > 0 || view.caveat !== undefined || view.uncoveredClaims.length > 0,
   );

@@ -150,10 +150,60 @@ export interface ReceiptViewOptions {
   readonly redacted?: boolean;
   /** Why there is no receipt, in the caller's words; replaces the general sentence of the `none` state. */
   readonly noneReason?: string;
+  /**
+   * Tool names invoked during the turn (including harness meta-tools such as `activate-skill`
+   * that `receipt.toolsUsed` may omit). Distinguishes a meta-tool-only ungrounded run from a
+   * zero-tool run without promoting the verdict.
+   */
+  readonly invokedTools?: readonly string[];
 }
 
 /** The scope note of every receipt. */
 export const RECEIPT_FOOTNOTE = "The verdict grades the evidence trail of this run, not whether the answer is true.";
+
+/**
+ * Harness meta-tools (`META_TOOLS` from core plus `load_mcp_server`): bookkeeping, introspection,
+ * skill activation, and termination tools whose execution does not check external workspace or web state.
+ */
+const RECEIPT_META_TOOLS: ReadonlySet<string> = new Set([
+  "final-answer",
+  "task-complete",
+  "context-status",
+  "brief",
+  "pulse",
+  "todo",
+  "find",
+  "recall",
+  "checkpoint",
+  "activate-skill",
+  "discover-tools",
+  "load_mcp_server",
+]);
+
+/**
+ * Returns `true` when `name` is a harness meta-tool (`META_TOOLS` plus `load_mcp_server`) rather
+ * than an external workspace, web, or domain tool.
+ */
+export function isMetaToolName(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed.length > 0 && RECEIPT_META_TOOLS.has(trimmed);
+}
+
+/**
+ * Returns `true` when `tools` contains at least one harness meta-tool and zero external domain
+ * tools (blank entries are ignored).
+ */
+export function isMetaToolOnlyRun(tools: readonly string[] | undefined): boolean {
+  if (!tools || tools.length === 0) return false;
+  let hasMeta = false;
+  for (const raw of tools) {
+    const name = raw.trim();
+    if (name.length === 0) continue;
+    if (!isMetaToolName(name)) return false;
+    hasMeta = true;
+  }
+  return hasMeta;
+}
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -187,15 +237,25 @@ const VERDICTS: Readonly<Record<string, { readonly label: string; readonly tone:
 /** Words for a replayed answer: no model or tool ran, so the plain `ungrounded` sentence would mislead. */
 const REPLAYED_MEANING = "The answer was replayed from the semantic cache: no model call and no tool call happened in this run.";
 
-function verdictOf(r: Record<string, unknown>, value: string): ReceiptVerdictView {
+/** Words for an ungrounded run that invoked only skill/meta-tools and zero external domain tools. */
+const META_TOOL_ONLY_MEANING =
+  "Skill / meta-tool call only — no external workspace or web checks run. External claims are not backed by external tools.";
+
+function verdictOf(r: Record<string, unknown>, value: string, metaToolOnly: boolean): ReceiptVerdictView {
   const known = VERDICTS[value];
   const confidence = num(r["confidence"]);
   const method = str(r["method"]);
+  const meaning =
+    r["replayed"] === true
+      ? REPLAYED_MEANING
+      : value === "ungrounded" && metaToolOnly
+        ? META_TOOL_ONLY_MEANING
+        : (known?.meaning ?? "This view does not know this verdict value.");
   return {
     value,
     label: known?.label ?? value,
     tone: known?.tone ?? "neutral",
-    meaning: r["replayed"] === true ? REPLAYED_MEANING : (known?.meaning ?? "This view does not know this verdict value."),
+    meaning,
     ...(confidence !== undefined ? { confidencePct: Math.round(Math.min(1, Math.max(0, confidence)) * 100) } : {}),
     ...(method !== undefined ? { method } : {}),
   };
@@ -367,11 +427,15 @@ export function receiptViewOf(receipt: unknown, options: ReceiptViewOptions = {}
   if (r === undefined || verdict === undefined) {
     return { state: "unreadable", title: "This receipt cannot be read", detail: "The stored value is not a receipt (it has no verdict)." };
   }
+  const tools = toolsOf(r);
+  const combinedTools =
+    options.invokedTools !== undefined ? [...tools.used, ...options.invokedTools] : tools.used;
+  const metaToolOnly = isMetaToolOnlyRun(combinedTools);
   return {
     state: "present",
-    verdict: verdictOf(r, verdict),
+    verdict: verdictOf(r, verdict, metaToolOnly),
     rows: runRows(r),
-    tools: toolsOf(r),
+    tools,
     deliverables: deliverablesOf(r),
     interventions: interventionsOf(r),
     effects: effectsOf(r),

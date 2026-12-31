@@ -88,6 +88,13 @@ export class SkillResolverService extends Context.Tag("SkillResolverService")<
       agentId: string;
       root?: string;
       includeGlobal?: boolean;
+      /**
+       * When true, skip fuzzy keyword auto-activation (`rankSkillsByTask`) and
+       * auto-activate only expert learned skills, explicit `activate` pins,
+       * exact skill-name mentions (`<name>` or `/<name>`), and their
+       * transitive prerequisites.
+       */
+      progressiveDisclosure?: boolean;
     }) => Effect.Effect<ResolvedSkills, unknown>;
 
     /** Generate <available_skills> catalog XML for system prompt injection. */
@@ -214,10 +221,33 @@ export function buildSkillCatalog(
 const RELEVANCE_FLOOR = 2;
 const RELEVANCE_MAX = 2;
 
+export type SelectActivatedOptions = {
+  /**
+   * When true, skip fuzzy keyword relevance auto-activation and activate only
+   * expert learned skills, explicit `activate` pins, exact skill-name mentions
+   * (standalone `<name>` or `/<name>` bounded by non-`[a-z0-9_-]`), and their
+   * transitive prerequisites.
+   */
+  readonly progressiveDisclosure?: boolean;
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function mentionsExactSkillName(taskDescription: string, skillName: string): boolean {
+  const trimmed = skillName.trim();
+  if (trimmed.length === 0) return false;
+  const escaped = escapeRegExp(trimmed);
+  const re = new RegExp(`(?:^|[^a-z0-9_/-])/?${escaped}(?=$|[^a-z0-9_/-])`, "i");
+  return re.test(taskDescription);
+}
+
 export function selectActivated(
   sorted: readonly SkillRecord[],
   taskDescription: string,
   activate: readonly string[] | undefined,
+  options?: SelectActivatedOptions,
 ): SkillRecord[] {
   const explicit = new Set((activate ?? []).map((n) => n.toLowerCase()));
   const chosen = new Map<string, SkillRecord>();
@@ -228,14 +258,23 @@ export function selectActivated(
     }
   }
 
-  // Relevance-matched, bounded — skip any already chosen above.
-  // Tentative skills are excluded: auto-activation via relevance is reserved
-  // for trusted/expert confidence (tentative skills stay catalog-only until
-  // the evolution loop graduates them).
-  const relevant = rankSkillsByTask(sorted, taskDescription)
-    .filter((r) => r.score >= RELEVANCE_FLOOR && !chosen.has(r.skill.name) && r.skill.confidence !== "tentative")
-    .slice(0, RELEVANCE_MAX);
-  for (const r of relevant) chosen.set(r.skill.name, r.skill);
+  if (options?.progressiveDisclosure) {
+    for (const s of sorted) {
+      if (chosen.has(s.name) || s.confidence === "tentative") continue;
+      if (mentionsExactSkillName(taskDescription, s.name)) {
+        chosen.set(s.name, s);
+      }
+    }
+  } else {
+    // Relevance-matched, bounded — skip any already chosen above.
+    // Tentative skills are excluded: auto-activation via relevance is reserved
+    // for trusted/expert confidence (tentative skills stay catalog-only until
+    // the evolution loop graduates them).
+    const relevant = rankSkillsByTask(sorted, taskDescription)
+      .filter((r) => r.score >= RELEVANCE_FLOOR && !chosen.has(r.skill.name) && r.skill.confidence !== "tentative")
+      .slice(0, RELEVANCE_MAX);
+    for (const r of relevant) chosen.set(r.skill.name, r.skill);
+  }
 
   // Dependency closure — a prerequisite is NOT relevance-bounded: an activated
   // skill that can't function without its shared reference must load it.
@@ -393,7 +432,7 @@ export const makeSkillResolverService = (config: SkillResolverConfig) =>
       const storeOption = yield* Effect.serviceOption(SkillStoreService);
 
       return {
-        resolve: ({ taskDescription, modelId: _modelId, agentId, root, includeGlobal }) =>
+        resolve: ({ taskDescription, modelId: _modelId, agentId, root, includeGlobal, progressiveDisclosure }) =>
           Effect.gen(function* () {
             // 1. Query SQLite for learned skills (if store available)
             let learnedSkills: SkillRecord[] = [];
@@ -455,7 +494,9 @@ export const makeSkillResolverService = (config: SkillResolverConfig) =>
             //                  bypasses the relevance floor)
             //   - relevant     top task-matched skills above a precision floor,
             //                  bounded so a large catalog cannot flood context
-            const autoActivate = selectActivated(sorted, taskDescription, config.activate);
+            const autoActivate = selectActivated(sorted, taskDescription, config.activate, {
+              ...(progressiveDisclosure !== undefined ? { progressiveDisclosure } : {}),
+            });
 
             return { all: sorted, autoActivate, catalog: sorted, activatable };
           }),

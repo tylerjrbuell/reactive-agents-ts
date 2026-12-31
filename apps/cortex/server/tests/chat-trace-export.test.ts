@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import { rmDbFiles, tmpDbPath } from "./helpers/tmp-db.js";
 import { join } from "node:path";
 import { Elysia } from "elysia";
+import { Effect, Layer } from "effect";
 import { openDatabase } from "../db/schema.js";
 import { appendChatTurn, createChatSession, getChatTurns } from "../db/chat-queries.js";
 import { chatRouter } from "../api/chat.js";
+import { runReceiptRouter } from "../api/run-receipt-routes.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
+import { CortexEventBridge, CortexEventBridgeLive } from "../services/event-bridge.js";
+import { CortexIngestService, CortexIngestServiceLive } from "../services/ingest-service.js";
+import { CortexStoreServiceLive } from "../services/store-service.js";
 import { readRunTraceFile, readRunTreeTraces } from "../services/run-trace-file.js";
 import { renderChatMarkdown, slugifyFilename } from "../services/chat-export.js";
 
@@ -83,6 +88,69 @@ describe("run id persistence", () => {
       expect((await res.text()).length).toBeGreaterThan(0);
     } finally {
       await cleanup();
+    }
+  });
+
+  it("a non-streaming POST /chat turn writes <runId>.jsonl and returns 200 on both /turns/:turnId/trace and /runs/:runId/receipt", async () => {
+    const path = tmpDbPath("chat-nonstream-trace");
+    const db = openDatabase(path);
+    const bridge = Effect.runSync(CortexEventBridge.pipe(Effect.provide(CortexEventBridgeLive)));
+    const ingestLayer = CortexIngestServiceLive(db).pipe(
+      Layer.provide(Layer.succeed(CortexEventBridge, bridge)),
+    ) as Layer.Layer<CortexIngestService>;
+    const storeLayer = CortexStoreServiceLive(db);
+    const svc = new ChatSessionService(db, { ingestLayer });
+    const app = new Elysia()
+      .use(chatRouter(svc))
+      .use(new Elysia({ prefix: "/api/runs" }).use(runReceiptRouter(storeLayer)));
+    try {
+      const id = await svc.createSession({
+        agentConfig: { provider: "test", model: "test-model", enableTools: true },
+      });
+      const postRes = await app.handle(
+        new Request(`http://localhost/api/chat/sessions/${id}/chat`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ message: "say hi" }),
+        }),
+      );
+      expect(postRes.status).toBe(200);
+      const postBody = (await postRes.json()) as { reply?: string; runId?: string };
+      expect(postBody.runId).toBeTruthy();
+
+      const assistant = getChatTurns(db, id).find((t) => t.role === "assistant")!;
+      expect(assistant.runId).toBe(postBody.runId);
+
+      const file = `${assistant.runId}.jsonl`;
+      for (let i = 0; i < 40 && !readdirSync(traceDir).includes(file); i++) await Bun.sleep(50);
+      expect(readdirSync(traceDir)).toContain(file);
+
+      const traceRes = await app.handle(
+        new Request(`http://localhost/api/chat/sessions/${id}/turns/${assistant.id}/trace`),
+      );
+      expect(traceRes.status).toBe(200);
+      expect(traceRes.headers.get("x-trace-source")).toBe("tracer");
+      expect(traceRes.headers.get("content-type")).toContain("application/x-ndjson");
+      expect((await traceRes.text()).length).toBeGreaterThan(0);
+
+      let receiptBody: { receipt?: { verdict?: string } | null } = {};
+      let receiptStatus = 0;
+      for (let i = 0; i < 40; i++) {
+        const receiptRes = await app.handle(
+          new Request(`http://localhost/api/runs/${assistant.runId}/receipt`),
+        );
+        receiptStatus = receiptRes.status;
+        receiptBody = (await receiptRes.json()) as { receipt?: { verdict?: string } | null };
+        if (receiptStatus === 200 && receiptBody.receipt != null) break;
+        await Bun.sleep(25);
+      }
+      expect(receiptStatus).toBe(200);
+      expect(receiptBody.receipt).toBeTruthy();
+      expect(typeof receiptBody.receipt?.verdict).toBe("string");
+    } finally {
+      await svc.disposeAll();
+      db.close();
+      rmDbFiles(path);
     }
   });
 

@@ -12,6 +12,7 @@ import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Schema } from "effect";
 import { AgentId, generateTaskId, type SkillRecord, type Task } from "@reactive-agents/core";
 import { SkillResolverService, type ActivatableSkill } from "@reactive-agents/reactive-intelligence";
+import { ToolService } from "@reactive-agents/tools";
 import { resolveRunSkills } from "../src/engine/bootstrap/skill-resolve.js";
 import { AgentSkills, SKILLS_ACTIVATE_CONTEXT_KEY } from "../src/runtime-skills-layer.js";
 import { defaultReactiveAgentsConfig } from "../src/types.js";
@@ -106,5 +107,139 @@ describe("catalog omits skills already loaded in full", () => {
     const second = await resolveWith(["a", "b", "c"], ["a"], ["b"]);
     expect(first?.catalogXml).toBe(second?.catalogXml ?? "");
     expect(first?.catalogXml.length).toBeGreaterThan(0);
+  });
+
+  it("(d) active skills render as compact stubs without verbose <skill status=\"active\"> XML", async () => {
+    const run = await resolveWith(["z-skill", "a-skill", "c-skill"], ["z-skill"], ["a-skill"]);
+    expect(run?.catalogXml).not.toContain('status="active"');
+    expect(run?.catalogXml).toContain("; active: a-skill, z-skill</available_skills>");
+    expect((run?.catalogXml ?? "").length).toBeLessThanOrEqual(650);
+  });
+
+  it("(e) multi-line catalog with active skills stays <= 650 chars and compacts when overflowing", async () => {
+    const mkTask = (runPins: readonly string[]): Task => ({
+      id: generateTaskId(),
+      agentId: Schema.decodeSync(AgentId)("skills-compact"),
+      type: "query",
+      input: { question: "Help me." },
+      priority: "medium",
+      status: "pending",
+      metadata: { tags: [], context: { [SKILLS_ACTIVATE_CONTEXT_KEY]: [...runPins] } },
+      createdAt: new Date(),
+    });
+    const settings = Layer.succeed(AgentSkills, { paths: [], activate: [], global: false, fallbackRoot: process.cwd() });
+
+    // Small multi-line catalog (fits within 650 chars with active line)
+    const smallNames = ["alpha", "beta", "gamma"];
+    const smallCatalog = smallNames.map(record);
+    const smallResolver = Layer.succeed(SkillResolverService, {
+      resolve: () =>
+        Effect.succeed({
+          all: smallCatalog,
+          autoActivate: [smallCatalog[2]!],
+          catalog: smallCatalog,
+          activatable: new Map(smallNames.map((n) => [n, activatable(n)])),
+        }),
+      generateCatalogXml: (skills) =>
+        `<available_skills>\n${skills.map((s) => `- \`${s.name}\`: ${s.description}`).join("\n")}\n</available_skills>`,
+    });
+    const smallRun = await Effect.runPromise(
+      resolveRunSkills({ task: mkTask(["alpha"]), config: defaultReactiveAgentsConfig("skills-compact"), modelId: "test" }).pipe(
+        Effect.provide(Layer.merge(smallResolver, settings)),
+      ),
+    );
+    expect(smallRun?.catalogXml).not.toContain('status="active"');
+    expect(smallRun?.catalogXml).toContain("\nactive: alpha, gamma\n</available_skills>");
+    expect((smallRun?.catalogXml ?? "").length).toBeLessThanOrEqual(650);
+
+    // Larger multi-line catalog that would exceed 650 chars once active line is appended
+    const bigNames = Array.from({ length: 8 }, (_, i) => `skill-${i + 1}`);
+    const bigCatalog = bigNames.map((name) => ({
+      ...record(name),
+      description: `Detailed operational guide for ${name} covering architecture, verification, and diagnostics.`,
+    }));
+    const bigResolver = Layer.succeed(SkillResolverService, {
+      resolve: () =>
+        Effect.succeed({
+          all: bigCatalog,
+          autoActivate: [bigCatalog[7]!],
+          catalog: bigCatalog,
+          activatable: new Map(bigNames.map((n) => [n, activatable(n)])),
+        }),
+      generateCatalogXml: (skills) =>
+        `<available_skills>\n${skills.map((s) => `- \`${s.name}\`: ${s.description}`).join("\n")}\n</available_skills>`,
+    });
+    const bigRun = await Effect.runPromise(
+      resolveRunSkills({ task: mkTask(["skill-1"]), config: defaultReactiveAgentsConfig("skills-compact"), modelId: "test" }).pipe(
+        Effect.provide(Layer.merge(bigResolver, settings)),
+      ),
+    );
+    expect(bigRun?.catalogXml).not.toContain('status="active"');
+    expect(bigRun?.catalogXml).toContain('<available_skills count="6">activate-skill accepts any of:');
+    expect(bigRun?.catalogXml).toContain("; active: skill-1, skill-8</available_skills>");
+    expect((bigRun?.catalogXml ?? "").length).toBeLessThanOrEqual(650);
+  });
+});
+
+describe("resolveRunSkills progressiveDisclosure wiring", () => {
+  const mkResolver = (seen: Array<boolean | undefined>) => {
+    const catalog = [record("a")];
+    return Layer.succeed(SkillResolverService, {
+      resolve: (params) => {
+        seen.push(params.progressiveDisclosure);
+        return Effect.succeed({
+          all: catalog,
+          autoActivate: [],
+          catalog,
+          activatable: new Map([["a", activatable("a")]]),
+        });
+      },
+      generateCatalogXml: (skills) =>
+        `<available_skills>${skills.map((s) => `<skill name="${s.name}"/>`).join("")}</available_skills>`,
+    });
+  };
+
+  const stubToolService = Layer.succeed(ToolService, {} as ToolService["Type"]);
+  const settings = Layer.succeed(AgentSkills, { paths: [], activate: [], global: false, fallbackRoot: process.cwd() });
+  const task: Task = {
+    id: generateTaskId(),
+    agentId: Schema.decodeSync(AgentId)("skills-pd"),
+    type: "query",
+    input: { question: "Say hello." },
+    priority: "medium",
+    status: "pending",
+    metadata: { tags: [] },
+    createdAt: new Date(),
+  };
+
+  it("passes progressiveDisclosure: true when ToolService is registered and activate-skill is not forbidden", async () => {
+    const seen: Array<boolean | undefined> = [];
+    await Effect.runPromise(
+      resolveRunSkills({ task, config: defaultReactiveAgentsConfig("skills-pd"), modelId: "test" }).pipe(
+        Effect.provide(Layer.mergeAll(mkResolver(seen), settings, stubToolService)),
+      ),
+    );
+    expect(seen).toEqual([true]);
+  });
+
+  it("omits progressiveDisclosure when ToolService is absent (non-tool prompt mode)", async () => {
+    const seen: Array<boolean | undefined> = [];
+    await Effect.runPromise(
+      resolveRunSkills({ task, config: defaultReactiveAgentsConfig("skills-pd"), modelId: "test" }).pipe(
+        Effect.provide(Layer.merge(mkResolver(seen), settings)),
+      ),
+    );
+    expect(seen).toEqual([undefined]);
+  });
+
+  it("omits progressiveDisclosure when activate-skill is in config.forbiddenTools", async () => {
+    const seen: Array<boolean | undefined> = [];
+    const config = { ...defaultReactiveAgentsConfig("skills-pd"), forbiddenTools: ["activate-skill"] };
+    await Effect.runPromise(
+      resolveRunSkills({ task, config, modelId: "test" }).pipe(
+        Effect.provide(Layer.mergeAll(mkResolver(seen), settings, stubToolService)),
+      ),
+    );
+    expect(seen).toEqual([undefined]);
   });
 });

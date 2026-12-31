@@ -120,4 +120,24 @@ describe("receiptChecksOf", () => {
     const beforeEllipsis = longEv.slice(0, -1).split(/\s+/).at(-1)!;
     expect(longReason).toMatch(new RegExp(`\\b${beforeEllipsis}\\b`));
   });
+
+  test("surfaces an honest meta-tool-only caveat when only skill/meta-tools ran and no external checks ran", () => {
+    const view = receiptChecksOf(
+      { verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+      { invokedTools: ["activate-skill"] },
+    );
+    expect(view.verdict).toBeNull();
+    expect(view.rows).toEqual([]);
+    expect(view.caveat).toBe("Skill / meta-tool call only — no external workspace or web checks run.");
+
+    const viaReceipt = receiptChecksOf({ verdict: "ungrounded", toolsUsed: ["load_mcp_server"] });
+    expect(viaReceipt.caveat).toBe("Skill / meta-tool call only — no external workspace or web checks run.");
+
+    // External tool present -> no meta-tool-only caveat
+    const external = receiptChecksOf(
+      { verdict: "tool-grounded", toolsUsed: ["file-read"] },
+      { invokedTools: ["activate-skill", "file-read"] },
+    );
+    expect(external.caveat).toBeUndefined();
+  });
 });

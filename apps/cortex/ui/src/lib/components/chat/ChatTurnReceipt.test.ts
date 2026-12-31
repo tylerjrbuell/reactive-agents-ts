@@ -96,6 +96,33 @@ describe("ChatTurnReceipt", () => {
     expect(checksIdx).toBeLessThan(provenanceIdx);
     expect(checksIdx).toBeLessThan(signatureIdx);
   });
+
+  test("meta-tool-only turn explains skill/meta-tool call honestly instead of claiming no tool calls ran", async () => {
+    const ungroundedReceipt = {
+      verdict: "ungrounded",
+      method: "heuristic",
+      confidence: 0,
+      toolsUsed: [],
+      toolCallStats: { ok: 0, failed: 0 },
+      modelId: "test-model",
+      computedAt: 1_800_000_000_000,
+    };
+    const html = await renderComponent(section, {
+      turn: turn({
+        toolCalls: [{ id: "c1", name: "activate-skill", status: "done" }],
+        receipt: ungroundedReceipt,
+      }),
+      stored: { receipt: ungroundedReceipt, signature: "unsigned", redacted: false },
+    });
+    const t = text(html);
+    expect(html).toContain('data-verdict="ungrounded"');
+    expect(t).toContain(
+      "Skill / meta-tool call only — no external workspace or web checks run. External claims are not backed by external tools.",
+    );
+    expect(t).not.toContain("The run made no tool calls");
+    expect(html).toContain('data-testid="receipt-checks-caveat"');
+    expect(t).toContain("Skill / meta-tool call only — no external workspace or web checks run.");
+  });
 });
 
 describe("ChatTraceDrawer: the Receipt tab", () => {
