@@ -151,8 +151,8 @@ export interface FinishedChild {
   readonly id: string;
   readonly name: string;
   readonly task: string;
-  /** `completed`: it finished and succeeded; `failed`: it failed; `stopped`: it was stopped (by `stop` or the run ending). */
-  readonly status: "completed" | "failed" | "stopped";
+  /** `completed`: it finished and succeeded; `partial`: it settled with partial output; `failed`: it failed; `stopped`: it was stopped (by `stop` or the run ending). */
+  readonly status: "completed" | "partial" | "failed" | "stopped";
   /** What a blocking spawn would have returned. */
   readonly result: SubAgentResult;
   readonly startedAt: number;
@@ -177,8 +177,8 @@ export type ContinueChildResult =
       readonly ok: true;
       readonly id: string;
       readonly name: string;
-      readonly status: "running" | "completed" | "failed" | "stopped";
-      readonly childState: "running" | "completed" | "failed" | "stopped";
+      readonly status: "running" | "completed" | "partial" | "failed" | "stopped";
+      readonly childState: "running" | "completed" | "partial" | "failed" | "stopped";
       readonly continued: true;
       readonly continuedFrom: string;
       readonly result?: SubAgentResult;
@@ -444,6 +444,8 @@ export const makeChildAgents = (): ChildAgents => {
     registerContinuation,
     continueChild: (idOrName, message, opts) =>
       Effect.suspend(() => {
+        const stillRunningMessage = (id: string): string =>
+          `Subagent ${id} is still running — call manage-agents({ action: "wait", id: "${id}" }) to await its result (or manage-agents({ action: "steer", id: "${id}", message }) to redirect it live) instead of re-spawning.`;
         const liveById = live.get(idOrName);
         if (liveById !== undefined) {
           return Effect.succeed<ContinueChildResult>({
@@ -451,7 +453,7 @@ export const makeChildAgents = (): ChildAgents => {
             reason: "still-running",
             id: liveById.id,
             name: liveById.name,
-            message: `Sub-agent ${liveById.name} (${liveById.id}) is still running; use manage-agents({ action: "steer", id: "${liveById.id}", message }) to redirect it live.`,
+            message: stillRunningMessage(liveById.id),
           });
         }
         const liveByName = [...live.values()].filter((c) => c.name === idOrName);
@@ -462,7 +464,7 @@ export const makeChildAgents = (): ChildAgents => {
             reason: "still-running",
             id: running.id,
             name: running.name,
-            message: `Sub-agent ${running.name} (${running.id}) is still running; use manage-agents({ action: "steer", id: "${running.id}", message }) to redirect it live.`,
+            message: stillRunningMessage(running.id),
           });
         }
         const child = getFinished(idOrName);
@@ -471,6 +473,15 @@ export const makeChildAgents = (): ChildAgents => {
             ok: false,
             reason: "not-found",
             message: `No finished sub-agent matched "${idOrName}".`,
+          });
+        }
+        if (child.status === "stopped") {
+          return Effect.succeed<ContinueChildResult>({
+            ok: false,
+            reason: "not-resumable",
+            id: child.id,
+            name: child.name,
+            message: `Sub-agent ${child.name} (${child.id}) was stopped/cancelled and cannot be continued.`,
           });
         }
         const runner = opts?.runner ?? continuations.get(child.id);
@@ -559,7 +570,7 @@ export const makeChildAgents = (): ChildAgents => {
             {
               id: f.id,
               name: f.name,
-              status: f.status,
+              status: f.status === "partial" ? (f.result.success ? "completed" : "failed") : f.status,
               success: f.result.success,
               summary: f.result.summary,
             },

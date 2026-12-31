@@ -844,6 +844,14 @@ export const startSubAgentTask = (
     const registry = yield* getRunSlot(childAgentsSlot);
     const resolvedProvider = parentProvider ?? "test";
     const resolvedModel = t.model ?? subAgentModel ?? parentModel;
+    const finishedChildStatus = (
+      ended: string | undefined,
+      result: SubAgentResult,
+    ): "completed" | "partial" | "failed" | "stopped" => {
+      if (ended === "stopped" || ended === "terminated") return "stopped";
+      if (result.completionStatus === "partial") return "partial";
+      return result.success ? "completed" : "failed";
+    };
     const continueRunner: ChildContinuationRunner = ({ child, snapshot, message, background, continuedFrom }) =>
       Effect.gen(function* () {
         // Keep the child's ORIGINAL static task (so its charter/system prompt is
@@ -851,11 +859,14 @@ export const startSubAgentTask = (
         // follow-up is the final user turn. No text flattening.
         const rootTask = stripContinuationPrefixes(snapshot.originalTask ?? child.task);
         const seed = buildContinuationSeed(rootTask, snapshot, message);
-        // Reset/re-evaluate prior tool restrictions when the follow-up switches strategy
-        // (e.g., negating an MCP server): drop negated tools, or widen back to undefined
-        // so the child inherits the parent's permitted surface without stale requirements.
+        // Reset/re-evaluate prior tool restrictions when continuing a failed/partial
+        // child or when the follow-up switches strategy (e.g., negating an MCP server):
+        // drop negated tools, or widen back to undefined so the child inherits the
+        // parent's permitted surface without stale requirements.
         let nextTools = t.tools;
-        if (nextTools !== undefined && nextTools.length > 0) {
+        if (child.status === "failed" || child.status === "partial") {
+          nextTools = undefined;
+        } else if (nextTools !== undefined && nextTools.length > 0) {
           const kept = nextTools.filter((tn) => !isToolNegatedInText(message, tn));
           nextTools = kept.length === 0 || kept.length < nextTools.length ? undefined : kept;
         }
@@ -878,12 +889,13 @@ export const startSubAgentTask = (
           const nextId = nextStarted.childId;
           if (nextId === undefined) {
             const refused = yield* nextStarted.await;
+            const status = finishedChildStatus(undefined, refused);
             return {
               ok: true,
               id: continuedFrom,
               name: child.name,
-              status: refused.success ? "completed" : "failed",
-              childState: refused.success ? "completed" : "failed",
+              status,
+              childState: status,
               continued: true,
               continuedFrom,
               result: refused,
@@ -910,7 +922,7 @@ export const startSubAgentTask = (
             const nextStarted = yield* startSubAgentTask(continuationArgs, deps, runtimeShared);
             const result = yield* nextStarted.await;
             const ended = nextStarted.handle?.status();
-            const status = ended === "stopped" || ended === "terminated" ? "stopped" : result.success ? "completed" : "failed";
+            const status = finishedChildStatus(ended, result);
             const nextId = nextStarted.childId ?? continuedFrom;
             const recorded = registry.getFinished(nextId);
             return {
@@ -961,7 +973,7 @@ export const startSubAgentTask = (
         Effect.onInterrupt(settle, () => spendProbe.fold(failedChildSpend(spendProbe.read()), childBudget.release)),
         (result): SubAgentResult => {
           const ended = started.handle.status();
-          const status = ended === "stopped" || ended === "terminated" ? "stopped" : result.success ? "completed" : "failed";
+          const status = finishedChildStatus(ended, result);
           registry.finish({
             id: started.id,
             name: t.name,

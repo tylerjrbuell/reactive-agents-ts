@@ -190,6 +190,7 @@ export function isRedirectAmpersand(command: string, i: number): boolean {
 }
 
 const GLUED_SHORT_GIT_REF_RE = /^-[A-Za-z]refs\/(?:heads|tags|remotes|notes|pull|stash)\//;
+const LONG_FLAG_GIT_REF_RE = /^--refs\/(?:heads|tags|remotes|notes|pull|stash)\//;
 
 /**
  * Words of `command` that may name a file, for the sandbox path check. Splits
@@ -211,10 +212,14 @@ export function pathCandidateTokens(command: string): string[] {
     // A lone `/` is a delimiter (`cut -d/`, `sort -t/`), not a path.
     // When `=` precedes `/`, the slash sits inside an `=value` (e.g. `--base=refs/heads/main`),
     // so only check the `=value` itself rather than slicing a bogus absolute path at `/`.
-    // Likewise a glued short-option git ref (`-brefs/heads/main`) without `..` is a ref, not `/heads/main`.
+    // Likewise a glued short-option (`-brefs/heads/main`) or long-flag (`--refs/heads/main`)
+    // git ref without `..` is a ref, not `/heads/main`.
     if (eq !== -1 && (slash === -1 || eq < slash)) {
       if (option.length - eq > 2) tokens.push(option.slice(eq + 1));
-    } else if (GLUED_SHORT_GIT_REF_RE.test(option) && !option.includes("..")) {
+    } else if (
+      (GLUED_SHORT_GIT_REF_RE.test(option) || LONG_FLAG_GIT_REF_RE.test(option)) &&
+      !option.includes("..")
+    ) {
       tokens.push(option.slice(2));
     } else if (slash !== -1 && option.length - slash > 1) {
       tokens.push(option.slice(slash));
