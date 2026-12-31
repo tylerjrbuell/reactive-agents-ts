@@ -47,9 +47,74 @@ describe("turnSteps (ui-core step view over a chat turn)", () => {
 
   test("turnEnding", () => {
     expect(turnEnding({ streaming: true })).toBeUndefined();
+    expect(turnEnding({ awaitingApproval: true })).toBe("paused");
+    expect(turnEnding({ liveApproval: { runId: "r1", gateId: "g1", toolName: "shell-execute", args: {} } })).toBe("paused");
     expect(turnEnding({ cancelled: true })).toBe("cancelled");
     expect(turnEnding({ incomplete: true })).toBe("errored");
     expect(turnEnding({})).toBe("succeeded");
+  });
+
+  test("summary line formats okCount succeeded when > 0, omits succeeded when 0, and never shows succeeded on paused/incomplete goal rows", () => {
+    const allFailed = turnSummary({
+      content: "done",
+      toolCalls: [
+        { id: "c1", name: "file-read", status: "failed", iteration: 1, error: "nope" },
+        { id: "c2", name: "file-read", status: "failed", iteration: 1, error: "nope" },
+        { id: "c3", name: "file-read", status: "failed", iteration: 1, error: "nope" },
+      ],
+      context: { tokensUsed: 5400, windowTokens: 32768 },
+    });
+    expect(allFailed.line).toBe("3 calls (1 tool) · 3 failed · context 5.4k / 32.8k");
+    expect(allFailed.line).not.toContain("succeeded");
+
+    const allOk = turnSummary({
+      content: "done",
+      toolCalls: [
+        { id: "c1", name: "file-read", status: "done", iteration: 1 },
+        { id: "c2", name: "file-write", status: "done", iteration: 1 },
+        { id: "c3", name: "grep", status: "done", iteration: 1 },
+        { id: "c4", name: "grep", status: "done", iteration: 1 },
+      ],
+      context: { tokensUsed: 5400, windowTokens: 32768 },
+    });
+    expect(allOk.line).toBe("4 calls (3 tools) · 4 succeeded · context 5.4k / 32.8k");
+
+    const pausedWithGoal = turnSummary({
+      content: "",
+      awaitingApproval: true,
+      reasoningSteps: [{ iteration: 1, maxIterations: 5, thought: "running shell" }],
+      checklist: {
+        lastSeq: 1,
+        root: {
+          key: "root",
+          label: "Goals",
+          requirements: { done: 0, total: 1 },
+          advisory: { done: 0, total: 0 },
+          rows: [{ id: "g1", kind: "requirement", title: "Write report", status: "pending" }],
+          activeAdvisoryIds: [],
+          children: [],
+        },
+      },
+    });
+    expect(pausedWithGoal.line).not.toContain("succeeded");
+
+    const incompleteGoalNoTools = turnSummary({
+      content: "",
+      reasoningSteps: [{ iteration: 1, maxIterations: 5, thought: "planning" }],
+      checklist: {
+        lastSeq: 1,
+        root: {
+          key: "root",
+          label: "Goals",
+          requirements: { done: 0, total: 1 },
+          advisory: { done: 0, total: 0 },
+          rows: [{ id: "g1", kind: "requirement", title: "Write report", status: "in_progress" }],
+          activeAdvisoryIds: [],
+          children: [],
+        },
+      },
+    });
+    expect(incompleteGoalNoTools.line).not.toContain("succeeded");
   });
 });
 

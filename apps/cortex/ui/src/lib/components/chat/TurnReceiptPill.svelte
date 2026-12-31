@@ -19,12 +19,14 @@
     toolCalls?: readonly PillToolCallLike[];
     /** True while the turn is still streaming (pill stays hidden). */
     streaming?: boolean;
+    /** True when an earlier turn in the same session was tool-grounded or delivered an AgentMessageCard. */
+    priorGrounded?: boolean;
     /** Reload key for stored receipt fetch. */
     reloadKey?: string;
     /** Opens the Unified Inspector to the Receipt tab. */
     onOpenReceipt?: () => void;
   }
-  const { runId = "", receipt, toolCalls, streaming = false, reloadKey, onOpenReceipt }: Props = $props();
+  const { runId = "", receipt, toolCalls, streaming = false, priorGrounded = false, reloadKey, onOpenReceipt }: Props = $props();
 
   let fetched = $state<{ readonly runId: string; readonly receipt: Record<string, unknown> } | null>(null);
   $effect(() => {
@@ -45,8 +47,10 @@
   const activeReceipt = $derived(
     receipt ?? (fetched !== null && fetched.runId === runId ? fetched.receipt : undefined),
   );
-  const pill = $derived(turnReceiptPillOf({ receipt: activeReceipt, toolCalls, streaming }));
-  const iconName = $derived(pill?.tier === "verified" ? "check" : pill?.tier === "refused" ? "x" : "alert");
+  const pill = $derived(turnReceiptPillOf({ receipt: activeReceipt, toolCalls, streaming, priorGrounded }));
+  const iconName = $derived(
+    pill?.tier === "verified" ? "check" : pill?.tier === "refused" ? "x" : pill?.tier === "conversation" ? "chat" : "alert",
+  );
 </script>
 
 {#if pill}

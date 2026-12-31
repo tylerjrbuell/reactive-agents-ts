@@ -58,6 +58,16 @@ describe("AnswerFlag", () => {
     const html = await renderComponent(file, { runId: "r1" });
     expect(html).not.toContain('data-testid="answer-flag"');
   });
+
+  test("suppresses ungrounded 'No tool call backs this answer' flag on Turn-2+ follow-ups backed by prior conversation grounding", async () => {
+    const html = await renderComponent(file, {
+      runId: "r2",
+      receipt: { ...base, verdict: "ungrounded" },
+      priorGrounded: true,
+      onOpenReceipt: () => {},
+    });
+    expect(html).not.toContain('data-testid="answer-flag"');
+  });
 });
 
 describe("answer flag wiring", () => {

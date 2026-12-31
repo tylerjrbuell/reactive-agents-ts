@@ -18,7 +18,7 @@
   import Status from "$lib/components/kit/Status.svelte";
   import ChatTranscript from "$lib/components/ChatTranscript.svelte";
   import ChatLiveApproval from "$lib/components/ChatLiveApproval.svelte";
-  import type { ChatSubAgent } from "$lib/sub-agent-view.js";
+  import { dedupeSubAgentTurn, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import type { BotAutonomousRunCard } from "$lib/bot-home-chat.js";
   import type { LiveApproval } from "$lib/chat-live-approval.js";
   import type { SteerDrilledResult } from "$lib/floating-running-pill.js";
@@ -311,7 +311,7 @@
       {/if}
 
       {#if target.kind === "subagent"}
-        <div data-testid="drill-transcript"><ChatTranscript turn={target.agent.turn} /></div>
+        <div data-testid="drill-transcript"><ChatTranscript turn={dedupeSubAgentTurn(target.agent.turn)} /></div>
       {:else}
         {#if taskLabel}
           <section class="run-task" data-testid="run-task-prompt">
@@ -325,7 +325,7 @@
           </p>
         {/if}
         {#if runTurn && runView !== null && runView.load !== "loading"}
-          <div data-testid="drill-transcript" data-run-id={target.run.runId}><ChatTranscript turn={runTurn} /></div>
+          <div data-testid="drill-transcript" data-run-id={target.run.runId}><ChatTranscript turn={dedupeSubAgentTurn(runTurn)} /></div>
         {:else if runView === null || runView.load === "loading"}
           <p class="run-note" data-testid="run-transcript-loading">Loading transcript…</p>
         {/if}

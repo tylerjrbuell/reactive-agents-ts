@@ -106,6 +106,31 @@ describe("saved Settings reach every entry path", () => {
     }
   });
 
+  it("chat session create: POST /api/chat/sessions with terminalTools=true and omitted toolPosture inherits preferences.defaultToolPosture", async () => {
+    const path = tmpDbPath("run-defaults-chat-terminal");
+    const db = openDatabase(path);
+    const svc = new ChatSessionService(db, { ingestLayer: ingestLayerOf(db) });
+    try {
+      await savePreferences(db);
+      const app = new Elysia().use(
+        chatRouter(svc, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, (request) => savedRunDefaults(db, request)),
+      );
+      const created = await app.handle(json("POST", "/api/chat/sessions", { terminalTools: true }));
+      expect(created.status).toBe(200);
+      const { sessionId } = (await created.json()) as { sessionId: string };
+      expect(svc.sessionConfig(sessionId)).toMatchObject({
+        provider: "test",
+        model: "test-model",
+        terminalTools: true,
+        toolPosture: "edits-only",
+      });
+    } finally {
+      await svc.disposeAll();
+      db.close();
+      rmDbFiles(path);
+    }
+  });
+
   const startRun = async (body: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const db = new Database(":memory:");
     applySchema(db);

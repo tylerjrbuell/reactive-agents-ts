@@ -26,6 +26,7 @@ import type { ChatPendingInteractionWire } from "../chat-interactions.js";
 import type { ChatSession, ChatSessionConfigInput, ChatTurn } from "./chat-types.js";
 import { patchChatSessionMeta, upsertChatSessionMeta } from "./chat-session-meta.js";
 import { autonomicsStore } from "./autonomics-store.js";
+import { clearSessionApprovals, dismissSessionApprovalToasts } from "./approval-watcher.js";
 
 export type {
   AgentStreamEvent,
@@ -101,6 +102,30 @@ function createChatStore() {
     prev?.abort();
   }
 
+  const EMPTY_ACTIVE = {
+    activeTurns: [] as ChatTurn[],
+    activeTotals: undefined as ChatTotals | undefined,
+    activeTodo: [] as TodoItem[],
+    activeDocumentFailures: [] as { source: string; reason: string }[],
+    activePendingApprovals: [] as ChatPendingApprovalWire[],
+    activePendingInteractions: [] as ChatPendingInteractionWire[],
+  };
+
+  /** Monotonic sequence bumped on every session select or new-chat intent (guards hydration races). */
+  const navigationSeq = (): number => selectSeq;
+
+  /** Synchronously reserve a fresh-thread transition before async defaults/POST settle. */
+  function beginNewSession(): number {
+    const prevId = get({ subscribe }).activeSessionId;
+    if (prevId) dismissSessionApprovalToasts(prevId);
+    const seq = ++selectSeq;
+    selectAbortController?.abort();
+    selectAbortController = null;
+    if (activeController !== null || get({ subscribe }).sending) detachActiveStream();
+    update((s) => ({ ...s, activeSessionId: null, ...EMPTY_ACTIVE, loadingSession: true, sending: false, compacting: false, error: null }));
+    return seq;
+  }
+
   async function selectSession(sessionId: string) {
     const current = get({ subscribe });
     // Already viewing and actively streaming this exact session: don't tear down or blank live progress.
@@ -109,6 +134,11 @@ function createChatStore() {
         update((s) => (s.activeSessionId === sessionId ? { ...s, loadingSession: false } : s));
       }
       return;
+    }
+
+    const switching = current.activeSessionId !== sessionId;
+    if (switching && current.activeSessionId) {
+      dismissSessionApprovalToasts(current.activeSessionId);
     }
 
     const seq = ++selectSeq;
@@ -121,7 +151,6 @@ function createChatStore() {
       detachActiveStream();
     }
 
-    const switching = current.activeSessionId !== sessionId;
     update((s) => ({
       ...s,
       activeSessionId: sessionId,
@@ -129,16 +158,7 @@ function createChatStore() {
       sending: false,
       compacting: false,
       error: null,
-      ...(switching
-        ? {
-            activeTurns: [],
-            activeTotals: undefined,
-            activeTodo: [],
-            activeDocumentFailures: [],
-            activePendingApprovals: [],
-            activePendingInteractions: [],
-          }
-        : {}),
+      ...(switching ? EMPTY_ACTIVE : {}),
     }));
 
     let res: Response;
@@ -192,7 +212,11 @@ function createChatStore() {
     }
   }
 
-  async function createSession(opts: { name?: string } & ChatSessionConfigInput): Promise<string> {
+  async function createSession(
+    opts: { name?: string } & ChatSessionConfigInput,
+    meta?: { readonly reservedSeq?: number },
+  ): Promise<string> {
+    const createSeq = meta?.reservedSeq ?? beginNewSession();
     const res = await fetch(`${CORTEX_SERVER_URL}/api/chat/sessions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -200,11 +224,15 @@ function createChatStore() {
     });
     // A refused config (e.g. a workspace that does not exist) must surface, not create "undefined".
     if (!res.ok) {
+      if (selectSeq === createSeq) {
+        update((s) => ({ ...s, loadingSession: false }));
+      }
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(body.error ?? "Failed to create session");
     }
     const { sessionId } = (await res.json()) as { sessionId: string };
     await loadSessions();
+    if (selectSeq !== createSeq) return sessionId;
     await selectSession(sessionId);
     return sessionId;
   }
@@ -256,6 +284,7 @@ function createChatStore() {
   }
 
   async function deleteSession(sessionId: string) {
+    clearSessionApprovals(sessionId);
     await fetch(`${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}`, {
       method: "DELETE",
     });
@@ -719,6 +748,8 @@ function createChatStore() {
 
   return {
     subscribe,
+    navigationSeq,
+    beginNewSession,
     loadSessions,
     selectSession,
     createSession,

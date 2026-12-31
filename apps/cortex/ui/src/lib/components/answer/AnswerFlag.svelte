@@ -22,10 +22,12 @@
     receipt?: Record<string, unknown>;
     /** Changes when the stored receipt should be read again. */
     reloadKey?: string;
+    /** True when an earlier turn in the same session was tool-grounded or delivered an AgentMessageCard. */
+    priorGrounded?: boolean;
     /** Open the receipt (the host's Receipt tab). The link is not drawn without it. */
     onOpenReceipt?: () => void;
   }
-  const { runId = "", receipt, reloadKey, onOpenReceipt }: Props = $props();
+  const { runId = "", receipt, reloadKey, priorGrounded = false, onOpenReceipt }: Props = $props();
 
   let fetched = $state<{ readonly runId: string; readonly receipt: Record<string, unknown> } | null>(null);
   $effect(() => {
@@ -44,7 +46,8 @@
     };
   });
 
-  const flag = $derived(answerFlagOf(receipt ?? (fetched !== null && fetched.runId === runId ? fetched.receipt : undefined)));
+  const rawFlag = $derived(answerFlagOf(receipt ?? (fetched !== null && fetched.runId === runId ? fetched.receipt : undefined)));
+  const flag = $derived(rawFlag?.kind === "ungrounded" && priorGrounded ? undefined : rawFlag);
 </script>
 
 {#if flag}

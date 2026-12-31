@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { foldTurnTrace, initialTurnTrace } from "@reactive-agents/ui-core";
-import { turnReceiptPillOf } from "./turn-receipt-pill.js";
+import { hasPriorGroundedTurn, turnReceiptPillOf } from "./turn-receipt-pill.js";
 
 describe("turnReceiptPillOf", () => {
   test("returns null while streaming or when no receipt/refusal exists", () => {
@@ -124,5 +124,63 @@ describe("turnReceiptPillOf", () => {
     const pill = turnReceiptPillOf({ receipt: { verdict: "ungrounded" } });
     expect(pill).toMatchObject({ tier: "ungrounded", tone: "neutral", label: "Ungrounded" });
     expect(turnReceiptPillOf({ receipt: { verdict: "ungrounded", replayed: true } })).toBeNull();
+  });
+
+  test("conversation: Turn-2+ zero-tool follow-ups show calm 'From conversation' when an earlier turn was grounded or delivered an AgentMessageCard", () => {
+    // Turn 1 (no prior grounded evidence) stays honestly Ungrounded.
+    expect(
+      turnReceiptPillOf({
+        receipt: { verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+        toolCalls: [],
+        priorGrounded: false,
+      }),
+    ).toMatchObject({ tier: "ungrounded", label: "Ungrounded" });
+
+    // Turn 2+ with 0 tool calls and prior grounded evidence shows "From conversation".
+    expect(
+      turnReceiptPillOf({
+        receipt: { verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+        toolCalls: [],
+        priorGrounded: true,
+      }),
+    ).toMatchObject({ tier: "conversation", tone: "neutral", label: "From conversation" });
+
+    // Prior grounded turn detection:
+    const turnsToolGrounded = [
+      { role: "user" as const, content: "check files" },
+      {
+        role: "assistant" as const,
+        content: "Found 3 files.",
+        toolCalls: [{ name: "list-directory", status: "done" }],
+        receipt: { verdict: "tool-grounded" },
+      },
+      { role: "user" as const, content: "which one is largest?" },
+      { role: "assistant" as const, content: "index.ts", toolCalls: [], receipt: { verdict: "ungrounded" } },
+    ];
+    expect(hasPriorGroundedTurn(turnsToolGrounded, 1)).toBe(false);
+    expect(hasPriorGroundedTurn(turnsToolGrounded, 3)).toBe(true);
+
+    // Prior AgentMessageCard (delivered autonomous run report) counts as prior grounded evidence.
+    const turnsWithAgentCard = [
+      {
+        role: "assistant" as const,
+        content:
+          '<agent_message messageId="w1" senderId="wrk_1" kind="handoff" origin="cortex:bot-worker:nightly">\n[Worker report: Nightly audit (nightly) · completed]\nAll checks passed.\nrun.get({ runId: "run_42" })\n</agent_message>',
+        toolCalls: [],
+      },
+      { role: "user" as const, content: "summarize that" },
+      { role: "assistant" as const, content: "The nightly audit passed.", toolCalls: [] },
+    ];
+    expect(hasPriorGroundedTurn(turnsWithAgentCard, 0)).toBe(false);
+    expect(hasPriorGroundedTurn(turnsWithAgentCard, 2)).toBe(true);
+
+    // Session with ONLY ungrounded prior turns does NOT count as prior grounded evidence.
+    const turnsUngroundedOnly = [
+      { role: "user" as const, content: "hi" },
+      { role: "assistant" as const, content: "hello", toolCalls: [], receipt: { verdict: "ungrounded" } },
+      { role: "user" as const, content: "what about x?" },
+      { role: "assistant" as const, content: "x is y", toolCalls: [], receipt: { verdict: "ungrounded" } },
+    ];
+    expect(hasPriorGroundedTurn(turnsUngroundedOnly, 3)).toBe(false);
   });
 });

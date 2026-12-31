@@ -89,4 +89,35 @@ describe("receiptChecksOf", () => {
       { id: "policy-refused", label: "policyRefused", status: "refused", evidence: "outside working root" },
     ]);
   });
+
+  test("strips LLM-facing [Tool error: ...] and [Recovery guidance: ...] wrappers and truncates cleanly at word boundary", () => {
+    const view = receiptChecksOf({
+      verdict: "failed",
+      policyRefused: true,
+      policyRefusalReason:
+        "[Tool error: Access denied: path /etc/hosts is outside the working root.] [Recovery guidance: If this file is needed, ask the user to grant access via additionalRoots or work within the workspace.]",
+    });
+    expect(view.rows).toHaveLength(1);
+    const ev = view.rows[0]!.evidence;
+    expect(ev).not.toContain("[Tool error:");
+    expect(ev).not.toContain("[Recovery guidance:");
+    expect(ev).toContain("Access denied: path /etc/hosts is outside the working root.");
+
+    // Long refusal string truncates at the last whitespace boundary before cap + ellipsis (never mid-word).
+    const longReason =
+      "[Tool error: Policy refused shell command because the target path lies outside the configured workspace boundary and requires explicit operator approval before continuing with any filesystem mutation in restricted directories] [Recovery guidance: If th";
+    const longView = receiptChecksOf({
+      verdict: "failed",
+      policyRefused: true,
+      policyRefusalReason: longReason,
+    });
+    const longEv = longView.rows[0]!.evidence;
+    expect(longEv).not.toContain("[Tool error:");
+    expect(longEv).not.toContain("[Recovery guidance:");
+    expect(longEv).not.toMatch(/If th$/);
+    expect(longEv.endsWith("…")).toBe(true);
+    // The word immediately before "…" must be a complete word from the source, never a partial slice.
+    const beforeEllipsis = longEv.slice(0, -1).split(/\s+/).at(-1)!;
+    expect(longReason).toMatch(new RegExp(`\\b${beforeEllipsis}\\b`));
+  });
 });

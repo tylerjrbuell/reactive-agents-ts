@@ -100,23 +100,40 @@ export function turnAnswerText(
 
 /** How a finished turn ended, for the summary line; `undefined` while it streams. */
 export function turnEnding(
-  turn: Pick<ChatTurn, "streaming" | "cancelled" | "runFailed" | "incomplete">,
+  turn: Pick<
+    ChatTurn,
+    "streaming" | "cancelled" | "runFailed" | "incomplete" | "awaitingApproval" | "liveApproval" | "liveInteraction"
+  >,
 ): TurnEnding | undefined {
   if (turn.streaming === true) return undefined;
+  if (turn.awaitingApproval === true || turn.liveApproval !== undefined || turn.liveInteraction !== undefined) {
+    return "paused";
+  }
   if (turn.cancelled) return "cancelled";
   if (turn.runFailed) return turn.runFailed.ending ?? "failed";
   if (turn.incomplete) return "errored";
   return "succeeded";
 }
 
+function hasIncompleteGoalRows(checklist: ChatTurn["checklist"]): boolean {
+  if (!checklist) return false;
+  const root = checklist.root;
+  if (root.requirements.total > 0 && root.requirements.done < root.requirements.total) return true;
+  return root.rows.some((r) => r.kind === "requirement" && r.status !== "done");
+}
+
 /** The turn's summary line: steps, calls, failures, outcome and the context window in use. */
 export function turnSummary(
-  turn: StepTurn & Pick<ChatTurn, "cancelled" | "runFailed" | "incomplete" | "context">,
+  turn: StepTurn &
+    Pick<
+      ChatTurn,
+      "cancelled" | "runFailed" | "incomplete" | "awaitingApproval" | "liveApproval" | "liveInteraction" | "checklist" | "context"
+    >,
   steps: readonly TurnStep[] = turnSteps(turn),
 ): TurnSummary {
   const ended = turnEnding(turn);
   const window = turn.context?.windowTokens;
-  return summarizeTurn(steps, {
+  const base = summarizeTurn(steps, {
     ...(ended ? { ended } : {}),
     ...(turn.context && window
       ? {
@@ -129,6 +146,25 @@ export function turnSummary(
         }
       : {}),
   });
+
+  if (base.outcome !== "succeeded") return base;
+
+  const calls = steps.flatMap((s) => s.calls);
+  const okCount = calls.filter((c) => c.status === "done").length;
+  const incompleteGoal = hasIncompleteGoalRows(turn.checklist);
+
+  // Format `${okCount} succeeded` explicitly when okCount > 0, omit bare `succeeded` when 0
+  // (e.g. all calls failed), and never render `succeeded` beside uncompleted/paused goal rows.
+  const segments = base.line
+    .split(" · ")
+    .flatMap((seg) => {
+      if (seg !== "succeeded") return [seg];
+      if (incompleteGoal) return [];
+      if (base.toolCalls > 0) return okCount > 0 ? [`${okCount} succeeded`] : [];
+      return [seg];
+    });
+
+  return { ...base, line: segments.join(" · ") };
 }
 
 /** Compact one-line preview of tool arguments for the collapsed card header (secrets redacted). */

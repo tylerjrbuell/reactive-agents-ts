@@ -18,6 +18,7 @@
   import ChatEmptyState from "./ChatEmptyState.svelte";
   import ChatUserTurn from "./ChatUserTurn.svelte";
   import ChatAssistantTurn from "./ChatAssistantTurn.svelte";
+  import { hasPriorGroundedTurn } from "$lib/turn-receipt-pill.js";
   import ChatCompactionIndicator from "./ChatCompactionIndicator.svelte";
   import { manualCompactionBoundaryIndex, type compactionRows } from "$lib/chat-compaction.js";
   import { followAfterScroll, shouldFollow, type FollowState } from "$lib/chat-scroll.js";
@@ -188,7 +189,7 @@
         {:else if turn.role === "user"}
           <ChatUserTurn {turn} index={i} {entering} {idle} {onCopy} {strategyLabel} {onEdit} {onRewind} />
         {:else}
-          <ChatAssistantTurn {turn} index={i} {entering} {idle} {provider} {model} {planHidden} isLast={turn.id === lastAssistantId} planCard={turn.id === planTurnId} pastPlanCard={turn.id === pastPlanTurnId} onExecutePlan={executePlan} {onCopy} {strategyLabel} {onRerun} {onCompactRetry} {onTrace} {onFork} />
+          <ChatAssistantTurn {turn} index={i} {entering} {idle} {provider} {model} {planHidden} isLast={turn.id === lastAssistantId} planCard={turn.id === planTurnId} pastPlanCard={turn.id === pastPlanTurnId} priorGrounded={hasPriorGroundedTurn(turns, i)} onExecutePlan={executePlan} {onCopy} {strategyLabel} {onRerun} {onCompactRetry} {onTrace} {onFork} />
         {/if}
         {#if turn.rewoundHere}
           <div class="rewind-divider" role="separator" aria-label="Rewound to here" data-testid="branch-head-rewind-divider">

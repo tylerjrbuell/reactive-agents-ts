@@ -55,8 +55,10 @@
     onExecutePlan?: PlanExecuteHandler;
     /** The plan turn that was executed: a read-only plan card with the plan's live status. */
     pastPlanCard?: boolean;
+    /** True when an earlier turn in the same session was tool-grounded or delivered an AgentMessageCard. */
+    priorGrounded?: boolean;
   }
-  const { turn, index: i, entering, idle, provider, model, planHidden, isLast, onCopy, strategyLabel, onRerun, onCompactRetry, onTrace, onFork, planCard = false, onExecutePlan, pastPlanCard = false }: Props = $props();
+  const { turn, index: i, entering, idle, provider, model, planHidden, isLast, onCopy, strategyLabel, onRerun, onCompactRetry, onTrace, onFork, planCard = false, onExecutePlan, pastPlanCard = false, priorGrounded = false }: Props = $props();
 
   let savingCase = $state(false);
   // A delivered run report as a plain assistant turn (no tools of its own) shows as the envelope card.
@@ -129,8 +131,8 @@
 
   <!-- Run-level evidence grade & deterministic Check receipt pill (opens Unified Inspector Receipt tab). -->
   {#if !turn.streaming && !reportEnvelope}
-    <TurnReceiptPill runId={chatReceiptRunId(turn)} receipt={turn.receipt} toolCalls={turn.toolCalls} streaming={turn.streaming} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
-    <AnswerFlag runId={chatReceiptRunId(turn)} receipt={turn.receipt} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
+    <TurnReceiptPill runId={chatReceiptRunId(turn)} receipt={turn.receipt} toolCalls={turn.toolCalls} streaming={turn.streaming} {priorGrounded} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
+    <AnswerFlag runId={chatReceiptRunId(turn)} receipt={turn.receipt} {priorGrounded} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
   {/if}
 
   <!-- Inline Autonomic Create & MCP Connector Offer cards (absent on ordinary turns). -->

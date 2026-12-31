@@ -46,6 +46,31 @@ const statusOf = (v: unknown): ReceiptCheckStatus | undefined =>
 
 const VERDICT_SET = new Set(["verified", "unverified", "failed"]);
 
+const DEFAULT_EVIDENCE_MAX_LEN = 180;
+
+/**
+ * Strip LLM-facing scaffolding wrappers (`[Recovery guidance: ...]`, `[Tool error: ...]`)
+ * for human-facing check / refusal summaries and truncate cleanly at the last whitespace
+ * boundary before `maxLen` + `"…"` (never mid-word).
+ */
+export function cleanCheckEvidence(raw: string, maxLen = DEFAULT_EVIDENCE_MAX_LEN): string {
+  // 1. Remove `[Recovery guidance: ...]` blocks (closed or pre-truncated unclosed tails).
+  let cleaned = raw.replace(/\[Recovery guidance:[\s\S]*?(?:\]|$)/gi, " ");
+  // 2. Unwrap `[Tool error: <inner>]` (or unclosed `[Tool error: <inner>`).
+  cleaned = cleaned.replace(/\[Tool error:\s*([\s\S]*?)(?:\]|$)/gi, "$1");
+  // 3. Collapse whitespace and trim.
+  cleaned = cleaned.replace(/\s+/g, " ").trim();
+  if (cleaned === "") {
+    cleaned = raw.replace(/\s+/g, " ").trim();
+  }
+  if (cleaned.length <= maxLen) return cleaned;
+
+  const slice = cleaned.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxLen * 0.4) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,;:\-–—]+$/, "").trimEnd()}…`;
+}
+
 /**
  * Project deterministic `Check` evidence rows and honest caveats from a `TrustReceipt`.
  */
@@ -56,10 +81,11 @@ export function receiptChecksOf(receipt: Readonly<Record<string, unknown>> | nul
   const uncoveredClaims: string[] = [];
   const seenKeys = new Set<string>();
   const pushRow = (row: ReceiptCheckRow): void => {
-    const key = `${row.status}:${row.label}:${row.evidence}`;
+    const evidence = cleanCheckEvidence(row.evidence);
+    const key = `${row.status}:${row.label}:${evidence}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
-    rows.push(row);
+    rows.push({ ...row, evidence });
   };
 
   let hasStrongCheck = false;

@@ -5,7 +5,10 @@ import { get } from "svelte/store";
 import {
   approvalToastMessage,
   clearApproval,
+  clearSessionApprovals,
+  dismissSessionApprovalToasts,
   pendingApprovals,
+  setApprovalView,
   startApprovalWatcher,
   upsertPendingApproval,
 } from "./approval-watcher.js";
@@ -188,5 +191,58 @@ describe("approval-watcher (WS push invalidation, zero setInterval)", () => {
 
     clearApproval("root-1", "g-child-1");
     expect(get(pendingApprovals)).toHaveLength(0);
+  });
+
+  test("auto-dismisses session-scoped Approval needed toasts when switching away from or deleting a paused session", () => {
+    const approvalKeys = () => toast.get().flatMap((t) => (t.key?.startsWith("approval:") ? [t.key] : []));
+    globalThis.fetch = (async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })) as typeof fetch;
+    const stop = startApprovalWatcher({ subscribe: () => () => {} });
+
+    const pausedS1: PendingApprovalWire = {
+      runId: "r-s1",
+      agentId: "a-s1",
+      gateId: "g-s1",
+      toolName: "shell-execute",
+      args: { command: "rm -rf tmp" },
+      chatSessionId: "s1",
+    };
+
+    // 1. User is viewing paused session s1 (inline card on screen -> no toast).
+    const releaseS1 = setApprovalView({ kind: "chat", sessionId: "s1" });
+    pendingApprovals.set([pausedS1]);
+    expect(approvalKeys()).toEqual([]);
+
+    // Switching away from paused session s1 to s2 must NOT pop up a stale Approval needed toast for s1.
+    const releaseS2 = setApprovalView({ kind: "chat", sessionId: "s2" });
+    releaseS1();
+    expect(approvalKeys()).toEqual([]);
+
+    // A brand-new gateId on s1 later still surfaces when s2 is open.
+    const newGateS1: PendingApprovalWire = { ...pausedS1, gateId: "g-s1-new" };
+    pendingApprovals.set([newGateS1]);
+    expect(approvalKeys()).toEqual(["approval:r-s1|g-s1-new"]);
+
+    // Explicit dismissSessionApprovalToasts("s1") dismisses it immediately.
+    dismissSessionApprovalToasts("s1");
+    expect(approvalKeys()).toEqual([]);
+
+    // 2. Deleting a paused session clears both its pendingApprovals and any active toast immediately.
+    const pausedS3: PendingApprovalWire = {
+      runId: "r-s3",
+      agentId: "a-s3",
+      gateId: "g-s3",
+      toolName: "file-write",
+      args: { path: "x.txt" },
+      chatSessionId: "s3",
+    };
+    pendingApprovals.set([pausedS3]);
+    expect(approvalKeys()).toEqual(["approval:r-s3|g-s3"]);
+
+    clearSessionApprovals("s3");
+    expect(get(pendingApprovals)).toEqual([]);
+    expect(approvalKeys()).toEqual([]);
+
+    releaseS2();
+    stop();
   });
 });

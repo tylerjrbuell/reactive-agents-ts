@@ -459,10 +459,10 @@
   {/if}
 
   <!-- Quiet footer: goal checks (open while a plan runs or a check fails), then the turn's rollup. -->
-  {#if (turn.checklist && !planHidden) || (steps.length > 0 && !turn.streaming)}
+  {#if (turn.checklist && !planHidden) || (steps.length > 0 && !turn.streaming && summary.line !== "")}
     <div class="turn-foot">
-      {#if turn.checklist && !planHidden}<ChatPlanCard checklist={turn.checklist} exitGate={turn.exitGate} turnComplete={!turn.streaming} />{/if}
-      {#if steps.length > 0 && !turn.streaming}<p data-testid="turn-summary" class="summary">{summary.line}</p>{/if}
+      {#if turn.checklist && !planHidden}<ChatPlanCard checklist={turn.checklist} exitGate={turn.exitGate} turnComplete={!turn.streaming && !turn.awaitingApproval && !turn.liveApproval && !turn.liveInteraction} />{/if}
+      {#if steps.length > 0 && !turn.streaming && summary.line !== ""}<p data-testid="turn-summary" class="summary">{summary.line}</p>{/if}
     </div>
   {/if}
 </div>
