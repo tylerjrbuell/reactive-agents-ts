@@ -765,3 +765,158 @@ describe("defaultVerifier — GH #245 (no-tool derived value is not a fabricatio
     expect(check!.severity).toBe("reject");
   });
 });
+
+// ── Wave 7d: uninspected spilled/truncated tool observations ─────────────────
+describe("defaultVerifier — uninspected spilled observation honesty", () => {
+  const makeObs = (
+    id: string,
+    toolName: string,
+    content: string,
+    extraMeta?: Record<string, unknown>,
+  ): ReasoningStep => ({
+    id: id as ReasoningStep["id"],
+    type: "observation",
+    content,
+    timestamp: new Date(0),
+    metadata: {
+      observationResult: {
+        success: true,
+        toolName,
+        displayText: content,
+        category: toolName,
+        resultKind: "data",
+        preserveOnCompaction: false,
+        trustLevel: "untrusted",
+      } as ObservationResult,
+      ...extraMeta,
+    },
+  });
+
+  const makeAction = (id: string, name: string, args: Record<string, unknown>): ReasoningStep => ({
+    id: id as ReasoningStep["id"],
+    type: "action",
+    content: `${name}(${JSON.stringify(args)})`,
+    timestamp: new Date(0),
+    metadata: { toolCall: { name, arguments: args } },
+  });
+
+  it("refuses verified=true when a spilled observation (storedKey) was never inspected", () => {
+    const spilledObs = makeObs(
+      "o1",
+      "file-read",
+      '[file-read result — compressed preview]\n[{"sku":"A"}]\n[TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_1".]',
+      { storedKey: "_tool_result_1" },
+    );
+    const r = defaultVerifier.verify({
+      action: "final-answer",
+      content: "The total is 42.",
+      actionSuccess: true,
+      task: "Sum qty for emea records in catalog.json",
+      priorSteps: [spilledObs],
+      terminal: true,
+      toolsUsed: new Set(["file-read"]),
+    });
+    expect(r.verified).toBe(false);
+    const check = r.checks.find((c) => c.name === "spilled-observation-inspected");
+    expect(check).toEqual({
+      name: "spilled-observation-inspected",
+      passed: false,
+      severity: "warn",
+      reason: "uninspected-spilled-observation",
+    });
+  });
+
+  it("refuses verified=true when a disk-spilled observation (.rax/runs/.../obs/...) was never inspected", () => {
+    const spilledObs = makeObs(
+      "o1",
+      "file-read",
+      "[SPILLED_TO_DISK:.rax/runs/run-42/obs/0.txt] truncated preview",
+    );
+    const r = defaultVerifier.verify({
+      action: "final-answer",
+      content: "The total is 42.",
+      actionSuccess: true,
+      task: "Sum qty in catalog.json",
+      priorSteps: [spilledObs],
+      terminal: true,
+      toolsUsed: new Set(["file-read"]),
+    });
+    expect(r.verified).toBe(false);
+    expect(r.checks.find((c) => c.reason === "uninspected-spilled-observation")).toBeDefined();
+  });
+
+  it("preserves verified=true when a subsequent recall inspected the spilled key", () => {
+    const spilledObs = makeObs(
+      "o1",
+      "file-read",
+      '[file-read result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
+      { storedKey: "_tool_result_1" },
+    );
+    const recallAct = makeAction("a2", "recall", {
+      key: "_tool_result_1",
+      filter: "region=emea",
+      aggregate: "sum:qty",
+    });
+    const recallObs = makeObs("o2", "recall", '{"count":10,"sum":42}');
+    const r = defaultVerifier.verify({
+      action: "final-answer",
+      content: "The total for emea is 42.",
+      actionSuccess: true,
+      task: "Sum qty for emea records in catalog.json",
+      priorSteps: [spilledObs, recallAct, recallObs],
+      terminal: true,
+      toolsUsed: new Set(["file-read", "recall"]),
+    });
+    expect(r.verified).toBe(true);
+    expect(r.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+  });
+
+  it("preserves verified=true when a subsequent file-read or shell-execute inspected the spilled path", () => {
+    const spilledObs = makeObs(
+      "o1",
+      "http-get",
+      "restore: .rax/runs/run-99/obs/0.txt; 50000 chars\n[TRUNCATED PREVIEW]",
+    );
+    const shellAct = makeAction("a2", "shell-execute", {
+      command: "jq '.[] | .qty' .rax/runs/run-99/obs/0.txt",
+    });
+    const shellObs = makeObs("o2", "shell-execute", "42");
+    const r = defaultVerifier.verify({
+      action: "final-answer",
+      content: "The total is 42.",
+      actionSuccess: true,
+      task: "Sum qty from endpoint",
+      priorSteps: [spilledObs, shellAct, shellObs],
+      terminal: true,
+      toolsUsed: new Set(["http-get", "shell-execute"]),
+    });
+    expect(r.verified).toBe(true);
+  });
+
+  it("preserves verified=true when no observation spilled and skips check on abstained termination", () => {
+    const cleanObs = makeObs("o1", "file-read", '{"total": 42}');
+    const rClean = defaultVerifier.verify({
+      action: "final-answer",
+      content: "The total is 42.",
+      actionSuccess: true,
+      task: "Read total",
+      priorSteps: [cleanObs],
+      terminal: true,
+      toolsUsed: new Set(["file-read"]),
+    });
+    expect(rClean.verified).toBe(true);
+
+    const spilledObs = makeObs("o1", "file-read", "[TRUNCATED PREVIEW]", { storedKey: "_tool_result_1" });
+    const rAbstained = defaultVerifier.verify({
+      action: "final-answer",
+      content: "I cannot verify the full dataset without inspecting it.",
+      actionSuccess: true,
+      task: "Sum qty",
+      priorSteps: [spilledObs],
+      terminal: true,
+      terminatedBy: "abstained",
+      toolsUsed: new Set(["file-read"]),
+    });
+    expect(rAbstained.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+  });
+});

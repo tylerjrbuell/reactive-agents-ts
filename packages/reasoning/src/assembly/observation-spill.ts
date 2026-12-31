@@ -5,6 +5,7 @@ import {
 } from "@reactive-agents/tools";
 import { renderRecallHint } from "./ref-grammar.js";
 import type { ObservationSpillTrace } from "./trace.js";
+import { formatJsonDatasetHint } from "../kernel/capabilities/act/compressed-preview-footer.js";
 
 /** Where a run's spilled observations go: `<baseDir>/.rax/runs/<runId>/obs/<seq>.txt`. */
 export interface SpillTarget {
@@ -98,6 +99,15 @@ export function spillObservation(req: SpillRequest): SpillOutcome {
     recallKey !== undefined && recallCallable === true
       ? renderRecallHint(recallKey, "query")
       : undefined;
+  const jsonHint =
+    recallKey !== undefined && recallCallable === true
+      ? formatJsonDatasetHint(raw, recallKey)
+      : undefined;
+  const jsonSuffix = jsonHint !== undefined ? `\n${jsonHint}` : "";
+  const banner =
+    recallKey !== undefined
+      ? `TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "${recallKey}"`
+      : "TRUNCATED PREVIEW — do NOT guess missing values";
 
   const rel = target !== undefined ? runSpillRelativePath(target.runId, obsSeq) : undefined;
   const absPath = target !== undefined ? resolveRunSpillPath(target.runId, obsSeq, target.baseDir) : undefined;
@@ -108,7 +118,7 @@ export function spillObservation(req: SpillRequest): SpillOutcome {
   if (written === undefined) {
     const inspect = queryHint !== undefined ? `; inspect via ${queryHint}` : "";
     return {
-      content: `${header}\n${body}\n[not stored: ${chars} chars / ${bytes} bytes — truncated preview; do NOT guess or fabricate unseen values${inspect}]`,
+      content: `${header}\n${body}\n[not stored: ${chars} chars / ${bytes} bytes — ${banner}; do NOT fabricate unseen values${inspect}]${jsonSuffix}`,
     };
   }
   const inspect =
@@ -118,7 +128,7 @@ export function spillObservation(req: SpillRequest): SpillOutcome {
   return {
     content:
       `${header}\n${body}\nrestore: ${written.relPath}; ${chars} chars / ${written.bytes} bytes\n` +
-      `[truncated preview — do NOT guess or fabricate unseen values; ${inspect}]`,
+      `[${banner}; do NOT fabricate unseen values; ${inspect}]${jsonSuffix}`,
     spill: { obsSeq, toolName, path: written.relPath, bytes: written.bytes, chars, previewChars },
   };
 }

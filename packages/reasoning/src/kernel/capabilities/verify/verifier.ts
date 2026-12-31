@@ -53,6 +53,7 @@ import { isCapabilityInquiry } from "../sense/give-up-answer.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
 import { isSafetyPolicyRefusal } from "./safety-refusal.js";
 import { allToolCallsFailedCheck, detectHonestToolGapReport } from "./honest-gap-report.js";
+import { uninspectedSpillCheck } from "./spill-grounding.js";
 import type { RunContract } from "../../contract/run-contract.js";
 import { unfulfilledActionContractReason } from "../../loop/action-required-check.js";
 
@@ -448,13 +449,10 @@ export const defaultVerifier: Verifier = {
       }
       const allFailed = allToolCallsFailedCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (allFailed !== undefined) checks.push(allFailed);
+      const uninspectedSpill = uninspectedSpillCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
+      if (uninspectedSpill !== undefined) checks.push(uninspectedSpill);
 
-      // NOTE: required-tools-satisfied was removed — runner's post-loop required-tools
-      // check (runner.ts §8) already enforces this with delegation awareness
-      // (sub-agent tools satisfy parent requirements). The verifier's flat
-      // `requiredTools.filter((t) => !used.has(t))` lacked that awareness and
-      // double-rejected legitimate delegated runs. Output structural verification
-      // stays in §8; the verifier focuses on output-quality signals below.
+      // required-tools-satisfied lives in runner.ts §8 (delegation-aware); verifier focuses on output quality.
 
       // Check 3b: agent-took-action (only when user REQUIRED tools).
       //

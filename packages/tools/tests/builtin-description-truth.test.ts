@@ -333,7 +333,7 @@ describe("meta-tools: compacted wire-schema budget and lossless parameters", () 
     expect(reduction).toBeGreaterThanOrEqual(0.4);
     expect(combined).toBeLessThanOrEqual(Math.floor(BASELINE_COMBINED_WIRE_CHARS * 0.6));
     expect(recallTool.description.length).toBeLessThanOrEqual(160);
-    expect(toWireJson(recallTool).length).toBeLessThanOrEqual(850);
+    expect(toWireJson(recallTool).length).toBeLessThanOrEqual(1000);
   });
 
   it("keeps every parameter name, type, required, default, enum, aliases, and items schema 100% lossless", () => {
@@ -355,6 +355,8 @@ describe("meta-tools: compacted wire-schema budget and lossless parameters", () 
       { name: "lineCount", type: "number", required: false },
       { name: "arrayStart", type: "number", required: false },
       { name: "arrayCount", type: "number", required: false },
+      { name: "filter", type: "string", required: false },
+      { name: "aggregate", type: "string", required: false },
     ]);
 
     expect(
