@@ -421,10 +421,16 @@ export interface ToolSurfaceInputs {
   readonly recallFromStart?: boolean;
   /** Lazy MCP loader tool names (e.g. `load_mcp_server`) kept visible on iter 0 under strictDiscover when unloaded servers exist. */
   readonly lazyLoadTools?: readonly string[];
-  /** Task horizon (`"short" | "long"`). On `"short"`, `todo` is deferred unless explicitly requested. */
+  /** Task horizon (`"short" | "long"`). On `"short"`, `todo` (and in auto mode `brief`/`find`) are deferred unless explicitly requested. */
   readonly taskHorizon?: "short" | "long";
   /** True when the run already has an active checklist (initialAdvisory / ledger / checklistGuidance / plan posture). */
   readonly checklistActive?: boolean;
+  /** True when at least one skill is activatable; `false` omits `activate-skill` from Turn-0 surface. */
+  readonly hasActivatableSkills?: boolean;
+  /** True when the run is in plan posture (keeps `brief` eager on short-horizon auto Turn 0). */
+  readonly planPosture?: boolean;
+  /** True when indexed documents are active (keeps `find` eager on short-horizon auto Turn 0). */
+  readonly documentsActive?: boolean;
 }
 
 /** See {@link ToolSurfaceInputs.allocator}. */
@@ -650,18 +656,22 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const focusedSet = new Set(
     (settings.focused ?? []).filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
   );
-  const todoNamedInTask = toolsNamedInTask(inputs.taskText, [{ name: "todo", description: "", parameters: [] }]).length > 0;
-  const deferTodo =
-    inputs.taskHorizon === "short" &&
-    inputs.checklistActive !== true &&
-    !inputs.requiredTools.includes("todo") &&
-    !goalRequiredSet.has("todo") &&
-    !inputs.allowedTools.includes("todo") &&
-    !todoNamedInTask &&
-    !focusedSet.has("todo") &&
-    !discoveredSet.has("todo") &&
-    !usedSet.has("todo");
-  const allocSchemas = deferTodo ? effectiveSchemas.filter((ts) => ts.name !== "todo") : effectiveSchemas;
+  const isShortDeferred = (name: "todo" | "brief" | "find", active: boolean): boolean =>
+    inputs.taskHorizon === "short" && !active && !inputs.requiredTools.includes(name) &&
+    !goalRequiredSet.has(name) && !inputs.allowedTools.includes(name) && !focusedSet.has(name) &&
+    !discoveredSet.has(name) && !usedSet.has(name) &&
+    toolsNamedInTask(inputs.taskText, [{ name, description: "", parameters: [] }]).length === 0;
+  const deferTodo = isShortDeferred("todo", inputs.checklistActive === true);
+  const deferBrief = autoMode && domainCount > 0 && isShortDeferred("brief", inputs.planPosture === true);
+  const deferFind = autoMode && domainCount > 0 && isShortDeferred("find", inputs.documentsActive === true);
+  const omitActivateSkill =
+    inputs.hasActivatableSkills === false && !inputs.requiredTools.includes("activate-skill") &&
+    !goalRequiredSet.has("activate-skill") && !usedSet.has("activate-skill") && !discoveredSet.has("activate-skill");
+  const excludedMeta = new Set<string>([
+    ...(deferTodo ? ["todo"] : []), ...(deferBrief ? ["brief"] : []),
+    ...(deferFind ? ["find"] : []), ...(omitActivateSkill ? ["activate-skill"] : []),
+  ]);
+  const allocSchemas = excludedMeta.size > 0 ? effectiveSchemas.filter((ts) => !excludedMeta.has(ts.name)) : effectiveSchemas;
   const essential = new Set([...(change?.essential ?? []), ...namedPinnedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in
   // (compact), unless it needed promotion to full first.
@@ -762,8 +772,15 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       (listed ? notReady : offerHidden).set(name, rule.hiddenReason);
     }
   }
-  if (deferTodo && effectiveSchemas.some((ts) => ts.name === "todo")) {
-    offerHidden.set("todo", "hidden: deferred on short-horizon task (discoverable via discover-tools)");
+  for (const name of excludedMeta) {
+    if (effectiveSchemas.some((ts) => ts.name === name)) {
+      offerHidden.set(
+        name,
+        name === "activate-skill"
+          ? "hidden: no activatable skills available"
+          : "hidden: deferred on short-horizon task (discoverable via discover-tools)",
+      );
+    }
   }
   const fresh = agentToolsFirst(offerHidden.size > 0 ? floored.filter((ts) => !offerHidden.has(ts.name)) : floored);
   const floorNames = new Set(floor.map((ts) => ts.name));

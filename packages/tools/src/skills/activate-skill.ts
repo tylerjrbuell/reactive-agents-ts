@@ -13,22 +13,18 @@ import { DEFAULT_SKILL_FILE_MAX_BYTES, readSkillFile } from "./skill-file-read.j
 export const activateSkillTool: ToolDefinition = {
   name: "activate-skill",
   description:
-    "Load a skill's full instructions by name, from the Skills list in your system prompt. " +
-    "Call it before you start that kind of work; the instructions stay in your context for the rest of the run. " +
-    "Pass `file` to read one file bundled with the skill instead (a path relative to the skill's directory).",
+    "Load a listed skill's full instructions by name, or pass file to read a bundled relative path.",
   parameters: [
     {
       name: "name",
       type: "string",
-      description: "The skill name, exactly as listed in the Skills list.",
+      description: "Skill name.",
       required: true,
     },
     {
       name: "file",
       type: "string",
-      description:
-        "Optional. A file inside the skill's directory to read, relative to it, e.g. \"references/guide.md\". " +
-        "Omit it to load the skill's instructions.",
+      description: "Relative file path inside skill dir (omit for instructions).",
       required: false,
     },
   ],

@@ -44,23 +44,12 @@ const BRIEF_SECTIONS =["tools", "documents", "skills", "memory", "recall", "sign
 export const briefTool: ToolDefinition = {
   name: "brief",
   description:
-    "Your environment at a glance. Call with no args for a compact overview: available tools, " +
-    "indexed documents, loaded skills, memory stats, recall index, context pressure, and entropy signal grade. " +
-    "Drill deeper with section — " +
-    "'tools': full tool schemas and usage hints; " +
-    "'documents': indexed sources with chunk counts; " +
-    "'skills': loaded skills with one-line purposes; " +
-    "'memory': semantic and episodic memory details; " +
-    "'recall': all stored entries with previews; " +
-    "'signal': entropy grade (A-F), trajectory, controller decisions; " +
-    "'all': everything expanded. " +
-    "Start any complex or unfamiliar task with brief() to understand what you have available.",
+    "Environment overview (tools, docs, skills, memory, recall, context, signal); pass section to expand one or all.",
   parameters: [
     {
       name: "section",
       type: "string",
-      description:
-        "Drill into a section: tools | documents | skills | memory | recall | signal | all. Omit for compact overview.",
+      description: "Section to expand; omit for overview.",
       enum: [...BRIEF_SECTIONS],
       required: false,
     },

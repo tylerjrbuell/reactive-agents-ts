@@ -1,9 +1,10 @@
 // Run: bun run repo test packages/reactive-intelligence/tests/skills/hil-r2-skill-catalog-compact.test.ts
 //
-// Tier A red-on-cut pin for HIL Round 2: compact <available_skills> catalog.
-// Phase 0 baseline measured 3,152 tokens for a 25-skill verbose XML catalog.
-// Compacting to 1-line terse Markdown bullets (`- \`name\`: <concise <=100 chars>`)
-// keeps 25 realistic skills <= 1,200 est. tokens (target <= 1,000).
+// Tier A red-on-cut pin for HIL Round 2 + Path C Wave 4: compact <available_skills> catalog.
+// Small skill sets (<= 1,200 chars) keep 1-line terse Markdown bullets (`- \`name\`: <concise <=100 chars>`).
+// Large repo-scale catalogs (> 1,200 chars, e.g. 25–29 skills) switch deterministically to a sorted
+// name-only index `<available_skills count="N">activate-skill accepts any of: ...</available_skills>`
+// staying <= 800 chars (<= 200 est. tokens).
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import type { SkillRecord, SkillFragmentConfig } from "@reactive-agents/core";
@@ -52,21 +53,26 @@ function makeRealisticSkills(count: number): SkillRecord[] {
   }));
 }
 
-describe("HIL R2 — compact <available_skills> catalog", () => {
-  it("formats 25 realistic skills as 1-line terse Markdown bullets <= 1,200 est. tokens (target <= 1,000)", async () => {
-    const layer = makeSkillResolverService({ customPaths: [], agentId: "agent-1" });
-    const xml = await Effect.runPromise(
-      Effect.provide(
-        Effect.gen(function* () {
-          const resolver = yield* SkillResolverService;
-          return resolver.generateCatalogXml(makeRealisticSkills(25));
-        }),
-        layer,
-      ),
-    );
+async function renderCatalog(skills: readonly SkillRecord[]): Promise<string> {
+  const layer = makeSkillResolverService({ customPaths: [], agentId: "agent-1" });
+  return Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const resolver = yield* SkillResolverService;
+        return resolver.generateCatalogXml(skills);
+      }),
+      layer,
+    ),
+  );
+}
 
-    expect(xml.startsWith("<available_skills>")).toBe(true);
-    expect(xml.endsWith("</available_skills>")).toBe(true);
+describe("HIL R2 + Path C Wave 4 — compact <available_skills> catalog", () => {
+  it("keeps 1-line terse Markdown descriptions for small skill sets <= 1,200 chars", async () => {
+    const xml = await renderCatalog(makeRealisticSkills(5));
+
+    expect(xml.startsWith("<available_skills>\n")).toBe(true);
+    expect(xml.endsWith("\n</available_skills>")).toBe(true);
+    expect(xml.length).toBeLessThanOrEqual(1_200);
     expect(xml).not.toContain("<skill>");
     expect(xml).not.toContain("<source>");
     expect(xml).not.toContain("<confidence>");
@@ -74,7 +80,7 @@ describe("HIL R2 — compact <available_skills> catalog", () => {
     const bulletLines = xml
       .split("\n")
       .filter((line) => line.startsWith("- `"));
-    expect(bulletLines).toHaveLength(25);
+    expect(bulletLines).toHaveLength(5);
     for (const line of bulletLines) {
       const colonIdx = line.indexOf("`: ");
       expect(colonIdx).toBeGreaterThan(2);
@@ -82,9 +88,34 @@ describe("HIL R2 — compact <available_skills> catalog", () => {
       expect(desc.length).toBeLessThanOrEqual(100);
       expect(desc.includes("\n")).toBe(false);
     }
+  }, 15000);
 
-    const estTokens = Math.ceil(xml.length / 4);
-    expect(estTokens).toBeLessThanOrEqual(1_200);
-    expect(estTokens).toBeLessThanOrEqual(1_000);
+  it("switches 25 and 29 repo-scale skills (> 1,200 chars) to sorted name-only index <= 800 chars (<= 200 est. tokens)", async () => {
+    for (const count of [25, 29]) {
+      const skills = makeRealisticSkills(count);
+      const xml = await renderCatalog(skills);
+      const expectedNames = skills.map((s) => s.name).sort((a, b) => a.localeCompare(b));
+
+      expect(xml).toBe(
+        `<available_skills count="${count}">activate-skill accepts any of: ${expectedNames.join(", ")}</available_skills>`,
+      );
+      expect(xml.length).toBeLessThanOrEqual(800);
+      expect(Math.ceil(xml.length / 4)).toBeLessThanOrEqual(200);
+      expect(xml).not.toContain("- `");
+    }
+  }, 15000);
+
+  it("is deterministic regardless of input order and deduplicates skill names in compact index mode", async () => {
+    const forward = makeRealisticSkills(29);
+    const reversed = [...forward].reverse();
+    const withDupes = [...reversed, forward[0]!, forward[10]!];
+
+    const xmlForward = await renderCatalog(forward);
+    const xmlReversed = await renderCatalog(reversed);
+    const xmlWithDupes = await renderCatalog(withDupes);
+
+    expect(xmlReversed).toBe(xmlForward);
+    expect(xmlWithDupes).toBe(xmlForward);
+    expect(xmlForward.startsWith('<available_skills count="29">')).toBe(true);
   }, 15000);
 });

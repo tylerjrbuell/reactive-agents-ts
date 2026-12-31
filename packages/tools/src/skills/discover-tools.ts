@@ -255,25 +255,18 @@ const TOOLS_ONLY_NOTE = "(Tools only. Skills are not listed here.)";
 export const discoverToolsTool: ToolDefinition = {
   name: "discover-tools",
   description:
-    "List callable TOOLS (functions with parameters you invoke). Use when the tool you need isn't in your current visible list. " +
-    "It lists tools only, not skills. " +
-    "Pass `query` to filter by intent (e.g. 'read file', 'search web', 'run code') — returns the top matches. " +
-    "Pass `names` (array of tool names) to load specific schemas by exact or normalized name. " +
-    "Omit both to see every available tool by name (compact index only, no schemas loaded). " +
-    "Tools you discover become callable in your next response.",
+    "Find and load callable tool schemas (tools only, not skills) by query or exact names; omit both to list names. Loaded tools are callable next turn.",
   parameters: [
     {
       name: "query",
       type: "string",
-      description:
-        "Short description of what you want to do, or exact tool name(s) to load. Omit to list all available tools.",
+      description: "Intent or tool name(s); omit to list all.",
       required: false,
     },
     {
       name: "names",
       type: "array",
-      description:
-        "Exact or normalized tool names to load schemas for (e.g. ['server/do-thing']).",
+      description: "Exact tool names to load.",
       required: false,
       items: { type: "string" },
     },

@@ -132,7 +132,7 @@ describe("Cortex auto mode Turn-0 tool surface (spawn-agent, spawn-agents, corte
     expect(report.toolsShipped).toContain("manage-agents");
     expect(report.toolsShipped).toContain("cortex");
     expect(report.allocation).toBeDefined();
-    expect(report.visible.length).toBeGreaterThanOrEqual(16);
+    expect(report.visible.length).toBeGreaterThanOrEqual(14);
     expect(report.allocation!.overrun).toBe(0);
     expect(report.allocation!.budget).toBe(6000);
     expect(report.allocation!.spent).toBeLessThanOrEqual(report.allocation!.budget);
@@ -143,7 +143,7 @@ describe("Cortex auto mode Turn-0 tool surface (spawn-agent, spawn-agents, corte
       agentConfig: { toolPosture: "auto", enableTools: true, tierProfile: "local" },
       attachCortexOps: true,
     });
-    expect(localReport.visible.length).toBeGreaterThanOrEqual(16);
+    expect(localReport.visible.length).toBeGreaterThanOrEqual(14);
     expect(localReport.allocation).toBeDefined();
     expect(localReport.allocation!.budget).toBe(5600);
     expect(localReport.allocation!.overrun).toBe(0);

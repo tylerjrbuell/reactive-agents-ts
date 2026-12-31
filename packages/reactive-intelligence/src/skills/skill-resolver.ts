@@ -356,6 +356,7 @@ function sortByConfidenceAndScore(skills: readonly SkillRecord[]): SkillRecord[]
 }
 
 const MAX_CATALOG_DESC_CHARS = 100;
+const MAX_CATALOG_XML_CHARS = 1_200;
 
 /** Normalize a skill description to a single line <= 100 chars for the compact catalog. */
 function compactSkillDescription(description: string): string {
@@ -367,7 +368,8 @@ function compactSkillDescription(description: string): string {
 /**
  * Generate compact <available_skills> catalog for system prompt injection.
  * Uses 1-line terse Markdown bullets inside `<available_skills>...</available_skills>`
- * so a 25-skill workspace stays well under 1,000 estimated tokens.
+ * when rendered length fits within 1,200 chars; switches deterministically to a
+ * sorted, deduplicated name-only index when it exceeds 1,200 chars.
  */
 function generateCatalogXml(skills: readonly SkillRecord[]): string {
   const lines: string[] = ["<available_skills>"];
@@ -375,7 +377,10 @@ function generateCatalogXml(skills: readonly SkillRecord[]): string {
     lines.push(`- \`${skill.name}\`: ${compactSkillDescription(skill.description)}`);
   }
   lines.push("</available_skills>");
-  return lines.join("\n");
+  const verbose = lines.join("\n");
+  if (verbose.length <= MAX_CATALOG_XML_CHARS) return verbose;
+  const names = [...new Set(skills.map((skill) => skill.name))].sort((a, b) => a.localeCompare(b));
+  return `<available_skills count="${names.length}">activate-skill accepts any of: ${names.join(", ")}</available_skills>`;
 }
 
 // ─── Live Layer ───

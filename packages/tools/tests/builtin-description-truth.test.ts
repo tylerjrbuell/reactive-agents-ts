@@ -12,6 +12,8 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 
+import { activateSkillTool } from "../src/skills/activate-skill.js";
+import { briefTool } from "../src/skills/brief.js";
 import {
   codeExecuteHandler,
   codeExecuteTool,
@@ -30,6 +32,10 @@ import {
 } from "../src/skills/discover-tools.js";
 import { findDescriptionFor, findTool, findToolFor, makeFindHandler } from "../src/skills/find.js";
 import { dockerExecuteTool, dockerExecuteToolFor } from "../src/skills/docker-execution.js";
+import { recallTool } from "../src/skills/recall.js";
+import { requestUserInputTool } from "../src/skills/request-user-input.js";
+import { questionItemJsonSchema } from "../src/skills/user-input-questions.js";
+import { toParameterJsonSchema } from "../src/function-calling/parameter-json-schema.js";
 import { HANDLER_TIMEOUT_GRACE_MS } from "../src/skills/timeout-grace.js";
 import { ToolExecutionError } from "../src/errors.js";
 import { webSearchHandler, webSearchTool } from "../src/skills/web-search.js";
@@ -292,5 +298,147 @@ describe("web-search: model-facing text carries no operator config", () => {
         else process.env[k] = v;
       }
     }
+  });
+});
+
+// ─── Turn-0 meta-tool wire-schema budget & lossless parameter contract ──────
+
+describe("meta-tools: compacted wire-schema budget and lossless parameters", () => {
+  const BASELINE_COMBINED_WIRE_CHARS = 6_824;
+  const SIX_META_TOOLS: readonly ToolDefinition[] = [
+    recallTool,
+    findTool,
+    briefTool,
+    discoverToolsTool,
+    requestUserInputTool,
+    activateSkillTool,
+  ];
+
+  const toWireJson = (def: ToolDefinition): string =>
+    JSON.stringify({
+      name: def.name,
+      description: def.description,
+      inputSchema: {
+        type: "object",
+        properties: Object.fromEntries(
+          def.parameters.map((p) => [p.name, toParameterJsonSchema(p)]),
+        ),
+        required: def.parameters.filter((p) => p.required).map((p) => p.name),
+      },
+    });
+
+  it("reduces combined wire-serialized chars of the 6 meta-tools by >=40% vs 6,824 baseline", () => {
+    const combined = SIX_META_TOOLS.reduce((sum, t) => sum + toWireJson(t).length, 0);
+    const reduction = (BASELINE_COMBINED_WIRE_CHARS - combined) / BASELINE_COMBINED_WIRE_CHARS;
+    expect(reduction).toBeGreaterThanOrEqual(0.4);
+    expect(combined).toBeLessThanOrEqual(Math.floor(BASELINE_COMBINED_WIRE_CHARS * 0.6));
+    expect(recallTool.description.length).toBeLessThanOrEqual(160);
+    expect(toWireJson(recallTool).length).toBeLessThanOrEqual(850);
+  });
+
+  it("keeps every parameter name, type, required, default, enum, aliases, and items schema 100% lossless", () => {
+    expect(
+      recallTool.parameters.map((p) => ({
+        name: p.name,
+        type: p.type,
+        required: p.required,
+        ...(p.default !== undefined ? { default: p.default } : {}),
+      })),
+    ).toEqual([
+      { name: "key", type: "string", required: false },
+      { name: "content", type: "string", required: false },
+      { name: "query", type: "string", required: false },
+      { name: "full", type: "boolean", required: false, default: false },
+      { name: "start", type: "number", required: false },
+      { name: "maxChars", type: "number", required: false },
+      { name: "lineStart", type: "number", required: false },
+      { name: "lineCount", type: "number", required: false },
+      { name: "arrayStart", type: "number", required: false },
+      { name: "arrayCount", type: "number", required: false },
+    ]);
+
+    expect(
+      findTool.parameters.map((p) => ({
+        name: p.name,
+        type: p.type,
+        required: p.required,
+        ...(p.default !== undefined ? { default: p.default } : {}),
+        ...(p.enum !== undefined ? { enum: p.enum } : {}),
+        ...(p.aliases !== undefined ? { aliases: p.aliases } : {}),
+      })),
+    ).toEqual([
+      { name: "query", type: "string", required: true },
+      {
+        name: "scope",
+        type: "string",
+        required: false,
+        default: "auto",
+        enum: ["auto", "documents", "web", "memory", "all"],
+        aliases: {
+          docs: "documents",
+          document: "documents",
+          files: "documents",
+          internet: "web",
+          online: "web",
+          search: "web",
+          everything: "all",
+          any: "all",
+        },
+      },
+    ]);
+
+    expect(
+      briefTool.parameters.map((p) => ({
+        name: p.name,
+        type: p.type,
+        required: p.required,
+        enum: p.enum,
+      })),
+    ).toEqual([
+      {
+        name: "section",
+        type: "string",
+        required: false,
+        enum: ["tools", "documents", "skills", "memory", "recall", "signal", "all"],
+      },
+    ]);
+
+    expect(
+      discoverToolsTool.parameters.map((p) => ({
+        name: p.name,
+        type: p.type,
+        required: p.required,
+        ...(p.items !== undefined ? { items: p.items } : {}),
+      })),
+    ).toEqual([
+      { name: "query", type: "string", required: false },
+      { name: "names", type: "array", required: false, items: { type: "string" } },
+    ]);
+
+    expect(
+      requestUserInputTool.parameters.map((p) => ({
+        name: p.name,
+        type: p.type,
+        required: p.required,
+        ...(p.enum !== undefined ? { enum: p.enum } : {}),
+        ...(p.items !== undefined ? { items: p.items } : {}),
+      })),
+    ).toEqual([
+      { name: "questions", type: "array", required: false, items: questionItemJsonSchema() },
+      { name: "prompt", type: "string", required: false },
+      { name: "kind", type: "string", required: false, enum: ["form", "choice", "confirmation"] },
+      { name: "schema", type: "object", required: false },
+    ]);
+
+    expect(
+      activateSkillTool.parameters.map((p) => ({
+        name: p.name,
+        type: p.type,
+        required: p.required,
+      })),
+    ).toEqual([
+      { name: "name", type: "string", required: true },
+      { name: "file", type: "string", required: false },
+    ]);
   });
 });
