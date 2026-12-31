@@ -12,7 +12,7 @@ import type { ToolCallSpec } from "@reactive-agents/tools";
 import { isConversationalReplyTool } from "../decide/tool-gating.js";
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
 import { resolveScratchpadValue } from "@reactive-agents/tools";
-import { GUARD_OBSERVATION_TAG, META_TOOLS as META_TOOL_NAMES, isDelegationTool } from "../../../kernel/state/kernel-constants.js";
+import { DELEGATION_COMPANION, GUARD_OBSERVATION_TAG, META_TOOLS as META_TOOL_NAMES, isDelegationTool } from "../../../kernel/state/kernel-constants.js";
 import { observationForAction } from "../sense/step-utils.js";
 import { notRunCallIds } from "../../utils/observation-helpers.js";
 import { contractOutstanding } from "../../loop/exit-gate.js";
@@ -292,6 +292,76 @@ export const duplicateGuard: Guard = (tc, state, input) => {
   return replayOutcome(tc, state, input, prior, "duplicate_guard");
 };
 
+/** True when `manage-agents` is present in the run's active tool surface. */
+function hasManageAgentsTool(input: KernelInput): boolean {
+  const schemas = input.allToolSchemas ?? input.availableToolSchemas ?? [];
+  return schemas.some((s) => s.name === DELEGATION_COMPANION);
+}
+
+/** Extract already-spawned sub-agent IDs (or names as fallback) from cached spawn output. */
+function extractSpawnedAgentIds(text: string): readonly string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const add = (val: string) => {
+    const trimmed = val.trim();
+    if (trimmed.length > 0 && !seen.has(trimmed) && ids.length < 5) {
+      seen.add(trimmed);
+      ids.push(trimmed);
+    }
+  };
+  const trimmedText = text.trim();
+  if (trimmedText.startsWith("{") || trimmedText.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmedText);
+      const visit = (v: unknown): void => {
+        if (Array.isArray(v)) {
+          for (const item of v) visit(item);
+          return;
+        }
+        if (v !== null && typeof v === "object") {
+          const rec = v as Record<string, unknown>;
+          for (const key of ["id", "childId", "agentId", "subAgentId"]) {
+            if (typeof rec[key] === "string") add(rec[key] as string);
+          }
+          for (const child of Object.values(rec)) visit(child);
+        }
+      };
+      visit(parsed);
+    } catch {
+      // Not valid JSON — fall through to text extraction.
+    }
+  }
+  const idPattern = /\b(?:id|childId|agentId|subAgentId)\s*[:=]\s*["']?([A-Za-z0-9_.:-]+)["']?/gi;
+  for (const m of text.matchAll(idPattern)) {
+    if (m[1]) add(m[1]);
+  }
+  if (ids.length === 0) {
+    const namePattern = /Sub-agent\s+"([^"]+)"/g;
+    for (const m of text.matchAll(namePattern)) {
+      if (m[1]) add(m[1]);
+    }
+  }
+  return ids;
+}
+
+/** Concise manage-agents continue repair hint when intercepting a repeated spawn call (RC-3). */
+function spawnContinueRedirectHint(
+  tc: ToolCallSpec,
+  input: KernelInput,
+  spawnOutput: string,
+): string | undefined {
+  if (tc.name !== "spawn-agents" && tc.name !== "spawn-agent") return undefined;
+  if (!hasManageAgentsTool(input)) return undefined;
+  const ids = extractSpawnedAgentIds(spawnOutput);
+  const idClause =
+    ids.length === 1
+      ? ` with id: "${ids[0]}"`
+      : ids.length > 1
+        ? ` with id set to one of: ${ids.map((id) => `"${id}"`).join(", ")}`
+        : "";
+  return `To follow up with an already-spawned sub-agent instead of re-spawning, call manage-agents with action: "continue"${idClause} and your follow-up message.`;
+}
+
 function replayOutcome(
   tc: ToolCallSpec,
   state: KernelState,
@@ -299,17 +369,22 @@ function replayOutcome(
   prior: { readonly obs: ReasoningStep; readonly index: number },
   guard: string,
 ): GuardOutcome {
-  if (hasPriorGuardRefusal(state.steps, tc)) {
-    return {
-      pass: false,
-      guard,
-      observation: `⚠️ Repeat refusal: ${tc.name} already succeeded with these arguments [${DUPLICATE_REFUSAL_TAG}]; try a different tool/arguments or answer now.`,
-      replay: true,
-    };
-  }
   const priorObs = prior.obs;
   const priorIdx = prior.index;
   const priorObsContent = priorObs.content ?? "";
+  const storedKey = priorObs.metadata?.storedKey;
+  const stored = typeof storedKey === "string" ? state.scratchpad?.get(storedKey) : undefined;
+  const fullStored = typeof stored === "string" && stored.length > 0 ? resolveScratchpadValue(stored) : undefined;
+  const continueHint = spawnContinueRedirectHint(tc, input, fullStored ?? priorObsContent);
+  if (hasPriorGuardRefusal(state.steps, tc)) {
+    const tail = continueHint ?? "try a different tool/arguments or answer now.";
+    return {
+      pass: false,
+      guard,
+      observation: `⚠️ Repeat refusal: ${tc.name} already succeeded with these arguments [${DUPLICATE_REFUSAL_TAG}]; ${tail}`,
+      replay: true,
+    };
+  }
   const reqTools = effectiveRequiredTools(state, input);
   const missingReq = effectiveMissingRequired(
     state.evidence,
@@ -338,20 +413,18 @@ function replayOutcome(
       : unreadInput !== undefined
         ? `Not done yet.${unreadNote}`
         : "Give FINAL ANSWER if all steps are complete.";
-  const storedKey = priorObs.metadata?.storedKey;
-  const stored = typeof storedKey === "string" ? state.scratchpad?.get(storedKey) : undefined;
+  const actionHint = continueHint !== undefined ? `${continueHint} ${nextHint}` : nextHint;
   let replayed = priorObsContent;
   let storedNote = "";
-  if (typeof stored === "string" && stored.length > 0) {
-    const full = resolveScratchpadValue(stored);
-    if (full.length <= toolResultBudget("recall", 0, input.contextProfile?.maxTokens)) replayed = full;
+  if (fullStored !== undefined) {
+    if (fullStored.length <= toolResultBudget("recall", 0, input.contextProfile?.maxTokens)) replayed = fullStored;
     else storedNote = ` The full result is stored: read it with recall("${storedKey}", full: true).`;
   }
   const replayNote = ` Already fetched at step ${priorIdx + 1}; this is that result.`;
   return {
     pass: false,
     guard,
-    observation: `${replayed} [${DUPLICATE_REFUSAL_TAG}${replayNote}${storedNote} ${nextHint}]`,
+    observation: `${replayed} [${DUPLICATE_REFUSAL_TAG}${replayNote}${storedNote} ${actionHint}]`,
     replay: true,
   };
 }

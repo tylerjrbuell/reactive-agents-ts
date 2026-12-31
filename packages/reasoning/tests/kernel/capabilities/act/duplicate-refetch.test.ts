@@ -201,3 +201,68 @@ describe("R2 — exact re-fetch is a cached replay", () => {
     expect(duplicateGuard(call({ ...day, type: "referrer", limit: 10 }), stateOf(steps), input)).toEqual({ pass: true });
   });
 });
+
+describe("RC-3 — duplicate spawn-agents redirects to manage-agents continue", () => {
+  const spawnCall = (id: string): ToolCallSpec => ({
+    id,
+    name: "spawn-agents",
+    arguments: { agents: [{ name: "pricing", task: "Check pricing doc" }] },
+  });
+
+  const SPAWN_OUTPUT =
+    '✓ Sub-agent "pricing" (2 steps, 410 tok):\npricing.txt was not found.\n\n⏳ Still running (1): pricing (id: agent-pricing-1, status: running)';
+
+  it("includes manage-agents continue redirect and existing agent ID when manage-agents is in the tool surface", () => {
+    const steps = ran(spawnCall("s1"), SPAWN_OUTPUT);
+    const inputWithManage = {
+      ...input,
+      availableToolSchemas: [
+        { name: "spawn-agents", description: "spawn sub-agents", parameters: [] },
+        { name: "manage-agents", description: "manage running sub-agents", parameters: [] },
+      ],
+    } as KernelInput;
+
+    const first = duplicateGuard(spawnCall("s2"), stateOf(steps), inputWithManage);
+    expect(first.pass).toBe(false);
+    if (first.pass) return;
+    expect(first.guard).toBe("duplicate_guard");
+    expect(first.replay).toBe(true);
+    expect(first.observation).toContain("manage-agents");
+    expect(first.observation).toContain('action: "continue"');
+    expect(first.observation).toContain("agent-pricing-1");
+
+    // Repeat refusal after a prior guard refusal also keeps the redirect + ID.
+    const stepsWithPriorRefusal: ReasoningStep[] = [
+      ...steps,
+      makeStep("action", "spawn-agents(...)", { toolCall: spawnCall("s2") }),
+      makeStep("observation", first.observation, {
+        toolCallId: "s2",
+        frameworkInstrumentation: "harness-guard",
+        observationResult: makeObservationResult("spawn-agents", true, first.observation),
+      }),
+    ];
+    const repeat = duplicateGuard(spawnCall("s3"), stateOf(stepsWithPriorRefusal), inputWithManage);
+    expect(repeat.pass).toBe(false);
+    if (repeat.pass) return;
+    expect(repeat.observation).toContain("manage-agents");
+    expect(repeat.observation).toContain('action: "continue"');
+    expect(repeat.observation).toContain("agent-pricing-1");
+  });
+
+  it("omits manage-agents redirect when manage-agents is absent from the tool surface", () => {
+    const steps = ran(spawnCall("s1"), SPAWN_OUTPUT);
+    const inputWithoutManage = {
+      ...input,
+      availableToolSchemas: [
+        { name: "spawn-agents", description: "spawn sub-agents", parameters: [] },
+      ],
+    } as KernelInput;
+
+    const outcome = duplicateGuard(spawnCall("s2"), stateOf(steps), inputWithoutManage);
+    expect(outcome.pass).toBe(false);
+    if (outcome.pass) return;
+    expect(outcome.guard).toBe("duplicate_guard");
+    expect(outcome.observation).not.toContain("manage-agents");
+    expect(outcome.observation).not.toContain('action: "continue"');
+  });
+});

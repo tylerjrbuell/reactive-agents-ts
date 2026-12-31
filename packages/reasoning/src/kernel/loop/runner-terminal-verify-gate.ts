@@ -166,8 +166,10 @@ export function runTerminalVerifierGate(args: {
           "Your previous answer was rejected because it described the structure of the tool result instead of synthesizing the actual values. Use the concrete fields (titles, scores, names, numbers) from the tool observations above and produce the answer the user requested. Do not describe the data, present it.";
         const repairPrompt =
           `${buildSynthesisPrompt(rawForSynthesis, taskIntent.format, effectiveInput.task, taskIntent)}\n\n${repairGuidance}`;
+        const synthesisSystemPrompt = state.meta.lastSystemPrompt ?? effectiveInput.systemPrompt;
         const { content: repairedContent } = yield* runTerminalSynthesis(llmOpt.value, {
           prompt: repairPrompt,
+          ...(synthesisSystemPrompt !== undefined ? { systemPrompt: synthesisSystemPrompt } : {}),
           traceContext: { taskId, iteration: state.iteration },
         });
         if (repairedContent && repairedContent.trim().length > 0) {

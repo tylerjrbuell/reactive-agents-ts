@@ -14,7 +14,7 @@ import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Ref, Stream } from "effect";
 import { LLMService, TestLLMService, type CompletionRequest, type StreamEvent } from "@reactive-agents/llm-provider";
 import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
-import { TextParseDriver } from "@reactive-agents/tools";
+import { NativeFCDriver, TextParseDriver } from "@reactive-agents/tools";
 import { handleThinking } from "../../../src/kernel/capabilities/reason/think.js";
 import { noopHooks, type KernelContext, type KernelState } from "../../../src/kernel/state/kernel-state.js";
 import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
@@ -444,5 +444,125 @@ describe("post-runaway cascade break (HIL R4D)", () => {
         exhausted: false,
       },
     });
+  });
+});
+
+// RC-1: iter-0 thinking blowout on tool-using tasks must preserve systemPrompt,
+// deliver terse action-first trailing recovery guidance via pendingGuidance,
+// allow a valid tool call on the recovery turn to continue cleanly, and still
+// terminate cleanly within bounds when the model persists without calling tools.
+describe("RC-1 — iter-0 thinking runaway tool-first recovery", () => {
+  const TOOL_FIRST_TEXT =
+    "Thinking budget exhausted. Do not outline or explain steps in prose — call your first tool directly now.";
+  const BASE_SYSTEM = "You are a precise file-analysis agent.";
+  const toolContext: KernelContext = {
+    ...context,
+    input: {
+      task: "Read pricing.txt and summarize it",
+      systemPrompt: BASE_SYSTEM,
+      availableToolSchemas: [
+        {
+          name: "file-read",
+          description: "Read a file",
+          parameters: [{ name: "path", type: "string", description: "file path", required: true }],
+        },
+      ],
+      providerName: "ollama",
+      modelId: "qwen3:4b",
+    },
+    profile: { ...CONTEXT_PROFILES["local"], thinkingModel: true },
+    toolCallingDriver: new NativeFCDriver(),
+  } as KernelContext;
+
+  async function thinkOnce(state: KernelState, events: readonly StreamEvent[]) {
+    const requests: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "" }]);
+    const layer = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...base,
+        stream: (req: CompletionRequest) => {
+          requests.push(req);
+          return Effect.succeed(Stream.fromIterable(events));
+        },
+        getModelConfig: () =>
+          Effect.map(base.getModelConfig(), (c) => ({ ...c, provider: "ollama" as const, model: "qwen3:4b" })),
+      }),
+    );
+    const result = await Effect.runPromise(
+      handleThinking(state, toolContext).pipe(Effect.provide(Layer.mergeAll(layer, EventBusLive))),
+    );
+    return { result, requests };
+  }
+
+  const runawayEvents: StreamEvent[] = [
+    { type: "thinking_delta", thinking: LONG_THINKING },
+    { type: "content_complete", content: "", stopReason: "max_tokens", thinking: LONG_THINKING },
+    { type: "usage", usage: { inputTokens: 10, outputTokens: 7200, totalTokens: 7210, estimatedCost: 0 } },
+  ];
+
+  it("iter-0 thinking blowout preserves systemPrompt and delivers terse tool-first recovery guidance", async () => {
+    const call1 = await thinkOnce(makeState(), runawayEvents);
+    expect(call1.requests).toHaveLength(1);
+    const sys1 = call1.requests[0]!.systemPrompt ?? "";
+    expect(sys1).toContain(BASE_SYSTEM);
+    expect(call1.result.meta.lastSystemPrompt).toBe(sys1);
+    expect(call1.result.pendingGuidance?.errorRecovery).toBe(TOOL_FIRST_TEXT);
+    expect(call1.result.iteration).toBe(0);
+    expect(isThinkingRunawayRetry(call1.result)).toBe(true);
+
+    // Recovery turn must keep the exact same systemPrompt, turn thinking off,
+    // and deliver the tool-first guidance in the trailing request-only message.
+    const toolCallEvents: StreamEvent[] = [
+      { type: "tool_use_start", id: "call-1", name: "file-read" },
+      { type: "tool_use_delta", input: "{\"path\":\"pricing.txt\"}" },
+      { type: "content_complete", content: "", stopReason: "tool_use" },
+      { type: "usage", usage: { inputTokens: 30, outputTokens: 20, totalTokens: 50, estimatedCost: 0 } },
+    ];
+    const call2 = await thinkOnce(call1.result, toolCallEvents);
+    expect(call2.requests).toHaveLength(1);
+    expect(call2.requests[0]!.systemPrompt).toBe(sys1);
+    expect(call2.requests[0]!.thinking).toBe(false);
+    const tailMsg = call2.requests[0]!.messages[call2.requests[0]!.messages.length - 1];
+    expect(typeof tailMsg?.content === "string" ? tailMsg.content : "").toContain(TOOL_FIRST_TEXT);
+  });
+
+  it("recovery turn emitting a valid tool call continues cleanly into acting", async () => {
+    const call1 = await thinkOnce(makeState(), runawayEvents);
+    const toolCallEvents: StreamEvent[] = [
+      { type: "tool_use_start", id: "call-1", name: "file-read" },
+      { type: "tool_use_delta", input: "{\"path\":\"pricing.txt\"}" },
+      { type: "content_complete", content: "", stopReason: "tool_use" },
+      { type: "usage", usage: { inputTokens: 30, outputTokens: 20, totalTokens: 50, estimatedCost: 0 } },
+    ];
+    const call2 = await thinkOnce(call1.result, toolCallEvents);
+    expect(call2.result.status).toBe("acting");
+    expect(call2.result.meta.pendingNativeToolCalls?.map((c) => c.name)).toEqual(["file-read"]);
+    expect(call2.result.maxOutputTokensRecoveryCount).toBeUndefined();
+    expect(call2.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call2.result.iteration).toBe(0);
+    expect(call2.result.pendingGuidance?.errorRecovery).toBeUndefined();
+  });
+
+  it("persistent non-tool failure after recovery terminates cleanly within bounds", async () => {
+    const proseRunaway = "First I will plan out all the steps in prose... ".repeat(60);
+    const proseTruncatedEvents: StreamEvent[] = [
+      { type: "text_delta", text: proseRunaway },
+      { type: "content_complete", content: proseRunaway, stopReason: "max_tokens" },
+      { type: "usage", usage: { inputTokens: 20, outputTokens: 2048, totalTokens: 2068, estimatedCost: 0 } },
+    ];
+
+    const call1 = await thinkOnce(makeState(), runawayEvents);
+    expect(call1.result.pendingGuidance?.errorRecovery).toBe(TOOL_FIRST_TEXT);
+
+    const call2 = await thinkOnce(call1.result, proseTruncatedEvents);
+    expect(call2.result.status).not.toBe("failed");
+    expect(call2.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call2.result.pendingGuidance?.errorRecovery).toBe(TOOL_FIRST_TEXT);
+
+    const call3 = await thinkOnce(call2.result, proseTruncatedEvents);
+    expect(call3.result.status).toBe("failed");
+    expect(call3.result.error).toContain("thinking runaway");
+    expect(call3.result.maxOutputTokensOverride).toBeUndefined();
   });
 });

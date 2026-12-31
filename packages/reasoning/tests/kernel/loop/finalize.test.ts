@@ -15,7 +15,7 @@ import { describe, it, expect } from "bun:test";
 import { Effect, Layer } from "effect";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { LLMService, TestLLMServiceLayer } from "@reactive-agents/llm-provider";
+import { LLMService, TestLLMService, TestLLMServiceLayer, type CompletionRequest } from "@reactive-agents/llm-provider";
 import {
   decideSynthesisInput,
   collectToolData,
@@ -176,6 +176,43 @@ describe("forceTerminalSynthesis when the only tool result was blank", () => {
 
   it("never ships the placeholder when there is no draft", async () => {
     expect(String(await run(null, [{ text: "" }]))).not.toContain("(no output)");
+  });
+
+  it("RC-1: preserves the run's base systemPrompt on forced terminal synthesis", async () => {
+    const seen: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "SYNTHESIZED" }]);
+    const spy = LLMService.of({
+      ...base,
+      complete: (req) => {
+        seen.push(req);
+        return base.complete(req);
+      },
+    });
+    const baseSys = "You are a concise analyst. Preserve KV-cache prefix.";
+    const state = transitionState(
+      initialKernelState({ maxIterations: 9, strategy: "reactive", kernelType: "react" }),
+      {
+        output: DRAFT,
+        meta: { lastSystemPrompt: baseSys },
+      },
+    );
+    await Effect.runPromise(
+      forceTerminalSynthesis({
+        state,
+        task: "Summarize the order",
+        llm: spy,
+        contract: makeRunContract(),
+        assessment: makeRunAssessment({
+          pace: { band: "terminal", burnRatio: 0.97 },
+          requirements: { outstanding: [] },
+          deliverables: { missing: [] },
+        }),
+        taskId: "sys-preserve",
+        emitLog: () => Effect.void,
+      }),
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.systemPrompt).toBe(baseSys);
   });
 });
 

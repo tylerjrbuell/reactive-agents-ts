@@ -43,6 +43,21 @@ export const THINKING_ONLY_MESSAGE =
 export const POST_RUNAWAY_TRUNCATION_MESSAGE =
   "[Harness] Your reply hit the output limit again. Stop writing reasoning prose and immediately emit ONE tool call or your concise final answer.";
 
+/** Terse action-first trailing recovery guidance when active tools exist and 0 tool calls have been emitted yet (RC-1). */
+export const THINKING_RUNAWAY_TOOL_FIRST_GUIDANCE =
+  "Thinking budget exhausted. Do not outline or explain steps in prose — call your first tool directly now.";
+
+function hasEmittedAnyToolCall(state: KernelState): boolean {
+  if (state.toolsUsed.size > 0) return true;
+  return state.steps.some((s) => s.type === "action");
+}
+
+/** Optional context for {@link recoverThinkingRunaway}. */
+export interface RecoverThinkingRunawayOptions {
+  /** True when the run has active tools offered on the surface (`tools.length > 0`). */
+  readonly hasActiveTools?: boolean;
+}
+
 /**
  * Bounded output budget for a thinking-runaway retry, which runs with
  * `thinking: false` and therefore does not need the +6000 thinking allowance.
@@ -107,6 +122,7 @@ export function recoverThinkingRunaway(
   thinkingChars: number,
   outputTokens: number | undefined,
   cause: ThinkingRunawayCause = "max-tokens",
+  options?: RecoverThinkingRunawayOptions,
 ) {
   return Effect.gen(function* () {
     const attempt = (state.maxOutputTokensRecoveryCount ?? 0) + 1;
@@ -140,8 +156,16 @@ export function recoverThinkingRunaway(
         : failed;
     }
     const recovery: KernelMessage = { role: "user", content: RECOVERY_MESSAGE[cause] };
+    const toolFirst = options?.hasActiveTools === true && !hasEmittedAnyToolCall(state);
     return transitionState(state, {
       messages: [...state.messages, recovery],
+      ...(toolFirst
+        ? {
+            pendingGuidance: contributeGuidance(state.pendingGuidance, [
+              { kind: "errorRecovery", text: THINKING_RUNAWAY_TOOL_FIRST_GUIDANCE },
+            ]),
+          }
+        : {}),
       maxOutputTokensRecoveryCount: attempt,
     });
   });
@@ -153,6 +177,8 @@ export interface PostRunawayTruncationArgs {
   readonly contentChars: number;
   readonly toolNames: readonly string[];
   readonly outputTokens: number | undefined;
+  /** True when the run has active tools offered on the surface (`tools.length > 0`). */
+  readonly hasActiveTools?: boolean;
 }
 
 /**
@@ -212,8 +238,16 @@ export function recoverPostRunawayTruncation(args: PostRunawayTruncationArgs) {
         maxOutputTokensRecoveryCount: attempt,
       });
     }
+    const toolFirst = args.hasActiveTools === true && !hasEmittedAnyToolCall(state);
     return transitionState(state, {
       messages: [...state.messages, recovery],
+      ...(toolFirst
+        ? {
+            pendingGuidance: contributeGuidance(state.pendingGuidance, [
+              { kind: "errorRecovery", text: THINKING_RUNAWAY_TOOL_FIRST_GUIDANCE },
+            ]),
+          }
+        : {}),
       maxOutputTokensRecoveryCount: attempt,
     });
   });
