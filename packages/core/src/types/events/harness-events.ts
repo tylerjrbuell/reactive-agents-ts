@@ -512,6 +512,19 @@ export type HarnessAgentEvent =
         readonly stopReason?: string;
         readonly tokensIn?: number;
         readonly tokensOut?: number;
+        /**
+         * Structured token usage for this exchange, mirroring provider-reported
+         * input/output/total token counts. Additive and optional so producers
+         * emitting only `tokensIn`/`tokensOut` (or no usage) stay valid.
+         */
+        readonly usage?: {
+          /** Prompt / input token count for this exchange, when reported. */
+          readonly inputTokens?: number;
+          /** Completion / output token count for this exchange, when reported. */
+          readonly outputTokens?: number;
+          /** Total token count for this exchange, when reported. */
+          readonly totalTokens?: number;
+        };
         /** Anthropic prompt-caching: tokens that wrote new cache entries (Lever 1). */
         readonly cacheCreationTokensIn?: number;
         /** Anthropic prompt-caching: tokens served from cache hits. */

@@ -476,7 +476,7 @@ export async function startCortexServer(
     // One diagnosis cache feeds the run view's cause card and the failure dashboard (`/api/runs/failures`).
     .use(
       new Elysia()
-        .use(runsRouter(runtime.storeLayer, runtime.runnerLayer, runCauseReader, undefined, (request) => savedRunDefaults(runtime.rawDb, request), runtime.gateway))
+        .use(runsRouter(runtime.storeLayer, runtime.runnerLayer, runCauseReader, undefined, (request) => savedRunDefaults(runtime.rawDb, request), runtime.gateway, scopedTraceDirs))
         .use(runFailuresRouter(runFactsReader))
         .use(runDelegationsRouter(runtime.rawDb)),
     )
@@ -505,7 +505,7 @@ export async function startCortexServer(
     // One `.use` for three routers: this chain is at the compiler's type-instantiation depth limit (TS2589).
     .use(new Elysia().use(modelInsightsRouter(runtime.rawDb)).use(costsRouter(runtime.rawDb)).use(budgetsRouter(runtime.rawDb)).use(preferencesRouter(runtime.rawDb)))
     .use(crashedRunsRouter(runtime.rawDb, runtime.runnerLayer))
-    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id), (runId) => runStartedByCortex(runtime.rawDb, runId), async (sessionId, patch) => { await syncHomeChatPatchToBot(runtime.rawDb, runtime.gateway, sessionId, patch); }, (request) => savedRunDefaults(runtime.rawDb, request), runtime.rawDb))
+    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id), (runId) => runStartedByCortex(runtime.rawDb, runId), async (sessionId, patch) => { await syncHomeChatPatchToBot(runtime.rawDb, runtime.gateway, sessionId, patch); }, (request) => savedRunDefaults(runtime.rawDb, request), runtime.rawDb, scopedTraceDirs))
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatResumeRoute(chatSessionService, detachedTurns))
     // One `.use` for two routers (type-depth limit).

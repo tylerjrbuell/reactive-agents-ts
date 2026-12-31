@@ -36,7 +36,7 @@
   import { sliceInspectorFacts } from "$lib/bot-inbox.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { chatCauseLoops } from "$lib/chat-cause.js";
-  import { buildRunTrees, runViewHref, traceUrl, type RunTraceView } from "$lib/chat-export.js";
+  import { buildRunTrees, runViewHref, traceNotFoundMessage, traceUrl, type RunTraceView } from "$lib/chat-export.js";
   import { saveTextFile } from "$lib/chat-download.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
@@ -269,7 +269,7 @@
       .then(async (res) => {
         if (loadedKey !== key) return;
         if (res.status === 404) {
-          trace = { kind: "empty", reason: "No trace file was found for this turn. It may have been cleaned up." };
+          trace = { kind: "empty", reason: traceNotFoundMessage(t.ts) };
           return;
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

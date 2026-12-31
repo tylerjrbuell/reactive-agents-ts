@@ -291,6 +291,13 @@ const LLMExchange = S.Struct({
     stopReason: opt(Str),
     tokensIn: opt(Num),
     tokensOut: opt(Num),
+    usage: opt(
+      S.Struct({
+        inputTokens: opt(Num),
+        outputTokens: opt(Num),
+        totalTokens: opt(Num),
+      }),
+    ),
     cacheCreationTokensIn: opt(Num),
     cacheReadTokensIn: opt(Num),
     costUsd: opt(Num),

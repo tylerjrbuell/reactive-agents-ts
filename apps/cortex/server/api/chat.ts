@@ -1,7 +1,7 @@
 import { Elysia, t } from "elysia";
 import { ChatSessionBusyError, type ChatSessionService } from "../services/chat-session-service.js";
 import { DetachedTurns, sseFrame, type DetachedTurn } from "../services/chat-detached-turn.js";
-import { readRunTreeTraces } from "../services/run-trace-file.js";
+import { readRunTreeTraces, traceDirs } from "../services/run-trace-file.js";
 import type { ChatScheduleService } from "../services/chat-schedule-service.js";
 import type { ChatGoalService, GoalFailure } from "../services/chat-goal-service.js";
 import type { ChatBtwService } from "../services/chat-btw.js";
@@ -13,7 +13,7 @@ import { buildTurnInput, inputCapabilitiesOf } from "../services/chat-attachment
 import { attachmentsSchema } from "./chat-attachments-schema.js";
 import { readWorkspaceText, searchWorkspaceFiles } from "../services/workspace-files.js";
 import { AgentConfigBodyFields } from "./agent-config-body.js";
-import { startChatSession, type RunDefaultsResolver } from "./chat-session-config.js";
+import { makeChatSessionCreateValidator, startChatSession, type RunDefaultsResolver } from "./chat-session-config.js";
 import type { SavedAgentLookup } from "../services/chat-agent-binding.js";
 import { turnBlockOf } from "../services/chat-turn-block.js";
 import { chatTurnBudgetBlock } from "./chat-budget.js";
@@ -67,6 +67,8 @@ export const ChatSessionConfigBody = t.Object({
   ...AgentConfigBodyFields,
 });
 
+const validateChatSessionCreateBody = makeChatSessionCreateValidator(ChatSessionConfigBody);
+
 function chatErrorStatus(e: unknown, msg: string): 400 | 404 | 409 | 500 {
   if (e instanceof ChatSessionBusyError) return 409;
   if (msg.startsWith("Invalid to-do")) return 400;
@@ -108,7 +110,7 @@ function sseResponse(turn: DetachedTurn, fromId: number): Response {
   });
 }
 
-export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean, onSessionConfigPatched?: (sessionId: string, patch: Record<string, unknown>) => Promise<void>, runDefaults?: RunDefaultsResolver, db?: CortexDb) => {
+export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean, onSessionConfigPatched?: (sessionId: string, patch: Record<string, unknown>) => Promise<void>, runDefaults?: RunDefaultsResolver, db?: CortexDb, traceDirsProvider: () => readonly string[] = () => traceDirs()) => {
   return (db ? new Elysia({ prefix: "/api/chat" }).use(chatToolSurfaceRouter(svc, db)) : new Elysia({ prefix: "/api/chat" }))
     .use(chatReadRouter(svc))
     .get(
@@ -122,36 +124,24 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
     .post(
       "/sessions",
       async ({ body: rawBody, set }) => {
-        const checked = withCheckedWorkspace(rawBody);
-        if (!checked.ok) {
+        const validated = validateChatSessionCreateBody(rawBody);
+        if (!validated.ok) {
           set.status = 400;
-          return { error: checked.error };
+          return { error: validated.error, invalidFields: validated.invalidFields, ...(validated.unsupportedFields ? { unsupportedFields: validated.unsupportedFields } : {}) };
         }
+        const checkedPatch = validated.body;
         // A run Cortex did not start (or one it cannot find) may not widen the chat's capabilities unasked.
-        // A saved agent's own config is Cortex's: only a plain runId continue is guarded.
-        const external = checked.patch.runId !== undefined && checked.patch.runId !== "" && !checked.patch.agentId && !(runStartedByCortex?.(checked.patch.runId) ?? false);
-        const guarded = external ? guardExternalRunBody(checked.patch, checked.patch.confirmExternalRunCapabilities === true) : { body: checked.patch, withheld: [] as readonly string[] };
+        const external = checkedPatch.runId !== undefined && checkedPatch.runId !== "" && !checkedPatch.agentId && !(runStartedByCortex?.(checkedPatch.runId) ?? false);
+        const guarded = external ? guardExternalRunBody(checkedPatch, checkedPatch.confirmExternalRunCapabilities === true) : { body: checkedPatch, withheld: [] as readonly string[] };
         const body = guarded.body;
         const bound = startChatSession(body, savedAgent, runDefaults);
-        if (!bound.ok) {
-          set.status = bound.status;
-          return { error: bound.error };
-        }
+        if (!bound.ok) { set.status = bound.status; return { error: bound.error }; }
         try {
-          const sessionId = await svc.createSession({
-            ...(body.name !== undefined ? { name: body.name } : {}),
-            ...(body.seedTurns?.length ? { seedTurns: body.seedTurns } : {}),
-            agentConfig: bound.config,
-          });
+          const sessionId = await svc.createSession({ ...(body.name !== undefined ? { name: body.name } : {}), ...(body.seedTurns?.length ? { seedTurns: body.seedTurns } : {}), agentConfig: bound.config });
           return { sessionId, ...(guarded.withheld.length > 0 ? { withheld: guarded.withheld } : {}) };
-        } catch (e) {
-          set.status = 500;
-          return { error: String(e) };
-        }
+        } catch (e) { set.status = 500; return { error: String(e) }; }
       },
-      {
-        body: ChatSessionConfigBody,
-      },
+      { body: t.Unknown() },
     )
     // Chat utilities. History mutations 409 while a turn is in flight.
     .post(
@@ -451,7 +441,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         set.status = 404;
         return { error: "Turn not found" };
       }
-      const runs = turn.runId ? readRunTreeTraces(turn.runId) : [];
+      const runs = turn.runId ? readRunTreeTraces(turn.runId, traceDirsProvider()) : [];
       if (runs.length === 0) {
         set.status = 404;
         return { error: "No trace recorded for this turn" };
@@ -484,9 +474,10 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         });
       }
       const tracesByTurn = new Map<number, ReturnType<typeof readRunTreeTraces>>();
+      const dirs = traceDirsProvider();
       for (const t of session.turns) {
         if (t.role === "assistant" && t.runId) {
-          const runs = readRunTreeTraces(t.runId);
+          const runs = readRunTreeTraces(t.runId, dirs);
           if (runs.length > 0) tracesByTurn.set(t.id, runs);
         }
       }

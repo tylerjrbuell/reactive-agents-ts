@@ -171,6 +171,7 @@ export const completionToStreamEvents = (response: CompletionResponse): StreamEv
     {
         type: 'usage',
         usage: response.usage,
+        ...(response.timings ? { timings: response.timings } : {}),
         ...(response.resolvedParams ? { resolvedParams: response.resolvedParams } : {}),
     },
 ]

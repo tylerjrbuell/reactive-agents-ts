@@ -10,6 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Effect, Layer } from "effect";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentEvent } from "@reactive-agents/core";
 import { generateReceiptKeyPair, signReceipt } from "@reactive-agents/runtime";
@@ -134,6 +135,20 @@ describe("storeRunReceipt + GET /api/runs/:runId/receipt", () => {
     upsertRun(d.db, "agent-1", "run-none", null);
     expect(await d.get("run-none")).toEqual({ status: 200, body: { receipt: null, reason: "no-receipt" } });
     expect(await d.get("no-such-run")).toEqual({ status: 404, body: { error: "Run not found", code: "run-not-found" } });
+  });
+
+  it("a trace-only run on disk (no cortex_runs row) answers 200 no-receipt instead of 404", async () => {
+    const d = desk();
+    const traceDir = tmpDir("receipt-trace-only");
+    writeFileSync(join(traceDir, "trace-only-run.jsonl"), JSON.stringify({ kind: "run-started", runId: "trace-only-run", timestamp: 1 }) + "\n");
+    const app = runsRouter(d.storeLayer, d.runnerLayer, undefined, undefined, undefined, undefined, () => [traceDir]);
+    const res = await app.handle(new Request("http://localhost/api/runs/trace-only-run/receipt"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ receipt: null, reason: "no-receipt" });
+
+    const missing = await app.handle(new Request("http://localhost/api/runs/truly-missing-run/receipt"));
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "Run not found", code: "run-not-found" });
   });
 
   it("a paused result and a run that broke before it returned store nothing", async () => {

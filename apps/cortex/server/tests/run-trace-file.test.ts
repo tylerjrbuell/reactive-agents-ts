@@ -49,10 +49,27 @@ describe("readRunTreeTraces", () => {
 });
 
 describe("traceDirs", () => {
-  test("scopes strictly to <dataDir>/traces when an explicit dataDir is passed", () => {
-    const prev = process.env.CORTEX_TRACE_DIR;
+  const withCleanEnv = (fn: () => void): void => {
+    const prevCortex = process.env.CORTEX_TRACE_DIR;
+    const prevRaTrace = process.env.REACTIVE_AGENTS_TRACE_DIR;
+    const prevRaHome = process.env.REACTIVE_AGENTS_HOME;
     delete process.env.CORTEX_TRACE_DIR;
+    delete process.env.REACTIVE_AGENTS_TRACE_DIR;
+    delete process.env.REACTIVE_AGENTS_HOME;
     try {
+      fn();
+    } finally {
+      if (prevCortex === undefined) delete process.env.CORTEX_TRACE_DIR;
+      else process.env.CORTEX_TRACE_DIR = prevCortex;
+      if (prevRaTrace === undefined) delete process.env.REACTIVE_AGENTS_TRACE_DIR;
+      else process.env.REACTIVE_AGENTS_TRACE_DIR = prevRaTrace;
+      if (prevRaHome === undefined) delete process.env.REACTIVE_AGENTS_HOME;
+      else process.env.REACTIVE_AGENTS_HOME = prevRaHome;
+    }
+  };
+
+  test("scopes strictly to <dataDir>/traces when an explicit dataDir is passed", () => {
+    withCleanEnv(() => {
       const customDir = mkdtempSync(join(tmpdir(), "cortex-data-"));
       try {
         const scoped = traceDirs(customDir);
@@ -66,24 +83,60 @@ describe("traceDirs", () => {
       } finally {
         rmSync(customDir, { recursive: true, force: true });
       }
-    } finally {
-      if (prev === undefined) delete process.env.CORTEX_TRACE_DIR;
-      else process.env.CORTEX_TRACE_DIR = prev;
-    }
+    });
   });
 
   test("honours CORTEX_TRACE_DIR before <dataDir>/traces when both are set", () => {
-    const prev = process.env.CORTEX_TRACE_DIR;
-    const overrideDir = mkdtempSync(join(tmpdir(), "cortex-trace-env-"));
-    const customDir = mkdtempSync(join(tmpdir(), "cortex-data-"));
-    process.env.CORTEX_TRACE_DIR = overrideDir;
-    try {
-      expect(traceDirs(customDir)).toEqual([resolve(overrideDir), join(resolve(customDir), "traces")]);
-    } finally {
-      if (prev === undefined) delete process.env.CORTEX_TRACE_DIR;
-      else process.env.CORTEX_TRACE_DIR = prev;
-      rmSync(overrideDir, { recursive: true, force: true });
-      rmSync(customDir, { recursive: true, force: true });
-    }
+    withCleanEnv(() => {
+      const overrideDir = mkdtempSync(join(tmpdir(), "cortex-trace-env-"));
+      const customDir = mkdtempSync(join(tmpdir(), "cortex-data-"));
+      process.env.CORTEX_TRACE_DIR = overrideDir;
+      try {
+        expect(traceDirs(customDir)).toEqual([resolve(overrideDir), join(resolve(customDir), "traces")]);
+      } finally {
+        rmSync(overrideDir, { recursive: true, force: true });
+        rmSync(customDir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  test("honours REACTIVE_AGENTS_TRACE_DIR and REACTIVE_AGENTS_HOME/traces in priority order, deduplicates, and keeps explicit dataDir isolated", () => {
+    withCleanEnv(() => {
+      const cortexDir = mkdtempSync(join(tmpdir(), "cortex-trace-c-"));
+      const raTraceDir = mkdtempSync(join(tmpdir(), "cortex-trace-ra-"));
+      const raHomeDir = mkdtempSync(join(tmpdir(), "cortex-home-ra-"));
+      const customDir = mkdtempSync(join(tmpdir(), "cortex-data-"));
+      try {
+        process.env.REACTIVE_AGENTS_TRACE_DIR = raTraceDir;
+        process.env.REACTIVE_AGENTS_HOME = raHomeDir;
+        const defaultDirs = traceDirs();
+        expect(defaultDirs.slice(0, 2)).toEqual([
+          resolve(raTraceDir),
+          join(resolve(raHomeDir), "traces"),
+        ]);
+
+        // Explicit dataDir stays isolated from REACTIVE_AGENTS_HOME and REACTIVE_AGENTS_TRACE_DIR
+        expect(traceDirs(customDir)).toEqual([join(resolve(customDir), "traces")]);
+
+        process.env.CORTEX_TRACE_DIR = cortexDir;
+        expect(traceDirs().slice(0, 3)).toEqual([
+          resolve(cortexDir),
+          resolve(raTraceDir),
+          join(resolve(raHomeDir), "traces"),
+        ]);
+
+        // Deduplicates when CORTEX_TRACE_DIR === REACTIVE_AGENTS_TRACE_DIR === <raHome>/traces
+        process.env.CORTEX_TRACE_DIR = join(raHomeDir, "traces");
+        process.env.REACTIVE_AGENTS_TRACE_DIR = join(raHomeDir, "traces");
+        const deduped = traceDirs();
+        expect(deduped.filter((d) => d === join(resolve(raHomeDir), "traces"))).toHaveLength(1);
+        expect(deduped[0]).toBe(join(resolve(raHomeDir), "traces"));
+      } finally {
+        rmSync(cortexDir, { recursive: true, force: true });
+        rmSync(raTraceDir, { recursive: true, force: true });
+        rmSync(raHomeDir, { recursive: true, force: true });
+        rmSync(customDir, { recursive: true, force: true });
+      }
+    });
   });
 });

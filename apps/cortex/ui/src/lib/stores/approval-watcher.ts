@@ -35,6 +35,8 @@ const shown = new Set<string>();
 const dismissedKeys = new Set<string>();
 /** Count and link of the summary toast now shown (empty when none). */
 let summarySig = "";
+/** Last active chat session id, so Svelte 5 cleanup-first transitions still recognize chat->chat navigation. */
+let lastChatSessionId: string | undefined;
 
 /**
  * Report that `view` is on screen. Returns the release: it resets the view only
@@ -50,10 +52,35 @@ export function setApprovalView(view: ApprovalView): () => void {
   if (prev.kind === "chat" && (view.kind !== "chat" || view.sessionId !== prev.sessionId)) {
     markSessionToastsDismissed(prev.sessionId);
   }
+  if (view.kind === "chat") {
+    if (
+      (prev.kind === "chat" && prev.sessionId !== view.sessionId) ||
+      (lastChatSessionId !== undefined && lastChatSessionId !== view.sessionId)
+    ) {
+      dismissOtherSessionToasts(view.sessionId);
+    }
+    lastChatSessionId = view.sessionId;
+  }
   approvalView.set(view);
   return () => {
-    if (get(approvalView) === view) approvalView.set(OTHER_VIEW);
+    if (get(approvalView) === view) {
+      if (view.kind === "chat") markSessionToastsDismissed(view.sessionId);
+      approvalView.set(OTHER_VIEW);
+    }
   };
+}
+
+function dismissOtherSessionToasts(activeSessionId: string): void {
+  for (const a of get(pendingApprovals)) {
+    if (a.chatSessionId !== undefined && a.chatSessionId !== activeSessionId) {
+      const key = keyFor(a);
+      dismissedKeys.add(key);
+      if (shown.has(key)) {
+        toast.removeByKey(key);
+        shown.delete(key);
+      }
+    }
+  }
 }
 
 function markSessionToastsDismissed(sessionId: string): void {
@@ -290,5 +317,6 @@ export function startApprovalWatcher(opts?: ApprovalWatcherOptions): () => void 
     }
     offPending();
     offView();
+    lastChatSessionId = undefined;
   };
 }

@@ -69,6 +69,7 @@ const WELL_FORMED: { readonly [K in TraceEvent["kind"]]: TraceEvent & { readonly
     toolSurfaceChange: { trigger: "discover-tools", added: ["web-search"] },
     response: {
       content: "", toolCalls: [{ name: "web-search", arguments: { q: "x" } }], stopReason: "tool_use", tokensIn: 10, tokensOut: 2,
+      usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 },
       error: { class: "Timeout", message: "m" }, attempts: [{ attempt: 0, parsed: true }], timings: { loadMs: 1, totalMs: 5 },
     },
   },

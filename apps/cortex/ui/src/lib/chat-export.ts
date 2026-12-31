@@ -228,3 +228,17 @@ export function runViewHref(runId: string): string {
 export function traceUrl(base: string, sessionId: string, turnId: number): string {
   return `${base}/api/chat/sessions/${encodeURIComponent(sessionId)}/turns/${turnId}/trace`;
 }
+
+/** Window during which a missing trace file is treated as still indexing or unavailable rather than cleaned up. */
+export const RECENT_TRACE_WINDOW_MS = 5 * 60 * 1000;
+
+/**
+ * Empty-state copy when a turn's trace endpoint returns 404.
+ * Recent turns avoid falsely claiming the trace file was cleaned up.
+ */
+export function traceNotFoundMessage(turnTs: number | undefined, now: number = Date.now()): string {
+  if (typeof turnTs === "number" && Number.isFinite(turnTs) && turnTs > 0 && now - turnTs < RECENT_TRACE_WINDOW_MS) {
+    return "Trace indexing or unavailable for this turn.";
+  }
+  return "No trace file was found for this turn. It may have been cleaned up.";
+}

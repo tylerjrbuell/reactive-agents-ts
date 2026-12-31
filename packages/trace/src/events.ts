@@ -580,6 +580,17 @@ export interface LLMExchangeEvent extends TraceEventBase {
     readonly stopReason?: string
     readonly tokensIn?: number
     readonly tokensOut?: number
+    /**
+     * Structured token usage for this exchange, mirroring provider-reported
+     * input/output/total token counts (or derived from numeric `tokensIn` /
+     * `tokensOut` by `toTraceEvent`). Additive optional: absent when no token
+     * counts exist and on traces recorded before it existed.
+     */
+    readonly usage?: {
+      readonly inputTokens?: number
+      readonly outputTokens?: number
+      readonly totalTokens?: number
+    }
     /** Anthropic prompt-caching: tokens that wrote new cache entries (Lever 1 evidence). */
     readonly cacheCreationTokensIn?: number
     /** Anthropic prompt-caching: tokens served from cache hits (90% input discount). */

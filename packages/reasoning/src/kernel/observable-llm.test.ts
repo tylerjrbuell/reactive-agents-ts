@@ -462,3 +462,68 @@ describe("makeObservableLLM — cacheReadTokensIn with toolSurfaceChange", () =>
     expect("cacheReadTokensIn" in ev.response).toBe(false);
   }, 15000);
 });
+
+describe("makeObservableLLM — structured response.usage on LLMExchangeEmitted", () => {
+  it("populates response.usage alongside tokensIn/tokensOut for streamed Ollama-style usage", async () => {
+    const ollamaStreamEvents: readonly StreamEvent[] = [
+      { type: "text_delta", text: "The answer is 42." },
+      { type: "content_complete", content: "The answer is 42." },
+      {
+        type: "usage",
+        usage: {
+          inputTokens: 1234,
+          outputTokens: 56,
+          totalTokens: 1290,
+          estimatedCost: 0,
+        },
+        resolvedParams: { contextWindow: 32_768 },
+      },
+    ];
+
+    const captured = await Effect.runPromise(
+      captureStreamWith(hostedInner("ollama", ollamaStreamEvents))({
+        messages: [{ role: "user", content: "what is the answer?" }],
+        systemPrompt: "You are a helpful assistant.",
+        model: "qwen3:4b",
+        maxTokens: 256,
+        temperature: 0,
+        traceContext: { taskId: "run-OLLAMA-USAGE", iteration: 0 },
+      } satisfies CompletionRequest),
+    );
+
+    expect(captured.length).toBe(1);
+    const ev = captured[0]! as Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
+    expect(ev.provider).toBe("ollama");
+    expect(ev.model).toBe("qwen3:4b");
+    expect(ev.response.tokensIn).toBe(1234);
+    expect(ev.response.tokensOut).toBe(56);
+    expect(ev.response.usage).toEqual({
+      inputTokens: 1234,
+      outputTokens: 56,
+      totalTokens: 1290,
+    });
+  }, 15000);
+
+  it("omits response.usage when no numeric token counts are reported", async () => {
+    const noUsageEvents: readonly StreamEvent[] = [
+      { type: "text_delta", text: "hi" },
+      { type: "content_complete", content: "hi" },
+    ];
+
+    const captured = await Effect.runPromise(
+      captureStreamWith(makeInnerLLM(noUsageEvents))({
+        messages: [{ role: "user", content: "say hi" }],
+        systemPrompt: "You are a test agent.",
+        maxTokens: 64,
+        temperature: 0.1,
+        traceContext: { taskId: "run-NO-USAGE", iteration: 0 },
+      } satisfies CompletionRequest),
+    );
+
+    expect(captured.length).toBe(1);
+    const ev = captured[0]! as Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
+    expect(ev.response.tokensIn).toBeUndefined();
+    expect(ev.response.tokensOut).toBeUndefined();
+    expect("usage" in ev.response).toBe(false);
+  }, 15000);
+});

@@ -32,6 +32,8 @@ const DURATIONS = {
 const EXPECTED_TIMINGS = { loadMs: 2000, prefillMs: 1.5, decodeMs: 6250, totalMs: 9500 };
 
 let withDurations = true;
+let customCompleteResponse: (() => Record<string, unknown>) | undefined;
+let customStreamChunks: (() => Array<Record<string, unknown>>) | undefined;
 
 const finalMessage = () => ({
   model: "cogito:14b",
@@ -46,6 +48,12 @@ const finalMessage = () => ({
 const makeMockStream = () => ({
   abort: () => {},
   [Symbol.asyncIterator]: async function* () {
+    if (customStreamChunks) {
+      for (const chunk of customStreamChunks()) {
+        yield chunk;
+      }
+      return;
+    }
     yield { message: { role: "assistant", content: "hi" }, done: false };
     yield { ...finalMessage(), message: { role: "assistant", content: "" } };
   },
@@ -58,7 +66,8 @@ mock.module("ollama", () => ({
     constructor(_opts?: { host?: string }) {}
     chat = async (opts: ChatOpts) => {
       sentKeepAlive.push(opts.keep_alive);
-      return opts.stream ? makeMockStream() : finalMessage();
+      if (opts.stream) return makeMockStream();
+      return customCompleteResponse ? customCompleteResponse() : finalMessage();
     };
     embed = async () => ({ embeddings: [[0.1]] });
     show = async () => ({ template: "default", capabilities: [] });
@@ -70,7 +79,7 @@ import { LLMService } from "../src/llm-service.js";
 import { LLMConfig } from "../src/llm-config.js";
 import { CompletionResponseSchema } from "../src/types.js";
 import { makeLLMConfig } from "./helpers/llm-config.js";
-import { ollamaTimings, resolveOllamaKeepAlive } from "../src/providers/ollama-call-facts.js";
+import { ollamaTimings, ollamaUsage, resolveOllamaKeepAlive } from "../src/providers/ollama-call-facts.js";
 
 const makeLayer = (ollamaKeepAlive?: string | number) =>
   LocalProviderLive.pipe(
@@ -118,6 +127,8 @@ const viaStructured = (layer = makeLayer()) =>
 beforeEach(() => {
   sentKeepAlive.length = 0;
   withDurations = true;
+  customCompleteResponse = undefined;
+  customStreamChunks = undefined;
 });
 
 describe("Ollama provider: load / prefill / decode timings", () => {
@@ -200,5 +211,140 @@ describe("Ollama provider: configurable keep_alive", () => {
   it("resolveOllamaKeepAlive defaults to 5m", () => {
     expect(resolveOllamaKeepAlive({})).toBe("5m");
     expect(resolveOllamaKeepAlive({ ollamaKeepAlive: -1 })).toBe(-1);
+  });
+});
+
+describe("Ollama provider: usage telemetry (prompt_eval_count / eval_count)", () => {
+  it("ollamaUsage parses numeric and numeric-string counts and ignores invalid/negative values", () => {
+    const numeric = ollamaUsage({ prompt_eval_count: 120, eval_count: 45 });
+    expect(numeric.inputTokens).toBe(120);
+    expect(numeric.outputTokens).toBe(45);
+    expect(numeric.totalTokens).toBe(165);
+
+    const zero = ollamaUsage({ prompt_eval_count: 0, eval_count: 0 });
+    expect(zero.inputTokens).toBe(0);
+    expect(zero.outputTokens).toBe(0);
+    expect(zero.totalTokens).toBe(0);
+
+    const fromStrings = ollamaUsage({
+      prompt_eval_count: "321",
+      eval_count: "79",
+    });
+    expect(fromStrings.inputTokens).toBe(321);
+    expect(fromStrings.outputTokens).toBe(79);
+    expect(fromStrings.totalTokens).toBe(400);
+
+    const invalid = ollamaUsage({
+      prompt_eval_count: Number.NaN,
+      eval_count: -5,
+    });
+    expect(invalid.inputTokens).toBeUndefined();
+    expect(invalid.outputTokens).toBeUndefined();
+    expect(invalid.totalTokens).toBe(0);
+  });
+
+  it("complete() emits numeric inputTokens/outputTokens/totalTokens even for numeric-string counts", async () => {
+    customCompleteResponse = () => ({
+      ...finalMessage(),
+      prompt_eval_count: "250",
+      eval_count: "50",
+    });
+    const response = await viaComplete();
+    expect(response.usage.inputTokens).toBe(250);
+    expect(response.usage.outputTokens).toBe(50);
+    expect(response.usage.totalTokens).toBe(300);
+  });
+
+  it("stream() emits numeric usage from the done chunk", async () => {
+    const events = await viaStream();
+    const usage = events.find((e) => e.type === "usage");
+    expect(usage?.type).toBe("usage");
+    if (usage?.type === "usage") {
+      expect(usage.usage.inputTokens).toBe(10);
+      expect(usage.usage.outputTokens).toBe(5);
+      expect(usage.usage.totalTokens).toBe(15);
+    }
+  });
+
+  it("stream() preserves prompt_eval_count and eval_count when split across chunks", async () => {
+    customStreamChunks = () => [
+      { message: { role: "assistant", content: "hello " }, done: false, prompt_eval_count: 140 },
+      { message: { role: "assistant", content: "world" }, done: false },
+      { message: { role: "assistant", content: "" }, done: true, done_reason: "stop", eval_count: 35, ...DURATIONS },
+    ];
+    const events = await viaStream();
+    const usage = events.find((e) => e.type === "usage");
+    expect(usage?.type).toBe("usage");
+    if (usage?.type === "usage") {
+      expect(usage.usage.inputTokens).toBe(140);
+      expect(usage.usage.outputTokens).toBe(35);
+      expect(usage.usage.totalTokens).toBe(175);
+      expect(usage.timings).toEqual(EXPECTED_TIMINGS);
+    }
+  });
+
+  it("stream() still emits content_complete and usage when the iterator closes without done: true", async () => {
+    customStreamChunks = () => [
+      { message: { role: "assistant", content: "partial" }, done: false, prompt_eval_count: 88, eval_count: 12 },
+    ];
+    const events = await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const stream = yield* llm.stream({ messages, timeoutMs: 500 });
+        return Array.from(yield* Stream.runCollect(stream));
+      }).pipe(Effect.provide(makeLayer())),
+    );
+    const completeEv = events.find((e) => e.type === "content_complete");
+    expect(completeEv?.type).toBe("content_complete");
+    if (completeEv?.type === "content_complete") {
+      expect(completeEv.content).toBe("partial");
+    }
+    const usage = events.find((e) => e.type === "usage");
+    expect(usage?.type).toBe("usage");
+    if (usage?.type === "usage") {
+      expect(usage.usage.inputTokens).toBe(88);
+      expect(usage.usage.outputTokens).toBe(12);
+      expect(usage.usage.totalTokens).toBe(100);
+    }
+  });
+
+  it("forced-tool stream() (toolChoice: 'required') emits numeric usage and timings", async () => {
+    customCompleteResponse = () => ({
+      model: "cogito:14b",
+      message: {
+        role: "assistant",
+        content: JSON.stringify({ tool: "search", arguments: { q: "ollama" } }),
+      },
+      done: true,
+      done_reason: "stop",
+      prompt_eval_count: 210,
+      eval_count: 24,
+      ...DURATIONS,
+    });
+    const events = await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const stream = yield* llm.stream({
+          messages,
+          toolChoice: "required",
+          tools: [
+            {
+              name: "search",
+              description: "Search",
+              inputSchema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] },
+            },
+          ],
+        });
+        return Array.from(yield* Stream.runCollect(stream));
+      }).pipe(Effect.provide(makeLayer())),
+    );
+    const usage = events.find((e) => e.type === "usage");
+    expect(usage?.type).toBe("usage");
+    if (usage?.type === "usage") {
+      expect(usage.usage.inputTokens).toBe(210);
+      expect(usage.usage.outputTokens).toBe(24);
+      expect(usage.usage.totalTokens).toBe(234);
+      expect(usage.timings).toEqual(EXPECTED_TIMINGS);
+    }
   });
 });

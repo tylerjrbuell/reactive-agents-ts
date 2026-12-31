@@ -67,3 +67,58 @@ describe("chat extra directories: framework validation at request time", () => {
     expect(stored()).toBeDefined();
   });
 });
+
+describe("POST /api/chat/sessions: structured 400 validation", () => {
+  const postCreate = async (body: unknown) => {
+    const res = await app.handle(
+      new Request("http://localhost/api/chat/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  };
+
+  it("returns 400 naming unsupported fields like workspacePath with a suggestion", async () => {
+    const r = await postCreate({ provider: "test", workspacePath: "/tmp" });
+    expect(r.status).toBe(400);
+    expect(r.json.unsupportedFields).toEqual(["workspacePath"]);
+    expect(r.json.invalidFields).toEqual(["workspacePath"]);
+    expect(String(r.json.error)).toContain("workspacePath");
+    expect(String(r.json.error)).toContain("workspace");
+  });
+
+  it("returns 400 naming invalid additionalRoots instead of a generic 422", async () => {
+    const badType = await postCreate({ provider: "test", additionalRoots: "/data" });
+    expect(badType.status).toBe(400);
+    expect(badType.json.invalidFields).toEqual(["additionalRoots"]);
+    expect(String(badType.json.error)).toContain("additionalRoots");
+
+    const badAccess = await postCreate({ provider: "test", additionalRoots: [{ path: "/data", access: "write" }] });
+    expect(badAccess.status).toBe(400);
+    expect(badAccess.json.invalidFields).toEqual(["additionalRoots"]);
+    expect(String(badAccess.json.error)).toContain('use "read" or "read-write"');
+
+    const badTilde = await postCreate({ provider: "test", additionalRoots: [{ path: "~bob/docs" }] });
+    expect(badTilde.status).toBe(400);
+    expect(badTilde.json.invalidFields).toEqual(["additionalRoots"]);
+  });
+
+  it("returns 400 naming invalid workspace or type-mismatched fields", async () => {
+    const relWs = await postCreate({ provider: "test", workspace: "relative/dir" });
+    expect(relWs.status).toBe(400);
+    expect(relWs.json.invalidFields).toEqual(["workspace"]);
+
+    const badNum = await postCreate({ provider: "test", maxIterations: "five" });
+    expect(badNum.status).toBe(400);
+    expect(badNum.json.invalidFields).toEqual(["maxIterations"]);
+    expect(String(badNum.json.error)).toContain("maxIterations");
+  });
+
+  it("still creates a session for a valid payload", async () => {
+    const ok = await postCreate({ provider: "test", name: "Valid Session" });
+    expect(ok.status).toBe(200);
+    expect(typeof ok.json.sessionId).toBe("string");
+  });
+});

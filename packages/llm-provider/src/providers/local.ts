@@ -15,7 +15,7 @@ import type {
     TokenLogprob,
 } from '../types.js'
 import { estimateTokenCount } from '../token-counter.js'
-import { ollamaLogprobs, ollamaUsage, resolveOllamaKeepAlive, withOllamaResolvedParams, withOllamaTimings, watchOllamaLoadedCtx } from './ollama-call-facts.js'
+import { mergeOllamaCallFacts, ollamaLogprobs, ollamaUsage, resolveOllamaKeepAlive, withOllamaResolvedParams, withOllamaTimings, watchOllamaLoadedCtx, type OllamaCallFacts } from './ollama-call-facts.js'
 import { makeLeadingReasoningSplitter, splitLeadingReasoning, thinkingOffOutcome } from '../thinking/leaked-reasoning.js'
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from '../retry.js'
 import { getProviderDefaultModel } from '../provider-defaults.js'
@@ -683,6 +683,8 @@ export const LocalProviderLive = Layer.effect(
 
                                 let fullContent = ''
                                 let fullThinking = ''
+                                let callFacts: OllamaCallFacts = {}
+                                let doneEmitted = false
                                 const accumulatedLogprobs: TokenLogprob[] = []
                                 const accumulatedToolCalls: ToolCall[] = []
                                 // think:false: hold answer text until a leading reasoning block is ruled in or out.
@@ -691,9 +693,42 @@ export const LocalProviderLive = Layer.effect(
                                     if (part.thinking) { fullThinking += part.thinking; emit.single({ type: 'thinking_delta', thinking: part.thinking }) }
                                     if (part.text) { fullContent += part.text; emit.single({ type: 'text_delta', text: part.text }) }
                                 }
+                                const finishStream = (doneReason?: string) => {
+                                    doneEmitted = true
+                                    if (splitter) release(splitter.finish())
+                                    const hasToolCalls = accumulatedToolCalls.length > 0
+                                    const stopReason = resolveStopReason(doneReason, 'ollama', hasToolCalls)
+                                    const thinkingSuppressed = thinkingOffOutcome(think, fullThinking.length > 0, stopReason === 'max_tokens')
+                                    emit.single({
+                                        type: 'content_complete',
+                                        content: fullContent,
+                                        ...(fullThinking.length > 0
+                                            ? { thinking: fullThinking }
+                                            : {}),
+                                        stopReason,
+                                    })
+                                    if (accumulatedLogprobs.length > 0) {
+                                        emit.single({
+                                            type: 'logprobs',
+                                            logprobs: accumulatedLogprobs,
+                                        })
+                                    }
+                                    emit.single({
+                                        type: 'usage',
+                                        usage: ollamaUsage(callFacts, model, config.pricingRegistry),
+                                        ...withOllamaTimings(callFacts),
+                                        // Provider transparency: exact context window used this call (F7: single numCtx binding).
+                                        ...withOllamaResolvedParams(numCtx, thinkingSuppressed),
+                                    })
+                                    clearIdleTimer()
+                                    aborted = true
+                                    abortController.abort()
+                                    emit.end()
+                                }
 
                                 for await (const chunk of stream) {
                                     resetIdleTimer()
+                                    callFacts = mergeOllamaCallFacts(callFacts, chunk)
 
                                     // Wave 1.2 — accumulate + emit thinking in
                                     // the SAME pass as content. Ollama surfaces
@@ -795,48 +830,13 @@ export const LocalProviderLive = Layer.effect(
                                     }
 
                                     if (chunk.done) {
-                                        if (splitter) release(splitter.finish())
-                                        const hasToolCalls =
-                                            accumulatedToolCalls.length > 0
-                                        const doneReason = chunkExt
-                                            .done_reason as string | undefined
-                                        const stopReason = resolveStopReason(doneReason, 'ollama', hasToolCalls)
-                                        const thinkingSuppressed = thinkingOffOutcome(think, fullThinking.length > 0, stopReason === 'max_tokens')
-                                        emit.single({
-                                            type: 'content_complete',
-                                            content: fullContent,
-                                            // Wave 1.2 — streaming symmetry
-                                            // with CompletionResponse.thinking:
-                                            // only attach when thinking was
-                                            // actually produced (additive —
-                                            // consumers tolerate absence).
-                                            ...(fullThinking.length > 0
-                                                ? { thinking: fullThinking }
-                                                : {}),
-                                            // Shared table-driven done_reason
-                                            // mapping (mirrors complete()).
-                                            stopReason,
-                                        })
-                                        if (accumulatedLogprobs.length > 0) {
-                                            emit.single({
-                                                type: 'logprobs',
-                                                logprobs: accumulatedLogprobs,
-                                            })
-                                        }
-                                        emit.single({
-                                            type: 'usage',
-                                            // The done chunk carries the final counts and *_duration fields.
-                                            usage: ollamaUsage(chunk, model, config.pricingRegistry),
-                                            ...withOllamaTimings(chunk),
-                                            // Provider transparency: exact context window used this call.
-                                            // F7: reuses the single numCtx binding from stream setup.
-                                            ...withOllamaResolvedParams(numCtx, thinkingSuppressed),
-                                        })
-                                        clearIdleTimer()
-                                        aborted = true
-                                        abortController.abort()
-                                        emit.end()
+                                        finishStream(chunkExt.done_reason as string | undefined)
+                                        break
                                     }
+                                }
+                                // Emit content_complete and accumulated usage if stream closes without done:true.
+                                if (!doneEmitted && !aborted) {
+                                    finishStream()
                                 }
                             } catch (error) {
                                 clearIdleTimer()

@@ -13,7 +13,7 @@ import {
 import { parseCortexJudgmentConfig } from "../services/cortex-judgment.js";
 import { parseVariableDefs } from "../services/resolve-template.js";
 import type { RunId } from "../types.js";
-import { readRunTraceFile } from "../services/run-trace-file.js";
+import { readRunTraceFile, traceDirs } from "../services/run-trace-file.js";
 import { readTraceOnlyRun } from "../services/trace-only-run.js";
 import { makeRunCauseReader, type RunCauseReader } from "../services/run-cause.js";
 import { parseToolPosture } from "../services/tool-posture.js";
@@ -190,12 +190,14 @@ export const runsRouter = (
   runDefaults?: (request: RunDefaultsRequest) => ResolvedRunDefaults,
   /** Live gateway runs, so steer / stop reach a run `CortexRunnerService` does not own; absent = desk runs only. */
   gatewayRuns?: GatewayRunControl,
+  /** Trace directory resolver (e.g. scoped to an isolated `dataDir`). Defaults to `traceDirs()`. */
+  traceDirsProvider: () => readonly string[] = () => traceDirs(),
 ) =>
   new Elysia({ prefix: "/api/runs" })
     // Rerun, Fork and lineage (`run-lineage-routes.ts`).
     .use(runLineageRouter(storeLayer, runnerLayer))
     // The receipt kept for a run (`run-receipt-routes.ts`).
-    .use(runReceiptRouter(storeLayer))
+    .use(runReceiptRouter(storeLayer, traceDirsProvider))
     .post(
       "/",
       async ({ body, set, headers }) => {
@@ -587,7 +589,7 @@ export const runsRouter = (
     // no trace file, falls back to the persisted event log (one JSON object per line) and says so
     // in `x-trace-source` so the download is never silently a different artifact.
     .get("/:runId/trace", async ({ params, set }) => {
-      const raw = readRunTraceFile(params.runId);
+      const raw = readRunTraceFile(params.runId, traceDirsProvider());
       const headers = {
         "content-type": "application/x-ndjson; charset=utf-8",
         "content-disposition": `attachment; filename="${params.runId}.jsonl"`,
