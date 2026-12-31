@@ -288,10 +288,21 @@ describe("which agents get the process tool", () => {
       await agent.dispose();
     }
     const names = (requests[0]?.tools ?? []).map((t) => t.name);
-    const both = expect.arrayContaining(["shell-execute", "manage-processes"]);
-    expect(names).toEqual(both);
-    // The config is the only place this shows: the runtime does not yet act on `focusedTools`.
-    expect((await configOf({ ...params, processOwner: { sessionId } })).tools?.focusedTools).toEqual(both);
+    // Default short-horizon Auto keeps `shell-execute` on Turn 0 and defers `manage-processes`
+    // off Turn 0 while keeping it permitted in `allowedTools` (discoverable via `discover-tools`).
+    expect(names).toContain("shell-execute");
+    expect(names).not.toContain("manage-processes");
+    const defaultCfg = await configOf({ ...params, processOwner: { sessionId } });
+    expect(defaultCfg.tools?.allowedTools).toEqual(expect.arrayContaining(["shell-execute", "manage-processes"]));
+    expect(defaultCfg.tools?.focusedTools).toContain("shell-execute");
+    expect(defaultCfg.tools?.focusedTools).not.toContain("manage-processes");
+    // In `longHorizon`, `manage-processes` is focused beside `shell-execute` on Turn 0.
+    const longHorizonCfg = await configOf({
+      ...params,
+      rawConfig: { ...(params.rawConfig ?? {}), horizonProfile: "long" },
+      processOwner: { sessionId },
+    });
+    expect(longHorizonCfg.tools?.focusedTools).toEqual(expect.arrayContaining(["shell-execute", "manage-processes"]));
   }, 30_000);
 
   it("an export contains neither the service nor its tool, and says so", () => {

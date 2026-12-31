@@ -12,8 +12,9 @@
  * `scripts/check-projection.sh`); this stage supplies its inputs.
  */
 import { Effect, Option, Ref } from "effect";
-import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool } from "@reactive-agents/tools";
+import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool, BUILTIN_TOOL_NAMES } from "@reactive-agents/tools";
 import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
+import { SHORT_HORIZON_DEFERRED_BUILTINS } from "./short-horizon-deferral.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture, planPostureSurface } from "../../policy/run-posture.js";
 import { finalAnswerTool, shouldShowFinalAnswer, requestUserInputTool } from "@reactive-agents/tools";
@@ -408,7 +409,33 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       : rawSystemPrompt;
 
 
+    const visibleNameSet = new Set(promptSchemas.map((t) => t.name));
+    const deniedNameSet = new Set(deniedToolNames);
+    const deferredBuiltins: string[] = [];
+    const seenDeferred = new Set<string>();
+    for (const ts of [...toolSurface.universe, ...liveCatalog]) {
+      if (
+        seenDeferred.has(ts.name) ||
+        visibleNameSet.has(ts.name) ||
+        deniedNameSet.has(ts.name) ||
+        META_TOOLS.has(ts.name) ||
+        ts.name === ABSTAIN_TOOL_NAME ||
+        ts.name === "load_mcp_server"
+      ) {
+        continue;
+      }
+      const isDeferredBuiltin =
+        BUILTIN_TOOL_NAMES.has(ts.name) || SHORT_HORIZON_DEFERRED_BUILTINS.has(ts.name);
+      if (!isDeferredBuiltin) continue;
+      if (allowedNow !== undefined && allowedNow.length > 0 && !matchesAllowedTool(ts.name, allowedNow)) {
+        continue;
+      }
+      seenDeferred.add(ts.name);
+      deferredBuiltins.push(ts.name);
+    }
+
     const hasDeferredTools =
+      deferredBuiltins.length > 0 ||
       liveCatalog.length > promptSchemas.length ||
       toolSurface.allocation?.entries !== undefined &&
       [...toolSurface.allocation.entries.values()].some((e) => e.presentation === "index");
@@ -418,6 +445,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       state,
       toolSurface,
       promptSchemas,
+      deferredBuiltins,
       pipeline,
       effectiveSystemPrompt,
       missingRequiredForPressure,

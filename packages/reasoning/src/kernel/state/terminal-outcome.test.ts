@@ -6,6 +6,8 @@
 // beside a "block" verdict.
 
 import { describe, expect, it } from "bun:test";
+import { Effect } from "effect";
+import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import {
   answerSatisfiedIn,
   deliverableDecisionEnvelope,
@@ -15,6 +17,10 @@ import {
 import { resolveCompletionStatus } from "./completion-status.js";
 import { recordRequirementsDeclared, recordTerminalVerdict } from "../ledger/emit.js";
 import type { DeliverableDecision } from "../loop/runner-helpers/deliverable-decision.js";
+import { applyOutputOwnershipCluster } from "../loop/runner-post-loop-deliverable.js";
+import { runTerminalVerifierGate } from "../loop/runner-terminal-verify-gate.js";
+import { makeStep } from "../capabilities/sense/step-utils.js";
+import { makeKernelInput, makeKernelState } from "../../testing/kernel-fixtures.js";
 
 const declared = recordRequirementsDeclared(undefined, [{ id: "answer", description: "answer", kind: "question-answered" }], 0);
 const satisfied = recordTerminalVerdict(declared, { verified: true, iteration: 1 });
@@ -74,5 +80,72 @@ describe("K1 status/verdict agree by construction", () => {
     expect(refused.verificationWarning).toContain("output-is-model-authored");
     expect(deliverableDecisionEnvelope({ deliverableDecision: decision(true) })).toEqual({ completionStatus: "completed" });
     expect(deliverableDecisionEnvelope(undefined)).toEqual({ completionStatus: "completed" });
+  });
+
+  it("0-ok dispatcher_early_stop never ships a prior tool_use-turn continuation preamble as completed and marks status failed", async () => {
+    const preamble = "Let me check the workspace files first and run the command.";
+    const thoughtOnToolUse = makeStep("thought", preamble, {
+      assistantTurn: { callIds: ["call-1"], deliverableText: preamble },
+    } as never);
+    const failedObs = makeStep("observation", "Error: command failed", {
+      observationResult: { toolName: "shell-execute", success: false, displayText: "Error: command failed" },
+    } as never);
+    const state = makeKernelState({
+      status: "done",
+      output: null,
+      steps: [thoughtOnToolUse, failedObs],
+      meta: { terminatedBy: "controller_early_stop:dispatcher_early_stop" },
+    });
+
+    const out = await Effect.runPromise(applyOutputOwnershipCluster({ state, isUserStop: false }));
+    expect(out.status).toBe("failed");
+    expect(out.output).toBeNull();
+    expect(out.error).toContain("dispatcher_early_stop");
+  });
+
+  it("terminal verifier reject (severity:'reject') on controller_early_stop:dispatcher_early_stop marks failed and preserves verifierVerdict on TerminalOutcome", async () => {
+    const state = makeKernelState({
+      status: "done",
+      output: "Here is my attempt.",
+      meta: { terminatedBy: "controller_early_stop:dispatcher_early_stop" },
+    });
+    const rejectingVerifier = {
+      verify: () => ({
+        action: "final-answer",
+        verified: false,
+        softFail: true,
+        severity: "reject" as const,
+        summary: "final-answer: failed at action-success (0 ok tool calls)",
+        checks: [{ name: "action-success", passed: false, reason: "0 ok tool calls", severity: "reject" as const }],
+      }),
+    };
+    const verified = await Effect.runPromise(
+      runTerminalVerifierGate({
+        state,
+        verifier: rejectingVerifier,
+        effectiveInput: makeKernelInput({ task: "Run the check" }),
+        taskIntent: { format: "text", expectsCode: false, expectsStructured: false, keywords: [] } as never,
+        currentOptions: { maxIterations: 5, strategy: "reactive", kernelType: "react", taskId: "t-ver" },
+        emitLog: () => Effect.void,
+        isAwaitingApproval: false,
+        isAwaitingInteraction: false,
+        isAbstained: false,
+        isBudgetTerminal: false,
+        isUserStop: false,
+      }).pipe(Effect.provide(TestLLMServiceLayer())),
+    );
+    expect(verified.status).toBe("failed");
+    expect(verified.output).toBeNull();
+    const outcome = deriveTerminalOutcome({
+      status: "failed",
+      meta: verified.meta,
+      ledger: verified.ledger,
+    });
+    expect(outcome.status).toBe("failed");
+    expect(outcome.success).toBe(false);
+    expect(outcome.verifierVerdict).toEqual({
+      verified: false,
+      failedChecks: ["action-success"],
+    });
   });
 });

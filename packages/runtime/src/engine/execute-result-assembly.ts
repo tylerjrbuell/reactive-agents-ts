@@ -30,7 +30,11 @@ import { isPausedResult } from "./finalize/run-finalize.js";
 import type { AgentOutcome } from "../builder/agent-result.js";
 import { readStrategySwitchedTo, readStrategySwitches } from "./phases/agent-loop/strategy-switch-capture.js";
 import type { VerificationOutcome } from "./finalize/verification-outcome.js";
-import type { ResultVerificationOutcome } from "./finalize/result-verification.js";
+import {
+  attachBoundaryVerifierVerdict,
+  type ResultVerificationOutcome,
+} from "./finalize/result-verification.js";
+import { isDispatcherEarlyStopReason } from "./finalize/status-authority.js";
 import type { TraceLinkage } from "./finalize/trace-linkage.js";
 import type { EntropyLogEntry, EvidenceTally, ToolCallEntry } from "./execute-event-collectors.js";
 
@@ -125,6 +129,18 @@ export function assembleTaskResult(
   // A run paused at an approval gate / pending interaction has not ended: it
   // carries neither an outcome nor a failure cause (its pause rails say why).
   const paused = rr?.metadata !== undefined && isPausedResult(rr.metadata);
+  const earlyStopVerifierRejected =
+    !paused &&
+    isDispatcherEarlyStopReason(ctx.metadata.rawTerminatedBy ?? terminatedByRaw) &&
+    boundaryVerification !== undefined &&
+    (boundaryVerification.verdict === "reject" || boundaryVerification.verdict === "escalate");
+  const effectiveSuccess = earlyStopVerifierRejected ? false : verificationOutcome.success;
+  const effectiveOutput = earlyStopVerifierRejected ? "" : verificationOutcome.output;
+  const effectiveVerificationError = earlyStopVerifierRejected
+    ? (boundaryVerification.warning ??
+        verificationOutcome.error ??
+        "Result verification rejected early-stopped run output.")
+    : verificationOutcome.error;
 
   const result: TaskResult & {
     format?: string;
@@ -135,27 +151,29 @@ export function assembleTaskResult(
   } = {
     taskId: task.id,
     agentId: task.agentId,
-    output: verificationOutcome.output,
-    success: verificationOutcome.success,
+    output: effectiveOutput,
+    success: effectiveSuccess,
     // AgentResult.outcome, derived ONCE here where the kernel's own status is
     // exact. A paused run has not ended, so it carries none.
     ...(paused
       ? {}
       : {
           outcome: deriveAgentOutcome({
-            success: verificationOutcome.success,
+            success: effectiveSuccess,
             terminatedBy: terminatedByRaw,
             ...(typeof rr?.status === "string" ? { kernelStatus: rr.status } : {}),
-            output: String(verificationOutcome.output ?? ""),
+            output: String(effectiveOutput ?? ""),
           }),
         }),
     // A failed run's error is its cause (verifier block, kernel/provider
     // failure, runtime veto, termination), never its output text. A paused
     // run has not failed, so it carries none.
-    ...(!verificationOutcome.success && !paused
+    ...(!effectiveSuccess && !paused
       ? {
           error: deriveFailureCause({
-            ...(verificationOutcome.error !== undefined ? { verificationError: verificationOutcome.error } : {}),
+            ...(effectiveVerificationError !== undefined
+              ? { verificationError: effectiveVerificationError }
+              : {}),
             ...(rr !== undefined ? { reasoning: rr } : {}),
             markers: ctx.metadata,
             terminatedBy: ctx.metadata.rawTerminatedBy ?? terminatedByRaw,
@@ -362,6 +380,22 @@ export function assembleTaskResult(
     // above. Only present when terminatedBy === "abstained".
     ...(rr?.metadata?.abstention !== undefined ? { abstention: rr.metadata.abstention } : {}),
   };
+
+  if (
+    boundaryVerification !== undefined &&
+    (!boundaryVerification.emptyFailure ||
+      isDispatcherEarlyStopReason(ctx.metadata.rawTerminatedBy ?? terminatedByRaw))
+  ) {
+    attachBoundaryVerifierVerdict(result, {
+      verified: boundaryVerification.result.verified,
+      failedChecks:
+        boundaryVerification.failedChecks ??
+        boundaryVerification.result.checks.filter((c) => !c.passed).map((c) => c.name),
+      ...(earlyStopVerifierRejected && verificationOutcome.success
+        ? { rejectedEarlyStop: true as const }
+        : {}),
+    });
+  }
 
   return result;
 }

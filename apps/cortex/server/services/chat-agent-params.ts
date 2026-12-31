@@ -21,6 +21,7 @@ import { traceDirs } from "./run-trace-file.js";
 import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { buildRunTaskContext } from "./chat-run-context.js";
 import { chatPostureParams, chatToolParams, resolveEnableTools } from "./chat-tool-params.js";
+import { isLongHorizonConfig } from "./posture-tool-surface.js";
 import { resolveEffectiveToolDisclosure } from "./tool-posture.js";
 import { chatMetaTools } from "./chat-meta-tools.js";
 import {
@@ -238,8 +239,9 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       }
     : { working: false, episodic: false, semantic: false };
 
-  // Plan mode adds the `todo` meta-tool so the model records its plan (chat-meta-tools.ts).
-  const metaTools = chatMetaTools(agentConfig.metaTools, getChatSession(db, sessionId)?.mode ?? "execute", enableTools);
+  // Plan mode and longHorizon add the `todo` meta-tool so the model records its plan (chat-meta-tools.ts).
+  const longHorizon = isLongHorizonConfig(agentConfig);
+  const metaTools = chatMetaTools(agentConfig.metaTools, getChatSession(db, sessionId)?.mode ?? "execute", enableTools, longHorizon);
   const observability =
     agentConfig.observability && typeof agentConfig.observability === "object" && !Array.isArray(agentConfig.observability)
       ? (agentConfig.observability as BuildCortexAgentParams["observability"])
@@ -436,6 +438,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       return {
         userInteraction: true,
         ...rawConfig,
+        ...(longHorizon && rawConfig?.horizonProfile === undefined ? { horizonProfile: "long" } : {}),
         ...(effectiveDisclosure || effectiveFocusedTools
           ? {
               tools: {

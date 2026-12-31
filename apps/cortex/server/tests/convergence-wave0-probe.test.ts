@@ -220,10 +220,25 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     // plus `discover-tools` (because safe read-only built-ins `crypto-price` and `http-get` stay
     // deferred in `mergedTools` rather than shipping on iteration 0). No `cortex` tool here.
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools", "spawn-agent", "spawn-agents", "manage-agents", "recall"]));
-    for (const dropped of ["crypto-price", "code-execute", "http-get", "brief", "find"]) expect(names).not.toContain(dropped);
-    // 12 core/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability (`brief` and `find` deferred on short-horizon Turn 0).
-    expect(names).toHaveLength(13);
+    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools", "recall"]));
+    for (const dropped of [
+      "crypto-price",
+      "code-execute",
+      "http-get",
+      "brief",
+      "find",
+      "todo",
+      "manage-processes",
+      "spawn-agent",
+      "spawn-agents",
+      "manage-agents",
+      "request_user_input",
+    ]) {
+      expect(names).not.toContain(dropped);
+    }
+    // 7 lean coding core tools + `discover-tools` + `recall` = 9 tools on short-horizon Turn 0 (<= 11).
+    expect(names.length).toBeLessThanOrEqual(11);
+    expect(names).toHaveLength(9);
   });
 
   it("cortex-read-only: toolPosture read-only", async () => {

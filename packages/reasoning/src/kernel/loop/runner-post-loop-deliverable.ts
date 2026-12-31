@@ -17,7 +17,8 @@ import {
   type KernelRunOptions,
 } from "../../kernel/state/kernel-state.js";
 import { findUnconsumedStoredKeys } from "../../kernel/capabilities/verify/unconsumed-evidence.js";
-import { looksSubstantive } from "../../kernel/capabilities/verify/quality-utils.js";
+import { looksSubstantive, detectContinuationIntent } from "../../kernel/capabilities/verify/quality-utils.js";
+import { deliverableTextOf } from "../../kernel/capabilities/reason/assistant-turn.js";
 import { isSafetyPolicyRefusal } from "../../kernel/capabilities/verify/safety-refusal.js";
 import { judgmentGroundingFabricationShadowFromState } from "../../kernel/capabilities/verify/grounding-fabrication-judgment-shadow.js";
 import { chooseFallbackThought, UNRESOLVED_CAUSE, UNRESOLVED_DELIVERABLE } from "../../kernel/capabilities/reason/unresolved-tool-call.js";
@@ -188,6 +189,28 @@ export function applyNonFinalAnswerDeliverable(args: {
  * text the output stays empty and the stop reason carries the result (Cortex
  * audit 2026-12-01: a stop shipped a wiki file and raw JSON as the answer).
  */
+function isDispatcherEarlyStopReason(by: string | undefined): boolean {
+  return (
+    by === "dispatcher-early-stop" ||
+    by === "dispatcher_early_stop" ||
+    (typeof by === "string" && by.startsWith("controller_early_stop"))
+  );
+}
+
+function isPriorToolUsePreamble(steps: KernelState["steps"], text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return true;
+  if (detectContinuationIntent(trimmed).isContinuation) return true;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.type !== "thought") continue;
+    const body = deliverableTextOf(s).trim();
+    if (body.length === 0) continue;
+    if (body === trimmed) return (s.metadata?.assistantTurn?.callIds.length ?? 0) > 0;
+  }
+  return false;
+}
+
 export function applyOutputOwnershipCluster(args: {
   readonly state: KernelState;
   readonly isUserStop: boolean;
@@ -217,6 +240,11 @@ export function applyOutputOwnershipCluster(args: {
     // here when unconsumed evidence exists and there are grounded observations
     // to fall back to, so §8.8 gets the case instead.
     // A user stop never reaches §8.8, so it never stands aside for it.
+    const zeroOkEarlyStop =
+      state.status === "done" &&
+      !isUserStop &&
+      isDispatcherEarlyStopReason(state.meta.terminatedBy) &&
+      countDeliverableCandidates(state) === 0;
     const skip87ForUnconsumedEvidence =
       !isUserStop &&
       findUnconsumedStoredKeys(state.steps).length > 0 &&
@@ -226,12 +254,7 @@ export function applyOutputOwnershipCluster(args: {
       const fallback = chooseFallbackThought(state.steps);
       if (fallback?.kind === "unresolved") {
         state = terminate(state, { reason: "tool_call_unresolved", deliverable: UNRESOLVED_DELIVERABLE });
-      } else if (fallback) {
-        // Sprint-1 B2 / P1 mission 2A: typed DeliverableProvenance channel.
-        // Construct a model_synthesis Deliverable and route it through the
-        // single writer commitDeliverable (no extraMeta — this path does not
-        // own terminatedBy, so the existing reason is preserved). Raw-string
-        // mutations of state.output are the anti-pattern this collapses.
+      } else if (fallback && !(zeroOkEarlyStop && isPriorToolUsePreamble(state.steps, fallback.content))) {
         const deliverable = modelSynthesisDeliverable({
           type: "thought",
           content: fallback.content,
@@ -239,6 +262,17 @@ export function applyOutputOwnershipCluster(args: {
         });
         state = commitDeliverable(state, deliverable);
       }
+    }
+    if (
+      zeroOkEarlyStop &&
+      state.status === "done" &&
+      (!state.output || isPriorToolUsePreamble(state.steps, state.output))
+    ) {
+      state = transitionState(state, {
+        status: "failed",
+        output: null,
+        error: "dispatcher_early_stop terminated with 0 successful tool calls (no valid final answer produced).",
+      });
     }
 
     // ── 8.8. Output-ownership invariant — never ship empty output when work

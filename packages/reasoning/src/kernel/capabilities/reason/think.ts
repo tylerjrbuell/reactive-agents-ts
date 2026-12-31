@@ -137,7 +137,7 @@ export function handleThinking(
     // The surface stage may pin the stable tool list on state.meta.
     state = surface.state;
     const { input, profile } = context;
-    const { toolSurface, promptSchemas, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h, lazyServers, hasDeferredTools } = surface;
+    const { toolSurface, promptSchemas, deferredBuiltins, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h, lazyServers, hasDeferredTools } = surface;
     // Prologue local (orig line 339) — consumed by the pipeline transforms
     // below; identical value to the surface stage's own binding.
     const strategy = state.strategy;
@@ -223,6 +223,7 @@ export function handleThinking(
             schemas: promptSchemas.map((ts) => ({ name: sanitizeToolName(ts.name) })),
             ...(lazyServers && lazyServers.length > 0 ? { lazyServers } : {}),
             ...(hasDeferredTools ? { hasDeferredTools: true } : {}),
+            ...(deferredBuiltins.length > 0 ? { deferredBuiltins } : {}),
             tier: profile.tier,
           }) || undefined
         : undefined;

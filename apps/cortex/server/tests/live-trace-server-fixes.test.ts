@@ -26,21 +26,24 @@ function makeDb(): Database {
 }
 
 describe("B2-cortex & B6-cortex: disclosure, focusedTools, and lazy MCP <server>/* allowlist", () => {
-  it("keeps disclosure='auto' and populates focusedTools even when lazy MCP servers are enabled", () => {
+  it("keeps disclosure='discover' (and 'auto' for longHorizon) and populates focusedTools even when lazy MCP servers are enabled", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-gh", { name: "github", transport: "stdio", command: "echo", args: [] });
     replaceMcpCachedTools(db, "srv-gh", [{ toolName: "github/list_prs", description: "List PRs" }]);
 
     const auto = resolveToolPostureBundle({ provider: "test", toolPosture: "auto" }, db);
-    expect(auto.disclosure).toBe("auto");
+    expect(auto.disclosure).toBe("discover");
     expect(auto.focusedTools).toEqual(
       expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
     );
     expect(auto.mergedTools).toContain("github/*");
     expect(auto.mergedTools).toContain("load_mcp_server");
 
+    const autoLong = resolveToolPostureBundle({ provider: "test", toolPosture: "auto", horizonProfile: "long" }, db);
+    expect(autoLong.disclosure).toBe("auto");
+
     const afm = resolveToolPostureBundle({ provider: "test", toolPosture: "answer-for-me" }, db);
-    expect(afm.disclosure).toBe("auto");
+    expect(afm.disclosure).toBe("discover");
     expect(afm.mergedTools).toContain("github/*");
   });
 
@@ -55,7 +58,7 @@ describe("B2-cortex & B6-cortex: disclosure, focusedTools, and lazy MCP <server>
     expect(auto.mergedTools).not.toContain("linear/*");
 
     const ro = resolveToolPostureBundle({ provider: "test", toolPosture: "read-only" }, db);
-    expect(ro.disclosure).toBe("auto");
+    expect(ro.disclosure).toBe("discover");
     expect(ro.mergedTools).not.toContain("github/*");
     expect(ro.mergedTools).not.toContain("linear/*");
     expect(ro.focusedTools).toContain("shell-execute");

@@ -20,8 +20,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReactiveAgents } from "../src/builder.js";
 import { deriveExecutionSuccess } from "../src/engine/execute-success-invariants.js";
+import { assembleTaskResult } from "../src/engine/execute-result-assembly.js";
+import { finalizeRun } from "../src/engine/finalize/run-finalize.js";
+import { applyVerificationOutcome } from "../src/engine/finalize/verification-outcome.js";
+import { verifyResultBoundary } from "../src/engine/finalize/result-verification.js";
 import { readTerminalOutcome } from "../src/engine/finalize/terminal-outcome-read.js";
 import { PARTIAL_SUBSTANTIVE_OUTPUT, PARTIAL_TOLERANCE_MARKER } from "../src/engine/finalize/status-authority.js";
+import type { AgentEvent } from "@reactive-agents/core";
 import type { ExecutionContext } from "../src/types.js";
 import { makeExecutionContext, makeRuntimeConfig, makeTask } from "../src/testing/index.js";
 
@@ -271,5 +276,169 @@ describe("seam: terminalOutcome is a success veto in deriveExecutionSuccess", ()
     expect(readTerminalOutcome(undefined)).toBeUndefined();
     expect(readTerminalOutcome({ extensions: { terminalOutcome: "x" } })).toBeUndefined();
     expect(readTerminalOutcome({ extensions: { terminalOutcome: outcome({}) } })?.status).toBe("partial");
+  });
+});
+
+describe("seam: dispatcher_early_stop & verifier reject fail cleanly with populated outcome.verifierVerdict", () => {
+  const makeBus = () => {
+    const published: AgentEvent[] = [];
+    const eb = {
+      publish: (ev: AgentEvent) =>
+        Effect.sync(() => {
+          published.push(ev);
+        }),
+      on: () => Effect.succeed(() => {}),
+    };
+    return { published, eb };
+  };
+
+  const makeEarlyStopRun = async (opts: {
+    output: string;
+    rawTerminatedBy?: string;
+    toolCallLog: { toolName: string; success: boolean; durationMs: number; iteration: number; callId?: string }[];
+    kernelStatus?: "completed" | "partial" | "failed";
+    kernelVerifierVerdict?: { verified: boolean; failedChecks: string[] } | null;
+  }) => {
+    const ctx = makeExecutionContext();
+    const task = makeTask({ id: "t-early", input: { question: "Inspect repo files" } });
+    const config = makeRuntimeConfig();
+    const rawTerminatedBy = opts.rawTerminatedBy ?? "controller_early_stop:dispatcher_early_stop";
+    const kernelStatus = opts.kernelStatus ?? "completed";
+    const rr: ExecutionContext["metadata"]["reasoningResult"] = {
+      status: kernelStatus,
+      output: opts.output,
+      metadata: {
+        cost: 0,
+        tokensUsed: 100,
+        stepsCount: 3,
+        terminatedBy: "guard_stop",
+        rawTerminatedBy,
+        extensions: {
+          terminalOutcome: {
+            status: kernelStatus,
+            terminatedBy: rawTerminatedBy,
+            provenance: "model-final",
+            verdict: null,
+            answerSatisfied: null,
+            success: kernelStatus === "completed",
+            authority: "guard:dispatcher_early_stop",
+            verifierVerdict: opts.kernelVerifierVerdict ?? null,
+            toolCalls: opts.toolCallLog.map((t) => ({ name: t.toolName, ok: t.success })),
+          },
+        },
+      },
+    };
+    ctx.metadata.reasoningResult = rr;
+    const { terminatedByRaw, executionSucceeded } = deriveExecutionSuccess({
+      ctx,
+      task,
+      config,
+      rr,
+      hasSubstantiveOutput: opts.output.trim().length > 0,
+      outputForSuccess: opts.output,
+      toolCallLog: opts.toolCallLog,
+    });
+    const verificationOutcome = applyVerificationOutcome(
+      opts.output,
+      executionSucceeded,
+      ctx.metadata as Record<string, unknown>,
+    );
+    const boundaryVerification = await Effect.runPromise(
+      verifyResultBoundary({
+        config,
+        taskId: String(task.id),
+        task: "Inspect repo files",
+        output: String(verificationOutcome.output ?? ""),
+        success: verificationOutcome.success,
+        steps: [],
+        toolsUsed: new Set(opts.toolCallLog.filter((t) => t.success).map((t) => t.toolName)),
+        terminatedBy: rawTerminatedBy,
+        iteration: 2,
+      }),
+    );
+    const result = assembleTaskResult({
+      task,
+      ctx,
+      rr,
+      verificationOutcome,
+      executionDurationMs: 50,
+      toolCallLog: opts.toolCallLog,
+      entropyLog: [],
+      terminatedByRaw,
+      debrief: undefined,
+      boundaryVerification,
+      traceLinkage: null,
+      ambientRunMeter: null,
+    });
+    const { published, eb } = makeBus();
+    await Effect.runPromise(
+      finalizeRun({
+        ctx,
+        task,
+        config,
+        eb,
+        result,
+        executionStartMs: Date.now() - 50,
+        entropyLog: [],
+        executionSucceeded,
+      }),
+    );
+    const completed = published.find(
+      (e): e is Extract<AgentEvent, { _tag: "AgentCompleted" }> => e._tag === "AgentCompleted",
+    );
+    return { result, completed, boundaryVerification };
+  };
+
+  it("0 ok tool calls on dispatcher_early_stop fails run, withholds stale preamble, and populates outcome.verifierVerdict", async () => {
+    const { result, completed } = await makeEarlyStopRun({
+      output: "Let me run a quick command to check the repository files.",
+      toolCallLog: [
+        { toolName: "shell-execute", success: false, durationMs: 10, iteration: 1 },
+        { toolName: "shell-execute", success: false, durationMs: 10, iteration: 2 },
+      ],
+    });
+    expect(result.success).toBe(false);
+    expect(result.output).toBe("");
+    expect(result.outcome).toBe("failed");
+    expect(completed?.success).toBe(false);
+    expect(completed?.output).toBe("");
+    expect(completed?.runOutcome).toBe("failed");
+    expect(completed?.outcome?.verifierVerdict).not.toBeNull();
+    expect(completed?.outcome?.verifierVerdict?.verified).toBe(false);
+  });
+
+  it("boundary verifier reject (severity:'reject') on controller_early_stop:dispatcher_early_stop flips to failure even with >=1 ok tool call", async () => {
+    const { result, completed, boundaryVerification } = await makeEarlyStopRun({
+      output: "Let me inspect the remaining configuration files next.",
+      toolCallLog: [
+        { toolName: "shell-execute", success: true, durationMs: 10, iteration: 1 },
+        { toolName: "shell-execute", success: false, durationMs: 10, iteration: 2 },
+      ],
+    });
+    expect(boundaryVerification?.verdict).toBe("reject");
+    expect(result.success).toBe(false);
+    expect(result.output).toBe("");
+    expect(result.outcome).toBe("failed");
+    expect(completed?.success).toBe(false);
+    expect(completed?.output).toBe("");
+    expect(completed?.runOutcome).toBe("failed");
+    expect(completed?.outcome?.verifierVerdict).not.toBeNull();
+    expect(completed?.outcome?.verifierVerdict?.verified).toBe(false);
+    expect(completed?.outcome?.verifierVerdict?.failedChecks).toContain("output-not-continuation-intent");
+  });
+
+  it(">= 1 ok tool calls with valid final answer preserves success and populates outcome.verifierVerdict", async () => {
+    const { result, completed, boundaryVerification } = await makeEarlyStopRun({
+      output: "The repository contains 3 TypeScript modules under src/ with all tests passing.",
+      toolCallLog: [
+        { toolName: "shell-execute", success: true, durationMs: 10, iteration: 1 },
+      ],
+    });
+    expect(boundaryVerification?.verdict).toBe("pass");
+    expect(result.success).toBe(true);
+    expect(result.output).toContain("3 TypeScript modules");
+    expect(result.outcome).toBe("success");
+    expect(completed?.success).toBe(true);
+    expect(completed?.outcome?.verifierVerdict).toEqual({ verified: true, failedChecks: [] });
   });
 });

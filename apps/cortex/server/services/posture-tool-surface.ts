@@ -35,6 +35,63 @@ export const LAZY_DISCOVERABLE_BUILTINS: ReadonlySet<string> = new Set([
   "http-get",
 ]);
 
+/**
+ * Non-essential heavy/orchestration tools deferred off Turn 0 in default short-horizon
+ * `auto` / `answer-for-me` posture so Turn 0 stays at <= 11 active tools. They remain
+ * permitted in `allowedTools` and discoverable via `discover-tools`, and are included up
+ * front when explicitly requested (`longHorizon`, explicit `withTools`/tool selection,
+ * bot delegation config, or Plan mode).
+ */
+export const DEFERRED_AUTO_TURN0_TOOLS: ReadonlySet<string> = new Set([
+  "todo",
+  "manage-processes",
+  "spawn-agent",
+  "spawn-agents",
+  "manage-agents",
+  "request_user_input",
+]);
+
+/** True when an agent/session config explicitly requests long-horizon execution. */
+export function isLongHorizonConfig(
+  agentConfig: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  if (!agentConfig) return false;
+  if (agentConfig.horizonProfile === "long" || agentConfig.longHorizon === true) return true;
+  const raw = agentConfig.rawConfig;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const r = raw as Record<string, unknown>;
+    if (r.horizonProfile === "long" || r.longHorizon === true) return true;
+  }
+  return false;
+}
+
+/**
+ * True when an agent/session config explicitly requests sub-agent delegation
+ * (orchestrator role, configured `agentTools`, explicit `dynamicSubAgents.enabled`,
+ * or explicit delegation tool names in `tools`).
+ */
+export function hasExplicitDelegationConfig(
+  agentConfig: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  if (!agentConfig) return false;
+  if (agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator") return true;
+  if (Array.isArray(agentConfig.agentTools) && agentConfig.agentTools.length > 0) return true;
+  const dsa = agentConfig.dynamicSubAgents;
+  if (
+    dsa === true ||
+    (dsa && typeof dsa === "object" && !Array.isArray(dsa) && (dsa as { enabled?: unknown }).enabled === true)
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(agentConfig.tools) &&
+    agentConfig.tools.some((t) => t === "spawn-agent" || t === "spawn-agents" || t === "manage-agents")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Whether the posture offers the lean coding core (Auto and Answer-for-me). */
 export const usesLeanCore = (posture: ToolPosture): boolean => posture === "auto" || posture === "answer-for-me";
 

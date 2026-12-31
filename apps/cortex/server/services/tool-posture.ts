@@ -38,6 +38,8 @@ import {
   SHELL_TOOL_NAME,
   builtinFocusedUpFront,
   builtinOnSurface,
+  hasExplicitDelegationConfig,
+  isLongHorizonConfig,
   offersShell,
   shellIsReadOnly,
   surfacesToolsUpFront,
@@ -527,6 +529,24 @@ export function resolveToolPostureBundle(
 
   const isOrchestrator =
     agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator";
+  const longHorizon = isLongHorizonConfig(agentConfig);
+  const explicitDelegation = hasExplicitDelegationConfig(agentConfig);
+
+  // Interactive chats permit `request_user_input` in `allowedTools` so `discover-tools` (and
+  // Plan mode / explicit task intent) can surface it on demand without pinning it on default
+  // short-horizon Turn 0.
+  if (!headless && posture !== "read-only") {
+    names.add("request_user_input");
+  }
+  // Surface sub-agent delegation tools on Turn 0 only when explicitly requested (bot delegation
+  // config, explicit `dynamicSubAgents: { enabled: true }`, or `longHorizon`). In default
+  // short-horizon `auto`, they stay registered & discoverable via `discover-tools` with zero
+  // Turn-0 wire schema cost.
+  if (posture !== "read-only" && (longHorizon || explicitDelegation)) {
+    focused.add("spawn-agent");
+    focused.add("spawn-agents");
+  }
+
   const gate = postureGateOf(posture);
   const rawApprovalPolicy = gate.asksApproval ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined;
   const approvalPolicy =
@@ -544,14 +564,15 @@ export function resolveToolPostureBundle(
     posture,
     mergedTools: [...names],
     mcpConfigs,
-    // Up-front postures (`auto`, `answer-for-me`, `read-only`) default to `"auto"` so
-    // `tool-schema-allocator` pins builtins/coding core on Iteration 0 while budgeting third-party
-    // MCP tools into compact/index lines — even when lazy MCP servers are enabled. Passing
-    // `focusedTools` also ensures an explicit user override to `disclosure: "discover"` keeps the
-    // lean coding core visible on Iteration 0 (Kernel PR #565).
+    // Default short-horizon `auto` / `answer-for-me` / `read-only` use `"discover"` with
+    // `focusedTools` so Turn 0 ships ONLY the lean core (<= 11 tools) while non-essential
+    // heavy/orchestration tools (`manage-processes`, `spawn-agent`, `spawn-agents`,
+    // `manage-agents`, `request_user_input`, `crypto-price`, `http-get`) stay discoverable
+    // via `discover-tools`. `longHorizon` uses `"auto"` (allocator with calibrated budget);
+    // orchestrator bots use `"all"`.
     ...(isOrchestrator
       ? { disclosure: "all" as const }
-      : surfacesToolsUpFront(posture)
+      : longHorizon && surfacesToolsUpFront(posture)
         ? { disclosure: "auto" as const }
         : { disclosure: "discover" as const }),
     ...(focused.size > 0 ? { focusedTools: [...focused] } : {}),

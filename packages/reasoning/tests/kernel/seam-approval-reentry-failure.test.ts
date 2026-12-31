@@ -18,6 +18,7 @@ import { Effect, Option } from "effect";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { TextParseDriver } from "@reactive-agents/tools";
 import { runApprovalResumeReentry } from "../../src/kernel/loop/runner-resume-reentry.js";
+import { terminalReceiptFacts } from "../../src/kernel/state/terminal-receipt-facts.js";
 import {
   initialKernelState,
   noopHooks,
@@ -90,11 +91,22 @@ describe("approval re-entry tool_result failure flag", () => {
     expect(results[0]!.role === "tool_result" && results[0]!.isError).toBe(true);
   });
 
-  it("(b) a human denial stays a plain tool_result (refusal, not failure)", async () => {
+  it("(b) a human denial stays a plain tool_result (refusal, not failure) while recording success:false / ok:false and non-retry guidance", async () => {
     const state = await reenter("denied");
     const results = state.messages.filter((m) => m.role === "tool_result");
     expect(results.length).toBe(1);
     expect(results[0]!.role === "tool_result" && results[0]!.isError).toBeFalsy();
     expect(results[0]!.content).toContain("denied by a human");
+    expect(results[0]!.content).toContain(
+      "Denied by user — do not retry this or a similar command; proceed with existing evidence or report the block.",
+    );
+
+    const obs = state.steps.find((s) => s.type === "observation");
+    expect(obs?.metadata?.observationResult?.success).toBe(false);
+    expect(obs?.metadata?.observationResult?.toolName).toBe("risky-tool");
+    const ledgerResult = (state.ledger ?? []).find((e) => e.kind === "tool-result");
+    expect(ledgerResult?.kind === "tool-result" && ledgerResult.success).toBe(false);
+    const receipt = terminalReceiptFacts({ ledger: state.ledger, steps: state.steps, output: "" });
+    expect(receipt.toolCalls?.[0]?.ok).toBe(false);
   });
 });

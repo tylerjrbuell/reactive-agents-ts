@@ -41,6 +41,7 @@ export { getAdditionalRoots } from "./path-policy.js";
 import { scriptEscapeDenial } from "./shell-program-guard.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
 import { classifyShellCommand } from "./shell-command-effect.js";
+import { findExcessiveLiteralSleep } from "./shell-sleep.js";
 
 /** Maximum command length to prevent abuse via enormous strings. */
 const MAX_COMMAND_LENGTH = 4096;
@@ -654,6 +655,8 @@ export interface ShellInputPolicy extends ShellAllowlistConfig {
   readonly readOnlyShell?: boolean;
   /** Commands the read-only preset lets through after a human approves. */
   readonly approvalCommands?: ReadonlyArray<string>;
+  /** Configured command timeout in ms (default 30_000); used to reject literal `sleep <n>` exceeding it upfront. */
+  readonly timeoutMs?: number;
 }
 
 /** Outcome of {@link checkShellInput}. */
@@ -762,6 +765,19 @@ export function checkShellInput(
       "not-in-allowlist",
       `Command "${offender}" is not in the allowed commands list${segmentNote}${optInHint}${redirectHint}`,
     );
+  }
+
+  // ── 2b. Reject literal `sleep <n>` exceeding configured foreground timeout upfront ──
+  if (args.background !== true) {
+    const timeoutMs = policy.timeoutMs ?? 30_000;
+    const excessiveSleepSec = findExcessiveLiteralSleep(command, timeoutMs);
+    if (excessiveSleepSec !== null) {
+      const timeoutSec = Math.round((timeoutMs / 1000) * 100) / 100;
+      return refuse(
+        "sleep-exceeds-timeout",
+        `Command rejected: literal "sleep ${excessiveSleepSec}s" exceeds the shell command timeout (${timeoutSec}s) and would always be killed. Shorten the sleep duration, poll in shorter steps, or use background: true.`,
+      );
+    }
   }
 
   // ── 3. Block-list check (default rules inspect unquoted syntax and skip redirects to exactly /dev/null) ──

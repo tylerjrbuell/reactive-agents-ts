@@ -73,16 +73,19 @@ describe("ToolService + shell-execute — configured timeout honored end to end"
     expect((result.result as { executed: boolean }).executed).toBe(true);
   });
 
-  test("the handler's own kill wins the race: a 1s config returns the handler result", async () => {
+  test("the handler's own kill wins the race: a 1s config returns the handler result with success:false", async () => {
     const start = Date.now();
     const result = await Effect.runPromise(
       runShell(
         { timeoutMs: 1_000, additionalCommands: ["sleep"] },
-        "sleep 5",
+        "sleep 0.6 && sleep 0.6 && sleep 0.6",
       ).pipe(Effect.provide(TestToolLayer)),
     );
     const elapsed = Date.now() - start;
-    // Handler killed the process at ~1s; ToolService did not raise a timeout.
+    // Handler killed the process at ~1s; ToolService did not raise a timeout,
+    // and surfaces the killed run as a failed observation (success: false).
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe("timed-out");
     expect((result.result as { executed: boolean }).executed).toBe(true);
     expect((result.result as { exitCode: number }).exitCode).not.toBe(0);
     expect(elapsed).toBeLessThan(1_000 + SHELL_TIMEOUT_GRACE_MS);
@@ -176,24 +179,66 @@ describe("code-execute (host) — a timeout kills the process group and is marke
 });
 
 describe("shell-execute — a timed-out run is marked for the model", () => {
-  test("result carries timedOut: true and a note naming the limit", async () => {
+  test("result carries timedOut: true, success: false, failureKind: timed-out, and non-retryable note", async () => {
     const result = await Effect.runPromise(
-      runShell({ timeoutMs: 1_000, additionalCommands: ["sleep"] }, "sleep 5").pipe(
-        Effect.provide(TestToolLayer),
-      ),
+      runShell(
+        { timeoutMs: 1_000, additionalCommands: ["sleep"] },
+        "sleep 0.6 && sleep 0.6 && sleep 0.6",
+      ).pipe(Effect.provide(TestToolLayer)),
     );
-    const r = result.result as { executed: boolean; timedOut?: boolean; note?: string };
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe("timed-out");
+    const r = result.result as {
+      executed: boolean;
+      success?: boolean;
+      failureKind?: string;
+      timedOut?: boolean;
+      note?: string;
+    };
     expect(r.executed).toBe(true);
+    expect(r.success).toBe(false);
+    expect(r.failureKind).toBe("timed-out");
     expect(r.timedOut).toBe(true);
     expect(r.note).toContain("timed out after 1000ms");
+    expect(r.note?.toLowerCase()).toContain("do not retry");
   });
 
   test("a normal run carries no timeout marker", async () => {
     const result = await Effect.runPromise(
       runShell({ timeoutMs: 5_000 }, "echo ok").pipe(Effect.provide(TestToolLayer)),
     );
+    expect(result.success).toBe(true);
     const r = result.result as { timedOut?: boolean; note?: string };
     expect(r.timedOut).toBeUndefined();
     expect(r.note).toBeUndefined();
+  });
+
+  test("literal sleep exceeding configured timeout is rejected upfront before execution and approval", async () => {
+    const classifierDef = shellExecuteToolFor({ allowlistMode: "classifier", timeoutMs: 30_000 });
+    const preflightErr = classifierDef.preflight?.({ command: "sleep 90" });
+    expect(preflightErr).toBeDefined();
+    expect(preflightErr).toContain("90");
+    expect(preflightErr).toContain("30");
+
+    // Short sleep under timeout is not rejected by preflight
+    expect(classifierDef.preflight?.({ command: "sleep 2" })).toBeUndefined();
+    // Background sleep is not rejected by foreground timeout check
+    expect(classifierDef.preflight?.({ command: "sleep 90", background: true })).toBeUndefined();
+
+    // Handler also rejects immediately without waiting for timeoutMs
+    const start = Date.now();
+    const res = await Effect.runPromise(
+      runShell({ timeoutMs: 1_000, additionalCommands: ["sleep"] }, "sleep 5").pipe(
+        Effect.provide(TestToolLayer),
+      ),
+    );
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(res.success).toBe(false);
+    expect(res.failureKind).toBe("refused");
+    const payload = res.result as { executed: boolean; success: boolean; error?: string };
+    expect(payload.executed).toBe(false);
+    expect(payload.success).toBe(false);
+    expect(payload.error).toContain("5");
+    expect(payload.error).toContain("1");
   });
 });

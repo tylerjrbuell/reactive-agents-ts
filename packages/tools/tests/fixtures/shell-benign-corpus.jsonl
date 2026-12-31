@@ -92,7 +92,7 @@
 {"command":"gh api /repos/tylerjrbuell/Wardens --jq '{name, description, stargazers_count, forks_count, size, default_branch, archived, license, visibility, language, created_at, pushed_at}'","source":"~/.reactive-agents/traces/01M7MWQGTMM5DTM3T9DWS9MQJ2.jsonl","expectedEffect":"read"}
 {"command":"gh api '/repos/tylerjrbuell/Wardens'","source":"~/.reactive-agents/traces/01M7MWQGTMM5DTM3T9DWS9MQJ2.jsonl","expectedEffect":"read"}
 {"command":"echo \"=== RE-READ repo metadata ===\"","source":"~/.reactive-agents/traces/01M7MXP263N44MPM6B85D2H4JZ.jsonl","expectedEffect":"read"}
-{"command":"sleep 10","source":"~/.reactive-agents/traces/01M7N2EMH2GEXA333HBHF0VPP3.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"sleep 10","source":"~/.reactive-agents/traces/01M7N2EMH2GEXA333HBHF0VPP3.jsonl","expectedEffect":"read","note":"bounded literal sleep <= 10s is read-only pacing"}
 {"command":"date +%T","source":"~/.reactive-agents/traces/01M7N2EMH2GEXA333HBHF0VPP3.jsonl","expectedEffect":"read"}
 {"command":"git ls-remote https://github.com/tylerjrbuell/reactive-agents-ts.git HEAD","source":"~/.reactive-agents/traces/01M7NHZFJ0HFQ1C9S3XVFE96DK.jsonl","expectedEffect":"read"}
 {"command":"git ls-remote https://github.com/tylerjrbuell/reactive-agents-ts.git","source":"~/.reactive-agents/traces/01M7NHZFJ0HFQ1C9S3XVFE96DK.jsonl","expectedEffect":"read"}

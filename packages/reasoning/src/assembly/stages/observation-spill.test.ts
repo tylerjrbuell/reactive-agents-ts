@@ -27,7 +27,7 @@ function input(
   n: number,
   masking: ObservationMaskingConfig,
   spillover?: { runId: string; baseDir: string },
-  body: (i: number) => string = (i) => `r${i} ${"x".repeat(3000)}`,
+  body: (i: number) => string = (i) => `r${i} ${"x".repeat(4500)}`,
 ): AssemblyInput {
   const store = new ResultStore();
   const events: AgentEvent[] = [{ kind: "goal", text: "do the task" }];
@@ -59,19 +59,19 @@ describe("observationMasking spillover", () => {
     const base = tmp();
     const i = input(6, IMMEDIATE_SPILL, { runId: "run-1", baseDir: base });
     const out = texts(i);
-    const full = `r0 ${"x".repeat(3000)}`;
+    const full = `r0 ${"x".repeat(4500)}`;
     const file = join(base, ".rax/runs/run-1/obs/0.txt");
     expect(readFileSync(file, "utf8")).toBe(full);
-    expect(out[0]).toContain("restore: .rax/runs/run-1/obs/0.txt; 3003 chars / 3003 bytes");
+    expect(out[0]).toContain("restore: .rax/runs/run-1/obs/0.txt; 4503 chars / 4503 bytes");
     expect(out[0]).toContain("chars elided");
-    expect(out[0]!.startsWith("[observation masked: web-search returned 3003 chars")).toBe(true);
+    expect(out[0]!.startsWith("[observation masked: web-search returned 4503 chars")).toBe(true);
     expect(out[0]!.length).toBeLessThan(1000);
     expect(out[1]).toContain("obs/1.txt");
-    for (const t of out.slice(4)) expect(t).toMatch(/^r\d x{3000}$/); // newest two stay verbatim
-    expect(out[4]).toBe(`r4 ${"x".repeat(3000)}`);
+    for (const t of out.slice(4)) expect(t).toMatch(/^r\d x{4500}$/); // newest two stay verbatim
+    expect(out[4]).toBe(`r4 ${"x".repeat(4500)}`);
     const p = project(i);
     expect(p.trace.spills?.map((s) => s.obsSeq)).toEqual([0, 1, 2, 3]);
-    expect(p.trace.spills?.[0]).toMatchObject({ toolName: "web-search", path: ".rax/runs/run-1/obs/0.txt", bytes: 3003, chars: 3003, previewChars: 300 });
+    expect(p.trace.spills?.[0]).toMatchObject({ toolName: "web-search", path: ".rax/runs/run-1/obs/0.txt", bytes: 4503, chars: 4503, previewChars: 300 });
     expect(p.trace.messages.filter((m) => m.projection === "masked")).toHaveLength(4);
   });
 
@@ -92,7 +92,7 @@ describe("observationMasking spillover", () => {
     expect(twice).toBe(once);
     expect(entriesOfKind(once, "observation-spillover")).toHaveLength(4);
     expect(entriesOfKind(once, "observation-spillover")[0]).toMatchObject({
-      kind: "observation-spillover", obsSeq: 0, toolName: "web-search", path: ".rax/runs/r/obs/0.txt", bytes: 3003, chars: 3003, previewChars: 300,
+      kind: "observation-spillover", obsSeq: 0, toolName: "web-search", path: ".rax/runs/r/obs/0.txt", bytes: 4503, chars: 4503, previewChars: 300,
     });
     expect(recordObservationSpillover(undefined, [], 1)).toEqual([]);
   });
@@ -198,7 +198,7 @@ describe("headTailPreview", () => {
 
   it("keeps multibyte text valid and counts bytes, not chars, in the ledger facts", () => {
     const base = tmp();
-    const body = (i: number) => `é${i}日本語😀\n`.repeat(400);
+    const body = (i: number) => `é${i}日本語😀\n`.repeat(600);
     const i = input(6, { enabled: true, cadence: "immediate", spillover: { enabled: true, minChars: 100, previewChars: 30 } }, { runId: "r", baseDir: base }, body);
     const out = texts(i)[0]!;
     expect(out).not.toContain("\ufffd");

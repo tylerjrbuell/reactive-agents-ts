@@ -35,6 +35,7 @@ import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 import { awkDenial, sedDenial } from "./shell-program-guard.js";
 import { isTmpScratchPath } from "./shell-path-guard.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
+import { MAX_READ_ONLY_SLEEP_SECONDS, parseLiteralSleepSeconds } from "./shell-sleep.js";
 
 /** What the caller grants the classifier. Every field is optional. */
 export interface ShellCommandEffectGrants {
@@ -109,7 +110,7 @@ const PUBLISH_SUBCOMMANDS: ReadonlySet<string> = new Set([
 const CONTROL_KEYWORDS: ReadonlySet<string> = new Set(["if", "then", "else", "elif", "do", "while", "until", "for", "!", "{"]);
 const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(["done", "fi", "esac", "}"]);
 const SPECIAL_PROGRAMS: ReadonlySet<string> = new Set([
-  "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command", "base64",
+  "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command", "base64", "sleep",
 ]);
 
 const SECRET_PATHS: readonly RegExp[] = [
@@ -748,6 +749,12 @@ function simpleReadVerdict(name: string, args: readonly string[], ctx: Ctx): Ver
       ? worse(verdict("write", "base64-output", "base64 -o writes a file"), writePaths(pathArgs(args), ctx, "base64 -o"))
       : verdict("read", "read-allowlist:base64", "base64 prints to stdout");
   }
+  if (name === "sleep") {
+    const secs = parseLiteralSleepSeconds(args);
+    return secs !== null && secs <= MAX_READ_ONLY_SLEEP_SECONDS
+      ? verdict("read", "read-allowlist:sleep", `sleep ${secs}s is a bounded read-only pause`)
+      : verdict("unknown", "sleep-unbounded", "sleep duration is non-literal or exceeds 10s");
+  }
   return long(/^--(pre|hostname-bin)/)
     ? verdict("destructive", "rg-pre", "rg --pre runs a program on each file")
     : verdict("read", "read-allowlist:rg", "rg searches files");
@@ -814,7 +821,7 @@ function classifyWords(words: readonly string[], ctx: Ctx, pipedFromPrev = false
   } else if (name === "tee") {
     const files = pathArgs(args);
     result = files.length === 0 ? verdict("read", "read-allowlist:tee", "tee with no file only copies stdin") : writePaths(files, ctx, "tee");
-  } else if (["sort", "uniq", "date", "rg", "base64"].includes(name)) {
+  } else if (["sort", "uniq", "date", "rg", "base64", "sleep"].includes(name)) {
     result = simpleReadVerdict(name, args, ctx);
   } else if (name === "curl" || name === "wget") {
     result = curlVerdict(name, args, ctx);
@@ -920,19 +927,9 @@ function classifyShellCommandInternal(
   inCommandSub: boolean,
 ): ShellCommandClassification {
   if (depth > MAX_NESTING_DEPTH) {
-    return {
-      effect: "destructive",
-      reason: "command substitution or subshell nesting exceeds max depth 3",
-      matchedRule: "nesting-depth-exceeded",
-    };
+    return { effect: "destructive", reason: "command substitution or subshell nesting exceeds max depth 3", matchedRule: "nesting-depth-exceeded" };
   }
-  const ctx: Ctx = {
-    grants,
-    roots: (grants.workspaceRoots ?? []).map((r) => posix.normalize(r)),
-    depth,
-    inCommandSub,
-    cwdOutside: false,
-  };
+  const ctx: Ctx = { grants, roots: (grants.workspaceRoots ?? []).map((r) => posix.normalize(r)), depth, inCommandSub, cwdOutside: false };
   let worst: Verdict | undefined;
   const take = (v: Verdict | undefined, seg: string): void => {
     if (v !== undefined) worst = worse(worst, { ...v, segment: seg });

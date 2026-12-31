@@ -16,11 +16,14 @@ describe("resolveApprovalReentry", () => {
     expect(r.call).toEqual({ name: "docker", arguments: { image: "alpine" } });
   });
 
-  it("denied → observe the denial (includes tool + reason), no execution", () => {
+  it("denied → observe the denial (includes tool + reason + non-retry guidance), no execution", () => {
     const r = resolveApprovalReentry(gate, { gateId: "g1", status: "denied", reason: "unsafe" });
     expect(r.action).toBe("observe");
     expect(r.observation).toContain("docker");
     expect(r.observation).toContain("unsafe");
+    expect(r.observation).toContain(
+      "Denied by user — do not retry this or a similar command; proceed with existing evidence or report the block.",
+    );
     expect(r.call).toBeUndefined();
   });
 

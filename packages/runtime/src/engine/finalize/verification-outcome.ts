@@ -13,6 +13,8 @@
  *
  * No mode writes harness text into `output` (owner rule, 2026-11-10).
  */
+import { DISPATCHER_EARLY_STOP_ZERO_OK_MARKER } from "./status-authority.js";
+
 export interface VerificationOutcome {
   readonly output: unknown;
   readonly success: boolean;
@@ -37,6 +39,15 @@ export function applyVerificationOutcome(
       success: false,
       blocked: true,
       error: `Verification rejected the response: ${reason}`,
+    };
+  }
+
+  if (metadata[DISPATCHER_EARLY_STOP_ZERO_OK_MARKER] === true) {
+    return {
+      output: "",
+      success: false,
+      blocked: true,
+      error: "Run terminated early by dispatcher with 0 successful tool calls.",
     };
   }
 

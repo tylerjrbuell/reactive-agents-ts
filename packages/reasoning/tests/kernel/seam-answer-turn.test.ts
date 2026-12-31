@@ -12,7 +12,7 @@ import { EventBusLive } from "@reactive-agents/core";
 import { LLMService, TestLLMService, type LLMErrors, type StreamEvent } from "@reactive-agents/llm-provider";
 import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
 import { answerTurnPending } from "../../src/kernel/capabilities/reason/answer-turn.js";
-import { proposeExit } from "../../src/kernel/loop/exit-gate.js";
+import { gateContent, proposeExit } from "../../src/kernel/loop/exit-gate.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
@@ -140,5 +140,52 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
     expect(toolWork.decision).toBe("deny-once");
     expect(toolWork.state.steps.at(-1)?.metadata?.exitGate?.answerTurnAt).toBeUndefined();
     expect(answerTurnPending(toolWork.state)).toBe(false);
+  });
+
+  it("gateContent emits truthful zero-ok guidance when okToolCalls === 0 and preserves existing guidance when >= 1", async () => {
+    const zeroOk = gateContent({
+      proposedBy: "dispatcher_early_stop",
+      gateDecision: "deny-once",
+      reason: "dispatcher-early-stop",
+      outstanding: ["write the final answer to the task (no answer has been written yet)"],
+      answerTurnAt: 2,
+      okToolCalls: 0,
+    });
+    expect(zeroOk).toContain(
+      "Tools are not available on this turn and no tool calls succeeded. Clearly explain what failed and could not be completed; do not invent results or promise a next step.",
+    );
+    expect(zeroOk).not.toContain("using the tool results you already have");
+
+    const oneOk = gateContent({
+      proposedBy: "dispatcher_early_stop",
+      gateDecision: "deny-once",
+      reason: "dispatcher-early-stop",
+      outstanding: ["write the final answer to the task (no answer has been written yet)"],
+      answerTurnAt: 2,
+      okToolCalls: 1,
+    });
+    expect(oneOk).toContain(
+      "Tools are not available on this turn: write the answer now, using the tool results you already have.",
+    );
+
+    const zeroOkProposal = await Effect.runPromise(
+      proposeExit({
+        state: makeKernelState({ llmCalls: 2, steps: [] }),
+        proposal: {
+          proposedBy: "dispatcher_early_stop",
+          kind: "soft",
+          reason: "dispatcher-early-stop",
+          deliverable: harnessSynthesisDeliverable([], undefined, ""),
+        },
+        input: makeKernelInput({ task: TASK }),
+        maxIterations: 10,
+        taskId: "t-zero-ok",
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(zeroOkProposal.decision).toBe("deny-once");
+    expect(zeroOkProposal.state.steps.at(-1)?.metadata?.exitGate?.okToolCalls).toBe(0);
+    expect(zeroOkProposal.state.pendingGuidance?.qualityGateHint).toContain(
+      "Tools are not available on this turn and no tool calls succeeded.",
+    );
   });
 });
