@@ -15,9 +15,11 @@
 //    (no kernelIteration) refused cell red.
 import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { lintTraceEvents, parseTrace } from "@reactive-agents/trace";
+import { ToolExecutionError } from "@reactive-agents/tools";
 import { ReactiveAgents } from "../src/builder.js";
 import { deriveExecutionSuccess } from "../src/engine/execute-success-invariants.js";
 import { assembleTaskResult } from "../src/engine/execute-result-assembly.js";
@@ -45,13 +47,19 @@ type Row = {
   };
 };
 
-async function readTrace(dir: string): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (const name of await readdir(dir)) {
+async function readTraceJsonl(dir: string): Promise<string> {
+  const chunks: string[] = [];
+  for (const name of (await readdir(dir)).sort()) {
     if (!name.endsWith(".jsonl")) continue;
-    for (const line of (await readFile(join(dir, name), "utf8")).split("\n")) {
-      if (line.trim()) rows.push(JSON.parse(line));
-    }
+    chunks.push(await readFile(join(dir, name), "utf8"));
+  }
+  return chunks.join("\n");
+}
+
+function parseRows(jsonl: string): Row[] {
+  const rows: Row[] = [];
+  for (const line of jsonl.split("\n")) {
+    if (line.trim()) rows.push(JSON.parse(line));
   }
   return rows;
 }
@@ -74,21 +82,32 @@ async function runTraced(opts: {
   task: string;
   posture?: "plan";
   withGather?: boolean;
-}): Promise<{ rows: Row[]; success: boolean }> {
+  tools?: readonly unknown[];
+}): Promise<{ rows: Row[]; jsonl: string; success: boolean }> {
   const dir = await mkdtemp(join(tmpdir(), "ra-k1-outcome-"));
-  const agent = await ReactiveAgents.create()
-    .withName("k1-outcome")
-    .withProvider("test")
-    .withModel("test")
-    .withTestScenario(opts.scenario as never)
-    .withTools(opts.withGather ? { tools: [gatherTool], adaptive: false } : { builtins: [], adaptive: false } as never)
-    .withReasoning({ defaultStrategy: "reactive", enableStrategySwitching: false })
-    .withMaxIterations(8)
-    .withObservability({ tracing: { dir } })
-    .build();
-  const result = await agent.run(opts.task, opts.posture ? { posture: opts.posture } : undefined);
-  await agent.dispose();
-  return { rows: await readTrace(dir), success: result.success };
+  try {
+    const toolConfig = opts.tools
+      ? { tools: opts.tools, adaptive: false }
+      : opts.withGather
+        ? { tools: [gatherTool], adaptive: false }
+        : { builtins: [], adaptive: false };
+    const agent = await ReactiveAgents.create()
+      .withName("k1-outcome")
+      .withProvider("test")
+      .withModel("test")
+      .withTestScenario(opts.scenario as never)
+      .withTools(toolConfig as never)
+      .withReasoning({ defaultStrategy: "reactive", enableStrategySwitching: false })
+      .withMaxIterations(8)
+      .withObservability({ tracing: { dir } })
+      .build();
+    const result = await agent.run(opts.task, opts.posture ? { posture: opts.posture } : undefined);
+    await agent.dispose();
+    const jsonl = await readTraceJsonl(dir);
+    return { rows: parseRows(jsonl), jsonl, success: result.success };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 describe("seam: run-completed.outcome is published from the strategy result", () => {
@@ -441,4 +460,73 @@ describe("seam: dispatcher_early_stop & verifier reject fail cleanly with popula
     expect(completed?.success).toBe(true);
     expect(completed?.outcome?.verifierVerdict).toEqual({ verified: true, failedChecks: [] });
   });
+});
+
+describe("Tier A Wave 8a: live-pipeline trace passes lintTraceEvents with 0 errors", () => {
+  const failingGatherTool = {
+    definition: {
+      name: "gather",
+      description: "gather research data",
+      parameters: [{ name: "q", type: "string" as const, description: "query", required: true }],
+      riskLevel: "low" as const,
+      timeoutMs: 5_000,
+      requiresApproval: false,
+      source: "function" as const,
+    },
+    handler: () =>
+      Effect.fail(
+        new ToolExecutionError({
+          message: "upstream gather source unavailable",
+          toolName: "gather",
+        }),
+      ),
+  };
+
+  it("clean short-horizon tool call + FINAL ANSWER emits a schema-valid trace with 0 lint errors", async () => {
+    const { jsonl, success } = await runTraced({
+      scenario: [
+        { toolCall: { name: "gather", args: { q: "core metric" } } },
+        { text: "FINAL ANSWER: The core metric rose 12% last quarter." },
+      ],
+      task: "Look up the core metric and summarize it.",
+      withGather: true,
+    });
+
+    expect(success).toBe(true);
+    const trace = parseTrace(jsonl);
+    expect(trace.events.length).toBeGreaterThan(0);
+    expect(Object.keys(trace.skipped ?? {})).toEqual([]);
+    expect(trace.events.some((e) => e.kind === "run-started")).toBe(true);
+    expect(trace.events.some((e) => e.kind === "llm-exchange")).toBe(true);
+    expect(trace.events.some((e) => e.kind === "tool-call-end" && e.ok === true)).toBe(true);
+    expect(trace.events.some((e) => e.kind === "run-completed" && e.status === "success")).toBe(true);
+
+    const report = lintTraceEvents(trace.events);
+    expect(report.errorCount).toBe(0);
+    expect(report.violations.filter((v) => v.severity === "error")).toEqual([]);
+  }, 20000);
+
+  it("zero-ok tool failure / unanswered guard stop fails cleanly and passes lintTraceEvents with 0 errors", async () => {
+    const { jsonl, success } = await runTraced({
+      scenario: [
+        ...Array.from({ length: 5 }, () => ({ toolCall: { name: "gather", args: { q: "core metric" } } })),
+        { text: "FINAL ANSWER: unsynthesized guess." },
+      ],
+      task: "Look up the core metric and summarize it.",
+      tools: [failingGatherTool],
+    });
+
+    expect(success).toBe(false);
+    const trace = parseTrace(jsonl);
+    expect(trace.events.length).toBeGreaterThan(0);
+    expect(Object.keys(trace.skipped ?? {})).toEqual([]);
+    expect(trace.events.some((e) => e.kind === "tool-call-end" && e.ok === false)).toBe(true);
+    expect(trace.events.some((e) => e.kind === "tool-call-end" && e.ok === true)).toBe(false);
+    expect(trace.events.some((e) => e.kind === "run-completed" && e.status === "failure")).toBe(true);
+
+    const report = lintTraceEvents(trace.events);
+    expect(report.errorCount).toBe(0);
+    expect(report.violations.filter((v) => v.severity === "error")).toEqual([]);
+    expect(report.violations.some((v) => v.ruleId === "false-success-zero-ok-or-rejected")).toBe(false);
+  }, 20000);
 });

@@ -10,4 +10,5 @@ export const DIAGNOSE_SUBCOMMANDS = [
   "bot-facts",
   "cause",
   "attribute",
+  "lint",
 ] as const;
