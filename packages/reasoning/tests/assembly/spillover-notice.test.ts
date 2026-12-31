@@ -67,7 +67,7 @@ describe("P-2: spillover path + anti-fabrication notice", () => {
       { kind: "goal" as const, text: "Find SKU-0731" },
       ...Array.from({ length: 4 }, (_, i) => {
         const ref = `_tool_result_${i}`;
-        store.putWithRef(ref, "file-read", `row-${i} ${"x".repeat(3000)}`);
+        store.putWithRef(ref, "file-read", `row-${i} ${"x".repeat(4500)}`);
         return [
           { kind: "tool_called" as const, tool: "file-read", callId: `c${i}`, args: { path: `f${i}.json` } },
           { kind: "tool_result" as const, callId: `c${i}`, ref, shape: "string" as const },

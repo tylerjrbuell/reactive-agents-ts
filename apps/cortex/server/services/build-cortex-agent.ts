@@ -574,11 +574,18 @@ export async function cortexAgentBuilder(
   let nextFocusedTools: string[] | undefined;
   if (focusedTools && focusedTools.length > 0) {
     const focusedSet = new Set<string>(focusedTools);
-    // Shown beside the shell wherever the shell is always shown.
-    if (processes && focusedSet.has("shell-execute")) {
+    const isLongHorizon = agentConfig.horizonProfile === "long";
+    // Heavy/orchestration tools (`manage-processes`, `spawn-agent`, `spawn-agents`) stay
+    // permitted in `allowedTools` and discoverable via `discover-tools`, and are only pinned
+    // on Turn 0 when `horizonProfile === "long"` (or when the caller/posture explicitly
+    // included them in `focusedTools`, e.g. bot delegation config or explicit selection).
+    if (processes && focusedSet.has("shell-execute") && isLongHorizon) {
       focusedSet.add(MANAGE_PROCESSES_TOOL_NAME);
     }
-    if (agentConfig.dynamicSubAgents !== undefined || params.dynamicSubAgents?.enabled === true) {
+    if (
+      isLongHorizon &&
+      (agentConfig.dynamicSubAgents !== undefined || params.dynamicSubAgents?.enabled === true)
+    ) {
       focusedSet.add("spawn-agent");
       focusedSet.add("spawn-agents");
     }

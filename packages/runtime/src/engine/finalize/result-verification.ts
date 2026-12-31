@@ -163,6 +163,29 @@ export interface ResultVerificationOutcome {
   readonly verdict: string;
   /** Present when the verifier rejected/escalated — the named reason. */
   readonly warning?: string;
+  readonly failedChecks: readonly string[];
+  readonly emptyFailure?: boolean;
+}
+
+export interface AttachedBoundaryVerifierVerdict {
+  readonly verified: boolean;
+  readonly failedChecks: readonly string[];
+  readonly rejectedEarlyStop?: true;
+}
+
+const attachedBoundaryVerdicts = new WeakMap<object, AttachedBoundaryVerifierVerdict>();
+
+export function attachBoundaryVerifierVerdict(
+  result: object,
+  verdict: AttachedBoundaryVerifierVerdict,
+): void {
+  attachedBoundaryVerdicts.set(result, verdict);
+}
+
+export function readBoundaryVerifierVerdict(
+  result: object | undefined,
+): AttachedBoundaryVerifierVerdict | undefined {
+  return result !== undefined ? attachedBoundaryVerdicts.get(result) : undefined;
 }
 
 /**
@@ -353,9 +376,12 @@ export const verifyResultBoundary = (
         : args.priorRejectionReason
       : failed.map((c) => `${c.name} — ${c.reason}`).join("; ");
 
+    const failedChecks = boundaryChecks.filter((c) => !c.passed).map((c) => c.name);
     return {
       result,
       verdict,
+      failedChecks,
+      ...(emptyFailure ? { emptyFailure: true } : {}),
       ...(verdict === "reject" || verdict === "escalate"
         ? {
             warning: `Result verification ${verdict}ed: ${failureMessage}`,

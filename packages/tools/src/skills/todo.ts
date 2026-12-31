@@ -195,6 +195,8 @@ function closingLine(items: readonly AdvisoryItem[], posture: TodoPosture = "exe
 interface CanonicalOutcome extends TodoChecklistResult {
   /** Ledger-folded items AFTER applying `changes` (drives the closing line). */
   readonly finalItems: readonly AdvisoryItem[];
+  /** True when an update/status action targeted an empty list (skip `todo add` bait). */
+  readonly emptyUpdate?: boolean;
 }
 
 /**
@@ -254,7 +256,8 @@ export function applyTodoChecklistAction(
   }
 
   const out = applyCanonicalTodoAction(items, healedArgs, action, { status, posture, history });
-  const rendered = `${out.rendered}\n${closingLine(out.finalItems, posture)}`;
+  const closing = out.emptyUpdate === true && posture === "execute" ? "Open: 0." : closingLine(out.finalItems, posture);
+  const rendered = `${out.rendered}\n${closing}`;
   const result: TodoChecklistResult = { rendered, ok: out.ok, changes: out.changes };
   return healedFrom === undefined
     ? result
@@ -315,13 +318,23 @@ function applyCanonicalTodoAction(
 ): CanonicalOutcome {
   const posture = opts.posture ?? "execute";
   const fail = (rendered: string): CanonicalOutcome => ({ rendered, ok: false, changes: [], finalItems: items });
+  const emptyUpdateFail = (): CanonicalOutcome => ({
+    rendered:
+      posture === "plan"
+        ? "Todo list is empty — no items to update."
+        : "Todo list is empty — no items to update. Continue your task directly unless multi-step planning is still needed.",
+    ok: false,
+    changes: [],
+    finalItems: items,
+    emptyUpdate: true,
+  });
   const managed = (out: TodoManageOutcome): CanonicalOutcome => {
     const next = applyTodoOps(items, out.changes);
     return { rendered: `${out.lead}${renderTodoChecklist(next, posture)}`, ok: out.ok, changes: out.changes, finalItems: next };
   };
   switch (action) {
     case "edit":
-      return managed(editTodoItem(items, args));
+      return items.length === 0 ? emptyUpdateFail() : managed(editTodoItem(items, args));
     case "remove":
       return managed(removeTodoItems(items, args));
     case "clear":
@@ -394,6 +407,7 @@ function applyCanonicalTodoAction(
     case "done":
     case "reopen":
     case "set-status": {
+      if (items.length === 0) return emptyUpdateFail();
       // `start` with no target means "begin the next item": the first open one.
       const resolved =
         action === "start" && !hasTodoTargets(args) && items.length > 0
@@ -422,6 +436,9 @@ function applyCanonicalTodoAction(
     case "list":
       return { rendered: renderTodoChecklist(items, posture), ok: true, changes: [], finalItems: items };
     default: {
+      if (items.length === 0 && TODO_UPDATE_VERBS.has(action.trim().toLowerCase())) {
+        return emptyUpdateFail();
+      }
       // A sentence is not a misspelt verb: name `add` instead of a substring match.
       const near = isSentenceAction(action) ? "add" : closestValid(action, TODO_VALID_ACTIONS);
       const example = TODO_EXAMPLES[near] ?? `todo({action:"${near}", id:N})`;

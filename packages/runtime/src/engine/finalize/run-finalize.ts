@@ -23,9 +23,17 @@ import {
   reconcileDeliverablesForOutput,
   type ReconciledOutcome,
 } from "./terminal-outcome-read.js";
-import { foldRuntimeAuthority } from "./status-authority.js";
+import {
+  DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER,
+  foldRuntimeAuthority,
+  isDispatcherEarlyStopReason,
+} from "./status-authority.js";
 import type { KernelVerdict } from "@reactive-agents/reasoning";
-import { kernelIterationArg, kernelVerdictArg } from "./result-verification.js";
+import {
+  kernelIterationArg,
+  kernelVerdictArg,
+  readBoundaryVerifierVerdict,
+} from "./result-verification.js";
 import { finalizeRunCost, resultCost } from "./run-cost.js";
 import { attachDeclaredCheckContext } from "./derive-checks.js";
 
@@ -158,9 +166,28 @@ export const finalizeRun = (
   const executionSucceeded = deps.executionSucceeded && result.success;
 
   const kernelOutcome = readTerminalOutcome(result.metadata);
+  const boundaryVerdict = readBoundaryVerifierVerdict(result);
+  const rawMetadataVerdict = (result.metadata as { readonly verifierVerdict?: unknown }).verifierVerdict;
+  const hasNonEmptyOutput = String(result.output ?? "").trim().length > 0;
+  const earlyStopReason = isDispatcherEarlyStopReason(
+    ctx.metadata?.rawTerminatedBy ?? kernelOutcome?.terminatedBy,
+  );
+  const resolvedBoundaryVerdict =
+    boundaryVerdict !== undefined
+      ? { verified: boundaryVerdict.verified, failedChecks: boundaryVerdict.failedChecks }
+      : typeof rawMetadataVerdict === "string" && (hasNonEmptyOutput || earlyStopReason)
+        ? {
+            verified: rawMetadataVerdict === "pass" || rawMetadataVerdict === "warn",
+            failedChecks: [] as readonly string[],
+          }
+        : undefined;
+  const authorityMetadata =
+    boundaryVerdict?.rejectedEarlyStop === true
+      ? { ...(ctx.metadata ?? {}), [DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER]: true }
+      : ctx.metadata;
   const foldedOutcome =
     kernelOutcome !== undefined
-      ? foldRuntimeAuthority(kernelOutcome, ctx.metadata, executionSucceeded)
+      ? foldRuntimeAuthority(kernelOutcome, authorityMetadata, executionSucceeded, resolvedBoundaryVerdict)
       : undefined;
   const kernelRawOutput =
     ctx.metadata?.reasoningResult !== undefined ? String(ctx.metadata.reasoningResult.output ?? "") : "";
@@ -195,7 +222,7 @@ export const finalizeRun = (
       // channel isn't populated (legacy paths). Carries the dynamic
       // killswitch reason (e.g. "budget-limit:tokens:1000/512") OR the
       // enumerable TerminateReason value for kernel-driven termination.
-      const terminationReason = ctx.metadata.rawTerminatedBy ?? ctx.metadata.terminatedBy;
+      const terminationReason = ctx.metadata?.rawTerminatedBy ?? ctx.metadata?.terminatedBy;
 
       // Final deliverable onto the completion event (replay-rail W-C). The
       // trace bridge maps this to `run-completed.output`, which is what

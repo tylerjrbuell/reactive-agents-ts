@@ -30,6 +30,37 @@ import { recordGrantCreated } from "../ledger/emit.js";
 import { toolCallArgsKey } from "../capabilities/reflect/tool-failure-streak.js";
 import { pendingBatch } from "./pending-batch.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
+import { makeObservationResult } from "../utils/observation-helpers.js";
+
+const HUMAN_DENIAL_GUIDANCE =
+  "Denied by user — do not retry this or a similar command; proceed with existing evidence or report the block.";
+
+function formatHumanDenialObservation(toolName: string, reason?: string): string {
+  return `Action ${toolName} was denied by a human${reason ? `: ${reason}` : ""}. ${HUMAN_DENIAL_GUIDANCE}`;
+}
+
+function makeHumanDeniedActionStep(
+  toolName: string,
+  toolCallId: string,
+  args: Record<string, unknown>,
+) {
+  return makeStep("action", `${toolName}(${JSON.stringify(args)})`, {
+    toolUsed: toolName,
+    toolCallId,
+    toolCall: { id: toolCallId, name: toolName, arguments: args },
+  });
+}
+
+function makeHumanDeniedStep(toolName: string, toolCallId: string, observation: string) {
+  return makeStep("observation", observation, {
+    toolUsed: toolName,
+    toolCallId,
+    observationResult: {
+      ...makeObservationResult(toolName, false, observation),
+      failureKind: "refused",
+    },
+  });
+}
 
 /** Durable approval decision payload supplied on resume. */
 export interface ApprovalDecisionInput {
@@ -69,9 +100,7 @@ export function resolveApprovalReentry(
   }
   return {
     action: "observe",
-    observation: `Action ${gate.toolName} was denied by a human${
-      decision.reason ? `: ${decision.reason}` : ""
-    }.`,
+    observation: formatHumanDenialObservation(gate.toolName, decision.reason),
   };
 }
 
@@ -136,9 +165,7 @@ function injectDeniedHeldCalls(
   const addedMessages: KernelMessage[] = [];
   const addedSteps = [...state.steps];
   for (const entry of denied) {
-    const observation = `Action ${entry.call.name} was denied by a human${
-      entry.reason ? `: ${entry.reason}` : ""
-    }.`;
+    const observation = formatHumanDenialObservation(entry.call.name, entry.reason);
     addedMessages.push(
       {
         role: "assistant",
@@ -158,7 +185,10 @@ function injectDeniedHeldCalls(
         content: observation,
       },
     );
-    addedSteps.push(makeStep("observation", observation));
+    addedSteps.push(
+      makeHumanDeniedActionStep(entry.call.name, entry.call.id, entry.call.arguments),
+      makeHumanDeniedStep(entry.call.name, entry.call.id, observation),
+    );
   }
   return transitionState(state, {
     messages: [...state.messages, ...addedMessages],
@@ -360,7 +390,11 @@ export function runApprovalResumeReentry(args: {
         };
         state = transitionState(state, {
           messages: [...state.messages, assistantCall, toolResult],
-          steps: [...state.steps, makeStep("observation", observation)],
+          steps: [
+            ...state.steps,
+            makeHumanDeniedActionStep(gate.toolName, gate.gateId, (gate.args ?? {}) as Record<string, unknown>),
+            makeHumanDeniedStep(gate.toolName, gate.gateId, observation),
+          ],
         });
       }
       const approvedCallsToExecute: ToolCallSpec[] = [

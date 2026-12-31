@@ -98,7 +98,7 @@ export function runTerminalVerifierGate(args: {
           requiredToolCount: effectiveInput.requiredTools?.length ?? 0,
           posture: effectiveInput.posture,
           task: effectiveInput.currentTurnText ?? effectiveInput.task,
-        }).fires);
+        }).giveUpArm);
 
     if (
       state.status !== "done" ||
@@ -242,7 +242,7 @@ export function runTerminalVerifierGate(args: {
           status: "failed",
           error: `${VERIFIER_ESCALATION_PREFIX}${verdict.summary}`,
         });
-      } else if (verdict.softFail) {
+      } else if (verdict.softFail && verdictSeverity !== "reject") {
         accepted = true;
         state = transitionState(state, {
           meta: { ...state.meta, verificationWarning: verdict.summary },

@@ -410,13 +410,18 @@ export function resolveEffectivePolicyView(input: EffectivePolicyInput): Effecti
       ? normalizeDisclosure(rawTools.disclosure)
       : undefined;
 
-  // 1. Disclosure parity with `resolveEffectiveToolDisclosure`
+  // 1. Disclosure parity with `resolveEffectiveToolDisclosure` / `resolveToolPostureBundle`
+  const isLongHorizon =
+    config.horizonProfile === "long" ||
+    config.longHorizon === true ||
+    rawConfig?.horizonProfile === "long" ||
+    rawConfig?.longHorizon === true;
   const postureDisclosure: DisclosureChoice | undefined =
     surface === "desk" || posture === "explicit"
       ? undefined
       : isOrchestrator
         ? "all"
-        : surfacesUpFront
+        : isLongHorizon && surfacesUpFront
           ? "auto"
           : "discover";
   const effectiveDisclosure: DisclosureChoice | undefined = explicitDisclosureRaw ?? postureDisclosure;

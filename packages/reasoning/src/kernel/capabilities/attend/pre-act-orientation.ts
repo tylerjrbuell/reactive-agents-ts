@@ -10,8 +10,49 @@ export interface PreActOrientationInput {
   readonly tier?: "local" | "mid" | "large" | "frontier";
   /** True when additional tools exist beyond the visible surface (deferred / indexed). */
   readonly hasDeferredTools?: boolean;
+  /** Deferred built-in tool names discoverable via `discover-tools` (rendered <=160 chars, names only). */
+  readonly deferredBuiltins?: readonly string[];
   /** Compact skill names already available in the session (optional). */
   readonly availableSkills?: readonly string[];
+}
+
+const DEFERRED_BUILTINS_PREFIX = "Deferred built-in tools (call discover-tools): ";
+const DEFERRED_BUILTINS_MAX_CHARS = 160;
+
+/**
+ * Format a compact single-line (<= 160 chars, names only) summary of deferred
+ * built-in tools discoverable via `discover-tools`.
+ */
+export function formatDeferredBuiltinsLine(names: readonly string[]): string {
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of names) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0 || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    unique.push(trimmed);
+  }
+  if (unique.length === 0) return "";
+
+  const shown: string[] = [];
+  for (let i = 0; i < unique.length; i++) {
+    const remaining = unique.length - (i + 1);
+    const suffix = remaining > 0 ? `, +${remaining} more` : "";
+    const candidate = `${DEFERRED_BUILTINS_PREFIX}${[...shown, unique[i]!].join(", ")}${suffix}`;
+    if (candidate.length <= DEFERRED_BUILTINS_MAX_CHARS) {
+      shown.push(unique[i]!);
+    } else {
+      break;
+    }
+  }
+  if (shown.length === 0) {
+    const fallback = `${DEFERRED_BUILTINS_PREFIX}+${unique.length} more`;
+    return fallback.slice(0, DEFERRED_BUILTINS_MAX_CHARS);
+  }
+  const omitted = unique.length - shown.length;
+  return omitted > 0
+    ? `${DEFERRED_BUILTINS_PREFIX}${shown.join(", ")}, +${omitted} more`
+    : `${DEFERRED_BUILTINS_PREFIX}${shown.join(", ")}`;
 }
 
 /**
@@ -48,8 +89,15 @@ export function buildPreActOrientation(input: PreActOrientationInput): string {
   const unloadedLazy = (input.lazyServers ?? []).filter((s) => (s.status ?? "unloaded") === "unloaded");
   const hasGenericWebSearch = domainTools.includes("web-search");
   const hasShellExecute = domainTools.includes("shell-execute");
+  const deferredBuiltinsLine =
+    input.deferredBuiltins && input.deferredBuiltins.length > 0
+      ? formatDeferredBuiltinsLine(input.deferredBuiltins)
+      : "";
   const needsOrientation =
-    unloadedLazy.length > 0 || (hasGenericWebSearch && specialized.length > 0) || hasShellExecute;
+    unloadedLazy.length > 0 ||
+    deferredBuiltinsLine.length > 0 ||
+    (hasGenericWebSearch && specialized.length > 0) ||
+    hasShellExecute;
   const tier = input.tier ?? "mid";
   const allowDiscoverHint = tier !== "local" && (input.hasDeferredTools === true || unloadedLazy.length > 0);
 
@@ -74,6 +122,9 @@ export function buildPreActOrientation(input: PreActOrientationInput): string {
     const entries = unloadedLazy.slice(0, 8).map(formatLazyServerEntry).join("; ");
     const loadTool = unloadedLazy[0]?.loadToolName ?? "load_mcp_server";
     lines.push(`MCP servers (call ${loadTool} to connect): ${entries}.`);
+  }
+  if (deferredBuiltinsLine.length > 0) {
+    lines.push(deferredBuiltinsLine);
   }
   if (input.availableSkills && input.availableSkills.length > 0) {
     lines.push(`Skills: ${input.availableSkills.slice(0, 8).join(", ")}.`);

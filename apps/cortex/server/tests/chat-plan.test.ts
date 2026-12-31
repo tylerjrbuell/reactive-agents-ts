@@ -121,12 +121,37 @@ describe("plan pure rules", () => {
 });
 
 describe("Plan mode opts the todo meta-tool in", () => {
-  it("adds todo in plan mode, keeps an explicit choice, leaves execute and tools-off alone", () => {
-    expect(chatMetaTools(undefined, "plan", true)).toEqual({ todo: true });
+  it("adds todo in plan mode and longHorizon, keeps an explicit choice, keeps default execute slim, leaves tools-off alone", () => {
+    expect(chatMetaTools(undefined, "plan", true)).toEqual({
+      enabled: true,
+      brief: false,
+      find: false,
+      pulse: false,
+      recall: true,
+      harnessSkill: false,
+      todo: true,
+    });
+    expect(chatMetaTools(undefined, "execute", true, true)).toEqual({
+      enabled: true,
+      brief: false,
+      find: false,
+      pulse: false,
+      recall: true,
+      harnessSkill: false,
+      todo: true,
+    });
     expect(chatMetaTools({ enabled: true, brief: true }, "plan", true)).toEqual({ enabled: true, brief: true, todo: true });
     expect(chatMetaTools({ enabled: false }, "plan", true)).toEqual({ enabled: false });
     expect(chatMetaTools({ todo: true }, "plan", true)).toEqual({ todo: true });
-    expect(chatMetaTools(undefined, "execute", true)).toBeUndefined();
+    expect(chatMetaTools(undefined, "execute", true)).toEqual({
+      enabled: true,
+      brief: false,
+      find: false,
+      pulse: false,
+      recall: true,
+      harnessSkill: false,
+      todo: false,
+    });
     expect(chatMetaTools(undefined, "plan", false)).toBeUndefined();
   });
 

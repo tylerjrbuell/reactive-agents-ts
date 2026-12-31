@@ -295,15 +295,25 @@ export function disposeExit(args: {
 }
 
 export function gateContent(record: ExitGateRecord): string {
-  return isExitDenial(record.gateDecision)
-    ? `⚠️ Not finished yet. Still outstanding:\n${record.outstanding.map((o) => `- ${o}`).join("\n")}\n` +
+  if (isExitDenial(record.gateDecision)) {
+    const header = `⚠️ Not finished yet. Still outstanding:\n${record.outstanding.map((o) => `- ${o}`).join("\n")}\n`;
+    if (record.answerTurnAt !== undefined && record.okToolCalls === 0) {
+      return (
+        header +
+        "Tools are not available on this turn and no tool calls succeeded. Clearly explain what failed and could not be completed; do not invent results or promise a next step."
+      );
+    }
+    return (
+      header +
       (record.answerTurnAt !== undefined
         ? "Tools are not available on this turn: write the answer now, using the tool results you already have. "
         : "Do these now, using the tool results you already have. ") +
       "Do not describe a next step or ask for permission."
-    : record.gateDecision === "handoff"
-      ? `exit gate: ${record.proposedBy} stopped the run with ${record.outstanding.length} item(s) unfinished. Unfinished: ${record.outstanding.join("; ")}`
-      : `exit gate: accepted ${record.proposedBy} exit`;
+    );
+  }
+  return record.gateDecision === "handoff"
+    ? `exit gate: ${record.proposedBy} stopped the run with ${record.outstanding.length} item(s) unfinished. Unfinished: ${record.outstanding.join("; ")}`
+    : `exit gate: accepted ${record.proposedBy} exit`;
 }
 
 export function gateStep(record: ExitGateRecord, iteration: number, detail?: string): ReasoningStep {
@@ -440,7 +450,9 @@ export function proposeExit(args: {
       reason: proposal.reason,
       outstanding,
       outstandingBasis,
-      ...(answerTurn ? { answerTurnAt: state.llmCalls ?? 0 } : {}),
+      ...(answerTurn
+        ? { answerTurnAt: state.llmCalls ?? 0, okToolCalls: collectValidatedObservations(state).length }
+        : {}),
     };
     if (proposal.guardEvent !== undefined) {
       yield* emitGuardFired({

@@ -23,14 +23,27 @@ import type { ReconciledOutcome } from "./terminal-outcome-read.js";
  * `AgentCompleted.outcome.status` agrees with `runOutcome`.
  */
 export const STRATEGY_RESULT_FAILED_MARKER = "strategyResultFailed";
+export const DISPATCHER_EARLY_STOP_ZERO_OK_MARKER = "dispatcherEarlyStopZeroOkNotSuccess";
+export const DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER = "dispatcherEarlyStopVerifierReject";
+
+export function isDispatcherEarlyStopReason(by: unknown): boolean {
+  return (
+    typeof by === "string" &&
+    (by === "dispatcher-early-stop" ||
+      by === "dispatcher_early_stop" ||
+      by.startsWith("controller_early_stop"))
+  );
+}
 
 /** Marker flag -> authority, in the order the engine applies them. */
 const VETO_MARKERS: readonly (readonly [string, string])[] = [
   [STRATEGY_RESULT_FAILED_MARKER, "runtime-success-veto:strategy-result-failed"],
   ["verificationBlocked", "runtime-verifier-gate"],
+  [DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER, "runtime-success-veto:dispatcher-early-stop-verifier-reject"],
   ["abstainedNotSuccess", "runtime-success-veto:abstained"],
   ["outstandingContractNotSuccess", "runtime-success-veto:outstanding-criteria"],
   ["terminalOutcomeNotSuccess", "runtime-success-veto:terminal-outcome"],
+  [DISPATCHER_EARLY_STOP_ZERO_OK_MARKER, "runtime-success-veto:dispatcher-early-stop-zero-ok"],
   ["requiredToolUnmetNotSuccess", "runtime-success-veto:required-tool-unmet"],
   ["emptyOutputFailure", "runtime-success-veto:empty-output"],
   ["unproducedDeliverableFailure", "runtime-success-veto:unproduced-deliverable"],
@@ -109,16 +122,24 @@ export function foldRuntimeAuthority(
   outcome: ReconciledOutcome,
   metadata: Readonly<Record<string, unknown>> | undefined,
   success?: boolean,
+  boundaryVerifierVerdict?: { readonly verified: boolean; readonly failedChecks: readonly string[] },
 ): ReconciledOutcome {
   const runtime = runtimeStatusAuthority(metadata);
   const decision = success === undefined ? undefined : deriveFinalStatus(success, outcome, metadata);
-  if (runtime === undefined && decision === undefined) return outcome;
+  const nextVerifierVerdict =
+    boundaryVerifierVerdict !== undefined &&
+    (outcome.verifierVerdict == null ||
+      (outcome.verifierVerdict.verified && !boundaryVerifierVerdict.verified))
+      ? boundaryVerifierVerdict
+      : undefined;
+  if (runtime === undefined && decision === undefined && nextVerifierVerdict === undefined) return outcome;
   // A stale minted record: the strategy result the run shipped failed, so the
   // status is the one it ended with (the reason still names the minted one).
   const staleRecord = metadata?.[STRATEGY_RESULT_FAILED_MARKER] === true;
   return {
     ...outcome,
     ...(staleRecord ? { status: "failed" as const, success: false } : {}),
+    ...(nextVerifierVerdict !== undefined ? { verifierVerdict: nextVerifierVerdict } : {}),
     ...(runtime !== undefined
       ? {
           authority: runtime,

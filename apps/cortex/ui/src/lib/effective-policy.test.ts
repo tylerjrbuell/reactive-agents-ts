@@ -35,7 +35,7 @@ describe("effective-policy pure UI resolver", () => {
     expect(view.shell.tone).toBe("ok");
     expect(view.shell.runtimeOptionsAvailable).toBe(true);
     expect(view.tools.countsLabel).toBe("7 active · 148 lazy");
-    expect(view.disclosure.effective).toBe("auto");
+    expect(view.disclosure.effective).toBe("discover");
     expect(view.approval.mode).toBe("detach");
   }, 15000);
 

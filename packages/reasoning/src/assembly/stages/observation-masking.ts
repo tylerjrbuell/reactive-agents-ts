@@ -43,8 +43,8 @@ const NEVER_MASK_TOOLS: ReadonlySet<string> = new Set([
  * Message order, `toolCallId` and `toolName` are kept, so every tool_use stays
  * answered. Switch off (absent or `enabled: false`): returns `c` itself.
  */
-const RECENT_TURN_PRESSURE_THRESHOLD = 0.5;
-const RECENT_TURN_MODEST_MAX_CHARS = 4000;
+const LOW_PRESSURE_THRESHOLD = 0.55;
+const LOW_PRESSURE_MODEST_MAX_CHARS = 4000;
 
 export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
   const cfg = c.harness?.observationMasking;
@@ -59,25 +59,20 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
     textTokens(c.systemPrompt) + threadTokens(c.messages) + (c.tools.schemaTokens ?? 0);
   if (minPromptTokens > 0 && promptTokens < minPromptTokens) return c;
   const lowPressure =
-    c.capability.window > 0 && promptTokens / c.capability.window < RECENT_TURN_PRESSURE_THRESHOLD;
+    c.capability.window > 0 && promptTokens / c.capability.window < LOW_PRESSURE_THRESHOLD;
 
   const resultEvents = new Map<string, Extract<AgentEvent, { kind: "tool_result" }>>();
   for (const e of c.log.events) if (e.kind === "tool_result") resultEvents.set(e.callId, e);
 
-  // Protect all tool_result messages from the most recent assistant tool-call turn (Turn N),
-  // and capture Turn N-1 call IDs so modest (<= 4000 char) outputs stay unmasked at low pressure.
+  // Protect all tool_result messages from the most recent assistant tool-call turn (Turn N).
   const latestTurnCallIds = new Set<string>();
-  const previousTurnCallIds = new Set<string>();
-  let assistantToolTurnsSeen = 0;
   for (let i = c.messages.length - 1; i >= 0; i--) {
     const m = c.messages[i]!;
     if (m.role === "assistant" && Array.isArray(m.toolCalls) && m.toolCalls.length > 0) {
-      const target = assistantToolTurnsSeen === 0 ? latestTurnCallIds : previousTurnCallIds;
       for (const tc of m.toolCalls as ReadonlyArray<{ readonly id?: string }>) {
-        if (typeof tc.id === "string" && tc.id.length > 0) target.add(tc.id);
+        if (typeof tc.id === "string" && tc.id.length > 0) latestTurnCallIds.add(tc.id);
       }
-      assistantToolTurnsSeen++;
-      if (assistantToolTurnsSeen >= 2) break;
+      break;
     }
   }
 
@@ -109,13 +104,7 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
     if (ev === undefined || ev.preserve === true || ev.parts !== undefined) return m;
     const tool = m.toolName ?? "tool";
     if (NEVER_MASK_TOOLS.has(tool) || m.content.length <= cfg.minCharsToMask) return m;
-    if (
-      lowPressure &&
-      cfg.keepRecentToolResults >= 2 &&
-      m.toolCallId !== undefined &&
-      previousTurnCallIds.has(m.toolCallId) &&
-      m.content.length <= RECENT_TURN_MODEST_MAX_CHARS
-    ) {
+    if (lowPressure && m.content.length <= LOW_PRESSURE_MODEST_MAX_CHARS) {
       return m;
     }
 

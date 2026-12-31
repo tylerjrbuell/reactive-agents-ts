@@ -103,9 +103,9 @@ describe("freshChatPayload", () => {
 });
 
 describe("chat to-do default", () => {
-  test("new chat config keeps a to-do list and recall, with no other meta-tool turned on", () => {
+  test("new chat config keeps recall on and todo off by default for short-horizon Turn-0 slimness", () => {
     const mt = chatDefaultConfig().metaTools;
-    expect(mt).toMatchObject({ enabled: true, todo: true, brief: false, find: false, pulse: false, recall: true, harnessSkill: false });
+    expect(mt).toMatchObject({ enabled: true, todo: false, brief: false, find: false, pulse: false, recall: true, harnessSkill: false });
   });
   test("payload keeps recall (large-result retrieval) and registers it in the agent's allowed tools", async () => {
     const p = await freshChatPayload({ defaultProvider: "ollama", defaultModel: "m", ollamaEndpoint: "" });
@@ -113,11 +113,12 @@ describe("chat to-do default", () => {
     expect(mt.recall).toBe(true);
     expect(mergeCortexAllowedTools([], mt)).toContain("recall");
   });
-  test("payload carries todo and it registers in the agent's allowed tools", async () => {
+  test("payload keeps todo off by default, and explicit todo:true registers in the agent's allowed tools", async () => {
     const p = await freshChatPayload({ defaultProvider: "ollama", defaultModel: "m", ollamaEndpoint: "" });
     const mt = p.metaTools as CortexMetaToolsConfig;
-    expect(mt.todo).toBe(true);
-    expect(mergeCortexAllowedTools([], mt)).toContain("todo");
+    expect(mt.todo).toBe(false);
+    expect(mergeCortexAllowedTools([], mt)).not.toContain("todo");
+    expect(mergeCortexAllowedTools([], { ...mt, todo: true })).toContain("todo");
   });
   test("a stored session config with todo:false stays false", () => {
     const stored = { ...chatDefaultConfig(), metaTools: { ...chatDefaultConfig().metaTools, todo: false } };

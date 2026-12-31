@@ -21,6 +21,7 @@ import {
 } from "./tool-schema-allocator.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { toolsNamedInTask } from "./named-tools.js";
+import { computeShortHorizonExcludedTools } from "./short-horizon-deferral.js";
 import { matchesAllowedTool } from "@reactive-agents/tools";
 
 /**
@@ -656,21 +657,24 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const focusedSet = new Set(
     (settings.focused ?? []).filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
   );
-  const isShortDeferred = (name: "todo" | "brief" | "find", active: boolean): boolean =>
-    inputs.taskHorizon === "short" && !active && !inputs.requiredTools.includes(name) &&
-    !goalRequiredSet.has(name) && !inputs.allowedTools.includes(name) && !focusedSet.has(name) &&
-    !discoveredSet.has(name) && !usedSet.has(name) &&
-    toolsNamedInTask(inputs.taskText, [{ name, description: "", parameters: [] }]).length === 0;
-  const deferTodo = isShortDeferred("todo", inputs.checklistActive === true);
-  const deferBrief = autoMode && domainCount > 0 && isShortDeferred("brief", inputs.planPosture === true);
-  const deferFind = autoMode && domainCount > 0 && isShortDeferred("find", inputs.documentsActive === true);
-  const omitActivateSkill =
-    inputs.hasActivatableSkills === false && !inputs.requiredTools.includes("activate-skill") &&
-    !goalRequiredSet.has("activate-skill") && !usedSet.has("activate-skill") && !discoveredSet.has("activate-skill");
-  const excludedMeta = new Set<string>([
-    ...(deferTodo ? ["todo"] : []), ...(deferBrief ? ["brief"] : []),
-    ...(deferFind ? ["find"] : []), ...(omitActivateSkill ? ["activate-skill"] : []),
-  ]);
+  const excludedMeta = computeShortHorizonExcludedTools({
+    autoMode,
+    domainCount,
+    taskHorizon: inputs.taskHorizon,
+    taskText: inputs.taskText,
+    effectiveSchemas,
+    requiredTools: inputs.requiredTools,
+    goalRequiredSet,
+    allowedTools: inputs.allowedTools,
+    focusedSet,
+    floorTools: inputs.floorTools ?? [],
+    discoveredSet,
+    usedSet,
+    checklistActive: inputs.checklistActive === true,
+    planPosture: inputs.planPosture === true,
+    documentsActive: inputs.documentsActive === true,
+    hasActivatableSkills: inputs.hasActivatableSkills,
+  });
   const allocSchemas = excludedMeta.size > 0 ? effectiveSchemas.filter((ts) => !excludedMeta.has(ts.name)) : effectiveSchemas;
   const essential = new Set([...(change?.essential ?? []), ...namedPinnedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in

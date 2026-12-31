@@ -184,9 +184,37 @@ describe("status-authority fold (pure)", () => {
     expect(runtimeStatusAuthority({ verificationBlocked: { reason: "x" } })).toBe("runtime-verifier-gate");
     expect(runtimeStatusAuthority({ terminalOutcomeNotSuccess: true })).toBe("runtime-success-veto:terminal-outcome");
     expect(runtimeStatusAuthority({ outstandingContractNotSuccess: true })).toBe("runtime-success-veto:outstanding-criteria");
+    expect(runtimeStatusAuthority({ dispatcherEarlyStopZeroOkNotSuccess: true })).toBe("runtime-success-veto:dispatcher-early-stop-zero-ok");
+    expect(runtimeStatusAuthority({ dispatcherEarlyStopVerifierReject: true })).toBe("runtime-success-veto:dispatcher-early-stop-verifier-reject");
     const folded = foldRuntimeAuthority(base, { verificationBlocked: { reason: "x" } });
     expect(folded.authority).toBe("runtime-verifier-gate");
     expect(folded.kernelAuthority).toBe("model-final");
+  });
+
+  it("foldRuntimeAuthority populates verifierVerdict when kernel left it null and never upgrades a failed verdict", () => {
+    const withNull = { ...base, verifierVerdict: null };
+    const populated = foldRuntimeAuthority(withNull, {}, false, {
+      verified: false,
+      failedChecks: ["output-not-continuation-intent"],
+    });
+    expect(populated.verifierVerdict).toEqual({
+      verified: false,
+      failedChecks: ["output-not-continuation-intent"],
+    });
+
+    const kernelFailed = { ...base, verifierVerdict: { verified: false, failedChecks: ["scaffold-leak"] } };
+    const neverUpgraded = foldRuntimeAuthority(kernelFailed, {}, false, { verified: true, failedChecks: [] });
+    expect(neverUpgraded.verifierVerdict).toEqual({ verified: false, failedChecks: ["scaffold-leak"] });
+
+    const kernelPassed = { ...base, verifierVerdict: { verified: true, failedChecks: [] } };
+    const downgraded = foldRuntimeAuthority(kernelPassed, {}, false, {
+      verified: false,
+      failedChecks: ["output-not-continuation-intent"],
+    });
+    expect(downgraded.verifierVerdict).toEqual({
+      verified: false,
+      failedChecks: ["output-not-continuation-intent"],
+    });
   });
 
   it("readTerminalOutcome keeps authority", () => {

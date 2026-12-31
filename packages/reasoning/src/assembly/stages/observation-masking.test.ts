@@ -56,12 +56,12 @@ function input(calls: readonly Call[], masking?: ObservationMaskingConfig, schem
 const results = (calls: readonly Call[], masking?: ObservationMaskingConfig, schemas: readonly unknown[] = []) =>
   project(input(calls, masking, schemas)).request.messages.filter((m) => m.role === "tool_result");
 
-const big = (n: number, tool = "web-search"): Call[] => Array.from({ length: n }, () => ({ tool, size: 2000 }));
+const big = (n: number, tool = "web-search"): Call[] => Array.from({ length: n }, () => ({ tool, size: 4500 }));
 const text = (m: { content: unknown }): string => (typeof m.content === "string" ? m.content : "");
 
 describe("observationMasking stage", () => {
   it("(a) keeps the newest k verbatim, masks older large ones to one line, leaves older small ones", () => {
-    const calls: Call[] = [{ tool: "web-search", size: 2000 }, { tool: "web-search", size: 1000 }, ...big(2)];
+    const calls: Call[] = [{ tool: "web-search", size: 4500 }, { tool: "web-search", size: 1000 }, ...big(2)];
     const r = results(calls, { enabled: true, cadence: "immediate" });
     expect(r).toHaveLength(4);
     expect(text(r[0]!)).toMatch(/^\[observation masked: web-search returned \d+ chars \/ 1 lines; ref _tool_result_0/);
@@ -130,7 +130,7 @@ describe("observationMasking stage", () => {
   });
 
   it("(d) cuts tool_result chars by at least 35% on a 10-turn trajectory", () => {
-    const calls: Call[] = Array.from({ length: 10 }, (_, i) => ({ tool: i % 2 ? "file-read" : "web-search", size: 3000 }));
+    const calls: Call[] = Array.from({ length: 10 }, (_, i) => ({ tool: i % 2 ? "file-read" : "web-search", size: 4500 }));
     const total = (r: ReturnType<typeof results>) => r.reduce((s, m) => s + text(m).length, 0);
     const off = total(results(calls));
     const on = total(results(calls, { enabled: true }));
@@ -193,7 +193,7 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
   });
 
   it("(1) large older observations mask on batch boundary and shrink prompt chars materially (including cloud >= 2000 tokens)", () => {
-    const calls: Call[] = Array.from({ length: 6 }, (_, i) => ({ tool: i % 2 ? "file-read" : "web-search", size: 2200 }));
+    const calls: Call[] = Array.from({ length: 6 }, (_, i) => ({ tool: i % 2 ? "file-read" : "web-search", size: 4500 }));
     const offInput = { ...input(calls, { enabled: false }), capability: cloudCap };
     const onInput = { ...input(calls, { enabled: true }), capability: cloudCap };
     const offChars = project(offInput).request.messages.reduce((s, m) => s + text(m).length, 0);
@@ -210,7 +210,7 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     const payloads: string[] = [];
     const refs: string[] = [];
     for (let i = 0; i < 4; i++) {
-      const payload = `TURN_${i}_HEAD sentinel-alpha-${i}\n${"data-row ".repeat(240)}\nTURN_${i}_TAIL sentinel-omega-${i}`;
+      const payload = `TURN_${i}_HEAD sentinel-alpha-${i}\n${"data-row ".repeat(480)}\nTURN_${i}_TAIL sentinel-omega-${i}`;
       payloads.push(payload);
       const ref = store.put("web-search", payload);
       expect(ref.startsWith("res_")).toBe(true);
@@ -288,9 +288,9 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
   it("(4) small (<= 1500 chars) and latest-turn (newest 2) observations stay unmasked", () => {
     const calls: Call[] = [
       { tool: "web-search", size: 1200 }, // small older -> stays unmasked
-      { tool: "web-search", size: 2200 }, // large older -> masked
-      { tool: "web-search", size: 2200 }, // newest 2 -> stays unmasked
-      { tool: "web-search", size: 2200 }, // newest 1 -> stays unmasked
+      { tool: "web-search", size: 4500 }, // oversized older -> masked
+      { tool: "web-search", size: 4500 }, // newest 2 -> stays unmasked
+      { tool: "web-search", size: 4500 }, // newest 1 -> stays unmasked
     ];
     const r = results(calls, { enabled: true }).map(text);
     expect(r[0]!).not.toStartWith("[observation masked:");
@@ -356,51 +356,39 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     expect(turn3Results[4]!).toContain("followup ");
   });
 
-  it("(6) Turn N-1 modest (<=4000 chars) outputs stay unmasked at low context pressure (<50%), and mask cleanly at high pressure (>=50%), oversized (>4000 chars), or Turn N-2+", () => {
+  it("(6) low-pressure (<55%) keeps modest (<=4000 chars) results unmasked across older turns (e.g. 2.5 KB at 25% of 32K), while >4000 chars or >=55% utilization still mask", () => {
+    // 2.5 KB tool results across multiple turns at ~25% of a 32K window (~8K tokens) stay unmasked
+    const cap32k = resolveCapability({ window: 32768, outputBudget: 4096, dialect: "native-fc", tier: "local" });
     const store = new ResultStore();
     const events: AgentEvent[] = [{ kind: "goal", text: "compare sources" }];
-    // Turn 1 (Turn N-1 after Turn 2 runs): 4 parallel modest 2KB results
-    for (let i = 0; i < 4; i++) {
-      events.push({ kind: "tool_called", tool: "web-search", callId: `t1_${i}`, args: { q: `q${i}` } });
+    for (let i = 0; i < 6; i++) {
+      const ref = store.put("web-search", `modest-${i} ${"m".repeat(2500)}`);
+      events.push({ kind: "tool_called", tool: "web-search", callId: `m_${i}`, args: { q: `q${i}` } });
+      events.push({ kind: "tool_result", callId: `m_${i}`, ref, shape: "string" });
     }
-    for (let i = 0; i < 4; i++) {
-      const ref = store.put("web-search", `modest-${i} ${"m".repeat(2000)}`);
-      events.push({ kind: "tool_result", callId: `t1_${i}`, ref, shape: "string" });
-    }
-    // Turn 2 (Turn N): 1 followup call
-    const ref2 = store.put("web-search", `latest ${"z".repeat(2000)}`);
-    events.push({ kind: "tool_called", tool: "web-search", callId: "t2_0", args: { q: "latest" } });
-    events.push({ kind: "tool_result", callId: "t2_0", ref: ref2, shape: "string" });
-
-    // Low pressure (< 50% of 200k window): Turn N-1 modest (<=4000 chars) results stay unmasked
-    const lowPressure = project({
+    const lowProj = project({
       log: new EventLog(events),
-      capability: cap,
+      capability: cap32k,
       store,
-      persona: { system: "P" },
+      persona: { system: "P".repeat(16000) }, // ~4K system + ~4K thread ≈ 8K / 32K (~25%)
       tools: { schemas: [RECALL_SCHEMA] },
       harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
     });
-    const lowResults = lowPressure.request.messages.filter((m) => m.role === "tool_result").map(text);
-    expect(lowResults).toHaveLength(5);
+    const lowResults = lowProj.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(lowResults).toHaveLength(6);
     expect(lowResults.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
 
-    // Oversized (> 4000 chars) on Turn N-1 still masks even at low pressure
+    // Oversized (> 4000 chars) still masks even at low pressure (< 55%)
     const oversizedStore = new ResultStore();
     const oversizedEvents: AgentEvent[] = [{ kind: "goal", text: "compare sources" }];
     for (let i = 0; i < 4; i++) {
-      oversizedEvents.push({ kind: "tool_called", tool: "web-search", callId: `o1_${i}`, args: { q: `q${i}` } });
-    }
-    for (let i = 0; i < 4; i++) {
       const ref = oversizedStore.put("web-search", `huge-${i} ${"h".repeat(4500)}`);
-      oversizedEvents.push({ kind: "tool_result", callId: `o1_${i}`, ref, shape: "string" });
+      oversizedEvents.push({ kind: "tool_called", tool: "web-search", callId: `o_${i}`, args: { q: `q${i}` } });
+      oversizedEvents.push({ kind: "tool_result", callId: `o_${i}`, ref, shape: "string" });
     }
-    const oRef2 = oversizedStore.put("web-search", `latest ${"z".repeat(2000)}`);
-    oversizedEvents.push({ kind: "tool_called", tool: "web-search", callId: "o2_0", args: { q: "latest" } });
-    oversizedEvents.push({ kind: "tool_result", callId: "o2_0", ref: oRef2, shape: "string" });
     const oversizedProj = project({
       log: new EventLog(oversizedEvents),
-      capability: cap,
+      capability: cap32k,
       store: oversizedStore,
       persona: { system: "P" },
       tools: { schemas: [RECALL_SCHEMA] },
@@ -410,24 +398,18 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     expect(oversizedResults[0]!).toStartWith("[observation masked:");
     expect(oversizedResults[1]!).toStartWith("[observation masked:");
 
-    // Turn N-2+ masks cleanly even at low pressure and modest size
-    const ref3 = store.put("web-search", `turn3 ${"q".repeat(2000)}`);
-    const olderTurnEvents: AgentEvent[] = [
-      ...events,
-      { kind: "tool_called", tool: "web-search", callId: "t3_0", args: { q: "turn3" } },
-      { kind: "tool_result", callId: "t3_0", ref: ref3, shape: "string" },
-    ];
-    const olderTurnProj = project({
-      log: new EventLog(olderTurnEvents),
-      capability: cap,
+    // High pressure (>= 55% of window) masks modest (<= 4000 chars) older results cleanly
+    const highProj = project({
+      log: new EventLog(events),
+      capability: cap32k,
       store,
-      persona: { system: "P" },
+      persona: { system: "P".repeat(60000) }, // ~15K system + ~4K thread ≈ 19K / 32K (~58% >= 55%)
       tools: { schemas: [RECALL_SCHEMA] },
       harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
     });
-    const olderResults = olderTurnProj.request.messages.filter((m) => m.role === "tool_result").map(text);
-    expect(olderResults[0]!).toStartWith("[observation masked:");
-    expect(olderResults[1]!).toStartWith("[observation masked:");
-    expect(olderResults[5]!).toContain("turn3 ");
+    const highResults = highProj.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(highResults[0]!).toStartWith("[observation masked:");
+    expect(highResults[1]!).toStartWith("[observation masked:");
+    expect(highResults[5]!).toContain("modest-5 ");
   });
 });

@@ -496,12 +496,12 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     // Headless: nobody answers a prompt, so the gate refuses the calls Auto holds (block mode).
     expect(params.approvalPolicy).toEqual({ mode: "block" });
     expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("require-approval");
-    // Auto posture defaults to `"auto"` disclosure (pins lean coding core on iteration 0 via focusedTools).
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("auto");
+    // Short-horizon Auto posture defaults to `"discover"` disclosure with `focusedTools` (keeps Turn 0 <= 11 tools).
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
 
     const agentCfg = cortexParamsToAgentConfig(params);
     expect(agentCfg.userInteraction).toBe(false);
-    expect(agentCfg.tools?.disclosure).toBe("auto");
+    expect(agentCfg.tools?.disclosure).toBe("discover");
     expect(agentCfg.tools?.focusedTools).toContain("shell-execute");
     expect(agentCfg.tools?.focusedTools).not.toContain("crypto-price");
     expect(agentCfg.tools?.focusedTools).not.toContain("http-get");
@@ -558,7 +558,7 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     expect(params.approvalPolicy).toBeUndefined();
     expect(params.terminalShellReadOnly).toBe(true); // Read-only's shell is the read-only preset
     expect(params.tools).toContain("shell-execute");
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("auto");
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
   });
 
   it("still applies fail-closed toolPolicy and disclosure: discover when gatewayConfigToBuildParams is called without a posture bundle", () => {

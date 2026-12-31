@@ -132,7 +132,15 @@ function lockstep(steps: readonly Args[]): void {
     const legacy = applyTodoAction(serialized, args);
     const items = foldAdvisory(facts);
     const next = applyTodoChecklistAction(items, args);
-    expect(stripAdditions(next.rendered)).toBe(legacy.rendered);
+    // 2026-12-31 (Fix 4): start/done on an empty list deliberately diverges from the
+    // legacy oracle so it does not bait calling todo with action 'add'.
+    if (items.length === 0 && (args.action === "start" || args.action === "done")) {
+      expect(next.rendered).toBe(
+        "Todo list is empty — no items to update. Continue your task directly unless multi-step planning is still needed.\nOpen: 0.",
+      );
+    } else {
+      expect(stripAdditions(next.rendered)).toBe(legacy.rendered);
+    }
     expect(next.ok).toBe(legacy.ok);
     // changes non-empty exactly when legacy list changed
     const legacyChanged = JSON.stringify(legacy.list) !== JSON.stringify(applyTodoAction(serialized, { action: "list" }).list);

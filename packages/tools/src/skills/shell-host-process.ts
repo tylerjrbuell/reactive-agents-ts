@@ -190,16 +190,24 @@ export function buildHostShellEnv(
 /**
  * Model-facing marker for a timed-out run, spread into the shell-execute
  * result. Empty when the run finished in time, so normal results are unchanged.
- * `executed` stays `true`: the output gathered before the kill is still data.
+ * `executed` stays `true` (partial output is still data), while `success: false`
+ * and `failureKind: "timed-out"` surface the killed run as a failed observation.
  */
 export function timeoutMarker(
   timedOut: boolean,
   timeoutMs: number,
-): { readonly timedOut?: true; readonly note?: string } {
+): {
+  readonly timedOut?: true;
+  readonly success?: false;
+  readonly failureKind?: "timed-out";
+  readonly note?: string;
+} {
   if (!timedOut) return {};
   return {
     timedOut: true,
-    note: `Command timed out after ${timeoutMs}ms and was killed; output is partial. The exit code reflects the kill, not the command.`,
+    success: false,
+    failureKind: "timed-out",
+    note: `Command timed out after ${timeoutMs}ms and was killed; output is partial. Do not retry the same command unchanged — shorten the command, reduce wait duration, or run it in the background.`,
   };
 }
 

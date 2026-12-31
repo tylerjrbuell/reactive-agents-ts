@@ -73,6 +73,28 @@ describe("todo tool pure core", () => {
   test("empty render", () => {
     expect(renderTodoChecklist([])).toContain("empty");
   });
+
+  test.each([
+    { action: "start", id: 1 },
+    { action: "start" },
+    { action: "done", id: 1 },
+    { action: "done" },
+    { action: "complete", id: 1 },
+    { action: "update", id: 1, status: "done" },
+    { action: "update", id: 1, text: "step" },
+    { action: "update", id: 1 },
+    { action: "update" },
+  ])("empty-list %p does not bait action 'add' and guides continuing directly", (args) => {
+    const s = makeSession();
+    const r = s.run(args);
+    expect(r.ok).toBe(false);
+    expect(r.changes).toEqual([]);
+    expect(r.rendered.toLowerCase()).toContain("empty");
+    expect(r.rendered.toLowerCase()).toContain("continue");
+    expect(r.rendered).not.toContain("action 'add'");
+    expect(r.rendered).not.toContain('action:"add"');
+    expect(r.rendered).not.toContain("todo add");
+  });
 });
 
 // Census 2026-11-10: models invented `create_list` and `clear`. Obvious intents

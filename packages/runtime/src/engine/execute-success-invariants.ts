@@ -21,6 +21,8 @@ import { readObservedDialect, type ObservedDialect } from "./util.js";
 import { readTerminalOutcome, reconcileDeliverablesForOutput } from "./finalize/terminal-outcome-read.js";
 import { isPausedResult } from "./finalize/run-finalize.js";
 import {
+  DISPATCHER_EARLY_STOP_ZERO_OK_MARKER,
+  isDispatcherEarlyStopReason,
   PARTIAL_SUBSTANTIVE_OUTPUT,
   PARTIAL_TOLERANCE_MARKER,
   STRATEGY_RESULT_FAILED_MARKER,
@@ -234,6 +236,24 @@ export function deriveExecutionSuccess(
   ) {
     executionSucceeded = false;
     ctx.metadata.terminalOutcomeNotSuccess = true;
+  }
+
+  const earlyStopTerminated =
+    isDispatcherEarlyStopReason(ctx.metadata.rawTerminatedBy) ||
+    isDispatcherEarlyStopReason(reconciled?.terminatedBy);
+  if (executionSucceeded && earlyStopTerminated && ctx.metadata.cacheHit !== true) {
+    const okToolCallCount =
+      toolCallLog !== undefined && toolCallLog.length > 0
+        ? toolCallLog.filter((t) => t.success && !isMetaTool(t.toolName)).length
+        : reconciled?.toolCalls !== undefined
+          ? reconciled.toolCalls.filter((t) => t.ok && !isMetaTool(t.name)).length
+          : toolCallLog !== undefined
+            ? 0
+            : undefined;
+    if (okToolCallCount === 0) {
+      executionSucceeded = false;
+      ctx.metadata[DISPATCHER_EARLY_STOP_ZERO_OK_MARKER] = true;
+    }
   }
 
   // Required-data-tool veto (2026-10-29): the user declared

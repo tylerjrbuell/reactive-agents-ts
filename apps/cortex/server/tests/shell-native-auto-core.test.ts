@@ -96,7 +96,7 @@ describe("posture tool surface", () => {
         ]),
       );
       expect(p.mergedTools).not.toContain("code-execute");
-      expect(p.disclosure).toBe("auto"); // auto disclosure pins lean coding core on iteration 0
+      expect(p.disclosure).toBe("discover"); // short-horizon auto uses discover + focusedTools so Turn 0 stays <= 11 tools
       expect(p.focusedTools).toEqual(
         expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
       );
@@ -142,15 +142,16 @@ describe("posture tool surface", () => {
     expect(JSON.stringify(builder.toConfig())).toContain('"allowlistMode":"classifier"');
   });
 
-  it("a registered MCP server keeps auto disclosure, focusedTools, and adds <server>/* under auto (not read-only)", () => {
+  it("a registered MCP server keeps discover disclosure, focusedTools, and adds <server>/* under auto (not read-only)", () => {
     insertMcpServer(db, "srv-x", { name: "x", transport: "stdio", command: "echo", args: [] });
     replaceMcpCachedTools(db, "srv-x", [{ toolName: "x/search", description: "Search" }]);
     const auto = surfaceOf({ toolPosture: "auto" });
     const ro = surfaceOf({ toolPosture: "read-only" });
-    expect(auto.disclosure).toBe("auto");
+    expect(auto.disclosure).toBe("discover");
     expect(auto.mergedTools).toContain("x/*");
-    expect(ro.disclosure).toBe("auto");
+    expect(ro.disclosure).toBe("discover");
     expect(ro.mergedTools).not.toContain("x/*");
+    expect(surfaceOf({ toolPosture: "auto", horizonProfile: "long" }).disclosure).toBe("auto");
   });
 
   it("http-get and crypto-price are not in the lean core", () => {

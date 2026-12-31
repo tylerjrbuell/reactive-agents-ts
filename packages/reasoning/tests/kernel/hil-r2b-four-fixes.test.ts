@@ -156,7 +156,7 @@ describe("Fix 1: guard:kv_prefix_stability emits metadata.cause", () => {
             allToolSchemas: TOOLS,
             providerName: "ollama",
             modelId: "cogito:8b",
-            contextProfile: { tier: "local", maxTokens: 32_768, explicitNumCtx: 32_768 },
+            contextProfile: { tier: "local", maxTokens: 2048, explicitNumCtx: 2048 },
           },
           { maxIterations: 5, strategy: "reactive", kernelType: "react", taskId: "fix1-kv-cause", modelId: "cogito:8b" },
         );
@@ -230,21 +230,21 @@ describe("Fix 2: observationMasking default ON + stride-2 keep-2 + capability-aw
 
   it("local (supportsPromptCaching: false): 0 masks for n<=3, masks 0..1 at n=4..5 keeping last 2 verbatim, grows to 0..3 at n=6", () => {
     // n=3 -> past=1 -> floor(1/2)*2 = 0
-    const at3 = toolTexts(buildProjectionInput(3, 2000, false));
+    const at3 = toolTexts(buildProjectionInput(3, 4500, false));
     expect(at3.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
 
     // n=4 -> past=2 -> boundary=2 (0..1 masked, 2..3 verbatim)
-    const at4 = toolTexts(buildProjectionInput(4, 2000, false));
+    const at4 = toolTexts(buildProjectionInput(4, 4500, false));
     expect(at4.slice(0, 2).every((t) => t.startsWith("[observation masked:"))).toBe(true);
     expect(at4.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
 
     // Between boundaries (n=5): prefix 0..1 stays byte-identical and 2..4 stay verbatim
-    const at5 = toolTexts(buildProjectionInput(5, 2000, false));
+    const at5 = toolTexts(buildProjectionInput(5, 4500, false));
     expect(at5.slice(0, 2)).toEqual(at4.slice(0, 2));
     expect(at5.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
 
     // n=6 -> past=4 -> boundary=4 (0..3 masked, 4..5 verbatim)
-    const at6 = toolTexts(buildProjectionInput(6, 2000, false));
+    const at6 = toolTexts(buildProjectionInput(6, 4500, false));
     expect(at6.slice(0, 2)).toEqual(at4.slice(0, 2));
     expect(at6.slice(0, 4).every((t) => t.startsWith("[observation masked:"))).toBe(true);
     expect(at6.slice(4).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
@@ -255,13 +255,13 @@ describe("Fix 2: observationMasking default ON + stride-2 keep-2 + capability-aw
     const below2k = toolTexts(buildProjectionInput(4, 1600, true));
     expect(below2k.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
 
-    // 4 * 2500 chars ≈ 2.6K+ tokens (>= 2K) -> masks 0..1, keeps 2..3 verbatim
-    const at4Above = toolTexts(buildProjectionInput(4, 2500, true));
+    // 4 * 4500 chars ≈ 4.6K+ tokens (>= 2K, >4000 chars) -> masks 0..1, keeps 2..3 verbatim
+    const at4Above = toolTexts(buildProjectionInput(4, 4500, true));
     expect(at4Above.slice(0, 2).every((t) => t.startsWith("[observation masked:"))).toBe(true);
     expect(at4Above.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
 
     // n=5 above 2K -> prefix 0..1 stays byte-identical (stride 2)
-    const at5Above = toolTexts(buildProjectionInput(5, 2500, true));
+    const at5Above = toolTexts(buildProjectionInput(5, 4500, true));
     expect(at5Above.slice(0, 2)).toEqual(at4Above.slice(0, 2));
     expect(at5Above.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
   });
@@ -297,7 +297,8 @@ describe("Fix 2: observationMasking default ON + stride-2 keep-2 + capability-aw
           allToolSchemas: TOOLS,
           providerName: "ollama",
           modelId: "cogito:8b",
-          contextProfile: { tier: "local", maxTokens: 32_768, explicitNumCtx: 32_768 },
+          systemPrompt: "P".repeat(2800),
+          contextProfile: { tier: "local", maxTokens: 3072, explicitNumCtx: 3072 },
         },
         { maxIterations: 10, strategy: "reactive", kernelType: "react", taskId: "fix2-local-thread", modelId: "cogito:8b" },
       ).pipe(

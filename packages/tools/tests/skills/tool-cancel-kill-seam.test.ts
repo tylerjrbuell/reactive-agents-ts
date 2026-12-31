@@ -122,7 +122,7 @@ describe.skipIf(!onLinux)("host subprocess dies with the tool call", () => {
   });
 
   test("shell-execute: interrupting the handler Effect kills the pipeline within 500ms", async () => {
-    const token = "32.7182";
+    const token = "22.7182";
     const handler = shellExecuteHandler({ additionalCommands: ["sleep"], timeoutMs: 30_000 });
     const { started, goneMs } = await interruptAndMeasure(
       handler({ command: `sleep ${token} | sleep ${token}` }),

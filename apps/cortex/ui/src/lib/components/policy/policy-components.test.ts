@@ -95,7 +95,7 @@ describe("Shared policy UI components (Wave B2)", () => {
     expect(html).toContain("Lazy (1-hop)");
     expect(html).toContain("Mount eagerly");
     expect(html).toContain('data-testid="disclosure-bar"');
-    expect(html).toContain("Disclosure: auto (Auto posture)");
+    expect(html).toContain("Disclosure: discover (Auto posture)");
   }, 15000);
 
   it("TrustAndApprovalsPanel unifies effective approval behavior, Detach/Block, Judge backend, and TrustRulesPanel", async () => {

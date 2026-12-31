@@ -300,6 +300,24 @@ describe("shell command effect classifier: behaviour", () => {
     expect(effect("echo hi > /etc/passwd")).toBe("destructive");
     expect(effect("rm -rf /tmp/workflows.txt")).toBe("destructive");
   });
+
+  test("bounded literal sleep <= 10s classifies as read; longer, variable, or mutating commands stay non-read", () => {
+    for (const cmd of [
+      "sleep 2",
+      "sleep 3",
+      "sleep 10",
+      "sleep 0.5",
+      "sleep 10s",
+      "curl -s https://api.example.com/a | jq '.' && sleep 3 && curl -s https://api.example.com/b | jq '.'",
+      "for i in 1 2 3; do curl -s https://api.example.com/item | jq '.id'; sleep 2; done",
+    ]) {
+      expect(effect(cmd)).toBe("read");
+    }
+    for (const cmd of ["sleep 11", "sleep 90", "sleep 1m", "sleep $DELAY", "sleep"]) {
+      expect(effect(cmd)).toBe("unknown");
+    }
+    expect(effect("sleep 3; rm -rf /tmp/x")).toBe("destructive");
+  });
 });
 
 describe("awk programs: regex slashes are not paths; operands and -f stay confined", () => {

@@ -23,8 +23,8 @@ export interface FreshChatDeps {
 export const chatDefaultConfig = (): AgentConfig => ({
   ...defaultConfig(),
   memory: { working: false, episodic: false, semantic: false },
-  // Chat decomposes by default: the advisory to-do tool plus recall (framework default-on); no other Conductor meta-tools.
-  metaTools: { enabled: true, brief: false, find: false, pulse: false, recall: true, harnessSkill: false, todo: true },
+  // Short-horizon chats keep `todo` off by default (Plan mode, `longHorizon`, and the explicit toggle turn it on); `recall` stays on for large tool results.
+  metaTools: { enabled: true, brief: false, find: false, pulse: false, recall: true, harnessSkill: false, todo: false },
 });
 
 /**

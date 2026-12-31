@@ -183,6 +183,8 @@ export const StepMetadataSchema = Schema.Struct({
        * no tools, so the model must write the answer (owner decision 2026-11-10).
        */
       answerTurnAt: Schema.optional(Schema.Number),
+      /** Successful tool call count when `answerTurnAt` was stamped (0 => truthful zero-ok guidance). */
+      okToolCalls: Schema.optional(Schema.Number),
     }),
   ),
   /**
