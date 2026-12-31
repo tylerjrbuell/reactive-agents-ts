@@ -117,32 +117,28 @@ export const findToolFor = (options: FindDescriptionOptions = {}): ToolDefinitio
   return {
   name: "find",
   description:
-    "Unified search — use this whenever you need to find information. " +
-    "Automatically routes to the right source so you don't have to choose. " +
+    "Search documents, memory" +
+    (web ? ", or web" : "") +
+    ". " +
     (webFallback
-      ? "scope 'auto' (default): tries indexed documents first, falls back to web if nothing found. "
-      : "scope 'auto' (default): searches the documents loaded for this agent (no web fallback). ") +
-    "scope 'documents': search only the documents loaded for this agent. " +
-    "To search a document, query with the words of the fact you need, not the document's name; document results list the loaded document names. " +
-    (web ? "scope 'web': search the internet directly. " : "") +
-    "scope 'memory': search remembered content from persistent memory plus the documents loaded for this agent. " +
-    (options.relate
-      ? "Memory results carry a real entry id — pass it to relate(id) to see what else is connected. "
-      : "") +
-    "scope 'all': search every source and merge results. " +
-    "Large result sets return the top 3 previews plus a `storedAs` key that holds the full set" +
-    (options.recall ? " — pass that key to recall() to read it." : "."),
+      ? "auto: documents first, falls back to web if nothing found."
+      : "auto: loaded documents only (no web fallback).") +
+    (web ? " scope 'web': internet." : "") +
+    " Docs: query with the words of the fact you need, not the document's name; document results list the loaded document names." +
+    (options.relate ? " Memory hits have id for relate(id)." : "") +
+    " Large sets return previews + `storedAs` key" +
+    (options.recall ? " for recall()." : "."),
   parameters: [
     {
       name: "query",
       type: "string",
-      description: "What you are looking for.",
+      description: "Search query.",
       required: true,
     },
     {
       name: "scope",
       type: "string",
-      description: `Where to search: ${scopes.map((s) => (s === "auto" ? "'auto' (default)" : `'${s}'`)).join(", ")}.`,
+      description: `Scope: ${scopes.map((s) => (s === "auto" ? "'auto' (default)" : `'${s}'`)).join(", ")}.`,
       enum: [...scopes],
       // The validator heals these before the enum check (find runs through
       // ToolService); the handler's own heal covers direct callers.

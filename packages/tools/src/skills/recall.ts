@@ -80,38 +80,30 @@ export interface RecallConfig {
 export const recallTool: ToolDefinition = {
   name: "recall",
   description:
-    "Your working memory for this run. Four modes: " +
-    "WRITE — recall(key, content) stores notes, plans, and findings you want to keep across steps; " +
-    "READ — recall(key) retrieves a stored entry (compact preview by default, full: true for complete content; " +
-    "recall(key, query=...) searches matching lines inside that entry by case-insensitive substring or regex; " +
-    "start/maxChars and the other section arguments also need key); " +
-    "SEARCH — recall(query=...) finds entries by keyword when you don't remember the key name; " +
-    "LIST — recall() with no args shows all stored entries with sizes and previews. " +
-    "Use this to preserve intermediate results, working notes, and key findings.",
+    "Run scratchpad: write(key,content), read(key), recall(key, query=...) regex/line search, search(query), or list().",
   parameters: [
     {
       name: "key",
       type: "string",
-      description: "Storage key for write or read.",
+      description: "Entry key.",
       required: false,
     },
     {
       name: "content",
       type: "string",
-      description: "Content to store. Presence of both key+content triggers write mode.",
+      description: "Text to store.",
       required: false,
     },
     {
       name: "query",
       type: "string",
-      description:
-        "With key: case-insensitive substring or regex line search within that entry (returns matching lines, totalMatches, truncated). Without key: keyword search across all stored entries.",
+      description: "Line regex/substring (with key) or search all.",
       required: false,
     },
     {
       name: "full",
       type: "boolean",
-      description: "Return full content on read (default: compact preview).",
+      description: "Full text (else preview).",
       required: false,
       default: false,
     },
@@ -122,12 +114,12 @@ export const recallTool: ToolDefinition = {
     // handler, so every segmented-recall hint the harness emits
     // (`start`/`maxChars`, `lineStart`/`lineCount`, `arrayStart`/`arrayCount`)
     // was dead. Advertise only what the handler below honors.
-    { name: "start", type: "number", description: "Char offset into the entry named by key (needs key).", required: false },
-    { name: "maxChars", type: "number", description: "Chars to read from entry key (from start, else from 0).", required: false },
-    { name: "lineStart", type: "number", description: "Line offset into the entry named by key (needs key).", required: false },
-    { name: "lineCount", type: "number", description: "Lines to read (default 40).", required: false },
-    { name: "arrayStart", type: "number", description: "Item offset into a stored JSON array.", required: false },
-    { name: "arrayCount", type: "number", description: "Items to read (default 20).", required: false },
+    { name: "start", type: "number", description: "Char offset.", required: false },
+    { name: "maxChars", type: "number", description: "Max chars.", required: false },
+    { name: "lineStart", type: "number", description: "Line offset.", required: false },
+    { name: "lineCount", type: "number", description: "Lines (def 40).", required: false },
+    { name: "arrayStart", type: "number", description: "Array offset.", required: false },
+    { name: "arrayCount", type: "number", description: "Items (def 20).", required: false },
   ],
   returnType: "object",
   riskLevel: "low",

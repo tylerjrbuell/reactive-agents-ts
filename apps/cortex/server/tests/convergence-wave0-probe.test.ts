@@ -221,9 +221,9 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     // deferred in `mergedTools` rather than shipping on iteration 0). No `cortex` tool here.
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
     expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools", "spawn-agent", "spawn-agents", "manage-agents", "recall"]));
-    for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(names).not.toContain(dropped);
-    // 14 core/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability.
-    expect(names).toHaveLength(15);
+    for (const dropped of ["crypto-price", "code-execute", "http-get", "brief", "find"]) expect(names).not.toContain(dropped);
+    // 12 core/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability (`brief` and `find` deferred on short-horizon Turn 0).
+    expect(names).toHaveLength(13);
   });
 
   it("cortex-read-only: toolPosture read-only", async () => {
@@ -234,8 +234,9 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
     expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "grep", "list-directory", "web-search", "recall"]));
     for (const write of ["file-write", "file-edit", "code-execute"]) expect(names).not.toContain(write);
-    // 10 read-only/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability.
-    expect(names).toHaveLength(11);
+    for (const deferred of ["brief", "find"]) expect(names).not.toContain(deferred);
+    // 8 read-only/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability (`brief` and `find` deferred on short-horizon Turn 0).
+    expect(names).toHaveLength(9);
   });
 
   it("cortex-orchestrator-home: Orchestrator Autonomic Home Chat, posture auto", async () => {

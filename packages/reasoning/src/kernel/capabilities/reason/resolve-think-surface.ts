@@ -18,7 +18,7 @@ import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture, planPostureSurface } from "../../policy/run-posture.js";
 import { finalAnswerTool, shouldShowFinalAnswer, requestUserInputTool } from "@reactive-agents/tools";
 import { missingRequired } from "../verify/requirement-state.js";
-import { transitionState, asKernelStateLike, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
+import { transitionState, asKernelStateLike, hasActivatableSkills, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import {
@@ -300,6 +300,9 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       withheld,
       taskHorizon,
       ...(checklistActive ? { checklistActive: true } : {}),
+      hasActivatableSkills: hasActivatableSkills(input.skillsContext),
+      planPosture: isPlanPosture(input),
+      documentsActive: (input.metaTools?.staticBriefInfo?.indexedDocuments?.length ?? 0) > 0,
       ...(recallFromStart ? { recallFromStart: true } : {}),
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
       // Tool schema allocator (tool-schema-allocator.ts): an absolute budget

@@ -15,34 +15,32 @@ export const REQUEST_USER_INPUT_TOOL_NAME = "request_user_input";
 export const requestUserInputTool: ToolDefinition = {
   name: REQUEST_USER_INPUT_TOOL_NAME,
   description:
-    "Ask the human user for input or a decision you cannot obtain with other tools. " +
-    "The run waits until the user responds; their response arrives as this tool's result. " +
-    "Prefer `questions` (typed array: id, prompt, type, options?); result maps id -> answer.",
+    "Ask the user for input or a decision. The run waits until the user responds; their response arrives as this tool's result.",
   parameters: [
     {
       name: "questions",
       type: "array",
-      description: "Typed questions (id, prompt, type; options for choice). Preferred over kind/schema.",
+      description: "Typed questions (preferred).",
       required: false,
       items: questionItemJsonSchema(),
     },
     {
       name: "prompt",
       type: "string",
-      description: "Prompt shown to user (required without `questions`).",
+      description: "Prompt text (without questions).",
       required: false,
     },
     {
       name: "kind",
       type: "string",
-      description: "Legacy single-question kind: form, choice, or confirmation.",
+      description: "Legacy kind.",
       required: false,
       enum: ["form", "choice", "confirmation"],
     },
     {
       name: "schema",
       type: "object",
-      description: "Legacy payload for `kind` (form fields or choice options).",
+      description: "Legacy payload for kind.",
       required: false,
     },
   ],

@@ -414,4 +414,200 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       expect(resolveWith({ toolsUsed: new Set(["todo"]) }).visible.map((t) => t.name)).toContain("todo");
     });
   });
+
+  describe("7. Path C Wave 4 — 29-skill compact catalog prefix stability, activate-skill omission & brief/find Turn-0 deferral", () => {
+    const streamEvents: readonly StreamEvent[] = [
+      { type: "text_delta", text: "Done." },
+      { type: "content_complete", content: "Done." },
+      { type: "usage", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 } },
+    ];
+    const captureLLM = (sink: { systemPrompt?: string; tools?: readonly { name: string }[] }) =>
+      Layer.succeed(LLMService, {
+        complete: () => Effect.succeed({ content: "ok", stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 }, model: "m" }) as never,
+        stream: (req: { systemPrompt?: string; tools?: readonly { name: string }[] }) => {
+          sink.systemPrompt = req.systemPrompt;
+          sink.tools = req.tools;
+          return Effect.succeed(Stream.fromIterable(streamEvents) as never);
+        },
+        completeStructured: () => Effect.succeed({ ok: true }) as never,
+        embed: () => Effect.succeed([]),
+        countTokens: () => Effect.succeed(0),
+        getModelConfig: () => Effect.succeed({} as never),
+        getStructuredOutputCapabilities: () => Effect.succeed({} as never),
+        capabilities: () => Effect.succeed({} as never),
+      } as never);
+
+    it("keeps promptPrefixHash byte-identical across iter 0 and iter 1 with compact 29-skill catalogXml", async () => {
+      const skillNames = Array.from({ length: 29 }, (_, i) => `repo-skill-${String(i + 1).padStart(2, "0")}`);
+      const compactCatalogXml = `<available_skills count="29">activate-skill accepts any of: ${skillNames.join(", ")}</available_skills>`;
+      const skillsMap = new Map(
+        skillNames.map((name) => [name, { body: `# ${name}`, sha256: "abc", version: 1, source: "installed" as const }]),
+      );
+      const baseInput: KernelInput = {
+        task: "Check the latest commits in this repo.",
+        availableToolSchemas: [tool("web-search"), tool("shell-execute"), tool("activate-skill")],
+        allToolSchemas: [tool("web-search"), tool("shell-execute"), tool("activate-skill")],
+        harness: resolveHarnessConfig(fromDisclosureMode("auto")),
+        skillsContext: { catalogXml: compactCatalogXml, skills: skillsMap },
+      };
+      const mkCtx = (): KernelContext => ({
+        input: baseInput,
+        profile: CONTEXT_PROFILES.local,
+        compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
+        toolService: Option.none(),
+        hooks: noopHooks,
+        toolCallingDriver: new NativeFCDriver(),
+        memoryService: Option.none(),
+      });
+
+      const iter0Sink: { systemPrompt?: string } = {};
+      const state0 = {
+        ...initialKernelState({ taskId: "t-skill-kv-0", strategy: "reactive", kernelType: "react", maxIterations: 5 }),
+        iteration: 0,
+        skillsContext: baseInput.skillsContext,
+        messages: [{ role: "user" as const, content: baseInput.task }],
+      };
+      await Effect.runPromise(handleThinking(state0, mkCtx()).pipe(Effect.provide(captureLLM(iter0Sink))));
+
+      const iter1Sink: { systemPrompt?: string } = {};
+      const state1 = { ...state0, iteration: 1, toolsUsed: new Set(["shell-execute"]) };
+      await Effect.runPromise(handleThinking(state1, mkCtx()).pipe(Effect.provide(captureLLM(iter1Sink))));
+
+      expect(iter0Sink.systemPrompt).toContain(compactCatalogXml);
+      expect(iter0Sink.systemPrompt).toBe(iter1Sink.systemPrompt);
+      expect(hashPromptPrefix(iter0Sink.systemPrompt)).toBe(hashPromptPrefix(iter1Sink.systemPrompt));
+    });
+
+    it("omits activate-skill from Turn-0 surface when zero skills are activatable and keeps it when skills exist", () => {
+      const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
+      const schemas = [tool("web-search"), tool("activate-skill")];
+      const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
+        resolveToolSurface({
+          augmented: schemas,
+          catalog: schemas,
+          finalAnswerSchema: tool("final-answer"),
+          lazyMode: true,
+          pressureCritical: false,
+          hasClassification: false,
+          requiredTools: [],
+          relevantTools: [],
+          allowedTools: [],
+          toolsUsed: new Set(),
+          discovered: new Set(),
+          gateBlockedTools: [],
+          missingRequiredTools: [],
+          pruneMinTools: 15,
+          harness: autoHarness,
+          iteration: 0,
+          taskText: "What is the current Node LTS version?",
+          taskHorizon: "short",
+          ...overrides,
+        });
+
+      const zeroSkills = resolveWith({ hasActivatableSkills: false });
+      expect(zeroSkills.visible.map((t) => t.name)).not.toContain("activate-skill");
+      expect(zeroSkills.callable.map((t) => t.name)).not.toContain("activate-skill");
+      expect(zeroSkills.allocation?.entries.has("activate-skill")).toBe(false);
+      expect(zeroSkills.reasons.get("activate-skill")).toBe("hidden: no activatable skills available");
+
+      const withSkills = resolveWith({ hasActivatableSkills: true });
+      expect(withSkills.visible.map((t) => t.name)).toContain("activate-skill");
+
+      const requiredOverride = resolveWith({ hasActivatableSkills: false, requiredTools: ["activate-skill"] });
+      expect(requiredOverride.visible.map((t) => t.name)).toContain("activate-skill");
+    });
+
+    it("defers brief and find on short-horizon auto-mode Turn 0 with constant toolSurfaceHash, WIRE-01 parity, and eagerness overrides", () => {
+      const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
+      const fullHarness = resolveHarnessConfig(fromDisclosureMode("full"));
+      const schemas = [
+        tool("web-search"),
+        tool("file-read"),
+        { ...tool("brief", "Context overview"), scope: "domain" as const },
+        { ...tool("find", "Search indexed docs"), scope: "domain" as const },
+      ];
+      const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
+        resolveToolSurface({
+          augmented: schemas,
+          catalog: schemas,
+          finalAnswerSchema: tool("final-answer"),
+          lazyMode: true,
+          pressureCritical: false,
+          hasClassification: false,
+          requiredTools: [],
+          relevantTools: [],
+          allowedTools: [],
+          toolsUsed: new Set(),
+          discovered: new Set(),
+          gateBlockedTools: [],
+          missingRequiredTools: [],
+          pruneMinTools: 15,
+          harness: autoHarness,
+          iteration: 0,
+          taskText: "What is the current Node LTS version?",
+          taskHorizon: "short",
+          planPosture: false,
+          documentsActive: false,
+          ...overrides,
+        });
+
+      const s0 = resolveWith({ iteration: 0 });
+      const s1 = resolveWith({ iteration: 1, toolsUsed: new Set(["web-search"]) });
+
+      expect(s0.visible.map((t) => t.name)).not.toContain("brief");
+      expect(s0.visible.map((t) => t.name)).not.toContain("find");
+      expect(s0.callable.map((t) => t.name)).not.toContain("brief");
+      expect(s0.callable.map((t) => t.name)).not.toContain("find");
+      expect(s0.universe.map((t) => t.name)).toContain("brief");
+      expect(s0.universe.map((t) => t.name)).toContain("find");
+      expect(s0.allocation?.entries.has("brief")).toBe(false);
+      expect(s0.allocation?.entries.has("find")).toBe(false);
+      expect(s0.reasons.get("brief")).toContain("deferred on short-horizon");
+      expect(s0.reasons.get("find")).toContain("deferred on short-horizon");
+
+      // Constant toolSurfaceHash across iterations
+      expect(hashToolSurface(s0.callable.map((t) => t.name))).toBe(
+        hashToolSurface(s1.callable.map((t) => t.name)),
+      );
+      // WIRE-01 parity: visible === schema-carrying allocation entries
+      const shippedFromAlloc = [...(s0.allocation?.entries.entries() ?? [])]
+        .filter(([, e]) => e.presentation === "full" || e.presentation === "compact")
+        .map(([n]) => n)
+        .sort();
+      expect(s0.visible.map((t) => t.name).sort()).toEqual(shippedFromAlloc);
+
+      // Eagerness overrides for brief
+      expect(resolveWith({ taskHorizon: "long" }).visible.map((t) => t.name)).toContain("brief");
+      expect(resolveWith({ planPosture: true }).visible.map((t) => t.name)).toContain("brief");
+      expect(resolveWith({ requiredTools: ["brief"] }).visible.map((t) => t.name)).toContain("brief");
+      expect(resolveWith({ allowedTools: ["web-search", "brief"] }).visible.map((t) => t.name)).toContain("brief");
+      expect(resolveWith({ taskText: "Call brief first to inspect context" }).visible.map((t) => t.name)).toContain("brief");
+      expect(resolveWith({ discovered: new Set(["brief"]) }).visible.map((t) => t.name)).toContain("brief");
+      expect(resolveWith({ toolsUsed: new Set(["brief"]) }).visible.map((t) => t.name)).toContain("brief");
+
+      // Eagerness overrides for find
+      expect(resolveWith({ taskHorizon: "long" }).visible.map((t) => t.name)).toContain("find");
+      expect(resolveWith({ documentsActive: true }).visible.map((t) => t.name)).toContain("find");
+      expect(resolveWith({ requiredTools: ["find"] }).visible.map((t) => t.name)).toContain("find");
+      expect(resolveWith({ allowedTools: ["web-search", "find"] }).visible.map((t) => t.name)).toContain("find");
+      expect(resolveWith({ taskText: "Use find to search the indexed docs" }).visible.map((t) => t.name)).toContain("find");
+      expect(resolveWith({ discovered: new Set(["find"]) }).visible.map((t) => t.name)).toContain("find");
+      expect(resolveWith({ toolsUsed: new Set(["find"]) }).visible.map((t) => t.name)).toContain("find");
+
+      // Full-disclosure mode preserves explicit .withMetaTools() contracts
+      const fullSurface = resolveWith({ lazyMode: false, harness: fullHarness });
+      expect(fullSurface.visible.map((t) => t.name)).toContain("brief");
+      expect(fullSurface.visible.map((t) => t.name)).toContain("find");
+
+      // Meta-only surface (zero domain tools) keeps brief and find visible
+      const metaOnlySchemas = [
+        { ...tool("brief", "Context overview"), scope: "domain" as const },
+        { ...tool("find", "Search indexed docs"), scope: "domain" as const },
+        tool("pulse", "Quick pulse"),
+      ];
+      const metaOnlySurface = resolveWith({ augmented: metaOnlySchemas, catalog: metaOnlySchemas });
+      expect(metaOnlySurface.visible.map((t) => t.name)).toContain("brief");
+      expect(metaOnlySurface.visible.map((t) => t.name)).toContain("find");
+    });
+  });
 });
