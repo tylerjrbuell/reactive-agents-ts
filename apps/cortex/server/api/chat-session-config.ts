@@ -20,6 +20,10 @@ const CHAT_SESSION_FIELD_SUGGESTIONS: Readonly<Record<string, string>> = {
   roots: "additionalRoots",
 };
 
+const CHAT_SESSION_FIELD_HINTS: Readonly<Record<string, string>> = {
+  title: "session titles are auto-derived from the first message or updated via PATCH /api/chat/sessions/:id",
+};
+
 /** Shared wire-shape keys from `cortexRunsPostBody` that chat sessions ignore rather than reject. */
 const CHAT_SESSION_IGNORED_PASSTHROUGH_KEYS = new Set<string>(["gateway"]);
 
@@ -52,6 +56,8 @@ export function makeChatSessionCreateValidator(
     );
     if (unsupportedFields.length > 0) {
       const details = unsupportedFields.map((k) => {
+        const hint = CHAT_SESSION_FIELD_HINTS[k];
+        if (hint) return `"${k}" (${hint})`;
         const suggested = CHAT_SESSION_FIELD_SUGGESTIONS[k];
         return suggested ? `"${k}" (use "${suggested}" instead)` : `"${k}"`;
       });

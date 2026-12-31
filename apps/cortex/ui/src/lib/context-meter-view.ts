@@ -60,3 +60,61 @@ export function contextMeterView(context: ChatContext | undefined): ContextMeter
     filling: !guessed && (context.level === "high" || context.level === "critical"),
   };
 }
+
+/** Popover visibility state for `ChatContextMeter` (hover/focus peek, click pin, dismiss suppression). */
+export interface ContextMeterPopoverState {
+  readonly hover: boolean;
+  readonly pinned: boolean;
+  /** Suppresses hover/focus re-open while the pointer stays inside the meter after an explicit dismiss. */
+  readonly dismissed: boolean;
+}
+
+/** Interaction events that drive the `ChatContextMeter` popover state machine. */
+export type ContextMeterPopoverEvent =
+  | "mouseenter"
+  | "mouseleave"
+  | "focus"
+  | "blur"
+  | "trigger-click"
+  | "action"
+  | "escape"
+  | "outside-click";
+
+/** Initial closed state for the context meter popover. */
+export function initialContextMeterPopoverState(): ContextMeterPopoverState {
+  return { hover: false, pinned: false, dismissed: false };
+}
+
+/** Whether the context meter popover should be rendered open. */
+export function isContextMeterPopoverOpen(state: ContextMeterPopoverState): boolean {
+  return !state.dismissed && (state.hover || state.pinned);
+}
+
+/** Pure reducer for `ChatContextMeter` popover open/close transitions. */
+export function reduceContextMeterPopover(
+  state: ContextMeterPopoverState,
+  event: ContextMeterPopoverEvent,
+): ContextMeterPopoverState {
+  switch (event) {
+    case "mouseenter":
+      return { ...state, hover: true, dismissed: false };
+    case "mouseleave":
+      return { ...state, hover: false, dismissed: false };
+    case "focus":
+      return state.dismissed ? state : { ...state, hover: true };
+    case "blur":
+      return { ...state, hover: false };
+    case "trigger-click": {
+      if (state.dismissed) return { hover: state.hover, pinned: true, dismissed: false };
+      const nextPinned = !state.pinned;
+      return nextPinned
+        ? { hover: state.hover, pinned: true, dismissed: false }
+        : { hover: false, pinned: false, dismissed: true };
+    }
+    case "action":
+    case "escape":
+      return { hover: false, pinned: false, dismissed: true };
+    case "outside-click":
+      return { hover: false, pinned: false, dismissed: false };
+  }
+}

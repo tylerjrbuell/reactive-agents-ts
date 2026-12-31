@@ -89,6 +89,16 @@ describe("POST /api/chat/sessions: structured 400 validation", () => {
     expect(String(r.json.error)).toContain("workspace");
   });
 
+  it("returns 400 with an actionable hint when unsupported field 'title' is passed", async () => {
+    const r = await postCreate({ provider: "test", title: "My Chat" });
+    expect(r.status).toBe(400);
+    expect(r.json.unsupportedFields).toEqual(["title"]);
+    expect(r.json.invalidFields).toEqual(["title"]);
+    expect(String(r.json.error)).toContain('"title"');
+    expect(String(r.json.error)).toMatch(/auto-derived/i);
+    expect(String(r.json.error)).toContain("PATCH /api/chat/sessions/:id");
+  });
+
   it("returns 400 naming invalid additionalRoots instead of a generic 422", async () => {
     const badType = await postCreate({ provider: "test", additionalRoots: "/data" });
     expect(badType.status).toBe(400);

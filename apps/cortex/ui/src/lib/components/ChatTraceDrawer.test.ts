@@ -72,4 +72,14 @@ describe("ChatTraceDrawer inspector tablist responsive layout & overflow afforda
     expect(source).toContain("syncTabScroll");
     expect(source).toContain("scrollIntoView");
   });
+
+  test("Context tab passes turn.context.tokensUsed as Turn 0 prompt fallback to ContextWindowPanel", async () => {
+    const html = await renderComponent(file, {
+      ...base,
+      initialTab: "context",
+      turn: turn({ context: { tokensUsed: 4395, windowTokens: 128000, utilizationPct: 3 } }),
+    });
+    expect(html).toContain('data-testid="turn-zero-prompt-badge"');
+    expect(html).toContain("Turn 0 prompt: 4,395 tok");
+  });
 });
