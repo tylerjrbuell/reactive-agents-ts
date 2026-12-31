@@ -122,6 +122,38 @@ describe("ChatTurnReceipt", () => {
     expect(t).not.toContain("The run made no tool calls");
     expect(html).toContain('data-testid="receipt-checks-caveat"');
     expect(t).toContain("Skill / meta-tool call only — no external workspace or web checks run.");
+    expect(html).toContain('data-testid="receipt-meta-tools"');
+    expect(t).toContain("Meta-tools: activate-skill (1 ok)");
+    expect(t).not.toContain("No tool had a successful call");
+  });
+
+  test("meta-tool-only turn with multiple succeeded meta-tools renders multi-tool summary chip and stays Ungrounded", async () => {
+    const ungroundedReceipt = {
+      verdict: "ungrounded",
+      method: "heuristic",
+      confidence: 0,
+      toolsUsed: [],
+      toolCallStats: { ok: 0, failed: 0 },
+      modelId: "test-model",
+      computedAt: 1_800_000_000_000,
+    };
+    const html = await renderComponent(section, {
+      turn: turn({
+        toolCalls: [
+          { id: "c1", name: "activate-skill", status: "done" },
+          { id: "c2", name: "recall", status: "done" },
+          { id: "c3", name: "recall", status: "done" },
+        ],
+        receipt: ungroundedReceipt,
+      }),
+      stored: { receipt: ungroundedReceipt, signature: "unsigned", redacted: false },
+    });
+    const t = text(html);
+    expect(html).toContain('data-verdict="ungrounded"');
+    expect(t).toContain("Ungrounded");
+    expect(t).toContain("Meta-tools: activate-skill (1 ok), recall (2 ok)");
+    expect(t).not.toContain("No tool had a successful call");
+    expect(t).not.toContain("Tool-grounded");
   });
 });
 

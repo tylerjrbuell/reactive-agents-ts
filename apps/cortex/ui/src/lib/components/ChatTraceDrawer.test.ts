@@ -83,3 +83,46 @@ describe("ChatTraceDrawer inspector tablist responsive layout & overflow afforda
     expect(html).toContain("Turn 0 prompt: 4,395 tok");
   });
 });
+
+describe("ChatTraceDrawer default turn selection (QA17)", () => {
+  const userTurn = (id: number) => ({ id, role: "user", content: `q${id}`, ts: id, tokensUsed: 2 });
+  const assistantTurn = (id: number, runId: string) =>
+    turn({ id, role: "assistant", content: `a${id}`, ts: id * 1000, tokensUsed: id * 10, runId });
+
+  test("defaults to the latest assistant turn when opened without an explicit turn prop", async () => {
+    const turns = [
+      userTurn(1),
+      assistantTurn(2, "01RUN_OLD"),
+      userTurn(3),
+      assistantTurn(4, "01RUN_LATEST"),
+    ];
+    const html = await renderComponent(file, { ...base, turn: undefined, turns, initialTab: "context" });
+    expect(html).toContain("/run/01RUN_LATEST");
+    expect(html).not.toContain("/run/01RUN_OLD");
+  });
+
+  test("preserves an explicit earlier turn when passed (e.g. from a receipt pill)", async () => {
+    const turns = [
+      userTurn(1),
+      assistantTurn(2, "01RUN_OLD"),
+      userTurn(3),
+      assistantTurn(4, "01RUN_LATEST"),
+    ];
+    const html = await renderComponent(file, { ...base, turn: turns[1], turns, initialTab: "context" });
+    expect(html).toContain("/run/01RUN_OLD");
+    expect(html).not.toContain("/run/01RUN_LATEST");
+  });
+
+  test("falls back cleanly when turn is undefined and no assistant turn exists", async () => {
+    const turns = [userTurn(1)];
+    const html = await renderComponent(file, { ...base, turn: undefined, turns, initialTab: "context" });
+    expect(html).not.toContain('data-testid="chat-run-cause"');
+    expect(html).toContain('data-testid="chat-trace-drawer"');
+  });
+
+  test("ChatPanel clears stale traceTurnId when opening from header Context tab while preserving explicit onTrace turnId", async () => {
+    const panelSource = await Bun.file(join(import.meta.dir, "ChatPanel.svelte")).text();
+    expect(panelSource).toMatch(/onOpenContext=\{\(\) => \{\s*traceTurnId = null;\s*setTraceOpen\(true, "context"\);\s*\}\}/);
+    expect(panelSource).toContain('onTrace={(id, tab) => { traceTurnId = id; setTraceOpen(true, tab ?? "steps"); }}');
+  });
+});

@@ -10,6 +10,7 @@
     initialContextMeterPopoverState,
     isContextMeterPopoverOpen,
     reduceContextMeterPopover,
+    shouldDismissOnFocusOut,
     type ContextMeterPopoverEvent,
   } from "$lib/context-meter-view.js";
   import { buildContextBreakdown, type MeasuredContextBreakdown } from "$lib/context-breakdown.js";
@@ -117,6 +118,12 @@
     if (e.key === "Escape" && open) closePopover("escape");
   }
 
+  function handleFocusOut(e: FocusEvent) {
+    if (open && shouldDismissOnFocusOut(wrapEl, e.relatedTarget)) {
+      dispatchPopover("focusout");
+    }
+  }
+
   const lastSplit = $derived(last ? splitTokens(last.tokensIn, last.tokensOut, last.tokens) : null);
 
   const rows = $derived([
@@ -156,6 +163,7 @@
   role="presentation"
   onmouseenter={() => dispatchPopover("mouseenter")}
   onmouseleave={() => dispatchPopover("mouseleave")}
+  onfocusout={handleFocusOut}
   onclick={(e) => e.stopPropagation()}
 >
   <button
@@ -163,7 +171,6 @@
     data-testid="context-meter-trigger"
     onclick={() => dispatchPopover("trigger-click")}
     onfocus={() => dispatchPopover("focus")}
-    onblur={() => dispatchPopover("blur")}
     aria-expanded={open}
     aria-label="Context and usage details"
     class="trigger"

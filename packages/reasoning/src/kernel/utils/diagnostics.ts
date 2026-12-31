@@ -81,6 +81,14 @@ function preview(text: string | null | undefined, max = PREVIEW_MAX): string {
   return text.length > max ? text.slice(0, max) : text;
 }
 
+const AVAILABLE_SKILLS_SPAN_RE = /<available_skills(?:\s[^>]*)?>[\s\S]*?<\/available_skills>/g;
+
+function measureAvailableSkillsChars(systemPrompt: string | undefined): number | undefined {
+  if (typeof systemPrompt !== "string") return undefined;
+  const matches = systemPrompt.match(AVAILABLE_SKILLS_SPAN_RE);
+  return matches ? matches.reduce((sum, span) => sum + span.length, 0) : undefined;
+}
+
 // ── KernelStateSnapshot ──────────────────────────────────────────────────────
 
 export function emitKernelStateSnapshot(args: {
@@ -574,6 +582,7 @@ export function emitLLMExchange(args: ExchangeAttribution & {
     if (busOpt._tag !== "Some") return;
 
     const sys = truncate(args.systemPrompt, SYSTEM_PROMPT_MAX);
+    const availableSkillsChars = measureAvailableSkillsChars(args.systemPrompt);
     const msgs = args.messages.map((m) => {
       const t = truncate(m.content, MESSAGE_MAX);
       return {
@@ -659,6 +668,8 @@ export function emitLLMExchange(args: ExchangeAttribution & {
         requestKind: args.requestKind,
         systemPrompt: sys.text,
         ...(sys.truncated ? { systemPromptTruncated: true } : {}),
+        ...(typeof args.systemPrompt === "string" ? { systemPromptChars: args.systemPrompt.length } : {}),
+        ...(availableSkillsChars !== undefined ? { availableSkillsChars } : {}),
         messages: msgs,
         toolSchemaNames: args.toolSchemaNames ?? [],
         // Conditional spread: absent stays absent, so exchanges from

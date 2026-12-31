@@ -184,4 +184,41 @@ describe("ChatContextMeter popover auto-close and hover suppression", () => {
     expect(source).toContain('"action"');
     expect(source).toContain(".blur()");
   });
+
+  test("dismisses popover on focusout when relatedTarget leaves wrapper without breaking internal focus or click-pin", async () => {
+    const mod = await import("../../context-meter-view.js");
+    expect(typeof mod.shouldDismissOnFocusOut).toBe("function");
+
+    const reduce = mod.reduceContextMeterPopover;
+    const isOpen = mod.isContextMeterPopoverOpen;
+
+    // Pinned via trigger click, then focusout moves outside -> dismisses cleanly
+    let s = mod.initialContextMeterPopoverState();
+    s = reduce(s, "trigger-click");
+    expect(isOpen(s)).toBe(true);
+    s = reduce(s, "focusout");
+    expect(isOpen(s)).toBe(false);
+    // Hover and focus still work normally afterwards
+    s = reduce(s, "focus");
+    expect(isOpen(s)).toBe(true);
+    s = reduce(s, "focusout");
+    expect(isOpen(s)).toBe(false);
+    s = reduce(s, "mouseenter");
+    expect(isOpen(s)).toBe(true);
+
+    // shouldDismissOnFocusOut helper: outside node -> true, inside node -> false, null -> false
+    const insideNode = { id: "inside" } as unknown as Node;
+    const outsideNode = { id: "outside" } as unknown as Node;
+    const wrap = { contains: (n: Node | null) => n === insideNode };
+    expect(mod.shouldDismissOnFocusOut(wrap, outsideNode)).toBe(true);
+    expect(mod.shouldDismissOnFocusOut(wrap, insideNode)).toBe(false);
+    expect(mod.shouldDismissOnFocusOut(wrap, null)).toBe(false);
+    expect(mod.shouldDismissOnFocusOut(null, outsideNode)).toBe(false);
+
+    // ChatContextMeter wires onfocusout on wrapEl using shouldDismissOnFocusOut
+    const source = await Bun.file(meterFile).text();
+    expect(source).toContain("onfocusout=");
+    expect(source).toContain("shouldDismissOnFocusOut");
+    expect(source).toContain('"focusout"');
+  });
 });

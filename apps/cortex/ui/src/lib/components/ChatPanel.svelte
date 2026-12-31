@@ -593,7 +593,7 @@
 <svelte:window bind:innerWidth={winW} />
 <div class="relative z-10 flex h-full min-h-0 w-full flex-col text-[var(--cortex-text)]">
   {#if !embedded}
-    <ChatHeader title={session?.name ?? "Chat"} {provider} {model} {meter} empty={turns.length === 0} {traceOpen} onExport={exportConversation} onOpenContext={() => setTraceOpen(true, "context")} onToggleTrace={() => setTraceOpen(!traceOpen, traceOpen ? undefined : "steps")} {turns} onCompact={turns.length > 0 && !sending && busyAction === null ? () => void compactChat() : undefined} compacting={$chatStore.compacting} />
+    <ChatHeader title={session?.name ?? "Chat"} {provider} {model} {meter} empty={turns.length === 0} {traceOpen} onExport={exportConversation} onOpenContext={() => { traceTurnId = null; setTraceOpen(true, "context"); }} onToggleTrace={() => { if (!traceOpen) traceTurnId = null; setTraceOpen(!traceOpen, traceOpen ? undefined : "steps"); }} {turns} onCompact={turns.length > 0 && !sending && busyAction === null ? () => void compactChat() : undefined} compacting={$chatStore.compacting} />
   {/if}
 
   <div class="relative flex min-h-0 flex-1" bind:clientWidth={rowW}>

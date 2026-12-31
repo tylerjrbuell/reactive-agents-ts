@@ -264,6 +264,8 @@ const LLMExchange = S.Struct({
   requestKind: S.Literal("complete", "stream", "completeStructured"),
   systemPrompt: S.Union(Str, S.Undefined),
   systemPromptTruncated: opt(Bool),
+  systemPromptChars: opt(Num),
+  availableSkillsChars: opt(Num),
   messages: S.Array(
     S.Struct({
       role: S.Literal("system", "user", "assistant", "tool"),

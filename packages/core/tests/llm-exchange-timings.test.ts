@@ -71,3 +71,31 @@ describe("LLMExchangeEmitted response usage", () => {
     expect(partial.response.usage?.totalTokens).toBeUndefined();
   });
 });
+
+describe("LLMExchangeEmitted systemPromptChars and availableSkillsChars", () => {
+  it("an exchange without char telemetry still type-checks (additive)", () => {
+    expect(base.systemPromptChars).toBeUndefined();
+    expect(base.availableSkillsChars).toBeUndefined();
+  });
+
+  it("carries systemPromptChars and availableSkillsChars and survives JSON round trip", () => {
+    const withBoth: Exchange = {
+      ...base,
+      systemPrompt: "truncated...",
+      systemPromptTruncated: true,
+      systemPromptChars: 12450,
+      availableSkillsChars: 3820,
+    };
+    const back = JSON.parse(JSON.stringify(withBoth)) as Exchange;
+    expect(back.systemPromptChars).toBe(12450);
+    expect(back.availableSkillsChars).toBe(3820);
+
+    const onlySystem: Exchange = { ...base, systemPromptChars: 512 };
+    expect(onlySystem.systemPromptChars).toBe(512);
+    expect(onlySystem.availableSkillsChars).toBeUndefined();
+
+    const onlySkills: Exchange = { ...base, availableSkillsChars: 0 };
+    expect(onlySkills.systemPromptChars).toBeUndefined();
+    expect(onlySkills.availableSkillsChars).toBe(0);
+  });
+});

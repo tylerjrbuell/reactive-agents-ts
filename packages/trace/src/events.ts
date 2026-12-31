@@ -520,6 +520,16 @@ export interface LLMExchangeEvent extends TraceEventBase {
   readonly requestKind: "complete" | "stream" | "completeStructured"
   readonly systemPrompt: string | undefined
   readonly systemPromptTruncated?: boolean
+  /**
+   * Full character count of the system prompt as sent (pre-truncation).
+   * Additive optional: absent when unavailable and on historical traces.
+   */
+  readonly systemPromptChars?: number
+  /**
+   * Character count of the available-skills block included in the prompt.
+   * Additive optional: absent when unavailable and on historical traces.
+   */
+  readonly availableSkillsChars?: number
   readonly messages: readonly {
     readonly role: "system" | "user" | "assistant" | "tool"
     readonly content: string

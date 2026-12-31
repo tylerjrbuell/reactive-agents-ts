@@ -68,7 +68,7 @@
   {:else if view.kind === "none"}
     <ReceiptCard receipt={null} noneReason={view.reason} />
   {:else}
-    <ReceiptCard receipt={view.receipt} signature={view.signature} redacted={view.redacted} {invokedTools}>
+    <ReceiptCard receipt={view.receipt} signature={view.signature} redacted={view.redacted} {invokedTools} invokedToolCalls={turn?.toolCalls}>
       {#snippet checks()}
         <ReceiptChecksPanel receipt={view.receipt} {invokedTools} />
       {/snippet}

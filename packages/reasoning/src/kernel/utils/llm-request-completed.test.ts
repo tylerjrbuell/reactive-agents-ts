@@ -153,4 +153,52 @@ describe("emitLLMExchange -> LLMRequestCompleted", () => {
     expect(empty).toBeDefined();
     expect("usage" in (empty?.response ?? {})).toBe(false);
   });
+
+  it("emits untruncated systemPromptChars and availableSkillsChars on LLMExchangeEmitted and omits when absent", async () => {
+    const captureWithSystem = async (systemPrompt: string | undefined) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const sink = yield* Ref.make<readonly AgentEvent[]>([]);
+          yield* emitLLMExchange({
+            ...baseArgs,
+            systemPrompt,
+            response: { content: "ok", tokensIn: 100, tokensOut: 20 },
+          }).pipe(Effect.provide(recordingBus(sink)));
+          const all = yield* Ref.get(sink);
+          return all.find((e) => e._tag === "LLMExchangeEmitted");
+        }),
+      );
+
+    // Untruncated >4000-char systemPrompt with <available_skills> placed past the 4000-char preview cap
+    const plainSkillsBlock = "<available_skills>\n- alpha: does alpha\n</available_skills>";
+    const attributedSkillsBlock = "<available_skills count='2'>\n- beta: does beta\n</available_skills>";
+    const longPrompt = `${"x".repeat(4_200)}\n${plainSkillsBlock}\n${attributedSkillsBlock}`;
+    const longEvent = await captureWithSystem(longPrompt);
+
+    expect(longEvent).toBeDefined();
+    expect(longEvent?.systemPromptTruncated).toBe(true);
+    expect(longEvent?.systemPrompt?.length).toBeLessThan(longPrompt.length);
+    expect(longEvent?.systemPromptChars).toBe(longPrompt.length);
+    expect(longEvent?.availableSkillsChars).toBe(
+      plainSkillsBlock.length + attributedSkillsBlock.length,
+    );
+
+    // Single <available_skills count='...'> span without truncation
+    const shortWithSkills = `Header\n${attributedSkillsBlock}\nFooter`;
+    const shortSkillsEvent = await captureWithSystem(shortWithSkills);
+    expect(shortSkillsEvent?.systemPromptTruncated).toBeUndefined();
+    expect(shortSkillsEvent?.systemPromptChars).toBe(shortWithSkills.length);
+    expect(shortSkillsEvent?.availableSkillsChars).toBe(attributedSkillsBlock.length);
+
+    // systemPrompt present without any <available_skills> block omits availableSkillsChars
+    const noSkillsEvent = await captureWithSystem("plain system prompt");
+    expect(noSkillsEvent?.systemPromptChars).toBe("plain system prompt".length);
+    expect("availableSkillsChars" in (noSkillsEvent ?? {})).toBe(false);
+
+    // systemPrompt undefined omits both systemPromptChars and availableSkillsChars
+    const undefinedPromptEvent = await captureWithSystem(undefined);
+    expect(undefinedPromptEvent).toBeDefined();
+    expect("systemPromptChars" in (undefinedPromptEvent ?? {})).toBe(false);
+    expect("availableSkillsChars" in (undefinedPromptEvent ?? {})).toBe(false);
+  });
 });

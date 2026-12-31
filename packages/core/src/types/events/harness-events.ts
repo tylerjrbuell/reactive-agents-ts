@@ -444,6 +444,18 @@ export type HarnessAgentEvent =
       readonly requestKind: "complete" | "stream" | "completeStructured";
       readonly systemPrompt: string | undefined;
       readonly systemPromptTruncated?: boolean;
+      /**
+       * Untruncated character length of `systemPrompt` before any trace/wire cap.
+       * Additive and optional so producers that do not measure it (or have no
+       * system prompt) omit it without breaking historical trace goldens.
+       */
+      readonly systemPromptChars?: number;
+      /**
+       * Character length of the `<available_skills>` catalog block embedded in
+       * the prompt for this exchange, when present. Additive and optional;
+       * omitted when unavailable or not measured by the producer.
+       */
+      readonly availableSkillsChars?: number;
       readonly messages: readonly {
         readonly role: "system" | "user" | "assistant" | "tool";
         readonly content: string;

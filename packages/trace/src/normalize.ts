@@ -63,12 +63,17 @@ type ContextEconomyFields = {
   readonly contextWindow?: unknown
   readonly toolSchemas?: unknown
   readonly context?: unknown
+  readonly systemPromptChars?: unknown
+  readonly availableSkillsChars?: unknown
 }
 
 const nonEmpty = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
 const finiteNumber = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
+const nonNegativeFiniteNumber = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
 
 const normalizeExchangeUsage = (
   response: Extract<AgentEvent, { readonly _tag: "LLMExchangeEmitted" }>["response"],
@@ -453,6 +458,8 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
       const econ = raw as typeof raw & ContextEconomyFields
       const callId = nonEmpty(econ.callId)
       const toolIndex = nonEmpty(raw.toolIndex)
+      const systemPromptChars = nonNegativeFiniteNumber(econ.systemPromptChars)
+      const availableSkillsChars = nonNegativeFiniteNumber(econ.availableSkillsChars)
       const ev: LLMExchangeEvent = {
         kind: "llm-exchange",
         runId: raw.taskId,
@@ -464,6 +471,8 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         requestKind: raw.requestKind,
         systemPrompt: raw.systemPrompt,
         systemPromptTruncated: raw.systemPromptTruncated,
+        ...(systemPromptChars !== undefined ? { systemPromptChars } : {}),
+        ...(availableSkillsChars !== undefined ? { availableSkillsChars } : {}),
         messages: raw.messages,
         toolSchemaNames: raw.toolSchemaNames,
         // Conditional: absent stays absent, so historical goldens and every
