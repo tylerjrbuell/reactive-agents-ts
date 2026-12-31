@@ -155,7 +155,8 @@ describe(".withTools({ additionalRoots }) reaches the tools path policy", () => 
     expect(ro.done.every((d) => !d.success)).toBe(true);
     expect(ro.text).toContain("read-only root");
     expect(ro.text).toContain(`Writable roots: ${ws}`);
-    expect(ro.text).toContain(".withTools({ additionalRoots");
+    expect(ro.text).toContain("allowed directory (read-only or read-write) in your workspace settings or tool configuration");
+    expect(ro.text).not.toContain(".withTools({ additionalRoots");
 
     await runOnce(scripted("file-write", { path: target, content: "x" }, ws, [{ path: extra, access: "read-write" }]), "file-write");
     expect(existsSync(target)).toBe(true);
