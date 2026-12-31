@@ -21,7 +21,7 @@ import {
 } from "./tool-schema-allocator.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { toolsNamedInTask } from "./named-tools.js";
-import { computeShortHorizonExcludedTools } from "./short-horizon-deferral.js";
+import { computeShortHorizonExcludedTools, excludedToolHiddenReason } from "./short-horizon-deferral.js";
 import { matchesAllowedTool } from "@reactive-agents/tools";
 
 /**
@@ -428,6 +428,8 @@ export interface ToolSurfaceInputs {
   readonly checklistActive?: boolean;
   /** True when at least one skill is activatable; `false` omits `activate-skill` from Turn-0 surface. */
   readonly hasActivatableSkills?: boolean;
+  /** True when at least one lazy MCP server is configured; `false` omits `load_mcp_server` from Turn-0 surface. */
+  readonly hasLazyMcpServers?: boolean;
   /** True when the run is in plan posture (keeps `brief` eager on short-horizon auto Turn 0). */
   readonly planPosture?: boolean;
   /** True when indexed documents are active (keeps `find` eager on short-horizon auto Turn 0). */
@@ -674,6 +676,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     planPosture: inputs.planPosture === true,
     documentsActive: inputs.documentsActive === true,
     hasActivatableSkills: inputs.hasActivatableSkills,
+    hasLazyMcpServers: inputs.hasLazyMcpServers,
   });
   const allocSchemas = excludedMeta.size > 0 ? effectiveSchemas.filter((ts) => !excludedMeta.has(ts.name)) : effectiveSchemas;
   const essential = new Set([...(change?.essential ?? []), ...namedPinnedSet]);
@@ -762,7 +765,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // start does the same for `recall` alone.
   const flooredNames = new Set(floored.map((ts) => ts.name));
   const offerState: OfferState = {
-    permittedDomain,
+    permittedDomain: excludedMeta.has("load_mcp_server") ? permittedDomain.filter((ts) => ts.name !== "load_mcp_server") : permittedDomain,
     flooredNames,
     usedSet,
     ...(inputs.iteration !== undefined ? { iteration: inputs.iteration } : {}),
@@ -778,12 +781,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   }
   for (const name of excludedMeta) {
     if (effectiveSchemas.some((ts) => ts.name === name)) {
-      offerHidden.set(
-        name,
-        name === "activate-skill"
-          ? "hidden: no activatable skills available"
-          : "hidden: deferred on short-horizon task (discoverable via discover-tools)",
-      );
+      offerHidden.set(name, excludedToolHiddenReason(name));
     }
   }
   const fresh = agentToolsFirst(offerHidden.size > 0 ? floored.filter((ts) => !offerHidden.has(ts.name)) : floored);

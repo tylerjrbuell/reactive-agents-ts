@@ -34,7 +34,10 @@ import {
   attachBoundaryVerifierVerdict,
   type ResultVerificationOutcome,
 } from "./finalize/result-verification.js";
-import { isDispatcherEarlyStopReason } from "./finalize/status-authority.js";
+import {
+  isDispatcherEarlyStopReason,
+  isHarnessDeliverableReason,
+} from "./finalize/status-authority.js";
 import type { TraceLinkage } from "./finalize/trace-linkage.js";
 import type { EntropyLogEntry, EvidenceTally, ToolCallEntry } from "./execute-event-collectors.js";
 
@@ -134,12 +137,20 @@ export function assembleTaskResult(
     isDispatcherEarlyStopReason(ctx.metadata.rawTerminatedBy ?? terminatedByRaw) &&
     boundaryVerification !== undefined &&
     (boundaryVerification.verdict === "reject" || boundaryVerification.verdict === "escalate");
-  const effectiveSuccess = earlyStopVerifierRejected ? false : verificationOutcome.success;
-  const effectiveOutput = earlyStopVerifierRejected ? "" : verificationOutcome.output;
-  const effectiveVerificationError = earlyStopVerifierRejected
+  const harnessDeliverableVerifierRejected =
+    !paused &&
+    isHarnessDeliverableReason(ctx.metadata.rawTerminatedBy ?? terminatedByRaw) &&
+    boundaryVerification !== undefined &&
+    (boundaryVerification.verdict === "reject" || boundaryVerification.verdict === "escalate");
+  const verifierRejectedOverride = earlyStopVerifierRejected || harnessDeliverableVerifierRejected;
+  const effectiveSuccess = verifierRejectedOverride ? false : verificationOutcome.success;
+  const effectiveOutput = verifierRejectedOverride ? "" : verificationOutcome.output;
+  const effectiveVerificationError = verifierRejectedOverride
     ? (boundaryVerification.warning ??
         verificationOutcome.error ??
-        "Result verification rejected early-stopped run output.")
+        (harnessDeliverableVerifierRejected
+          ? "Result verification rejected harness-deliverable run output."
+          : "Result verification rejected early-stopped run output."))
     : verificationOutcome.error;
 
   const result: TaskResult & {
@@ -384,7 +395,8 @@ export function assembleTaskResult(
   if (
     boundaryVerification !== undefined &&
     (!boundaryVerification.emptyFailure ||
-      isDispatcherEarlyStopReason(ctx.metadata.rawTerminatedBy ?? terminatedByRaw))
+      isDispatcherEarlyStopReason(ctx.metadata.rawTerminatedBy ?? terminatedByRaw) ||
+      isHarnessDeliverableReason(ctx.metadata.rawTerminatedBy ?? terminatedByRaw))
   ) {
     attachBoundaryVerifierVerdict(result, {
       verified: boundaryVerification.result.verified,
@@ -393,6 +405,9 @@ export function assembleTaskResult(
         boundaryVerification.result.checks.filter((c) => !c.passed).map((c) => c.name),
       ...(earlyStopVerifierRejected && verificationOutcome.success
         ? { rejectedEarlyStop: true as const }
+        : {}),
+      ...(harnessDeliverableVerifierRejected && verificationOutcome.success
+        ? { rejectedHarnessDeliverable: true as const }
         : {}),
     });
   }

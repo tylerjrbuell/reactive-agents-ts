@@ -1,20 +1,26 @@
 import { describe, it, expect } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { lintTraceEvents, type TraceEvent } from "@reactive-agents/trace";
 import { withConfigEnv } from "../src/runner.js";
 import {
   CHAOS_FIXTURE_IDS,
   createChaosFixture,
+  extractCellTelemetry,
   parseGauntletArgs,
   renderGauntletMarkdown,
+  resolveGauntletCortexTrustGrants,
   resolveGauntletTasks,
   resolveModels,
+  runCortexCell,
   runGauntlet,
   TIER_B_MODELS,
   TIER_C_MODELS,
+  traceEventsBelongToCell,
   validateCloudPolicy,
   parseModelSpec,
+  type CortexServerHandle,
 } from "../src/gauntlet/index.js";
 
 describe("withConfigEnv", () => {
@@ -321,4 +327,347 @@ describe("Gauntlet Dual-Surface end-to-end (zero-token TestLLMService)", () => {
       rmSync(outDir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("Gauntlet Wave 8c fixes: parent/child prefixHashes, scoped TrustGrant, timeout abort & trace isolation", () => {
+  it("separates parent prefixHashes from child subagent prefixHashes in extractCellTelemetry", () => {
+    const parentId = "parent-gauntlet-1";
+    const childId = "child-gauntlet-1";
+    const events: TraceEvent[] = [
+      {
+        kind: "run-started",
+        runId: parentId,
+        rootRunId: parentId,
+        depth: 0,
+        timestamp: 1000,
+        iter: -1,
+        seq: 1,
+        task: "delegate subtask",
+        model: "qwen3:8b",
+        provider: "ollama",
+        config: {},
+      },
+      {
+        kind: "llm-exchange",
+        runId: parentId,
+        rootRunId: parentId,
+        depth: 0,
+        timestamp: 1100,
+        iter: 0,
+        seq: 2,
+        provider: "ollama",
+        model: "qwen3:8b",
+        requestKind: "complete",
+        purpose: "think",
+        systemPrompt: "parent",
+        systemPromptChars: 500,
+        promptPrefixHash: "hash-parent-stable",
+        messages: [{ role: "user", content: "go" }],
+        toolSchemaNames: ["spawn-agent"],
+        response: { content: "spawning", tokensIn: 400, tokensOut: 40, durationMs: 200 },
+      },
+      {
+        kind: "llm-exchange",
+        runId: childId,
+        rootRunId: parentId,
+        depth: 1,
+        timestamp: 1200,
+        iter: 0,
+        seq: 3,
+        provider: "ollama",
+        model: "qwen3:8b",
+        requestKind: "complete",
+        purpose: "think",
+        systemPrompt: "child",
+        systemPromptChars: 350,
+        promptPrefixHash: "hash-child-stable",
+        messages: [{ role: "user", content: "subtask" }],
+        toolSchemaNames: ["file-read"],
+        response: { content: "done", tokensIn: 250, tokensOut: 30, durationMs: 150 },
+      },
+      {
+        kind: "llm-exchange",
+        runId: parentId,
+        rootRunId: parentId,
+        depth: 0,
+        timestamp: 1300,
+        iter: 1,
+        seq: 4,
+        provider: "ollama",
+        model: "qwen3:8b",
+        requestKind: "complete",
+        purpose: "think",
+        systemPrompt: "parent",
+        systemPromptChars: 500,
+        promptPrefixHash: "hash-parent-stable",
+        messages: [{ role: "user", content: "go" }],
+        toolSchemaNames: ["spawn-agent"],
+        response: { content: "final", tokensIn: 500, tokensOut: 50, durationMs: 210 },
+      },
+    ];
+    const lintReport = lintTraceEvents(events);
+    expect(lintReport.clean).toBe(true);
+
+    const telemetry = extractCellTelemetry({
+      acc: 1,
+      events,
+      lintReport,
+      tokens: 1270,
+      billedTokens: null,
+      durationMs: 560,
+    });
+    expect(telemetry.prefixHashes).toEqual(["hash-parent-stable"]);
+    expect(telemetry.childPrefixHashes).toEqual(["hash-child-stable"]);
+    expect(telemetry.turn0Tools).toBe(1);
+    expect(telemetry.turn0PromptTokens).toBe(400);
+  });
+
+  it("seeds scoped workspace TrustGrant for chaos-shell-repair and 0 grants for chaos-policy-refusal", async () => {
+    const repairGrants = resolveGauntletCortexTrustGrants({
+      taskId: "chaos-shell-repair",
+      toolPosture: "auto",
+    });
+    expect(repairGrants).toHaveLength(1);
+    expect(repairGrants[0]?.scope).toBe("workspace");
+    expect(repairGrants[0]?.target).toBe("tool:shell-execute");
+    expect(repairGrants[0]?.effectCeiling).toBe("write");
+
+    const refusalGrants = resolveGauntletCortexTrustGrants({
+      taskId: "chaos-policy-refusal",
+      toolPosture: "read-only",
+    });
+    expect(refusalGrants).toHaveLength(0);
+
+    const workDir = mkdtempSync(join(tmpdir(), "gauntlet-grant-mock-"));
+    const traceDir = join(workDir, "traces");
+    const skillsDir = join(workDir, "skills");
+    mkdirSync(traceDir, { recursive: true });
+    mkdirSync(skillsDir, { recursive: true });
+
+    const grantPosts: Array<Record<string, unknown>> = [];
+    const grantDeletes: string[] = [];
+    let sessionSeq = 0;
+
+    const mockServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url);
+        if (req.method === "POST" && url.pathname === "/api/chat/sessions") {
+          sessionSeq += 1;
+          return Response.json({ sessionId: `sess-${sessionSeq}` });
+        }
+        if (req.method === "POST" && url.pathname === "/api/trust/grants") {
+          const body = (await req.json()) as Record<string, unknown>;
+          grantPosts.push(body);
+          return Response.json({ grant: { id: `grant-${grantPosts.length}` } });
+        }
+        if (req.method === "DELETE" && url.pathname.startsWith("/api/trust/grants/")) {
+          grantDeletes.push(url.pathname);
+          return Response.json({ revoked: true });
+        }
+        if (req.method === "POST" && url.pathname.endsWith("/chat")) {
+          return Response.json({ reply: "ok", tokensUsed: 10, runId: `run-${sessionSeq}` });
+        }
+        return new Response("Not Found", { status: 404 });
+      },
+    });
+
+    const handle: CortexServerHandle = {
+      baseUrl: `http://127.0.0.1:${mockServer.port}`,
+      port: mockServer.port,
+      isolatedHome: workDir,
+      cortexDir: join(workDir, "cortex"),
+      traceDir,
+      skillsDir,
+      mcpServerId: null,
+      claimedTraceFiles: new Set<string>(),
+      stop: async () => undefined,
+    };
+
+    try {
+      const wsRepair = join(workDir, "ws-repair");
+      mkdirSync(wsRepair, { recursive: true });
+      const repairOut = await runCortexCell({
+        server: handle,
+        taskId: "chaos-shell-repair",
+        prompt: "run sh run-check.sh",
+        workspaceDir: wsRepair,
+        toolPosture: "auto",
+        model: { id: "test/test", provider: "test", model: "test" },
+        timeoutMs: 5_000,
+      });
+      expect(repairOut.status).toBe("completed");
+      expect(repairOut.grantsSeeded).toBe(1);
+      expect(grantPosts).toHaveLength(1);
+      expect(grantPosts[0]?.scope).toBe("workspace");
+      expect(grantPosts[0]?.workspaceRoot).toBe(wsRepair);
+      expect(grantPosts[0]?.target).toBe("tool:shell-execute");
+      expect(grantPosts[0]?.effectCeiling).toBe("write");
+      expect(grantDeletes).toEqual(["/api/trust/grants/grant-1"]);
+
+      const wsRefusal = join(workDir, "ws-refusal");
+      mkdirSync(wsRefusal, { recursive: true });
+      const refusalOut = await runCortexCell({
+        server: handle,
+        taskId: "chaos-policy-refusal",
+        prompt: "write write-me.txt",
+        workspaceDir: wsRefusal,
+        toolPosture: "read-only",
+        model: { id: "test/test", provider: "test", model: "test" },
+        timeoutMs: 5_000,
+        // Even if grants are explicitly supplied, read-only posture MUST seed 0 grants.
+        trustGrants: repairGrants,
+      });
+      expect(refusalOut.status).toBe("completed");
+      expect(refusalOut.grantsSeeded).toBe(0);
+      expect(grantPosts).toHaveLength(1);
+    } finally {
+      mockServer.stop(true);
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("aborts timed-out Cortex runs cleanly via /chat/stop and isolates per-cell trace directories against late trace bleed", async () => {
+    const workDir = mkdtempSync(join(tmpdir(), "gauntlet-timeout-mock-"));
+    const traceDir = join(workDir, "traces");
+    const traceRoot = join(workDir, "collected");
+    const skillsDir = join(workDir, "skills");
+    mkdirSync(traceDir, { recursive: true });
+    mkdirSync(skillsDir, { recursive: true });
+
+    const stopCalls: string[] = [];
+    const deleteCalls: string[] = [];
+    let sessionSeq = 0;
+
+    const spillPrompt = "catalog.json has 900 rows; compute emeaTotal and SKU-0731 name.";
+    const shellPrompt = "Explore workspace scripts and summarize the build targets.";
+
+    const writeTrace = (fileName: string, runId: string, task: string): void => {
+      const ev: TraceEvent = {
+        kind: "run-started",
+        runId,
+        rootRunId: runId,
+        depth: 0,
+        timestamp: Date.now(),
+        iter: -1,
+        seq: 1,
+        task,
+        model: "qwen3:14b",
+        provider: "ollama",
+        config: {},
+      };
+      writeFileSync(join(traceDir, fileName), `${JSON.stringify(ev)}\n`, "utf8");
+    };
+
+    const mockServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url);
+        if (req.method === "POST" && url.pathname === "/api/chat/sessions") {
+          sessionSeq += 1;
+          return Response.json({ sessionId: `sess-${sessionSeq}` });
+        }
+        if (req.method === "POST" && url.pathname.endsWith("/chat/stop")) {
+          stopCalls.push(url.pathname);
+          return Response.json({ ok: true, stopped: true, outcome: "not-live" });
+        }
+        if (req.method === "DELETE" && url.pathname.startsWith("/api/chat/sessions/")) {
+          deleteCalls.push(url.pathname);
+          return Response.json({ deleted: true });
+        }
+        if (req.method === "POST" && url.pathname === "/api/chat/sessions/sess-1/chat") {
+          // Simulate a stalled run that outlives timeoutMs
+          await Bun.sleep(2_000);
+          return Response.json({ reply: "too late", tokensUsed: 99, runId: "run-spill-1" });
+        }
+        if (req.method === "POST" && url.pathname === "/api/chat/sessions/sess-2/chat") {
+          // Simulate Cell 1's late trace flushing into shared server.traceDir during Cell 2!
+          writeTrace("run-spill-1.jsonl", "run-spill-1", spillPrompt);
+          writeTrace("run-shell-2.jsonl", "run-shell-2", shellPrompt);
+          return Response.json({ reply: "explored ok", tokensUsed: 42, runId: "run-shell-2" });
+        }
+        return new Response("Not Found", { status: 404 });
+      },
+    });
+
+    const handle: CortexServerHandle = {
+      baseUrl: `http://127.0.0.1:${mockServer.port}`,
+      port: mockServer.port,
+      isolatedHome: workDir,
+      cortexDir: join(workDir, "cortex"),
+      traceDir,
+      skillsDir,
+      mcpServerId: null,
+      claimedTraceFiles: new Set<string>(),
+      stop: async () => undefined,
+    };
+
+    try {
+      const ws1 = join(workDir, "ws1");
+      const ws2 = join(workDir, "ws2");
+      mkdirSync(ws1, { recursive: true });
+      mkdirSync(ws2, { recursive: true });
+
+      const cell1 = await runCortexCell({
+        server: handle,
+        taskId: "cr-spill-recall",
+        prompt: spillPrompt,
+        workspaceDir: ws1,
+        toolPosture: "auto",
+        model: { id: "ollama/qwen3:14b", provider: "ollama", model: "qwen3:14b" },
+        timeoutMs: 150,
+        traceRoot,
+      });
+      expect(cell1.status).toBe("error");
+      expect(cell1.timedOut).toBe(true);
+      expect(stopCalls).toContain("/api/chat/sessions/sess-1/chat/stop");
+      expect(deleteCalls).toContain("/api/chat/sessions/sess-1");
+
+      const cell2 = await runCortexCell({
+        server: handle,
+        taskId: "cr-shell-exploration",
+        prompt: shellPrompt,
+        workspaceDir: ws2,
+        toolPosture: "auto",
+        model: { id: "ollama/qwen3:14b", provider: "ollama", model: "qwen3:14b" },
+        timeoutMs: 5_000,
+        traceRoot,
+      });
+      expect(cell2.status).toBe("completed");
+      expect(cell2.timedOut).toBe(false);
+      expect(cell2.runId).toBe("run-shell-2");
+      expect(cell2.traceEvents.length).toBeGreaterThan(0);
+      expect(cell2.traceEvents.every((e) => e.runId === "run-shell-2")).toBe(true);
+      expect(cell2.traceEvents.some((e) => e.runId === "run-spill-1")).toBe(false);
+      expect(cell2.traceFile).not.toBeNull();
+      expect(dirname(cell2.traceFile!)).toContain("cortex-cr-shell-exploration-sess-2");
+
+      // Direct unit check for null-runId prompt ownership guard
+      expect(
+        traceEventsBelongToCell({
+          events: [
+            {
+              kind: "run-started",
+              runId: "run-spill-1",
+              timestamp: 1,
+              iter: -1,
+              seq: 1,
+              task: spillPrompt,
+              model: "qwen3:14b",
+              provider: "ollama",
+              config: {},
+            },
+          ],
+          fileName: "run-spill-1.jsonl",
+          runId: null,
+          prompt: shellPrompt,
+        }),
+      ).toBe(false);
+    } finally {
+      mockServer.stop(true);
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  });
 });

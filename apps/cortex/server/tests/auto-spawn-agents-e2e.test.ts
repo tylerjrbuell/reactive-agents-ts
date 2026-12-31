@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { applySchema } from "../db/schema.js";
 import { createChatSession } from "../db/chat-queries.js";
+import { insertMcpServer, replaceMcpCachedTools } from "../db/mcp-queries.js";
 import { buildChatAgentParams } from "../services/chat-agent-params.js";
 import { buildCortexAgent } from "../services/build-cortex-agent.js";
 import { CortexTurnPinState } from "../services/cortex-chat-extensions.js";
@@ -28,14 +29,42 @@ interface Turn0SurfaceReport {
 async function runTurn0Surface(opts: {
   readonly agentConfig: Record<string, unknown>;
   readonly attachCortexOps: boolean;
+  readonly prompt?: string;
+  readonly lazyMcpServer?: { readonly id: string; readonly name: string; readonly toolName: string };
+  readonly skillDirName?: string;
 }): Promise<Turn0SurfaceReport> {
   const db = makeDb();
   const traceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cortex-auto-spawn-e2e-"));
+  const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cortex-auto-spawn-ws-"));
   const opFixture = opts.attachCortexOps ? makeTestCortexOpDeps({ db }) : undefined;
   try {
+    if (opts.lazyMcpServer) {
+      insertMcpServer(db, opts.lazyMcpServer.id, {
+        name: opts.lazyMcpServer.name,
+        transport: "stdio",
+        command: "echo",
+        args: [],
+      });
+      replaceMcpCachedTools(db, opts.lazyMcpServer.id, [
+        { toolName: opts.lazyMcpServer.toolName, description: "Lazy MCP tool" },
+      ]);
+    }
+    if (opts.skillDirName) {
+      const skillDir = path.join(workspaceDir, ".agents", "skills", opts.skillDirName);
+      fs.mkdirSync(skillDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(skillDir, "SKILL.md"),
+        `---\nname: ${opts.skillDirName}\ndescription: Sample test skill.\n---\n# ${opts.skillDirName}\n`,
+        "utf8",
+      );
+    }
+    const mergedAgentConfig: Record<string, unknown> = {
+      workspace: workspaceDir,
+      ...opts.agentConfig,
+    };
     const sessionId = createChatSession(db, {
       name: "auto-spawn-e2e",
-      agentConfig: opts.agentConfig,
+      agentConfig: mergedAgentConfig,
     });
     const params = buildChatAgentParams({
       db,
@@ -44,7 +73,7 @@ async function runTurn0Surface(opts: {
         provider: "test",
         model: "test-model",
         testScenario: [{ text: "I can inspect tools and delegate work." }],
-        ...opts.agentConfig,
+        ...mergedAgentConfig,
       },
       stableAgentId: undefined,
       cortexTurnPins: new CortexTurnPinState(),
@@ -60,7 +89,7 @@ async function runTurn0Surface(opts: {
       durableRuns: { enabled: false },
     });
 
-    await agent.run("What tools do you have available?");
+    await agent.run(opts.prompt ?? "What tools do you have available?");
 
     const traceFiles = fs.readdirSync(traceDir).filter((f) => f.endsWith(".jsonl"));
     expect(traceFiles.length).toBeGreaterThanOrEqual(1);
@@ -112,35 +141,40 @@ async function runTurn0Surface(opts: {
   } finally {
     db.close();
     fs.rmSync(traceDir, { recursive: true, force: true });
+    fs.rmSync(workspaceDir, { recursive: true, force: true });
   }
 }
 
 describe("Cortex auto mode Turn-0 tool surface (short-horizon slimming & explicit opt-ins)", () => {
-  it("default short-horizon auto Turn 0 ships <= 11 tools and defers todo, manage-processes, spawn-agent, spawn-agents, manage-agents, request_user_input", async () => {
+  it("default short-horizon auto Turn 0 ships <= 10 tools (even with skills + lazy MCP) and defers secondary built-ins and heavy/orchestration tools", async () => {
     const report = await runTurn0Surface({
       agentConfig: { toolPosture: "auto", enableTools: true },
       attachCortexOps: true,
+      lazyMcpServer: { id: "srv-lazy-docs", name: "gauntlet-lazy-docs", toolName: "gauntlet-lazy-docs/fetch-doc" },
+      skillDirName: "gauntlet-sample",
     });
 
-    // Core Turn-0 tools stay active
+    // Minimal upfront Turn-0 core + meta + lazy MCP loader stay active
     for (const core of [
       "file-read",
       "list-directory",
       "file-write",
-      "file-edit",
-      "grep",
       "shell-execute",
-      "web-search",
       "recall",
       "discover-tools",
-      "cortex",
+      "activate-skill",
+      "load_mcp_server",
     ]) {
       expect(report.visible).toContain(core);
       expect(report.toolsShipped).toContain(core);
     }
 
-    // Non-essential heavy/orchestration tools are deferred off Turn 0
+    // Secondary built-ins and heavy/orchestration tools are deferred off Turn 0
     for (const deferred of [
+      "file-edit",
+      "grep",
+      "web-search",
+      "cortex",
       "todo",
       "manage-processes",
       "spawn-agent",
@@ -152,8 +186,54 @@ describe("Cortex auto mode Turn-0 tool surface (short-horizon slimming & explici
       expect(report.toolsShipped).not.toContain(deferred);
     }
 
-    expect(report.visible.length).toBeLessThanOrEqual(11);
-    expect(report.toolsShipped.length).toBeLessThanOrEqual(11);
+    expect(report.visible.length).toBeLessThanOrEqual(10);
+    expect(report.toolsShipped.length).toBeLessThanOrEqual(10);
+  }, 15000);
+
+  it("short-horizon auto Turn 0 omits activate-skill when 0 skills exist and omits load_mcp_server when 0 lazy MCP servers exist", async () => {
+    const report = await runTurn0Surface({
+      agentConfig: { toolPosture: "auto", enableTools: true },
+      attachCortexOps: false,
+    });
+
+    expect(report.visible).not.toContain("activate-skill");
+    expect(report.toolsShipped).not.toContain("activate-skill");
+    expect(report.visible).not.toContain("load_mcp_server");
+    expect(report.toolsShipped).not.toContain("load_mcp_server");
+    expect(report.visible.length).toBeLessThanOrEqual(10);
+    expect(report.toolsShipped.length).toBeLessThanOrEqual(10);
+  }, 15000);
+
+  it("short-horizon auto Turn 0 with sub-agents stays <= 11 tools even with skills, lazy MCP, and cortexOps", async () => {
+    const explicitDsa = await runTurn0Surface({
+      agentConfig: {
+        toolPosture: "auto",
+        enableTools: true,
+        dynamicSubAgents: { enabled: true },
+      },
+      attachCortexOps: true,
+      lazyMcpServer: { id: "srv-lazy-docs", name: "gauntlet-lazy-docs", toolName: "gauntlet-lazy-docs/fetch-doc" },
+      skillDirName: "gauntlet-sample",
+    });
+
+    expect(explicitDsa.visible).toContain("spawn-agent");
+    expect(explicitDsa.visible).toContain("spawn-agents");
+    expect(explicitDsa.visible).toContain("manage-agents");
+    expect(explicitDsa.visible.length).toBeLessThanOrEqual(11);
+    expect(explicitDsa.toolsShipped.length).toBeLessThanOrEqual(11);
+
+    const taskNamedSubagents = await runTurn0Surface({
+      agentConfig: { toolPosture: "auto", enableTools: true },
+      attachCortexOps: true,
+      lazyMcpServer: { id: "srv-lazy-docs", name: "gauntlet-lazy-docs", toolName: "gauntlet-lazy-docs/fetch-doc" },
+      skillDirName: "gauntlet-sample",
+      prompt: "Use spawn-agents to run two workers and manage-agents to continue one if needed.",
+    });
+
+    expect(taskNamedSubagents.visible).toContain("spawn-agents");
+    expect(taskNamedSubagents.visible).toContain("manage-agents");
+    expect(taskNamedSubagents.visible.length).toBeLessThanOrEqual(11);
+    expect(taskNamedSubagents.toolsShipped.length).toBeLessThanOrEqual(11);
   }, 15000);
 
   it("longHorizon auto includes delegation, checklist, and user-interaction tools on Turn 0 with calibrated schemaBudget", async () => {
@@ -311,11 +391,13 @@ describe("Cortex auto mode Turn-0 tool surface (short-horizon slimming & explici
     expect(report.toolsShipped).not.toContain("spawn-agent");
     expect(report.toolsShipped).not.toContain("spawn-agents");
 
-    expect(report.visible).toContain("cortex");
-    expect(report.toolsShipped).toContain("cortex");
+    // In short-horizon auto, cortex is deferred behind discover-tools (keeping Turn 0 <= 10)
+    expect(report.visible).not.toContain("cortex");
+    expect(report.toolsShipped).not.toContain("cortex");
+    expect(report.visible.length).toBeLessThanOrEqual(10);
   }, 15000);
 
-  it("omits cortex when cortexOps is not attached and keeps Turn 0 <= 11 tools", async () => {
+  it("omits cortex when cortexOps is not attached and keeps Turn 0 <= 10 tools", async () => {
     const report = await runTurn0Surface({
       agentConfig: { toolPosture: "auto", enableTools: true },
       attachCortexOps: false,
@@ -324,6 +406,6 @@ describe("Cortex auto mode Turn-0 tool surface (short-horizon slimming & explici
     expect(report.visible).not.toContain("cortex");
     expect(report.toolsShipped).not.toContain("cortex");
     expect(report.visible).not.toContain("spawn-agent");
-    expect(report.visible.length).toBeLessThanOrEqual(11);
+    expect(report.visible.length).toBeLessThanOrEqual(10);
   }, 15000);
 });

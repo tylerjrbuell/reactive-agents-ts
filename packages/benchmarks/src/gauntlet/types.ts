@@ -128,6 +128,7 @@ export interface GauntletCellTelemetry {
   readonly turn0Tools: number | null;
   readonly turn0PromptTokens: number | null;
   readonly prefixHashes: readonly string[];
+  readonly childPrefixHashes?: readonly string[];
   readonly utilityCalls: number;
   readonly tokens: number;
   readonly billedTokens: number | null;

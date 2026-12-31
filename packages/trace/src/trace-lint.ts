@@ -158,20 +158,29 @@ function lintTurn0SurfaceBloat(events: readonly TraceEvent[], rootRunId: string,
 
 function lintPrefixHashDrift(events: readonly TraceEvent[], modelOf: ModelLookup): TraceLintViolation[] {
   const out: TraceLintViolation[] = []
-  let firstHash: string | undefined
-  let drifted = false
+  const byRun = new Map<string, LLMExchangeEvent[]>()
   for (const e of events) {
-    if (e.kind !== "llm-exchange" || !isRoot(e) || !isMainEx(e)) continue
-    const hash = typeof e.promptPrefixHash === "string" ? e.promptPrefixHash.trim() : ""
-    if (hash.length > 0) {
-      if (firstHash === undefined) firstHash = hash
-      else if (hash !== firstHash && !drifted) {
-        drifted = true
-        out.push(viol("prefix-hash-drift", "error", e, modelOf, `promptPrefixHash drifted from "${firstHash}" to "${hash}"`))
+    if (e.kind !== "llm-exchange" || !isMainEx(e)) continue
+    const list = byRun.get(e.runId)
+    if (list) list.push(e)
+    else byRun.set(e.runId, [e])
+  }
+  for (const runExchanges of byRun.values()) {
+    const ordered = [...runExchanges].sort((a, b) => a.seq - b.seq || a.timestamp - b.timestamp)
+    let firstHash: string | undefined
+    let drifted = false
+    for (const e of ordered) {
+      const hash = typeof e.promptPrefixHash === "string" ? e.promptPrefixHash.trim() : ""
+      if (hash.length > 0) {
+        if (firstHash === undefined) firstHash = hash
+        else if (hash !== firstHash && !drifted) {
+          drifted = true
+          out.push(viol("prefix-hash-drift", "error", e, modelOf, `promptPrefixHash drifted from "${firstHash}" to "${hash}"`))
+        }
       }
-    }
-    if (e.systemPromptChars === undefined || e.systemPromptChars <= 0) {
-      out.push(viol("prefix-hash-drift", "error", e, modelOf, `Main exchange missing or non-positive systemPromptChars (${String(e.systemPromptChars)})`))
+      if (e.systemPromptChars === undefined || e.systemPromptChars <= 0) {
+        out.push(viol("prefix-hash-drift", "error", e, modelOf, `Main exchange missing or non-positive systemPromptChars (${String(e.systemPromptChars)})`))
+      }
     }
   }
   return out

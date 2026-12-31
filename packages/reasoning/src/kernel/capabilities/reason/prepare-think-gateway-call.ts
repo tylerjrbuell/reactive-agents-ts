@@ -24,6 +24,7 @@ import { emitWireRequest, type ToolProvenance } from "./wire-facts.js";
 import { resolveHarnessConfig } from "../../../harness-config.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { hasEmittedAnyToolCall, isThinkingRunawayRetry, thinkingRunawayRetryBudget } from "./thinking-runaway.js";
+import { isEmptyArgsRecoveryTurn } from "../decide/tool-call-refusals.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
 import { buildContextAttribution, buildToolSchemaManifest, newLlmCallId, type ThinkAttribution } from "./context-attribution.js";
 import { applyStrictCallGate } from "./strict-call-gate.js";
@@ -367,10 +368,16 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     // The head-truncation guard sheds the OLDEST messages, so the stable prefix
     // shrinks by as many; the cache boundary stays on the same message.
     const stableOnWire = Math.max(0, (params.stableMessageCount ?? 0) - (guardWire?.droppedMessageCount ?? 0));
+    const emptyArgsRecovery =
+      state.iteration > 0 &&
+      (input.providerName === "ollama" || profile.tier === "local") &&
+      wireTools.length > 0 &&
+      context.toolCallingDriver.mode !== "text-parse" &&
+      isEmptyArgsRecoveryTurn(state.steps);
     const effectiveToolChoice =
       params.toolChoice !== undefined
         ? params.toolChoice
-        : runawayRetry && wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" && !hasEmittedAnyToolCall(state)
+        : (runawayRetry && wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" && !hasEmittedAnyToolCall(state)) || emptyArgsRecovery
           ? "required"
           : undefined;
     const llmStreamEffect = gatewayStream(llm, gatewayIntent, {

@@ -113,6 +113,40 @@ export function priorEmptyArgsTurns(steps: readonly ReasoningStep[]): number {
   return iters.size + unindexed;
 }
 
+const MISSING_REQUIRED_PARAM_RE = /missing required (?:parameter|argument|field|property)/i;
+
+function isEmptyArgsObject(args: unknown): boolean {
+  return typeof args === "object" && args !== null && !Array.isArray(args) && Object.keys(args).length === 0;
+}
+
+/**
+ * True when the most recent observation was a missing-required-parameter failure
+ * for an empty `{}` tool call (or a tool-gate `empty-args` refusal). Any other
+ * observation (including a successful tool call) retires this immediately.
+ */
+export function isEmptyArgsRecoveryTurn(steps: readonly ReasoningStep[]): boolean {
+  if (priorEmptyArgsTurns(steps) >= 1) return true;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (isLoopResumeMarker(s)) return false;
+    if (s.type !== "observation") continue;
+    const obs = s.metadata?.observationResult;
+    if (obs?.success !== false || !MISSING_REQUIRED_PARAM_RE.test(s.content)) return false;
+    const callId = s.metadata?.toolCallId;
+    for (let j = i - 1; j >= 0; j--) {
+      const prev = steps[j]!;
+      if (prev.type !== "action") continue;
+      const tc = prev.metadata?.toolCall;
+      if (!tc) continue;
+      if (callId !== undefined ? tc.id === callId : tc.name === obs.toolName) {
+        return isEmptyArgsObject(tc.arguments);
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
 /**
  * Calls already spent per capped tool: the run's one count, never below what
  * the pass's ledger shows ran (a resumed run restores its ledger into a fresh

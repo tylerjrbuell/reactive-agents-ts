@@ -135,6 +135,32 @@ describe("trace invariant linter (Wave 8a)", () => {
     expect(hits.some((v) => v.detail.includes("systemPromptChars"))).toBe(true);
   });
 
+  it("rule 2 (prefix-hash-drift): scopes per runId so parent + child subagent with different hashes produce 0 violations while single-runId drift still errors", () => {
+    const parentId = "parent-run-01";
+    const childId = "child-run-01";
+    const multiRun = lintTraceEvents([
+      runStarted(parentId, "qwen3:8b"),
+      mainExchange(parentId, 2, 1, { promptPrefixHash: "hash-parent", systemPromptChars: 600 }),
+      { ...runStarted(childId, "qwen3:8b"), seq: 3, depth: 1, rootRunId: parentId },
+      mainExchange(childId, 4, 1, { depth: 0, rootRunId: parentId, promptPrefixHash: "hash-child", systemPromptChars: 420 }),
+      mainExchange(childId, 5, 2, { depth: 1, rootRunId: parentId, promptPrefixHash: "hash-child", systemPromptChars: 420 }),
+      mainExchange(parentId, 6, 2, { promptPrefixHash: "hash-parent", systemPromptChars: 600 }),
+    ]);
+    expect(multiRun.violations.filter((v) => v.ruleId === "prefix-hash-drift")).toHaveLength(0);
+    expect(multiRun.clean).toBe(true);
+
+    const singleRunDrift = lintTraceEvents([
+      runStarted(parentId, "qwen3:8b"),
+      mainExchange(parentId, 2, 1, { promptPrefixHash: "hash-parent-a", systemPromptChars: 600 }),
+      mainExchange(parentId, 3, 2, { promptPrefixHash: "hash-parent-b", systemPromptChars: 600 }),
+    ]);
+    const driftHits = singleRunDrift.violations.filter((v) => v.ruleId === "prefix-hash-drift");
+    expect(driftHits).toHaveLength(1);
+    expect(driftHits[0]?.severity).toBe("error");
+    expect(driftHits[0]?.runId).toBe(parentId);
+    expect(driftHits[0]?.detail).toContain("drifted");
+  });
+
   it("rule 3 (utility-thinking-runaway): flags utility exchange with thinkingChars>0, tokensOut>1500, or durationMs>15000 (01MB6JC35V)", () => {
     const runId = "01MB6JC35V";
     const report = lintTraceEvents([

@@ -96,13 +96,18 @@ describe("posture tool surface", () => {
         ]),
       );
       expect(p.mergedTools).not.toContain("code-execute");
-      expect(p.disclosure).toBe("discover"); // short-horizon auto uses discover + focusedTools so Turn 0 stays <= 11 tools
+      expect(p.disclosure).toBe("discover"); // short-horizon auto uses discover + focusedTools so Turn 0 stays <= 10 tools
       expect(p.focusedTools).toEqual(
-        expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
+        expect.arrayContaining(["shell-execute", "file-read", "file-write", "list-directory"]),
       );
-      for (const deferred of ["crypto-price", "http-get", "code-execute"]) {
+      for (const deferred of ["file-edit", "grep", "web-search", "crypto-price", "http-get", "code-execute"]) {
         expect(p.focusedTools).not.toContain(deferred);
       }
+      // Long-horizon still pins the full lean coding core in focusedTools.
+      const longP = surfaceOf({ toolPosture, horizonProfile: "long" });
+      expect(longP.focusedTools).toEqual(
+        expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
+      );
       expect(p.shellReadOnly).toBeUndefined();
       // The approval gate is on: the ToolPolicyGate's explicit `allow` lifts the static
       // `requiresApproval` of workspace writes, and `destructive`/`unknown` calls pause for a person.

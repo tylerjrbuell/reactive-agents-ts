@@ -302,6 +302,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       taskHorizon,
       ...(checklistActive ? { checklistActive: true } : {}),
       hasActivatableSkills: hasActivatableSkills(input.skillsContext),
+      hasLazyMcpServers: lazyServers.length > 0,
       planPosture: isPlanPosture(input),
       documentsActive: (input.metaTools?.staticBriefInfo?.indexedDocuments?.length ?? 0) > 0,
       ...(recallFromStart ? { recallFromStart: true } : {}),
@@ -434,9 +435,13 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       deferredBuiltins.push(ts.name);
     }
 
+    const skillsActivatable = hasActivatableSkills(input.skillsContext);
+    const activeCatalogCount = liveCatalog.filter(
+      (t) => !((!skillsActivatable && t.name === "activate-skill") || (lazyServers.length === 0 && t.name === "load_mcp_server")),
+    ).length;
     const hasDeferredTools =
       deferredBuiltins.length > 0 ||
-      liveCatalog.length > promptSchemas.length ||
+      activeCatalogCount > promptSchemas.length ||
       toolSurface.allocation?.entries !== undefined &&
       [...toolSurface.allocation.entries.values()].some((e) => e.presentation === "index");
 

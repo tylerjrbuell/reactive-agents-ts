@@ -13,7 +13,10 @@
  *
  * No mode writes harness text into `output` (owner rule, 2026-11-10).
  */
-import { DISPATCHER_EARLY_STOP_ZERO_OK_MARKER } from "./status-authority.js";
+import {
+  DISPATCHER_EARLY_STOP_ZERO_OK_MARKER,
+  HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER,
+} from "./status-authority.js";
 
 export interface VerificationOutcome {
   readonly output: unknown;
@@ -48,6 +51,15 @@ export function applyVerificationOutcome(
       success: false,
       blocked: true,
       error: "Run terminated early by dispatcher with 0 successful tool calls.",
+    };
+  }
+
+  if (metadata[HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER] === true) {
+    return {
+      output: "",
+      success: false,
+      blocked: true,
+      error: "Harness-deliverable termination rejected by terminal verifier.",
     };
   }
 

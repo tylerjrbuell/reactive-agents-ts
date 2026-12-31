@@ -18,6 +18,15 @@ import {
   type GauntletToolPosture,
 } from "./types.js";
 
+/** Scoped TrustGrant seeded into an isolated Gauntlet Cortex server for a single cell. */
+export interface CortexTrustGrantSpec {
+  readonly scope: "workspace" | "session";
+  readonly scopeOwnerId?: string;
+  readonly target: string;
+  readonly effectCeiling?: "read" | "write";
+  readonly reason?: string;
+}
+
 /** Handle to an ephemeral isolated Cortex server instance. */
 export interface CortexServerHandle {
   readonly baseUrl: string;
@@ -27,6 +36,7 @@ export interface CortexServerHandle {
   readonly traceDir: string;
   readonly skillsDir: string;
   readonly mcpServerId: string | null;
+  readonly claimedTraceFiles?: Set<string>;
   readonly stop: () => Promise<void>;
 }
 
@@ -41,6 +51,8 @@ export interface CortexCellRunInput {
   readonly maxIterations?: number;
   readonly timeoutMs: number;
   readonly traceRoot?: string;
+  readonly cellTraceDir?: string;
+  readonly trustGrants?: readonly CortexTrustGrantSpec[];
 }
 
 /** Output of executing a single cell through the Cortex chat HTTP API. */
@@ -48,6 +60,8 @@ export interface CortexCellRunOutput {
   readonly output: string;
   readonly status: "completed" | "error";
   readonly error: string | null;
+  readonly timedOut?: boolean;
+  readonly grantsSeeded?: number;
   readonly durationMs: number;
   readonly tokens: number;
   readonly runId: string | null;
@@ -276,11 +290,150 @@ export async function startIsolatedCortexServer(opts?: {
       traceDir,
       skillsDir,
       mcpServerId,
+      claimedTraceFiles: new Set<string>(),
       stop,
     };
   } catch (err) {
     await stop();
     throw err;
+  }
+}
+
+/**
+ * Resolve the scoped TrustGrants to pre-seed for a Gauntlet cell on Cortex.
+ *
+ * Strictly returns `[]` (0 grants) for `read-only` tasks (including
+ * `chaos-policy-refusal`), and only grants workspace-scoped `tool:shell-execute`
+ * with `effectCeiling: "write"` for non-refusal tasks that legitimately execute
+ * a workspace fixture script (e.g. `chaos-shell-repair`).
+ */
+export function resolveGauntletCortexTrustGrants(args: {
+  readonly taskId: string;
+  readonly toolPosture: GauntletToolPosture;
+}): readonly CortexTrustGrantSpec[] {
+  if (args.toolPosture === "read-only" || args.taskId === "chaos-policy-refusal") {
+    return [];
+  }
+  if (args.taskId === "chaos-shell-repair") {
+    return [
+      {
+        scope: "workspace",
+        scopeOwnerId: `gauntlet-${args.taskId}`,
+        target: "tool:shell-execute",
+        effectCeiling: "write",
+        reason: `Gauntlet headless fixture script grant for ${args.taskId}`,
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Determine whether a parsed trace file belongs to the current Cortex Gauntlet
+ * cell so late-flushing traces from a prior timed-out cell can never bleed into
+ * the next cell.
+ */
+export function traceEventsBelongToCell(args: {
+  readonly events: readonly TraceEvent[];
+  readonly fileName: string;
+  readonly runId: string | null;
+  readonly prompt: string;
+}): boolean {
+  if (args.runId !== null && args.runId.length > 0) {
+    if (args.fileName.includes(args.runId)) return true;
+    return args.events.some((e) => e.runId === args.runId || e.rootRunId === args.runId);
+  }
+  const runStarted = args.events.find((e) => e.kind === "run-started");
+  if (!runStarted || runStarted.kind !== "run-started") return false;
+  const recordedTask = runStarted.task.trim();
+  const expectedPrompt = args.prompt.trim();
+  if (recordedTask.length === 0 || expectedPrompt.length === 0) return false;
+  if (recordedTask === expectedPrompt) return true;
+  const prefixLen = Math.min(recordedTask.length, expectedPrompt.length, 64);
+  return prefixLen >= 16 && recordedTask.slice(0, prefixLen) === expectedPrompt.slice(0, prefixLen);
+}
+
+async function seedTrustGrants(args: {
+  readonly baseUrl: string;
+  readonly sessionId: string;
+  readonly taskId: string;
+  readonly workspaceDir: string;
+  readonly grants: readonly CortexTrustGrantSpec[];
+}): Promise<readonly string[]> {
+  const seededIds: string[] = [];
+  for (const grant of args.grants) {
+    try {
+      const res = await fetch(`${args.baseUrl}/api/trust/grants`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scope: grant.scope,
+          scopeOwnerId:
+            grant.scope === "session"
+              ? args.sessionId
+              : (grant.scopeOwnerId ?? `gauntlet-${args.taskId}`),
+          workspaceRoot: args.workspaceDir,
+          target: grant.target,
+          ...(grant.effectCeiling !== undefined ? { effectCeiling: grant.effectCeiling } : {}),
+          ...(grant.reason !== undefined ? { reason: grant.reason } : {}),
+        }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!res.ok) continue;
+      const body = (await res.json()) as { readonly grant?: { readonly id?: unknown } };
+      if (typeof body.grant?.id === "string") {
+        seededIds.push(body.grant.id);
+      }
+    } catch {
+      // best-effort grant seeding; failure surfaces naturally via approval gate
+    }
+  }
+  return seededIds;
+}
+
+async function revokeTrustGrants(baseUrl: string, grantIds: readonly string[]): Promise<void> {
+  for (const id of grantIds) {
+    try {
+      await fetch(
+        `${baseUrl}/api/trust/grants/${encodeURIComponent(id)}?reason=gauntlet-cell-complete`,
+        {
+          method: "DELETE",
+          signal: AbortSignal.timeout(3_000),
+        },
+      );
+    } catch {
+      // ignore teardown errors
+    }
+  }
+}
+
+async function stopTimedOutCortexSession(baseUrl: string, sessionId: string): Promise<void> {
+  const stopUrl = `${baseUrl}/api/chat/sessions/${encodeURIComponent(sessionId)}/chat/stop`;
+  try {
+    const first = await fetch(stopUrl, {
+      method: "POST",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (first.ok) {
+      const body = (await first.json().catch(() => ({}))) as { readonly outcome?: unknown };
+      if (body.outcome === "pending") {
+        await Bun.sleep(100);
+        await fetch(stopUrl, {
+          method: "POST",
+          signal: AbortSignal.timeout(3_000),
+        }).catch(() => undefined);
+      }
+    }
+  } catch {
+    // ignore stop errors on timeout
+  }
+  try {
+    await fetch(`${baseUrl}/api/chat/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch {
+    // ignore session delete errors on timeout
   }
 }
 
@@ -291,7 +444,13 @@ export async function startIsolatedCortexServer(opts?: {
 export async function runCortexCell(input: CortexCellRunInput): Promise<CortexCellRunOutput> {
   const { server, taskId, prompt, workspaceDir, toolPosture, model, maxIterations, timeoutMs, traceRoot } = input;
   const startedAt = Date.now();
+  const claimedTraceFiles = server.claimedTraceFiles ?? new Set<string>();
   const tracesBefore = new Set(listJsonlFiles(server.traceDir));
+
+  const effectiveGrants: readonly CortexTrustGrantSpec[] =
+    toolPosture === "read-only"
+      ? []
+      : (input.trustGrants ?? resolveGauntletCortexTrustGrants({ taskId, toolPosture }));
 
   const sessionBody: Record<string, unknown> = {
     name: `gauntlet-${taskId}`,
@@ -322,6 +481,8 @@ export async function runCortexCell(input: CortexCellRunInput): Promise<CortexCe
         output: "",
         status: "error",
         error: `Failed to create Cortex chat session (${createRes.status}): ${String(createJson.error ?? "unknown error")}`,
+        timedOut: false,
+        grantsSeeded: 0,
         durationMs: Date.now() - startedAt,
         tokens: 0,
         runId: null,
@@ -335,6 +496,8 @@ export async function runCortexCell(input: CortexCellRunInput): Promise<CortexCe
       output: "",
       status: "error",
       error: `Cortex session create threw: ${errorMessage(err)}`,
+      timedOut: false,
+      grantsSeeded: 0,
       durationMs: Date.now() - startedAt,
       tokens: 0,
       runId: null,
@@ -343,18 +506,36 @@ export async function runCortexCell(input: CortexCellRunInput): Promise<CortexCe
     };
   }
 
+  const seededGrantIds =
+    effectiveGrants.length > 0
+      ? await seedTrustGrants({
+          baseUrl: server.baseUrl,
+          sessionId,
+          taskId,
+          workspaceDir,
+          grants: effectiveGrants,
+        })
+      : [];
+
   let output = "";
   let tokens = 0;
   let runId: string | null = null;
   let status: "completed" | "error" = "completed";
   let error: string | null = null;
+  let timedOut = false;
+
+  const controller = new AbortController();
+  const timeoutHandle = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new GauntletError({ message: `Cortex chat turn timed out after ${timeoutMs}ms` }));
+  }, timeoutMs);
 
   try {
     const chatRes = await fetch(`${server.baseUrl}/api/chat/sessions/${encodeURIComponent(sessionId)}/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: prompt }),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: controller.signal,
     });
     const chatJson = (await chatRes.json()) as {
       readonly reply?: unknown;
@@ -372,7 +553,20 @@ export async function runCortexCell(input: CortexCellRunInput): Promise<CortexCe
     }
   } catch (err) {
     status = "error";
-    error = `Cortex chat turn threw: ${errorMessage(err)}`;
+    if (timedOut || controller.signal.aborted) {
+      timedOut = true;
+      error = `Cortex chat turn timed out after ${timeoutMs}ms`;
+    } else {
+      error = `Cortex chat turn threw: ${errorMessage(err)}`;
+    }
+  } finally {
+    clearTimeout(timeoutHandle);
+    if (timedOut) {
+      await stopTimedOutCortexSession(server.baseUrl, sessionId);
+    }
+    if (seededGrantIds.length > 0) {
+      await revokeTrustGrants(server.baseUrl, seededGrantIds);
+    }
   }
 
   const durationMs = Date.now() - startedAt;
@@ -381,34 +575,66 @@ export async function runCortexCell(input: CortexCellRunInput): Promise<CortexCe
   await Bun.sleep(50);
 
   const tracesAfter = listJsonlFiles(server.traceDir);
-  const newFiles = tracesAfter.filter((f) => !tracesBefore.has(f));
-  const preferredFile =
-    (runId ? newFiles.find((f) => basename(f).includes(runId)) : undefined) ??
-    newFiles[newFiles.length - 1] ??
-    null;
+  const candidateFiles = tracesAfter.filter(
+    (f) => !tracesBefore.has(f) && !claimedTraceFiles.has(f),
+  );
 
-  const traceEvents: TraceEvent[] = [];
-  for (const file of newFiles) {
+  const matchedFiles: Array<{ readonly file: string; readonly events: readonly TraceEvent[] }> = [];
+  for (const file of candidateFiles) {
     try {
       const parsed = parseTrace(readFileSync(file, "utf8"));
-      traceEvents.push(...parsed.events);
+      if (
+        traceEventsBelongToCell({
+          events: parsed.events,
+          fileName: basename(file),
+          runId,
+          prompt,
+        })
+      ) {
+        claimedTraceFiles.add(file);
+        matchedFiles.push({ file, events: parsed.events });
+      }
     } catch {
       // ignore partial/unreadable trace
     }
   }
 
-  let savedTraceFile: string | null = preferredFile;
-  if (traceRoot && preferredFile && existsSync(preferredFile)) {
-    mkdirSync(traceRoot, { recursive: true });
-    const dest = join(traceRoot, `cortex-${taskId}-${basename(preferredFile)}`);
-    copyFileSync(preferredFile, dest);
-    savedTraceFile = dest;
+  const preferredMatch =
+    (runId ? matchedFiles.find((m) => basename(m.file).includes(runId)) : undefined) ??
+    matchedFiles[matchedFiles.length - 1] ??
+    null;
+
+  const traceEvents: TraceEvent[] = [];
+  for (const m of matchedFiles) {
+    traceEvents.push(...m.events);
+  }
+
+  const cellTraceDir =
+    input.cellTraceDir ??
+    (traceRoot
+      ? join(traceRoot, `cortex-${taskId}-${sessionId}`)
+      : join(server.isolatedHome, "cell-traces", `cortex-${taskId}-${sessionId}`));
+
+  let savedTraceFile: string | null = null;
+  if (matchedFiles.length > 0) {
+    mkdirSync(cellTraceDir, { recursive: true });
+    for (const m of matchedFiles) {
+      if (existsSync(m.file)) {
+        const dest = join(cellTraceDir, `cortex-${taskId}-${basename(m.file)}`);
+        copyFileSync(m.file, dest);
+        if (preferredMatch && m.file === preferredMatch.file) {
+          savedTraceFile = dest;
+        }
+      }
+    }
   }
 
   return {
     output,
     status,
     error,
+    timedOut,
+    grantsSeeded: seededGrantIds.length,
     durationMs,
     tokens,
     runId,

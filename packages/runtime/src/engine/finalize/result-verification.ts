@@ -171,6 +171,7 @@ export interface AttachedBoundaryVerifierVerdict {
   readonly verified: boolean;
   readonly failedChecks: readonly string[];
   readonly rejectedEarlyStop?: true;
+  readonly rejectedHarnessDeliverable?: true;
 }
 
 const attachedBoundaryVerdicts = new WeakMap<object, AttachedBoundaryVerifierVerdict>();
