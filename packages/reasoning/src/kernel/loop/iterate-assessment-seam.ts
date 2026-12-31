@@ -327,6 +327,7 @@ export function applyE3PaceActions(args: {
               const exit = yield* forceTerminalSynthesis({
                 state,
                 task: currentInput.task,
+                systemPrompt: state.meta.lastSystemPrompt ?? currentInput.systemPrompt,
                 llm: llmOpt._tag === "Some" ? llmOpt.value : undefined,
                 contract,
                 assessment,

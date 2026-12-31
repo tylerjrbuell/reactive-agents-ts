@@ -33,6 +33,13 @@ import type { CompletionRequest, LLMMessage } from "@reactive-agents/llm-provide
 /** Meta-tools the harness depends on — never shed by the head-truncation ladder. */
 const GUARD_PROTECTED_META_TOOLS: readonly string[] = ["todo", "final-answer"];
 
+declare module "../../../kernel/state/kernel-state.js" {
+  interface KernelMeta {
+    /** Exact systemPrompt last sent on a think call (per-pass; reused by terminal synthesis to preserve KV-cache prefix). */
+    readonly lastSystemPrompt?: string;
+  }
+}
+
 /** Locals {@link prepareThinkGatewayCall} needs from the request core. */
 export interface PrepareThinkGatewayCallParams {
   readonly state: KernelState
@@ -347,7 +354,15 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     const attribution = params.attribution
       ? buildContextAttribution(firstRequest ? params.attribution : { ...params.attribution, changes: [] }, wireMessages, wireTokenizerFamily)
       : undefined;
-    state = transitionState(state, { meta: { ...state.meta, llmCallId: callId, lastToolSchemaHash: toolSchemas.hash, lastShippedMcpTools: shippedMcpTools(shippedNames, params.toolProvenance ?? new Map()) } });
+    state = transitionState(state, {
+      meta: {
+        ...state.meta,
+        llmCallId: callId,
+        lastToolSchemaHash: toolSchemas.hash,
+        lastShippedMcpTools: shippedMcpTools(shippedNames, params.toolProvenance ?? new Map()),
+        ...(systemPromptWithDriver.length > 0 ? { lastSystemPrompt: systemPromptWithDriver } : {}),
+      },
+    });
 
     // The head-truncation guard sheds the OLDEST messages, so the stable prefix
     // shrinks by as many; the cache boundary stays on the same message.

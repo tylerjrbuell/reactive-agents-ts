@@ -44,6 +44,7 @@ import { guardEvidence } from "../../utils/guard-evidence.js";
 export interface TerminalSynthesisArgs {
   readonly state: KernelState;
   readonly task: string;
+  readonly systemPrompt?: string;
   readonly llm: LLMService["Type"] | undefined;
   readonly contract: RunContract;
   readonly assessment: RunAssessment;
@@ -77,13 +78,14 @@ export function forceTerminalSynthesis(
     let synthOutput = draft;
     let synthesized = false;
     if (llm && rawForSynthesis.length > 0) {
-      // The shared terminal synthesis call (generous budget, exempt from the E3
-      // economize downshift).
+      const synthesisSystemPrompt = args.systemPrompt ?? state.meta.lastSystemPrompt;
       const { content } = yield* runTerminalSynthesis(llm, {
         prompt: buildSynthesisPrompt(rawForSynthesis, format, task, intent),
+        ...(synthesisSystemPrompt !== undefined ? { systemPrompt: synthesisSystemPrompt } : {}),
         traceContext: { taskId, iteration: state.iteration },
       });
-      const candidate = content.trim();      if (candidate.length > 0) {
+      const candidate = content.trim();
+      if (candidate.length > 0) {
         synthOutput = candidate;
         synthesized = true;
       }

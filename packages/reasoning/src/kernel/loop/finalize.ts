@@ -128,13 +128,8 @@ export function enforceQualityGate(input: {
   taskDescription: string;
   output: string;
   toolData?: string;
-  /** P2 (2026-07-07): correlates this synthesis exchange to its run in traces
-   * — without it the call files under the `llm-direct` placeholder. */
+  systemPrompt?: string;
   traceContext?: { taskId?: string; iteration?: number };
-  /**
-   * Synthesize even when the draft passes the checks: the draft is not an
-   * answer (reflexion's empty generate pass). Material: `toolData`, else the draft.
-   */
   force?: boolean;
 }): Effect.Effect<
   { output: string } & TokenSpend,
@@ -158,11 +153,9 @@ export function enforceQualityGate(input: {
     input.taskDescription,
   );
 
-  // The deliverable render — the shared terminal synthesis call (generous
-  // budget, thinking-safe, errors → empty draft fallback with zero spend).
   return runTerminalSynthesis(input.llm, {
     prompt: synthesisPrompt,
-    systemPrompt: withEnvContext(undefined),
+    systemPrompt: input.systemPrompt ?? withEnvContext(undefined),
     ...(input.traceContext ? { traceContext: input.traceContext } : {}),
   }).pipe(
     Effect.map((synth) => {

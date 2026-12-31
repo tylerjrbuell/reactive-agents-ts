@@ -181,8 +181,18 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
 
       // Thinking runaway (empty content, thinking only): never escalate the
       // budget — one retry at the same budget, then an honest failure.
+      const hasActiveTools = llmTools.length > 0 || gatedToolSchemas.length > 0;
       if (isThinkingRunaway(accumulatedContent, accumulatedThinking, accumulatedToolCalls.length)) {
-        return { _tag: "handled" as const, state: yield* recoverThinkingRunaway(state, accumulatedThinking.length, accumulatedUsage.outputTokens) };
+        return {
+          _tag: "handled" as const,
+          state: yield* recoverThinkingRunaway(
+            state,
+            accumulatedThinking.length,
+            accumulatedUsage.outputTokens,
+            "max-tokens",
+            { hasActiveTools },
+          ),
+        };
       }
       // Post-runaway retry truncated at max_tokens (visible content or cut-off
       // tool call): never escalate 4x — emit runaway_recovery block and take at
@@ -195,6 +205,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
             contentChars: accumulatedContent.length,
             toolNames: accumulatedToolCalls.map((tc) => tc.name),
             outputTokens: accumulatedUsage.outputTokens,
+            hasActiveTools,
           }),
         };
       }
@@ -283,7 +294,16 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
     // max_tokens runaway (one retry with thinking off, then an honest failure).
     // Runs before the recovery-state reset below so the retry count carries.
     if (thought.trim().length === 0 && isThinkingRunaway(accumulatedContent, accumulatedThinking, accumulatedToolCalls.length)) {
-      return { _tag: "handled" as const, state: yield* recoverThinkingRunaway(state, (thinking ?? "").length, accumulatedUsage.outputTokens, "thinking-only") };
+      return {
+        _tag: "handled" as const,
+        state: yield* recoverThinkingRunaway(
+          state,
+          (thinking ?? "").length,
+          accumulatedUsage.outputTokens,
+          "thinking-only",
+          { hasActiveTools: llmTools.length > 0 || gatedToolSchemas.length > 0 },
+        ),
+      };
     }
 
     // Clear recovery state after a successful (non-max_tokens) response so that

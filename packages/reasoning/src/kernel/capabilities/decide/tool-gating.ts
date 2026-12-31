@@ -275,6 +275,29 @@ const LOCAL_READ_ONLY_EVIDENCE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Read-only lookup and meta-tools exempt from the 1-other-call-per-turn
+ * exploratory-limit cap while a required tool is pending (RC-2).
+ * Excludes `final-answer` so exit gating stays intact.
+ */
+const READ_ONLY_EXPLORATORY_TOOLS: ReadonlySet<string> = new Set([
+  "recall",
+  "file-read",
+  "find",
+  "brief",
+  "discover-tools",
+  "activate-skill",
+  "web-search",
+  "http-get",
+  "pulse",
+]);
+
+function isReadOnlyExploratoryTool(name: string): boolean {
+  if (READ_ONLY_EXPLORATORY_TOOLS.has(name)) return true;
+  if (name === "final-answer" || name.toLowerCase().includes("final-answer")) return false;
+  return META_TOOLS_SET.has(name);
+}
+
+/**
  * Gate native parallel tool batches against {@link requiredTools} so optional tools
  * (e.g. http-get) cannot run while a required tool (e.g. file-write) is still missing.
  *
@@ -438,7 +461,10 @@ export function gateNativeToolCallsForRequiredTools<T extends { readonly name: s
   if (allowedSet.size > 0) {
     const allowedCalls = budgeted.filter((c) => allowedSet.has(c.name));
     if (allowedCalls.length > 0) {
-      return settle(allowedCalls, () => ({
+      const selected = strictDependencyChain
+        ? allowedCalls
+        : budgeted.filter((c) => allowedSet.has(c.name) || isReadOnlyExploratoryTool(c.name));
+      return settle(selected, () => ({
         kind: "not-relevant",
         reason: `required tool(s) ${missingList} are still missing; until they are called only relevant tools run.`,
       }));
@@ -452,8 +478,19 @@ export function gateNativeToolCallsForRequiredTools<T extends { readonly name: s
     }), { blockedOptionalBatch: budgeted.length > 0 || calls.length > 0 });
   }
 
-  // Non-strict mode keeps progress moving by allowing one exploratory call.
-  return settle(budgeted.length > 0 ? [budgeted[0]!] : [], () => ({
+  // Non-strict mode: exempt read-only/lookup/meta-tools from the 1-call exploratory
+  // cap so parallel data-gathering executes in one turn while mutating non-required
+  // tools stay capped at 1 per turn.
+  let nonReadOnlyAdmitted = false;
+  const exploratorySelected = budgeted.filter((c) => {
+    if (isReadOnlyExploratoryTool(c.name)) return true;
+    if (!nonReadOnlyAdmitted) {
+      nonReadOnlyAdmitted = true;
+      return true;
+    }
+    return false;
+  });
+  return settle(exploratorySelected, () => ({
     kind: "exploratory-limit",
     reason: `required tool(s) ${missingList} are still missing; only one other call runs per turn until they are called.`,
   }));

@@ -344,6 +344,65 @@ describe("gateNativeToolCallsForRequiredTools", () => {
     expect(r.effective.map((c) => c.id)).toEqual(["a"]);
     expect(r.blockedOptionalBatch).toBe(false);
   });
+
+  it("RC-2: admits parallel recall calls in one turn while required file-write is pending", () => {
+    const r = gateNativeToolCallsForRequiredTools(
+      [
+        { name: "recall", id: "r1", arguments: { key: "_tool_result_1" } },
+        { name: "recall", id: "r2", arguments: { key: "_tool_result_2" } },
+        { name: "recall", id: "r3", arguments: { key: "_tool_result_3" } },
+      ],
+      ["file-write"],
+      new Set(),
+    );
+    expect(r.effective.map((c) => c.id)).toEqual(["r1", "r2", "r3"]);
+    expect(r.refused).toEqual([]);
+    expect(r.blockedOptionalBatch).toBe(false);
+  });
+
+  it("RC-2: admits parallel file-read calls in one turn while spawn-agents/file-write are pending", () => {
+    const r = gateNativeToolCallsForRequiredTools(
+      [
+        { name: "file-read", id: "f1", arguments: { path: "a.ts" } },
+        { name: "file-read", id: "f2", arguments: { path: "b.ts" } },
+      ],
+      ["spawn-agents", "file-write"],
+      new Set(),
+    );
+    expect(r.effective.map((c) => c.id)).toEqual(["f1", "f2"]);
+    expect(r.refused).toEqual([]);
+    expect(r.blockedOptionalBatch).toBe(false);
+  });
+
+  it("RC-2: still caps mutating non-required exploratory calls to 1 per turn and honors strictDependencyChain", () => {
+    const mutating = gateNativeToolCallsForRequiredTools(
+      [
+        { name: "shell-execute", id: "s1", arguments: { command: "echo 1" } },
+        { name: "shell-execute", id: "s2", arguments: { command: "echo 2" } },
+      ],
+      ["file-write"],
+      new Set(),
+    );
+    expect(mutating.effective.map((c) => c.id)).toEqual(["s1"]);
+    expect(mutating.refused.map((x) => [x.call.id, x.kind])).toEqual([["s2", "exploratory-limit"]]);
+
+    const strict = gateNativeToolCallsForRequiredTools(
+      [
+        { name: "file-read", id: "f1", arguments: { path: "a.ts" } },
+        { name: "file-read", id: "f2", arguments: { path: "b.ts" } },
+      ],
+      ["file-write"],
+      new Set(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(strict.effective).toEqual([]);
+    expect(strict.blockedOptionalBatch).toBe(true);
+    expect(strict.refused.map((x) => x.kind)).toEqual(["strict-dependency", "strict-dependency"]);
+  });
 });
 
 describe("planNextMoveBatches", () => {
