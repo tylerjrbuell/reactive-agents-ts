@@ -8,7 +8,7 @@ import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError } from "../errors.js";
 import { DEFAULT_DOCKER_CONFIG, makeDockerSandbox } from "../execution/docker-sandbox.js";
 import { HANDLER_TIMEOUT_GRACE_MS } from "./timeout-grace.js";
-import type { RunnerLanguage, DockerSandboxConfig } from "../execution/docker-sandbox.js";
+import type { RunnerLanguage, DockerSandbox, DockerSandboxConfig }from "../execution/docker-sandbox.js";
 
 /** Network sentence for the resolved sandbox network mode. */
 const networkText = (network: DockerSandboxConfig["network"]): string =>
@@ -69,13 +69,14 @@ export const dockerExecuteToolFor = (config?: Partial<DockerSandboxConfig>): Too
 export const dockerExecuteTool: ToolDefinition = dockerExecuteToolFor();
 
 /**
- * Create a docker-execute handler with optional config overrides.
+ * Create a docker-execute handler with optional config overrides. `sandbox`
+ * defaults to one built from `config`; pass your own to run the handler against
+ * a different {@link DockerSandbox} (its config then applies, not `config`).
  */
 export const makeDockerExecuteHandler = (
   config?: Partial<DockerSandboxConfig>,
+  sandbox: DockerSandbox = makeDockerSandbox(config),
 ) => {
-  const sandbox = makeDockerSandbox(config);
-
   return (args: Record<string, unknown>): Effect.Effect<unknown, ToolExecutionError> =>
     Effect.gen(function* () {
       const code = args.code as string;

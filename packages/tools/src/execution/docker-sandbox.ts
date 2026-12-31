@@ -193,13 +193,25 @@ export const runDockerProbe = async (
   }
 };
 
+/** Answers a Docker CLI availability/inspection command with success or failure. */
+export type DockerProbe = (argv: readonly string[]) => Promise<boolean>;
+
+/** Collaborators of {@link makeDockerSandbox} that are not container configuration. */
+export interface DockerSandboxDeps {
+  /**
+   * Replaces {@link runDockerProbe} for every daemon and image check the sandbox
+   * makes, so a test can fix the answer without depending on a real daemon.
+   */
+  readonly probe?: DockerProbe;
+}
+
 /** Check if Docker daemon is reachable. */
-const isDockerAvailable = (): Promise<boolean> =>
-  runDockerProbe(["docker", "info"]);
+const isDockerAvailable = (probe: DockerProbe): Promise<boolean> =>
+  probe(["docker", "info"]);
 
 /** Check if a specific Docker image exists locally. */
-const isImageAvailable = (image: string): Promise<boolean> =>
-  runDockerProbe(["docker", "image", "inspect", image]);
+const isImageAvailable = (probe: DockerProbe, image: string): Promise<boolean> =>
+  probe(["docker", "image", "inspect", image]);
 
 /**
  * Build a hardened sandbox image from the co-located Dockerfiles.
@@ -282,10 +294,11 @@ const resolveImage = async (
   language: RunnerLanguage,
   preferHardened: boolean,
   configImage: string,
+  probe: DockerProbe,
 ): Promise<string> => {
   if (preferHardened) {
     const hardened = SANDBOX_IMAGES[language];
-    if (await isImageAvailable(hardened)) return hardened;
+    if (await isImageAvailable(probe, hardened)) return hardened;
   }
   // Fall back to upstream
   return RUNNER_IMAGES[language] ?? configImage;
@@ -300,8 +313,10 @@ const resolveImage = async (
  */
 export const makeDockerSandbox = (
   baseConfig: Partial<DockerSandboxConfig> = {},
+  deps: DockerSandboxDeps = {},
 ): DockerSandbox => {
   const defaults = { ...DEFAULT_DOCKER_CONFIG, ...baseConfig };
+  const probe: DockerProbe = deps.probe ?? runDockerProbe;
 
   /** Build the runtime command for the container entrypoint. */
   const buildRunCommand = (
@@ -343,7 +358,7 @@ export const makeDockerSandbox = (
       const start = performance.now();
 
       const dockerAvail = yield* Effect.tryPromise({
-        try: () => isDockerAvailable(),
+        try: () => isDockerAvailable(probe),
         catch: () =>
           new ToolExecutionError({
             message: "Failed to check Docker availability",
@@ -441,7 +456,7 @@ export const makeDockerSandbox = (
       Effect.gen(function* () {
         const config = { ...defaults, ...configOverrides };
         const image = yield* Effect.tryPromise({
-          try: () => resolveImage(language, config.preferHardenedImage, config.image),
+          try: () => resolveImage(language, config.preferHardenedImage, config.image, probe),
           catch: () =>
             new ToolExecutionError({
               message: "Failed to resolve Docker image",
@@ -465,7 +480,7 @@ export const makeDockerSandbox = (
 
     available: () =>
       Effect.tryPromise({
-        try: () => isDockerAvailable(),
+        try: () => isDockerAvailable(probe),
         catch: () => false as never,
       }),
 
@@ -494,8 +509,8 @@ export const makeDockerSandbox = (
           const results = {} as Record<RunnerLanguage, { hardened: boolean; fallback: boolean }>;
           for (const lang of languages) {
             results[lang] = {
-              hardened: await isImageAvailable(SANDBOX_IMAGES[lang]),
-              fallback: await isImageAvailable(RUNNER_IMAGES[lang]),
+              hardened: await isImageAvailable(probe, SANDBOX_IMAGES[lang]),
+              fallback: await isImageAvailable(probe, RUNNER_IMAGES[lang]),
             };
           }
           return results;
