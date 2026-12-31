@@ -207,6 +207,8 @@ export function stepRecoveryFacts(
   }
   const unavailable = brokenTools(steps).find((b) => b.toolName === redirect.tool);
   const policyDenied = lastError !== undefined && lastError.length > 0 && isPolicyDeniedToolError(lastError);
+  const argumentRejected =
+    redirect.argumentsRejected === true || (lastError !== undefined && isArgumentValidationError(lastError));
   return {
     tool: redirect.tool,
     failedTools: [redirect.tool],
@@ -218,7 +220,7 @@ export function stepRecoveryFacts(
     ...(unavailable !== undefined
       ? { unavailable: { streak: unavailable.failureStreak, ...(unavailable.routedVia !== undefined ? { routedVia: unavailable.routedVia } : {}) } }
       : {}),
-    ...(redirect.argumentsRejected === true ? { argumentRejected: true as const } : {}),
+    ...(argumentRejected ? { argumentRejected: true as const } : {}),
     ...(redirect.route !== undefined ? { route: redirect.route } : {}),
   };
 }

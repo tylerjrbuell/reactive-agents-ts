@@ -282,7 +282,13 @@ export function disposeExit(args: {
   const reaskAfterAttempts = args.answerTurnReaskDue === true && args.hasToolAttempts === true && args.answerOnly === true;
   const roomForOneMore = args.iteration < args.maxIterations - 1 && args.llmCalls < args.maxIterations;
   if (args.kind === "soft" && !args.deniedBefore && roomForOneMore) return "deny-once";
-  if (args.kind === "soft" && reaskAfterAttempts && args.answerTurnGiven !== true && roomForOneMore) {
+  if (
+    args.kind === "soft" &&
+    args.proposedBy !== "dispatcher_early_stop" &&
+    reaskAfterAttempts &&
+    args.answerTurnGiven !== true &&
+    roomForOneMore
+  ) {
     return "deny-once";
   }
   return args.hasMaterial ? "handoff" : "accept";

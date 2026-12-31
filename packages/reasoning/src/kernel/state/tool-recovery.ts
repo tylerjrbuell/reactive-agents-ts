@@ -86,7 +86,11 @@ export const REPEATED_FAILURE_SWITCH = 2;
 
 /** THE rule (see the module comment for the order). */
 export function decideToolRecovery(f: ToolRecoveryFacts): ToolRecoveryBranch {
-  if (f.notExecuted === true || f.loop !== undefined) return "switch";
+  if (f.loop !== undefined) return "switch";
+  if (f.notExecuted === true) {
+    if (f.argumentRejected === true && f.repeats < REPEATED_FAILURE_SWITCH) return "retry";
+    return "switch";
+  }
   if (f.policy !== undefined) return "retry";
   if (f.unavailable !== undefined) return "switch";
   if (f.argumentRejected === true) return "retry";
@@ -175,7 +179,7 @@ function recoveryInstruction(
     ? `Use ${f.route} instead, or answer from the evidence you have.`
     : "Use a different tool or approach, or answer from the evidence you have.";
 
-  if (f.notExecuted === true) {
+  if (f.notExecuted === true && branch === "switch") {
     return loop
       ? `Recovery required: loop detected after ${tool} did not run. Do not repeat that call. ${elsewhere}${tail}`
       : `Recovery required: ${tool} did not run (the call was refused or nothing was executed). Do not repeat that call. ${elsewhere}${tail}`;

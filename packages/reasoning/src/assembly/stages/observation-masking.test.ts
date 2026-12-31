@@ -298,4 +298,136 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     expect(r[2]!).not.toStartWith("[observation masked:");
     expect(r[3]!).not.toStartWith("[observation masked:");
   });
+
+  it("(5) 4 parallel 2KB tool results from the most recent assistant turn all remain visible on the next turn (0 masked); older turns still mask with recall handles", () => {
+    const store = new ResultStore();
+    const parallelEvents: AgentEvent[] = [{ kind: "goal", text: "compare four sources" }];
+    const refs: string[] = [];
+    // Turn 1: 4 parallel 2KB web-search tool calls in ONE assistant turn
+    for (let i = 0; i < 4; i++) {
+      parallelEvents.push({ kind: "tool_called", tool: "web-search", callId: `p${i}`, args: { q: `topic-${i}` } });
+    }
+    for (let i = 0; i < 4; i++) {
+      const ref = store.put("web-search", `source-${i} ${"x".repeat(2048)}`);
+      refs.push(ref);
+      parallelEvents.push({ kind: "tool_result", callId: `p${i}`, ref, shape: "string" });
+    }
+
+    // Turn 2 assembly: all 4 parallel results from Turn 1 MUST stay 100% unmasked
+    const turn2 = project({
+      log: new EventLog(parallelEvents),
+      capability: cap,
+      store,
+      persona: { system: "P" },
+      tools: { schemas: [RECALL_SCHEMA] },
+      harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
+    });
+    const turn2Results = turn2.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(turn2Results).toHaveLength(4);
+    expect(turn2Results.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
+    for (let i = 0; i < 4; i++) expect(turn2Results[i]!).toContain(`source-${i} `);
+
+    // Turn 3 assembly (after Turn 2 executes another tool call under tight context):
+    // Turn 1 is now an older turn, so its aged results mask cleanly with restorable recall handles,
+    // while Turn 2's latest result stays verbatim.
+    const refNext = store.put("web-search", `followup ${"y".repeat(2048)}`);
+    const turn3Events: AgentEvent[] = [
+      ...parallelEvents,
+      { kind: "tool_called", tool: "web-search", callId: "p4", args: { q: "followup" } },
+      { kind: "tool_result", callId: "p4", ref: refNext, shape: "string" },
+    ];
+    const tightCap = resolveCapability({ window: 4096, outputBudget: 512, dialect: "native-fc", tier: "local" });
+    const turn3 = project({
+      log: new EventLog(turn3Events),
+      capability: tightCap,
+      store,
+      persona: { system: "P" },
+      tools: { schemas: [RECALL_SCHEMA] },
+      harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
+    });
+    const turn3Results = turn3.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(turn3Results).toHaveLength(5);
+    expect(turn3Results[0]!).toStartWith("[observation masked: web-search");
+    expect(turn3Results[0]!).toContain(`re-read with recall({"key": "${refs[0]!}"`);
+    expect(turn3Results[1]!).toStartWith("[observation masked: web-search");
+    expect(turn3Results[1]!).toContain(`re-read with recall({"key": "${refs[1]!}"`);
+    expect(turn3.spilledRefs?.get(refs[0]!)).toBe(`source-0 ${"x".repeat(2048)}`);
+    expect(turn3.spilledRefs?.get(refs[1]!)).toBe(`source-1 ${"x".repeat(2048)}`);
+    expect(turn3Results[4]!).toContain("followup ");
+  });
+
+  it("(6) Turn N-1 modest (<=4000 chars) outputs stay unmasked at low context pressure (<50%), and mask cleanly at high pressure (>=50%), oversized (>4000 chars), or Turn N-2+", () => {
+    const store = new ResultStore();
+    const events: AgentEvent[] = [{ kind: "goal", text: "compare sources" }];
+    // Turn 1 (Turn N-1 after Turn 2 runs): 4 parallel modest 2KB results
+    for (let i = 0; i < 4; i++) {
+      events.push({ kind: "tool_called", tool: "web-search", callId: `t1_${i}`, args: { q: `q${i}` } });
+    }
+    for (let i = 0; i < 4; i++) {
+      const ref = store.put("web-search", `modest-${i} ${"m".repeat(2000)}`);
+      events.push({ kind: "tool_result", callId: `t1_${i}`, ref, shape: "string" });
+    }
+    // Turn 2 (Turn N): 1 followup call
+    const ref2 = store.put("web-search", `latest ${"z".repeat(2000)}`);
+    events.push({ kind: "tool_called", tool: "web-search", callId: "t2_0", args: { q: "latest" } });
+    events.push({ kind: "tool_result", callId: "t2_0", ref: ref2, shape: "string" });
+
+    // Low pressure (< 50% of 200k window): Turn N-1 modest (<=4000 chars) results stay unmasked
+    const lowPressure = project({
+      log: new EventLog(events),
+      capability: cap,
+      store,
+      persona: { system: "P" },
+      tools: { schemas: [RECALL_SCHEMA] },
+      harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
+    });
+    const lowResults = lowPressure.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(lowResults).toHaveLength(5);
+    expect(lowResults.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
+
+    // Oversized (> 4000 chars) on Turn N-1 still masks even at low pressure
+    const oversizedStore = new ResultStore();
+    const oversizedEvents: AgentEvent[] = [{ kind: "goal", text: "compare sources" }];
+    for (let i = 0; i < 4; i++) {
+      oversizedEvents.push({ kind: "tool_called", tool: "web-search", callId: `o1_${i}`, args: { q: `q${i}` } });
+    }
+    for (let i = 0; i < 4; i++) {
+      const ref = oversizedStore.put("web-search", `huge-${i} ${"h".repeat(4500)}`);
+      oversizedEvents.push({ kind: "tool_result", callId: `o1_${i}`, ref, shape: "string" });
+    }
+    const oRef2 = oversizedStore.put("web-search", `latest ${"z".repeat(2000)}`);
+    oversizedEvents.push({ kind: "tool_called", tool: "web-search", callId: "o2_0", args: { q: "latest" } });
+    oversizedEvents.push({ kind: "tool_result", callId: "o2_0", ref: oRef2, shape: "string" });
+    const oversizedProj = project({
+      log: new EventLog(oversizedEvents),
+      capability: cap,
+      store: oversizedStore,
+      persona: { system: "P" },
+      tools: { schemas: [RECALL_SCHEMA] },
+      harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
+    });
+    const oversizedResults = oversizedProj.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(oversizedResults[0]!).toStartWith("[observation masked:");
+    expect(oversizedResults[1]!).toStartWith("[observation masked:");
+
+    // Turn N-2+ masks cleanly even at low pressure and modest size
+    const ref3 = store.put("web-search", `turn3 ${"q".repeat(2000)}`);
+    const olderTurnEvents: AgentEvent[] = [
+      ...events,
+      { kind: "tool_called", tool: "web-search", callId: "t3_0", args: { q: "turn3" } },
+      { kind: "tool_result", callId: "t3_0", ref: ref3, shape: "string" },
+    ];
+    const olderTurnProj = project({
+      log: new EventLog(olderTurnEvents),
+      capability: cap,
+      store,
+      persona: { system: "P" },
+      tools: { schemas: [RECALL_SCHEMA] },
+      harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
+    });
+    const olderResults = olderTurnProj.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(olderResults[0]!).toStartWith("[observation masked:");
+    expect(olderResults[1]!).toStartWith("[observation masked:");
+    expect(olderResults[5]!).toContain("turn3 ");
+  });
 });

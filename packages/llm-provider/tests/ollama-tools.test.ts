@@ -1,5 +1,6 @@
 import { describe, it, expect, mock, beforeAll, afterAll } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
+import type { StreamEvent } from "../src/types.js";
 
 // ─── Mock the `ollama` package BEFORE provider module is imported ───
 
@@ -13,20 +14,44 @@ afterAll(() => {
   mock.module("ollama", () => realOllamaModule);
 });
 
-const mockChat = mock(async (_opts: unknown) => ({
-  model: "cogito:14b",
+type MockChatResponse = {
+  model: string;
   message: {
-    role: "assistant",
-    content: "Hello from Ollama mock",
-    tool_calls: undefined as
+    role: string;
+    content: string;
+    tool_calls:
       | Array<{ function: { name: string; arguments: unknown } }>
-      | undefined,
-  },
-  done: true,
-  done_reason: "stop",
-  prompt_eval_count: 10,
-  eval_count: 5,
-}));
+      | undefined;
+  };
+  done: boolean;
+  done_reason: string;
+  prompt_eval_count: number;
+  eval_count: number;
+};
+
+type MockChatStream = {
+  abort: () => void;
+  [Symbol.asyncIterator]: () => AsyncGenerator<
+    Record<string, unknown>,
+    void,
+    unknown
+  >;
+};
+
+const mockChat = mock(
+  async (_opts: unknown): Promise<MockChatResponse | MockChatStream> => ({
+    model: "cogito:14b",
+    message: {
+      role: "assistant",
+      content: "Hello from Ollama mock",
+      tool_calls: undefined,
+    },
+    done: true,
+    done_reason: "stop",
+    prompt_eval_count: 10,
+    eval_count: 5,
+  }),
+);
 
 const mockEmbed = mock(async (_opts: unknown) => ({
   embeddings: [
@@ -554,4 +579,184 @@ describe("lenient tool-call arguments (provider boundary)", () => {
     const { parseOllamaForcedToolCall } = await import("../src/providers/ollama-tools.js");
     expect(parseOllamaForcedToolCall(forced, '{"tool":"search","arguments":"nope"}')).toBeUndefined();
   });
+});
+
+describe("LocalProviderLive.stream() — native tool_calls audit pins", () => {
+  const makeStream = (chunks: ReadonlyArray<Record<string, unknown>>) => ({
+    abort() {},
+    async *[Symbol.asyncIterator]() {
+      for (const chunk of chunks) {
+        yield chunk;
+      }
+    },
+  });
+
+  const collectStream = (chunks: ReadonlyArray<Record<string, unknown>>, model = "mimo-v2.6:latest") => {
+    mockChat.mockImplementationOnce(async () => makeStream(chunks));
+    return run(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const stream = yield* llm.stream({
+          model,
+          messages: [{ role: "user", content: "run a shell command" }],
+          tools: [
+            {
+              name: "shell-execute",
+              description: "Execute a shell command",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  command: { type: "string" },
+                  background: { type: "boolean" },
+                  label: { type: "string" },
+                  isDaemon: { type: "boolean" },
+                },
+                required: ["command"],
+              },
+            },
+          ],
+        });
+        return Array.from(yield* Stream.runCollect(stream)) as StreamEvent[];
+      }),
+    );
+  };
+
+  it("emits object arguments intact when tool_calls arrive on a pre-done chunk and done chunk has no tool_calls", async () => {
+    const events = await collectStream([
+      {
+        model: "mimo-v2.6:latest",
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{ function: { name: "shell-execute", arguments: { command: "git status" } } }],
+        },
+        done: false,
+      },
+      {
+        model: "mimo-v2.6:latest",
+        message: { role: "assistant", content: "" },
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 20,
+        eval_count: 8,
+      },
+    ]);
+
+    const starts = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_start" }> => e.type === "tool_use_start");
+    const deltas = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_delta" }> => e.type === "tool_use_delta");
+    const complete = events.find((e): e is Extract<StreamEvent, { type: "content_complete" }> => e.type === "content_complete");
+
+    expect(starts).toHaveLength(1);
+    expect(starts[0]?.name).toBe("shell-execute");
+    expect(deltas).toHaveLength(1);
+    expect(JSON.parse(deltas[0]!.input)).toEqual({ command: "git status" });
+    expect(complete?.stopReason).toBe("tool_use");
+  }, 15000);
+
+  it("does not overwrite or duplicate tool_calls when done chunk carries empty tool_calls: []", async () => {
+    const events = await collectStream([
+      {
+        model: "mimo-v2.6:latest",
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{ function: { name: "shell-execute", arguments: { command: "ls -la" } } }],
+        },
+        done: false,
+      },
+      {
+        model: "mimo-v2.6:latest",
+        message: { role: "assistant", content: "", tool_calls: [] },
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 20,
+        eval_count: 8,
+      },
+    ]);
+
+    const starts = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_start" }> => e.type === "tool_use_start");
+    const deltas = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_delta" }> => e.type === "tool_use_delta");
+    const complete = events.find((e): e is Extract<StreamEvent, { type: "content_complete" }> => e.type === "content_complete");
+
+    expect(starts).toHaveLength(1);
+    expect(deltas).toHaveLength(1);
+    expect(JSON.parse(deltas[0]!.input)).toEqual({ command: "ls -la" });
+    expect(complete?.stopReason).toBe("tool_use");
+  }, 15000);
+
+  it("normalizes stringified JSON arguments (including fenced trailing-comma) in streamed tool_calls", async () => {
+    const events = await collectStream([
+      {
+        model: "mimo-v2.6:latest",
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [
+            { function: { name: "shell-execute", arguments: '```json\n{"command":"pwd",}\n```' } },
+          ],
+        },
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 15,
+        eval_count: 6,
+      },
+    ]);
+
+    const deltas = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_delta" }> => e.type === "tool_use_delta");
+    expect(deltas).toHaveLength(1);
+    expect(JSON.parse(deltas[0]!.input)).toEqual({ command: "pwd" });
+  }, 15000);
+
+  it("preserves explicit empty {} arguments faithfully when the model/server emits them", async () => {
+    const events = await collectStream([
+      {
+        model: "mimo-v2.6:latest",
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{ function: { name: "shell-execute", arguments: {} } }],
+        },
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 15,
+        eval_count: 4,
+      },
+    ]);
+
+    const starts = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_start" }> => e.type === "tool_use_start");
+    const deltas = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_delta" }> => e.type === "tool_use_delta");
+    expect(starts).toHaveLength(1);
+    expect(starts[0]?.name).toBe("shell-execute");
+    expect(deltas).toHaveLength(1);
+    expect(JSON.parse(deltas[0]!.input)).toEqual({});
+  }, 15000);
+
+  it("preserves multiple tool_calls in one chunk with distinct ids and intact arguments", async () => {
+    const events = await collectStream([
+      {
+        model: "mimo-v2.6:latest",
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [
+            { function: { name: "web-search", arguments: { query: "bun test" } } },
+            { function: { name: "shell-execute", arguments: { command: "bun --version" } } },
+          ],
+        },
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 25,
+        eval_count: 12,
+      },
+    ]);
+
+    const starts = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_start" }> => e.type === "tool_use_start");
+    const deltas = events.filter((e): e is Extract<StreamEvent, { type: "tool_use_delta" }> => e.type === "tool_use_delta");
+    expect(starts.map((s) => s.name)).toEqual(["web-search", "shell-execute"]);
+    expect(starts[0]?.id).not.toBe(starts[1]?.id);
+    expect(deltas.map((d) => JSON.parse(d.input))).toEqual([
+      { query: "bun test" },
+      { command: "bun --version" },
+    ]);
+  }, 15000);
 });

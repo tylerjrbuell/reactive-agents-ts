@@ -118,6 +118,8 @@ export interface AssemblyInput {
     lazyServers?: readonly AvailableLazyServer[];
     /** True when additional tools exist beyond the visible surface (deferred / indexed). */
     hasDeferredTools?: boolean;
+    /** Run-level tool schemas carried when `toolsWithheld` empties `schemas` so `systemPromptStage` preserves the cached system prefix. */
+    withheldFromSchemas?: readonly unknown[];
   };
 }
 

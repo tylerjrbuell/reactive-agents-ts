@@ -229,4 +229,29 @@ describe("assembleConversation — required-tools-satisfied completion nudge", (
     expect(result.actReminder).toBeUndefined();
     expect(result.completionNudgeSent).toBe(false);
   });
+
+  it("does NOT emit 'You have tool results above' when all tool calls failed (0 ok === true results)", () => {
+    const state = baseState();
+    const failedObs = makeStep("observation", "Error: ENOENT file not found", {
+      toolCallId: "tc1",
+      observationResult: makeObservationResult("file-read", false, "Error: ENOENT file not found"),
+    });
+    const allSteps = [
+      makeStep("action", "[ACT] file-read", { toolCall: { id: "tc1", name: "file-read", arguments: { path: "missing.ts" } } }),
+      failedObs,
+    ];
+
+    const result = assembleConversation({
+      state,
+      context,
+      adapter,
+      allSteps,
+      normalizedPendingCalls: [{ id: "tc1", name: "file-read", arguments: { path: "missing.ts" } }],
+      newToolsUsed: new Set(["file-read"]),
+      sharedScratchpad: new Map(),
+    });
+
+    expect(result.actReminder).toBeUndefined();
+    expect(result.completionNudgeSent).toBe(false);
+  });
 });

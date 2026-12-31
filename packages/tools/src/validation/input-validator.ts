@@ -76,6 +76,19 @@ const exampleArray = (param: ToolParameter): unknown[] => {
 };
 
 /**
+ * Compact JSON-object shape of a tool's required parameters, e.g.
+ * `{"command":"<string>"}`. Shown when a caller sends empty arguments `{}` so
+ * the exact required JSON keys and types are unmistakable.
+ */
+const requiredJsonShape = (params: ReadonlyArray<ToolParameter>): string => {
+  const shape: Record<string, string> = {};
+  for (const p of params) {
+    shape[p.name] = `<${formatArgSchemaHint(p)}>`;
+  }
+  return JSON.stringify(shape);
+};
+
+/**
  * One-line valid example call built from a tool's REQUIRED parameters, e.g.
  * `shell-execute({"command":"git log --oneline -5"})`. Appended to the
  * missing-parameter error so a model that sent `{}` sees the exact shape.
@@ -177,6 +190,29 @@ export const validateToolInput = (
           toolName: definition.name,
           parameter: missingRequiredPre[0].name,
           expected: missingRequiredPre[0].type,
+          received: "undefined",
+        }),
+      );
+    }
+
+    // Empty-object `{}` call on a tool with required parameters: explicitly
+    // report the empty arguments, every missing required parameter name/type,
+    // the exact required JSON object shape, and a valid example call.
+    if (Object.keys(args).length === 0 && missingRequiredPre.length > 0) {
+      const firstMissing = missingRequiredPre[0]!;
+      const requiredList = missingRequiredPre
+        .map((p) => `${p.name}: ${formatArgSchemaHint(p)}`)
+        .join(", ");
+      return yield* Effect.fail(
+        new ToolValidationError({
+          message:
+            `Empty arguments {} passed to "${definition.name}". ` +
+            `Missing required parameter "${firstMissing.name}" (${requiredList}). ` +
+            `Required JSON shape: ${requiredJsonShape(missingRequiredPre)}. ` +
+            `Valid call: ${exampleCall(definition)}`,
+          toolName: definition.name,
+          parameter: firstMissing.name,
+          expected: firstMissing.type,
           received: "undefined",
         }),
       );

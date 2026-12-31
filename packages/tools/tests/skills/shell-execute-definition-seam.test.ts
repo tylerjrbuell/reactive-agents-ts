@@ -154,4 +154,18 @@ describe("shellExecuteTool — default value", () => {
     expect(b.produces).toBe("file");
     expect(b.parameters.map((p) => p.name)).toEqual(["command", "background", "label", "isDaemon"]);
   });
+
+  test("wire schema keeps required command prominent and optional background compact", () => {
+    const def = shellExecuteToolFor({ allowlistMode: "classifier" }, { runWorkspace: true });
+    expect(def.description).toContain("Supports standard CLIs");
+    const cmd = def.parameters.find((p) => p.name === "command");
+    const bg = def.parameters.find((p) => p.name === "background");
+    expect(cmd?.required).toBe(true);
+    expect(cmd?.description).toContain("Example: 'git log --oneline -5'");
+    expect(bg?.required).toBe(false);
+    expect(bg?.description).toContain("not notified");
+    expect(bg?.description).toContain("manage-processes");
+    expect(bg?.description).not.toContain("{");
+    expect((bg?.description.length ?? 0)).toBeLessThan(cmd?.description.length ?? 0);
+  });
 });

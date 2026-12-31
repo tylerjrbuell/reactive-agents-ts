@@ -128,16 +128,13 @@ export function shellExecuteToolFor(
       {
         name: "command",
         type: "string",
-        description: classifierMode
-          ? "Shell command (pipes, &&/;, loops, local variables, $(...) reads; relative paths). Example: 'git log --oneline -5'."
-          : "Shell command using allowed commands and relative paths. Example: 'git log --oneline -5'.",
+        description: "Shell command to execute (relative paths). Example: 'git log --oneline -5'.",
         required: true,
       },
       {
         name: "background",
         type: "boolean",
-        description:
-          "Run in background and return { processId, status: 'running', message }. You are not notified on exit; use manage-processes for output/stop. Default: false.",
+        description: "Run in background (not notified; use manage-processes; default: false).",
         required: false,
       },
       {
