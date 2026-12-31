@@ -158,46 +158,40 @@ export const createManageAgentsHandler =
 export const createManageAgentsTool = (): ToolDefinition => ({
   name: MANAGE_AGENTS_TOOL_NAME,
   description:
-    "Manage the sub-agents you started in this run. " +
-    "Background agents report back automatically when done — never poll or await them; " +
-    "use manage-agents to list, steer, continue, or stop an agent. " +
-    "To follow up, fix gaps, or reprompt a finished sub-agent, use manage-agents({ action: \"continue\", id, message }) " +
-    "instead of spawning a duplicate worker from scratch; use action \"steer\" to redirect a currently running sub-agent live. " +
-    "list: show all sub-agents (id, name, status, task, elapsedMs, done). " +
-    "steer: send a message (id, message) a running child reads at its next iteration. " +
-    "continue: resume a finished child (id or unique name, message, optional background) with its retained history. " +
-    "stop: end one running child (id, optional reason). " +
-    "Only your own children are reachable.",
+    "Manage your sub-agents (list, steer, continue, stop). " +
+    "Background children report back automatically — never poll or await them. " +
+    'Follow up on a finished child with { action: "continue", id, message } instead of respawning; ' +
+    "steer redirects a running child live; stop ends it.",
   parameters: [
     {
       name: "action",
       type: "string" as const,
-      description: "What to do: list, steer, continue, or stop.",
+      description: "Control action.",
       required: true,
       enum: [...MANAGE_AGENTS_PUBLIC_ACTIONS],
     },
     {
       name: "id",
       type: "string" as const,
-      description: "Child id (from list or a background spawn; unique name also accepted for continue). Needed for steer, continue, and stop.",
+      description: "Child id (or unique name for continue). Required for steer/continue/stop.",
       required: false,
     },
     {
       name: "message",
       type: "string" as const,
-      description: "steer/continue only, required: the message to send to a running child (steer) or follow-up prompt for a finished child (continue).",
+      description: "Required for steer (live guidance) and continue (follow-up prompt).",
       required: false,
     },
     {
       name: "background",
       type: "boolean" as const,
-      description: "continue only, optional: true to run the continuation in the background (reports back automatically); default false (blocking).",
+      description: "continue: run in background (auto-reports); default false.",
       required: false,
     },
     {
       name: "reason",
       type: "string" as const,
-      description: "stop only, optional: why the child is being stopped.",
+      description: "stop: optional reason.",
       required: false,
     },
   ],

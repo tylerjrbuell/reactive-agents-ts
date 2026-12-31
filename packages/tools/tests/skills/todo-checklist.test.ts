@@ -261,52 +261,45 @@ describe("todo checklist: changes contract", () => {
 // trace 01M744TPCB87CHKCDPE964YBAP sent a task title as the action).
 // 2026-11-11 (owner): `reopen` action added (status back to pending).
 // 2026-11-11 (owner): list management — edit, remove, clear, patch; ids, text and ops params.
+// 2026-12-31 (pathc-compact-builtin-schemas): compacted descriptions to cut Turn-0 schema tokens; params/enums/metadata unchanged.
 describe("todoTool definition is pinned", () => {
   it("matches the pinned literal", () => {
     const expected: ToolDefinition = {
       name: "todo",
       description:
-        "Your task checklist. Plan once with todo({action:'add', items:['step 1','step 2',...]}); " +
-        "when a step needs a specific tool, name it in the tools array (same order as items, '' for none) instead of writing it into the step text: " +
-        "todo({action:'add', items:['list the sites','summarize'], tools:['umami/list_websites','']}); " +
-        "set the item you are working on with todo({action:'start', id:N}). " +
-        "Mark it done immediately after finishing it with todo({action:'done', id:N}); before your final answer make sure no item is left open. " +
-        "Put a done item back with todo({action:'reopen', id:N}). " +
-        "Fix the list when the plan changes: todo({action:'edit', id:N, text:'new title'}), todo({action:'remove', ids:[N]}), " +
-        "todo({action:'clear'}) (add status:'completed' to clear only done items), or several changes at once with " +
-        "todo({action:'patch', ops:[{id:N, text:'...'}, {id:N, status:'done'}, {remove:N}]}).",
+        "Task checklist. Add steps once (action:'add', items:[...], optional tools array aligned to items, '' for none). " +
+        "Track progress with start/done/reopen (id); finish all open items before answering. " +
+        "Update with edit (id,text), remove (id/ids), clear (optional status), patch (ops), or list.",
       parameters: [
         {
           name: "action",
           type: "string",
-          description: "add | start | done | reopen | edit | remove | clear | patch | list",
+          description: "Action verb.",
           enum: ["add", "start", "done", "reopen", "edit", "remove", "clear", "patch", "list"],
           required: true,
         },
-        { name: "items", type: "array", description: "For 'add': list of step descriptions. An entry may also be {text, tool}.", required: false },
+        { name: "items", type: "array", description: "add: step titles or {text,tool} entries.", required: false },
         {
           name: "tools",
           type: "array",
           items: { type: "string" },
-          description: "For 'add': the tool each step will use, in the same order as items ('' for none). Do not write the tool into the step text.",
+          description: "add: tool per item in same order ('' for none).",
           required: false,
         },
-        { name: "id", type: "number", description: "For 'start'/'done'/'reopen'/'edit'/'remove': the item id.", required: false },
-        { name: "ids", type: "array", items: { type: "number" }, description: "Several item ids at once.", required: false },
-        { name: "text", type: "string", description: "For 'edit': the new item title.", required: false },
+        { name: "id", type: "number", description: "Item id (start/done/reopen/edit/remove).", required: false },
+        { name: "ids", type: "array", items: { type: "number" }, description: "Multiple item ids.", required: false },
+        { name: "text", type: "string", description: "edit: new title.", required: false },
         {
           name: "status",
           type: "string",
-          description: "For 'clear': clear only the items with this status.",
+          description: "clear: filter by status.",
           enum: ["pending", "in_progress", "completed"],
           required: false,
         },
         {
           name: "ops",
           type: "string",
-          description:
-            "For 'patch': JSON array of changes applied in order; {id, text} renames, {id, status} sets status, " +
-            `{remove: id} deletes. Example: [{"id":1,"text":"new title"},{"id":2,"status":"done"},{"remove":3}]`,
+          description: "patch: JSON array of {id,text}, {id,status}, or {remove:id}.",
           required: false,
         },
       ],

@@ -71,19 +71,13 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
         : schemas;
   // Persona: custom prompt if set, else tier-adaptive default (incl. CoT).
   // F6: pass real tool availability so a zero-tool run does not receive tool
-  // doctrine it cannot act on. On a withheld answer turn, `personaSchemas` keeps
-  // the run's tool persona/orientation stable so the cached prefix does not bust.
-  const orientation =
-    personaSchemas.length > 0 && ((c.tools.lazyServers?.length ?? 0) > 0 || c.tools.hasDeferredTools === true)
-      ? {
-          schemas: personaSchemas,
-          ...(c.tools.lazyServers ? { lazyServers: c.tools.lazyServers } : {}),
-          ...(c.tools.hasDeferredTools !== undefined ? { hasDeferredTools: c.tools.hasDeferredTools } : {}),
-        }
-      : undefined;
+  // doctrine it cannot act on. Pre-Act Orientation rides in the trailing
+  // request-only guidance tail (think.ts, iter 0) — never here — so the cached
+  // systemPrompt prefix and promptPrefixHash stay 100% byte-identical across
+  // iterations even when lazy MCP servers load or deferred tools change.
   add(
     "persona",
-    buildSystemPrompt("", c.persona.system || undefined, c.capability.tier, personaSchemas.length > 0, orientation),
+    buildSystemPrompt("", c.persona.system || undefined, c.capability.tier, personaSchemas.length > 0),
   );
   // Dialect-blindness fix (2026-08-05): a native-FC model reads its tools from
   // the FC `tools` array — the in-prompt tool reference is a redundant SECOND

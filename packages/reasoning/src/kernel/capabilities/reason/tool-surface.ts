@@ -421,6 +421,10 @@ export interface ToolSurfaceInputs {
   readonly recallFromStart?: boolean;
   /** Lazy MCP loader tool names (e.g. `load_mcp_server`) kept visible on iter 0 under strictDiscover when unloaded servers exist. */
   readonly lazyLoadTools?: readonly string[];
+  /** Task horizon (`"short" | "long"`). On `"short"`, `todo` is deferred unless explicitly requested. */
+  readonly taskHorizon?: "short" | "long";
+  /** True when the run already has an active checklist (initialAdvisory / ledger / checklistGuidance / plan posture). */
+  readonly checklistActive?: boolean;
 }
 
 /** See {@link ToolSurfaceInputs.allocator}. */
@@ -646,14 +650,26 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const focusedSet = new Set(
     (settings.focused ?? []).filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
   );
+  const todoNamedInTask = toolsNamedInTask(inputs.taskText, [{ name: "todo", description: "", parameters: [] }]).length > 0;
+  const deferTodo =
+    inputs.taskHorizon === "short" &&
+    inputs.checklistActive !== true &&
+    !inputs.requiredTools.includes("todo") &&
+    !goalRequiredSet.has("todo") &&
+    !inputs.allowedTools.includes("todo") &&
+    !todoNamedInTask &&
+    !focusedSet.has("todo") &&
+    !discoveredSet.has("todo") &&
+    !usedSet.has("todo");
+  const allocSchemas = deferTodo ? effectiveSchemas.filter((ts) => ts.name !== "todo") : effectiveSchemas;
   const essential = new Set([...(change?.essential ?? []), ...namedPinnedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in
   // (compact), unless it needed promotion to full first.
   const compactSuccess = settings.compactSuccess ?? new Set<string>();
   const autoAllocation = autoMode ? allocateToolSchemas({
     mode: "auto",
-    tools: effectiveSchemas,
-    pinned: need(effectiveSchemas, calledOk.filter((n) => !compactSuccess.has(n))),
+    tools: allocSchemas,
+    pinned: need(allocSchemas, calledOk.filter((n) => !compactSuccess.has(n))),
     succeeded: compactSuccess,
     promoted: settings.argumentErrors ?? new Set(),
     ranked: change?.ranked ?? [],
@@ -745,6 +761,9 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       const listed = stable || name === "recall";
       (listed ? notReady : offerHidden).set(name, rule.hiddenReason);
     }
+  }
+  if (deferTodo && effectiveSchemas.some((ts) => ts.name === "todo")) {
+    offerHidden.set("todo", "hidden: deferred on short-horizon task (discoverable via discover-tools)");
   }
   const fresh = agentToolsFirst(offerHidden.size > 0 ? floored.filter((ts) => !offerHidden.has(ts.name)) : floored);
   const floorNames = new Set(floor.map((ts) => ts.name));

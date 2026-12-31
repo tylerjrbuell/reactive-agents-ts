@@ -148,7 +148,7 @@ const names = (xs: readonly ToolSchema[]) => xs.map((t) => t.name);
 
 /** Turn 1 under the allocator: the surface and the wire tokens of what ships, measured here. */
 function turnOne(prompt: string, tier: "local" | "mid" = "local", budget = DEFAULT_TOOL_SCHEMA_BUDGET) {
-  const surface = resolveToolSurface({ ...base, taskText: prompt, allocator: { budget, tier, cost: COST } });
+  const surface = resolveToolSurface({ ...base, taskText: prompt, taskHorizon: "short", allocator: { budget, tier, cost: COST } });
   return { surface, wireTokens: shippedTokens(surface), budget };
 }
 

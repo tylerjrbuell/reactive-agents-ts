@@ -52,7 +52,7 @@ import { looksLikeHarnessInternalText } from "./harness-internal-text.js";
 import { isCapabilityInquiry } from "../sense/give-up-answer.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
 import { isSafetyPolicyRefusal } from "./safety-refusal.js";
-import { detectHonestToolGapReport } from "./honest-gap-report.js";
+import { allToolCallsFailedCheck, detectHonestToolGapReport } from "./honest-gap-report.js";
 import type { RunContract } from "../../contract/run-contract.js";
 import { unfulfilledActionContractReason } from "../../loop/action-required-check.js";
 
@@ -336,6 +336,7 @@ const CHECK_NAME_EXPLANATIONS: Readonly<Record<string, string>> = {
   "output-not-unbacked-action-claim": "the output said an action was done, but the tool that does it never ran",
   "evidence-grounded": "a number in the output didn't match the tool evidence",
   "output-not-fabricated-listed-entities": "some named items in the answer don't appear in the tool evidence",
+  "all-tool-calls-failed": "every tool call attempted during this run failed",
 };
 
 export function humanizeVerifierFailure(checkName: string): string | undefined {
@@ -445,6 +446,8 @@ export const defaultVerifier: Verifier = {
             "output was assembled by harness fallback (terminatedBy=harness_deliverable) — model never produced a synthesized final answer",
         });
       }
+      const allFailed = allToolCallsFailedCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
+      if (allFailed !== undefined) checks.push(allFailed);
 
       // NOTE: required-tools-satisfied was removed — runner's post-loop required-tools
       // check (runner.ts §8) already enforces this with delegation awareness

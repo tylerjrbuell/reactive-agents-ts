@@ -36,7 +36,31 @@ function makeDb(): Database {
   return db;
 }
 
-function readTurn0SystemPromptFromTraceDir(dir: string): string {
+function extractMessageText(message: unknown): string {
+  if (typeof message === "string") return message;
+  if (!message || typeof message !== "object") return "";
+  const content = (message as Record<string, unknown>).content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object") {
+          const text = (part as Record<string, unknown>).text;
+          return typeof text === "string" ? text : "";
+        }
+        return "";
+      })
+      .filter((chunk) => chunk.length > 0)
+      .join("\n");
+  }
+  return "";
+}
+
+function readTurn0ExchangeFromTraceDir(dir: string): {
+  systemPrompt: string;
+  messagesText: string;
+} {
   const files = readdirSync(dir).filter((f) => f.endsWith(".jsonl"));
   if (files.length === 0) {
     throw new Error(`No JSONL trace file written in ${dir}`);
@@ -50,7 +74,19 @@ function readTurn0SystemPromptFromTraceDir(dir: string): string {
     throw new Error(`No llm-exchange record found in trace (${lines.map((l) => String(l.kind)).join(", ")})`);
   }
   const prompt = firstCall.systemPrompt;
-  return typeof prompt === "string" ? prompt : "";
+  const rawMessages = Array.isArray(firstCall.messages) ? firstCall.messages : [];
+  const messagesText = rawMessages
+    .map(extractMessageText)
+    .filter((chunk) => chunk.length > 0)
+    .join("\n");
+  return {
+    systemPrompt: typeof prompt === "string" ? prompt : "",
+    messagesText,
+  };
+}
+
+function readTurn0SystemPromptFromTraceDir(dir: string): string {
+  return readTurn0ExchangeFromTraceDir(dir).systemPrompt;
 }
 
 let traceRoot: string;
@@ -109,7 +145,7 @@ describe("Tier A pin — MCP server deduplication on Cortex Turn-0 systemPrompt"
     db.close();
   });
 
-  it("Turn-0 systemPrompt contains 'MCP servers' at most once when lazy MCP servers exist and Pre-Act Orientation runs", async () => {
+  it("Turn-0 keeps 'MCP servers' out of cacheable systemPrompt and delivers it once in trailing request messages", async () => {
     const db = makeDb();
     const runTraceDir = mkdtempSync(join(traceRoot, "mcp-dedup-"));
     insertMcpServer(db, "srv-notion", {
@@ -159,15 +195,19 @@ describe("Tier A pin — MCP server deduplication on Cortex Turn-0 systemPrompt"
       await agent.dispose();
     }
 
-    const turn0Prompt = readTurn0SystemPromptFromTraceDir(runTraceDir);
+    const { systemPrompt: turn0Prompt, messagesText: turn0Messages } =
+      readTurn0ExchangeFromTraceDir(runTraceDir);
     expect(params.systemPrompt ?? "").not.toContain("MCP servers");
-    expect(turn0Prompt).toContain("MCP servers (call load_mcp_server to connect):");
-    expect(turn0Prompt).toContain("context7");
-    expect(turn0Prompt).toContain("notion");
-    expect(turn0Prompt).not.toContain("MCP servers:");
-    const mcpDirectoryHeadings = turn0Prompt.match(/^MCP servers\b/gm) ?? [];
-    expect(mcpDirectoryHeadings.length).toBeLessThanOrEqual(1);
-    expect(mcpDirectoryHeadings.length).toBe(1);
+    expect(turn0Prompt.match(/MCP servers/g) ?? []).toHaveLength(0);
+    expect(turn0Messages).toContain("MCP servers (call load_mcp_server to connect):");
+    expect(turn0Messages).toContain("context7");
+    expect(turn0Messages).toContain("notion");
+    expect(turn0Messages).not.toContain("MCP servers:");
+    const mcpDirectoryHeadings = turn0Messages.match(/^MCP servers\b/gm) ?? [];
+    expect(mcpDirectoryHeadings).toHaveLength(1);
+    const mcpDirectoryMatches =
+      turn0Messages.match(/MCP servers \(call load_mcp_server to connect\):/g) ?? [];
+    expect(mcpDirectoryMatches).toHaveLength(1);
     db.close();
   }, 15000);
 });

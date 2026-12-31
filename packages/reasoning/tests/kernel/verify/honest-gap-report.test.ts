@@ -140,4 +140,59 @@ describe("GH #648: terminal verifier reportsToolGap detection", () => {
     });
     expect(verdict.reportsToolGap).toBeUndefined();
   });
+
+  it("emits verified: false on end_turn when all executed tool calls failed (okTools===0, failedTools===3) while keeping zero-tool end_turn untouched", () => {
+    const threeFailedSteps: ReasoningStep[] = [
+      step("a1", "action", 'web-search({"query":"a"})', { toolCall: { name: "web-search", arguments: { query: "a" } } }),
+      step("o1", "observation", "HTTP 503 Service Unavailable", { observationResult: { toolName: "web-search", success: false } }),
+      step("a2", "action", 'web-search({"query":"b"})', { toolCall: { name: "web-search", arguments: { query: "b" } } }),
+      step("o2", "observation", "HTTP 503 Service Unavailable", { observationResult: { toolName: "web-search", success: false } }),
+      step("a3", "action", 'http-get({"url":"https://example.com"})', { toolCall: { name: "http-get", arguments: { url: "https://example.com" } } }),
+      step("o3", "observation", "Connection timed out", { observationResult: { toolName: "http-get", success: false } }),
+    ];
+
+    const allFailed = defaultVerifier.verify({
+      action: "final-answer",
+      content: "I could not retrieve the live page because web-search returned HTTP 503 and http-get timed out.",
+      actionSuccess: true,
+      task: "Fetch the latest release notes from example.com.",
+      priorSteps: threeFailedSteps,
+      toolsUsed: new Set(["web-search", "http-get"]),
+      terminal: true,
+      terminatedBy: "end_turn",
+    });
+    expect(allFailed.verified).toBe(false);
+    expect(allFailed.checks.some((c) => c.name === "all-tool-calls-failed" && !c.passed)).toBe(true);
+    expect(allFailed.reportsToolGap).toBe(true);
+
+    // Zero-tool direct answer on end_turn MUST remain untouched (verified: true)
+    const zeroTools = defaultVerifier.verify({
+      action: "final-answer",
+      content: "The capital of France is Paris.",
+      actionSuccess: true,
+      task: "What is the capital of France?",
+      priorSteps: [],
+      toolsUsed: new Set(),
+      terminal: true,
+      terminatedBy: "end_turn",
+    });
+    expect(zeroTools.verified).toBe(true);
+    expect(zeroTools.checks.some((c) => c.name === "all-tool-calls-failed")).toBe(false);
+
+    // Partial failure (at least 1 ok tool) MUST remain verified: true
+    const partialOk = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Found the release notes: v2.1 is out.",
+      actionSuccess: true,
+      task: "Fetch the latest release notes.",
+      priorSteps: [
+        ...threeFailedSteps.slice(0, 2),
+        step("o4", "observation", "Release v2.1 is out.", { observationResult: { toolName: "http-get", success: true } }),
+      ],
+      toolsUsed: new Set(["web-search", "http-get"]),
+      terminal: true,
+      terminatedBy: "end_turn",
+    });
+    expect(partialOk.verified).toBe(true);
+  });
 });

@@ -1,17 +1,22 @@
 import { describe, it, expect } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option, Stream } from "effect";
 import type { AvailableLazyServer } from "@reactive-agents/tools";
+import { NativeFCDriver } from "@reactive-agents/tools";
+import { LLMService, type StreamEvent } from "@reactive-agents/llm-provider";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { fromDisclosureMode, resolveHarnessConfig } from "../../src/harness-config.js";
 import { resolveExecutableToolCapabilities } from "../../src/kernel/capabilities/act/tool-capabilities.js";
 import { resolveToolSurface } from "../../src/kernel/capabilities/reason/tool-surface.js";
+import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
 import { buildSystemPrompt } from "../../src/kernel/capabilities/attend/context-utils.js";
 import { buildPreActOrientation } from "../../src/kernel/capabilities/attend/pre-act-orientation.js";
 import { buildPlanGenerationPrompt } from "../../src/strategies/planning/plan-prompts.js";
 import { detectZeroCallFabrication } from "../../src/kernel/capabilities/decide/zero-call-fabrication.js";
 import { disposeModelExit } from "../../src/kernel/capabilities/decide/model-exit-proposal.js";
-import { initialKernelState, type KernelInput } from "../../src/kernel/state/kernel-state.js";
+import { initialKernelState, noopHooks, type KernelContext, type KernelInput } from "../../src/kernel/state/kernel-state.js";
 import { RunEnvelope, buildRunEnvelope } from "../../src/kernel/envelope/run-envelope.js";
+import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
+import { hashPromptPrefix, hashToolSurface } from "../../src/kernel/utils/prefix-hash.js";
 import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 
 const tool = (name: string, description = `Tool ${name}`): ToolSchema => ({
@@ -257,6 +262,156 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       // Second attempt with the retry already spent must not loop forever
       const second = await Effect.runPromise(disposeModelExit(first.state, input, intent));
       expect(second.decision).not.toBe("deny");
+    });
+  });
+
+  describe("5. Pre-Act Orientation KV-cache prefix stability (trailing request-only guidance)", () => {
+    const streamEvents: readonly StreamEvent[] = [
+      { type: "text_delta", text: "Done." },
+      { type: "content_complete", content: "Done." },
+      { type: "usage", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 } },
+    ];
+    const captureLLM = (sink: { systemPrompt?: string; messages?: unknown; tools?: readonly { name: string }[] }) =>
+      Layer.succeed(LLMService, {
+        complete: () => Effect.succeed({ content: "ok", stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 }, model: "m" }) as never,
+        stream: (req: { systemPrompt?: string; messages?: unknown; tools?: readonly { name: string }[] }) => {
+          sink.systemPrompt = req.systemPrompt;
+          sink.messages = req.messages;
+          sink.tools = req.tools;
+          return Effect.succeed(Stream.fromIterable(streamEvents) as never);
+        },
+        completeStructured: () => Effect.succeed({ ok: true }) as never,
+        embed: () => Effect.succeed([]),
+        countTokens: () => Effect.succeed(0),
+        getModelConfig: () => Effect.succeed({} as never),
+        getStructuredOutputCapabilities: () => Effect.succeed({} as never),
+        capabilities: () => Effect.succeed({} as never),
+      } as never);
+
+    it("keeps systemPrompt and promptPrefixHash 100% byte-identical between iter 0 and iter 1 while delivering Pre-Act Orientation in iter-0 trailing guidance", async () => {
+      const lazyUnloaded: readonly AvailableLazyServer[] = [
+        { name: "context7", status: "unloaded", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] },
+      ];
+      const lazyLoaded: readonly AvailableLazyServer[] = [
+        { name: "context7", status: "loaded", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] },
+      ];
+      const baseInput: KernelInput = {
+        task: "Check the latest commits in this repo.",
+        availableToolSchemas: [tool("web-search"), tool("shell-execute")],
+        allToolSchemas: [tool("web-search"), tool("shell-execute"), tool("file-read")],
+        harness: resolveHarnessConfig(fromDisclosureMode("auto")),
+      };
+      const mkCtx = (): KernelContext => ({
+        input: baseInput,
+        profile: CONTEXT_PROFILES.mid,
+        compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
+        toolService: Option.none(),
+        hooks: noopHooks,
+        toolCallingDriver: new NativeFCDriver(),
+        memoryService: Option.none(),
+      });
+
+      const iter0Sink: { systemPrompt?: string; messages?: unknown } = {};
+      const state0 = {
+        ...initialKernelState({ taskId: "t-kv-0", strategy: "reactive", kernelType: "react", maxIterations: 5 }),
+        iteration: 0,
+        messages: [{ role: "user" as const, content: baseInput.task }],
+      };
+      await Effect.runPromise(
+        handleThinking(state0, mkCtx()).pipe(
+          Effect.provide(Layer.merge(
+            captureLLM(iter0Sink),
+            Layer.succeed(RunEnvelope, buildRunEnvelope({ availableLazyServers: () => lazyUnloaded })),
+          )),
+        ),
+      );
+
+      const iter1Sink: { systemPrompt?: string; messages?: unknown } = {};
+      const state1 = {
+        ...state0,
+        iteration: 1,
+        toolsUsed: new Set(["shell-execute"]),
+      };
+      await Effect.runPromise(
+        handleThinking(state1, mkCtx()).pipe(
+          Effect.provide(Layer.merge(
+            captureLLM(iter1Sink),
+            Layer.succeed(RunEnvelope, buildRunEnvelope({ availableLazyServers: () => lazyLoaded })),
+          )),
+        ),
+      );
+
+      expect(iter0Sink.systemPrompt).toBeDefined();
+      expect(iter0Sink.systemPrompt).not.toContain("Pre-Act Orientation:");
+      expect(iter1Sink.systemPrompt).not.toContain("Pre-Act Orientation:");
+      expect(iter0Sink.systemPrompt).toBe(iter1Sink.systemPrompt);
+      expect(hashPromptPrefix(iter0Sink.systemPrompt)).toBe(hashPromptPrefix(iter1Sink.systemPrompt));
+
+      const iter0Tail = JSON.stringify(iter0Sink.messages);
+      const iter1Tail = JSON.stringify(iter1Sink.messages);
+      expect(iter0Tail).toContain("Pre-Act Orientation:");
+      expect(iter0Tail).toContain("context7 (2 tools: resolve-library-id, query-docs)");
+      expect(iter1Tail).not.toContain("Pre-Act Orientation:");
+    });
+  });
+
+  describe("6. Short-horizon todo deferral, constant toolSurfaceHash & WIRE-01 parity", () => {
+    const todoSchema: ToolSchema = { ...tool("todo", "Task checklist"), scope: "domain" };
+    const baseSchemas = [tool("web-search"), tool("file-read"), todoSchema];
+    const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
+
+    const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
+      resolveToolSurface({
+        augmented: baseSchemas,
+        catalog: baseSchemas,
+        finalAnswerSchema: tool("final-answer"),
+        lazyMode: true,
+        pressureCritical: false,
+        hasClassification: false,
+        requiredTools: [],
+        relevantTools: [],
+        allowedTools: [],
+        toolsUsed: new Set(),
+        discovered: new Set(),
+        gateBlockedTools: [],
+        missingRequiredTools: [],
+        pruneMinTools: 15,
+        harness: autoHarness,
+        iteration: 0,
+        taskText: "What is the current Node LTS version?",
+        taskHorizon: "short",
+        ...overrides,
+      });
+
+    it("defers todo on short-horizon tasks while keeping it in universe/catalog and preserving WIRE-01 parity", () => {
+      const s0 = resolveWith({ iteration: 0 });
+      const s1 = resolveWith({ iteration: 1, toolsUsed: new Set(["web-search"]) });
+
+      expect(s0.visible.map((t) => t.name)).not.toContain("todo");
+      expect(s0.callable.map((t) => t.name)).not.toContain("todo");
+      expect(s0.universe.map((t) => t.name)).toContain("todo");
+      expect(s0.allocation?.entries.has("todo")).toBe(false);
+      expect(s0.reasons.get("todo")).toContain("deferred on short-horizon");
+
+      // Constant toolSurfaceHash across iterations (no mid-run auto-injection)
+      expect(hashToolSurface(s0.callable.map((t) => t.name))).toBe(
+        hashToolSurface(s1.callable.map((t) => t.name)),
+      );
+      // WIRE-01 parity: visible === schema-carrying allocation entries
+      const shippedFromAlloc = [...(s0.allocation?.entries.entries() ?? [])]
+        .filter(([, e]) => e.presentation === "full" || e.presentation === "compact")
+        .map(([n]) => n)
+        .sort();
+      expect(s0.visible.map((t) => t.name).sort()).toEqual(shippedFromAlloc);
+    });
+
+    it("keeps todo eager on long-horizon tasks and when explicitly requested", () => {
+      expect(resolveWith({ taskHorizon: "long" }).visible.map((t) => t.name)).toContain("todo");
+      expect(resolveWith({ allowedTools: ["web-search", "todo"] }).visible.map((t) => t.name)).toContain("todo");
+      expect(resolveWith({ requiredTools: ["todo"] }).visible.map((t) => t.name)).toContain("todo");
+      expect(resolveWith({ taskText: "Use todo to track the 3 steps" }).visible.map((t) => t.name)).toContain("todo");
+      expect(resolveWith({ discovered: new Set(["todo"]) }).visible.map((t) => t.name)).toContain("todo");
+      expect(resolveWith({ toolsUsed: new Set(["todo"]) }).visible.map((t) => t.name)).toContain("todo");
     });
   });
 });
