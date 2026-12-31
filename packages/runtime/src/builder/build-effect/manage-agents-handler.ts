@@ -17,10 +17,16 @@ import type { SteeringReceipt } from "../../engine/steering-queue.js";
 
 const TASK_CHARS = 120;
 
-type ManageAgentsChildState = "running" | "completed" | "failed" | "stopped" | "not_found";
+type ManageAgentsChildState = "running" | "completed" | "partial" | "failed" | "stopped" | "not_found";
 
 const toChildState = (status: string): ManageAgentsChildState => {
-  if (status === "running" || status === "completed" || status === "failed" || status === "stopped") {
+  if (
+    status === "running" ||
+    status === "completed" ||
+    status === "partial" ||
+    status === "failed" ||
+    status === "stopped"
+  ) {
     return status;
   }
   return "not_found";
@@ -151,7 +157,10 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
           task: cut(f.task),
           elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
           done: true,
-          next: `Finished (${f.status}). Its result is reported back automatically; do not steer or stop it — use "continue" to follow up with its retained history instead of spawning a new duplicate worker.`,
+          next:
+            f.status === "stopped"
+              ? `Finished (${f.status}). Its result is reported back automatically; do not steer, stop, or continue a stopped sub-agent.`
+              : `Finished (${f.status}). Its result is reported back automatically; do not steer or stop it — use "continue" to follow up with its retained history instead of spawning a new duplicate worker.`,
         }));
         return [...running, ...ended];
       }

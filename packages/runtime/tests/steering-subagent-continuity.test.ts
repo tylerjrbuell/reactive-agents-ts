@@ -117,19 +117,230 @@ describe("Item 221 Slice A — subagent continuity & live steering wakeup", () =
     expect(seenBackground).toEqual([false, true]);
   });
 
-  it("refuses continue on a still-running child and advises live steer", async () => {
+  it("refuses continue on a still-running child and returns explicit wait and steer repair hints", async () => {
     const reg = makeChildAgents();
     const ctl = new RunController(new AbortController());
     reg.register({ id: "parent.live-1", name: "live-worker", task: "Work", controller: ctl });
 
-    const res = (await runWithRegistry(reg, {
+    const byId = (await runWithRegistry(reg, {
       action: "continue",
       id: "parent.live-1",
       message: "focus on fees",
     })) as { ok: boolean; reason: string; message: string };
+    expect(byId.ok).toBe(false);
+    expect(byId.reason).toBe("still-running");
+    expect(byId.message).toContain('manage-agents({ action: "wait", id: "parent.live-1" })');
+    expect(byId.message).toContain('manage-agents({ action: "steer", id: "parent.live-1", message })');
+
+    const byName = (await runWithRegistry(reg, {
+      action: "continue",
+      id: "live-worker",
+      message: "focus on fees",
+    })) as { ok: boolean; reason: string; message: string };
+    expect(byName.ok).toBe(false);
+    expect(byName.reason).toBe("still-running");
+    expect(byName.message).toContain('manage-agents({ action: "wait", id: "parent.live-1" })');
+    expect(byName.message).toContain("steer");
+  });
+
+  it("FM-2: continues settled failed and partial subagents with retained prior history and fallback message", async () => {
+    const reg = makeChildAgents();
+    const seen: Array<{ id: string; status: string; priorCount: number; message: string }> = [];
+
+    // 1. Settled failed child
+    const failCtl = new RunController(new AbortController());
+    const failReg = reg.register({
+      id: "parent.pricing-fail",
+      name: "pricing-worker",
+      task: "Fetch pricing table",
+      controller: failCtl,
+    });
+    reg.registerContinuation("parent.pricing-fail", ({ child, snapshot, message, continuedFrom }) =>
+      Effect.sync(() => {
+        seen.push({
+          id: child.id,
+          status: child.status,
+          priorCount: snapshot.messages?.length ?? 0,
+          message,
+        });
+        return {
+          ok: true as const,
+          id: continuedFrom,
+          name: child.name,
+          status: "completed" as const,
+          childState: "completed" as const,
+          continued: true as const,
+          continuedFrom,
+          result: okResult(child.name, `recovered: ${message}`),
+        };
+      }),
+    );
+    failReg.release();
+    reg.finish({
+      id: "parent.pricing-fail",
+      name: "pricing-worker",
+      task: "Fetch pricing table",
+      status: "failed",
+      result: {
+        subAgentName: "pricing-worker",
+        success: false,
+        summary: "Pricing API returned 503",
+        tokensUsed: 45,
+        stepsCompleted: 1,
+        completionStatus: "failed",
+      },
+      startedAt: Date.now() - 1000,
+      finishedAt: Date.now(),
+      snapshot: {
+        messages: [
+          { role: "user", content: "Fetch pricing table" },
+          { role: "assistant", content: "Pricing API returned 503" },
+        ],
+        resultSummary: "Pricing API returned 503",
+      },
+    });
+
+    const failedCont = (await runWithRegistry(reg, {
+      action: "continue",
+      id: "parent.pricing-fail",
+      message: "Fallback: estimate pricing from public docs",
+    })) as { ok: boolean; continued: boolean; status: string; result?: SubAgentResult };
+    expect(failedCont.ok).toBe(true);
+    expect(failedCont.continued).toBe(true);
+    expect(failedCont.status).toBe("completed");
+    expect(failedCont.result?.summary).toContain("Fallback: estimate pricing from public docs");
+
+    // 2. Settled partial child
+    const partialCtl = new RunController(new AbortController());
+    const partialReg = reg.register({
+      id: "parent.pricing-partial",
+      name: "pricing-partial-worker",
+      task: "Collect enterprise pricing",
+      controller: partialCtl,
+    });
+    reg.registerContinuation("parent.pricing-partial", ({ child, snapshot, message, continuedFrom }) =>
+      Effect.sync(() => {
+        seen.push({
+          id: child.id,
+          status: child.status,
+          priorCount: snapshot.messages?.length ?? 0,
+          message,
+        });
+        return {
+          ok: true as const,
+          id: continuedFrom,
+          name: child.name,
+          status: "completed" as const,
+          childState: "completed" as const,
+          continued: true as const,
+          continuedFrom,
+          result: okResult(child.name, `completed partial: ${message}`),
+        };
+      }),
+    );
+    partialReg.release();
+    reg.finish({
+      id: "parent.pricing-partial",
+      name: "pricing-partial-worker",
+      task: "Collect enterprise pricing",
+      status: "partial",
+      result: {
+        subAgentName: "pricing-partial-worker",
+        success: false,
+        summary: "Found Pro tier ($20/mo), missing Enterprise",
+        tokensUsed: 60,
+        stepsCompleted: 2,
+        completionStatus: "partial",
+      },
+      startedAt: Date.now() - 1000,
+      finishedAt: Date.now(),
+      snapshot: {
+        messages: [
+          { role: "user", content: "Collect enterprise pricing" },
+          { role: "assistant", content: "Found Pro tier ($20/mo), missing Enterprise" },
+        ],
+        resultSummary: "Found Pro tier ($20/mo), missing Enterprise",
+      },
+    });
+
+    const partialCont = (await runWithRegistry(reg, {
+      action: "continue",
+      id: "parent.pricing-partial",
+      message: "Finish with enterprise tier or mark as custom quote",
+    })) as { ok: boolean; continued: boolean; status: string; result?: SubAgentResult };
+    expect(partialCont.ok).toBe(true);
+    expect(partialCont.continued).toBe(true);
+    expect(partialCont.status).toBe("completed");
+    expect(partialCont.result?.summary).toContain("Finish with enterprise tier or mark as custom quote");
+
+    expect(seen).toEqual([
+      {
+        id: "parent.pricing-fail",
+        status: "failed",
+        priorCount: 2,
+        message: "Fallback: estimate pricing from public docs",
+      },
+      {
+        id: "parent.pricing-partial",
+        status: "partial",
+        priorCount: 2,
+        message: "Finish with enterprise tier or mark as custom quote",
+      },
+    ]);
+  });
+
+  it("FM-2: rejects continue on a stopped/cancelled subagent cleanly with reason not-resumable", async () => {
+    const reg = makeChildAgents();
+    let runnerCalled = false;
+    const ctl = new RunController(new AbortController());
+    const entry = reg.register({
+      id: "parent.stopped-1",
+      name: "cancelled-worker",
+      task: "Long search",
+      controller: ctl,
+    });
+    reg.registerContinuation("parent.stopped-1", ({ child, continuedFrom }) =>
+      Effect.sync(() => {
+        runnerCalled = true;
+        return {
+          ok: true as const,
+          id: continuedFrom,
+          name: child.name,
+          status: "completed" as const,
+          childState: "completed" as const,
+          continued: true as const,
+          continuedFrom,
+        };
+      }),
+    );
+    entry.release();
+    reg.finish({
+      id: "parent.stopped-1",
+      name: "cancelled-worker",
+      task: "Long search",
+      status: "stopped",
+      result: {
+        subAgentName: "cancelled-worker",
+        success: false,
+        summary: "Sub-agent was stopped",
+        tokensUsed: 10,
+        stepsCompleted: 0,
+        completionStatus: "failed",
+      },
+      startedAt: Date.now() - 500,
+      finishedAt: Date.now(),
+    });
+
+    const res = (await runWithRegistry(reg, {
+      action: "continue",
+      id: "parent.stopped-1",
+      message: "Try again",
+    })) as { ok: boolean; reason: string; id?: string; name?: string; message: string };
     expect(res.ok).toBe(false);
-    expect(res.reason).toBe("still-running");
-    expect(res.message).toContain("steer");
+    expect(res.reason).toBe("not-resumable");
+    expect(res.id).toBe("parent.stopped-1");
+    expect(res.name).toBe("cancelled-worker");
+    expect(runnerCalled).toBe(false);
   });
 
   it("wakes joinAllBackground immediately when user steering arrives instead of waiting for 300s timeout", async () => {

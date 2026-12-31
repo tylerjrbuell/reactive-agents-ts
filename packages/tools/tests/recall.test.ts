@@ -429,14 +429,14 @@ describe("recall search mode", () => {
     expect(result.matches.some((m: { lineNumber: number }) => m.lineNumber === 7)).toBe(false);
   });
 
-  it("in-entry search boosts exact-phrase matches strictly above out-of-order and partial token matches", async () => {
+  it("in-entry search ranks exact-phrase strictly above out-of-order AND matches and suppresses partial-only noise", async () => {
     const doc = [
       "header line",
-      "queue status for open work items", // all 3 tokens, out of order
+      "queue status for open work items", // all 3 tokens, out of order (Tier 2 AND)
       "separator one",
-      "only open items here", // 1 token
+      "only open items here", // 1 token (Tier 3 partial — suppressed when Tier 1/2 exist)
       "separator two",
-      "review the open work queue today", // exact phrase
+      "review the open work queue today", // exact phrase (Tier 1)
       "footer line",
     ].join("\n");
     await Effect.runPromise(handler({ key: "phrase-doc", content: doc }));
@@ -446,9 +446,9 @@ describe("recall search mode", () => {
     )) as any;
 
     expect(result.mode).toBe("in-entry-search");
-    expect(result.totalMatches).toBe(3);
-    // Exact phrase match ranks #1, all-tokens out-of-order ranks #2, partial match ranks #3.
-    expect(result.matches.map((m: { lineNumber: number }) => m.lineNumber)).toEqual([5, 1, 3]);
+    expect(result.totalMatches).toBe(2);
+    // Exact phrase match ranks #1, all-tokens out-of-order ranks #2; partial-only line 3 is excluded.
+    expect(result.matches.map((m: { lineNumber: number }) => m.lineNumber)).toEqual([5, 1]);
     expect(result.matches[0].line).toBe("review the open work queue today");
     expect(result.matches[0].exactPhrase).toBe(true);
     expect(result.matches[1].exactPhrase).toBeUndefined();
@@ -1091,6 +1091,110 @@ describe("recall(key, query) regex, literal fallback, bounded char cap, and spil
       expect(previewRes.key).toBe("_tool_result_1");
       expect(previewRes.truncated).toBe(true);
       expect(previewRes.preview).toContain("ITEM-000");
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("ranks JSON array lookup '\"sku\": \"SKU-0731\"' with SKU-0731 as top hit instead of SKU-0001 across 100+ items", async () => {
+    const items = Array.from({ length: 800 }, (_, i) => {
+      const id = String(i + 1).padStart(4, "0");
+      return `  {"sku": "SKU-${id}", "name": "Widget ${id}", "stock": ${i % 50}}`;
+    });
+    const prettyJson = `[\n${items.join(",\n")}\n]`;
+    await Effect.runPromise(handler({ key: "catalog", content: prettyJson }));
+
+    const exactRes = (await Effect.runPromise(
+      handler({ key: "catalog", query: '"sku": "SKU-0731"' }),
+    )) as {
+      found: boolean;
+      mode: string;
+      matches: Array<{ lineNumber: number; line: string; exactPhrase?: boolean }>;
+      totalMatches: number;
+      truncated: boolean;
+      hint?: string;
+    };
+    expect(exactRes.found).toBe(true);
+    expect(exactRes.mode).toBe("in-entry-search");
+    expect(exactRes.totalMatches).toBe(1);
+    expect(exactRes.truncated).toBe(false);
+    expect(exactRes.hint).toBeUndefined();
+    expect(exactRes.matches.length).toBe(1);
+    expect(exactRes.matches[0]!.line).toContain("SKU-0731");
+    expect(exactRes.matches[0]!.line).not.toContain("SKU-0001");
+
+    // Compact JSON (no space after colon) still resolves via Tier 2 AND (sku + sku-0731), suppressing 799 sku-only lines
+    const compactItems = Array.from({ length: 800 }, (_, i) => {
+      const id = String(i + 1).padStart(4, "0");
+      return `{"sku":"SKU-${id}","name":"Widget ${id}"}`;
+    });
+    await Effect.runPromise(handler({ key: "catalog-compact", content: compactItems.join("\n") }));
+    const andRes = (await Effect.runPromise(
+      handler({ key: "catalog-compact", query: '"sku": "SKU-0731"' }),
+    )) as { matches: Array<{ line: string }>; totalMatches: number; truncated: boolean };
+    expect(andRes.totalMatches).toBe(1);
+    expect(andRes.truncated).toBe(false);
+    expect(andRes.matches[0]!.line).toContain("SKU-0731");
+  });
+
+  it("uses IDF/rarest-token weighted partial ranking ONLY when zero exact/AND matches exist", async () => {
+    // 20 common lines share "status" and "active", only 1 line has the rare token "cobalt-99".
+    // Query includes an absent token "nonexistent" so Tier 1 and Tier 2 yield 0 matches -> Tier 3 IDF fallback.
+    const lines = [
+      ...Array.from({ length: 20 }, (_, i) => `row-${i} status active normal`),
+      "row-20 cobalt-99 special",
+    ];
+    await Effect.runPromise(handler({ key: "idf-doc", content: lines.join("\n") }));
+
+    const res = (await Effect.runPromise(
+      handler({ key: "idf-doc", query: "status active cobalt-99 nonexistent" }),
+    )) as { matches: Array<{ lineNumber: number; line: string }>; totalMatches: number; truncated: boolean };
+    expect(res.totalMatches).toBe(21);
+    expect(res.truncated).toBe(false);
+    // "cobalt-99" (df=1) has higher IDF than "status"+"active" (df=20 each) on a 21-line doc.
+    expect(res.matches[0]!.lineNumber).toBe(20);
+    expect(res.matches[0]!.line).toContain("cobalt-99");
+  });
+
+  it("reports totalMatches: 50, truncated: true, and a 1-line spill-path aggregation notice when a spilled multi-match query is truncated", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "recall-spill-trunc-"));
+    try {
+      const payload = Array.from(
+        { length: 50 },
+        (_, i) => `{"sku": "SKU-${String(i + 1).padStart(4, "0")}", "category": "electronics", "price": ${100 + i}}`,
+      ).join("\n");
+
+      const rawMap = new Map<string, string>();
+      const writeRes = setScratchpadBounded(rawMap, "_tool_result_2", payload, "run-agg-test", 1, tempDir);
+      expect(writeRes.spilled.length).toBe(1);
+      const marker = rawMap.get("_tool_result_2")!;
+      const expectedSpillPath = marker.slice("[SPILLED_TO_DISK:".length, -1);
+
+      const spilledRef = await Effect.runPromise(Ref.make(rawMap));
+      const spilledHandler = makeRecallHandler(spilledRef, { spillBaseDir: tempDir });
+
+      // Limit via lineCount: 10 on a 50-match query -> totalMatches: 50, truncated: true, spill-path hint
+      const res = (await Effect.runPromise(
+        spilledHandler({ key: "_tool_result_2", query: "electronics", lineCount: 10 }),
+      )) as {
+        found: boolean;
+        mode: string;
+        matches: Array<{ line: string }>;
+        totalMatches: number;
+        truncated: boolean;
+        hint?: string;
+      };
+      expect(res.found).toBe(true);
+      expect(res.mode).toBe("in-entry-search");
+      expect(res.totalMatches).toBe(50);
+      expect(res.matches.length).toBe(10);
+      expect(res.truncated).toBe(true);
+      expect(typeof res.hint).toBe("string");
+      expect(res.hint).not.toContain("\n");
+      expect(res.hint).toContain("10");
+      expect(res.hint).toContain("50");
+      expect(res.hint).toContain(expectedSpillPath);
+      expect(res.hint).toMatch(/shell-execute|jq|grep/i);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

@@ -103,6 +103,14 @@ describe("manage-agents schema", () => {
     const trimmedId = await Effect.runPromise(parseManageAgentsArgs({ action: "Await", id: "  child-1  ", timeoutMs: 5_000 }));
     expect(trimmedId).toEqual({ action: "await", id: "child-1", timeoutMs: 5_000 });
 
+    const waitAlias = await Effect.runPromise(parseManageAgentsArgs({ action: "wait", id: "child-1" }));
+    expect(waitAlias).toEqual({ action: "await", id: "child-1", timeoutMs: 60_000 });
+
+    const waitAliasNormalized = await Effect.runPromise(
+      parseManageAgentsArgs({ action: " WAIT ", id: "  child-2  ", timeoutMs: 10_000 }),
+    );
+    expect(waitAliasNormalized).toEqual({ action: "await", id: "child-2", timeoutMs: 10_000 });
+
     const trimmedSteer = await Effect.runPromise(parseManageAgentsArgs({ action: " STEER ", id: " child-1 ", message: "  focus on ETF  " }));
     expect(trimmedSteer).toEqual({ action: "steer", id: "child-1", message: "focus on ETF" });
 

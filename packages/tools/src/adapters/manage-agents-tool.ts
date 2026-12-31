@@ -90,16 +90,18 @@ const ManageAgentsInput = Schema.Union(
 
 /**
  * Normalize raw model arguments before schema decoding: trims whitespace on
- * string fields, lowercases `action`, and treats blank optional `id`/`reason`
- * as omitted so blank `id` on `await` awaits all children and blank `id` on
- * `steer`/`stop` reaches the handler's live-id guidance.
+ * string fields, lowercases `action` (aliasing `"wait"` to `"await"`), and
+ * treats blank optional `id`/`reason` as omitted so blank `id` on `await`
+ * awaits all children and blank `id` on `steer`/`stop` reaches the handler's
+ * live-id guidance.
  */
 function normalizeRawManageAgentsInput(input: unknown): unknown {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
   const raw = input as Record<string, unknown>;
   const out: Record<string, unknown> = { ...raw };
   if (typeof raw.action === "string") {
-    out.action = raw.action.trim().toLowerCase();
+    const normalized = raw.action.trim().toLowerCase();
+    out.action = normalized === "wait" ? "await" : normalized;
   }
   if (typeof raw.id === "string") {
     const trimmed = raw.id.trim();

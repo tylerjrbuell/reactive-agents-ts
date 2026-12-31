@@ -204,6 +204,16 @@ describe("shell path check", () => {
     }
   });
 
+  it("long-flag git refs (--refs/heads/..., --refs/tags/..., --refs/remotes/...) are allowed while real absolute paths remain blocked", () => {
+    expect(check("git show-ref --heads --refs/heads/main", ws).denied).toBe(false);
+    expect(check("git show-ref --refs/tags/v1.0.0", ws).denied).toBe(false);
+    expect(check("git show-ref --refs/remotes/origin/main", ws).denied).toBe(false);
+    expect(check("cat /etc/passwd", ws).denied).toBe(true);
+    expect(check("grep foo --file=/etc/passwd", ws).denied).toBe(true);
+    expect(check("git diff --output=/tmp/outside", ws).denied).toBe(true);
+    expect(check("git show-ref --refs/heads/../../etc/passwd", ws).denied).toBe(true);
+  });
+
   it("read-only root: read programs pass; writers and redirects are refused", () => {
     expect(check(`cat ${ref}/doc.txt | grep NEEDLE`, ws, extras()).denied).toBe(false);
     const cp = check(`cp ${ref}/doc.txt ./copy.txt`, ws, extras());

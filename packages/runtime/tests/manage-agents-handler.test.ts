@@ -3,11 +3,20 @@ import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import { rootContext, type AgentEvent } from "@reactive-agents/core";
 import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
-import type { ManageAgentsArgs, SubAgentResult } from "@reactive-agents/tools";
+import * as toolsMod from "@reactive-agents/tools";
+import type { ManageAgentsArgs, SubAgentResult, ToolDefinition } from "@reactive-agents/tools";
+import type { TestTurn } from "@reactive-agents/llm-provider";
 import { toTraceEvent, type ToolCallEvent } from "@reactive-agents/trace";
 import { ReactiveAgents } from "../src/builder.js";
 import { childAgentsSlot, makeChildAgents, type ChildAgents } from "../src/child-agents.js";
 import { manageAgentsHandler } from "../src/builder/build-effect/manage-agents-handler.js";
+import { startBackgroundSubAgent } from "../src/builder/build-effect/background-spawn.js";
+import { makeSpawnHandlers } from "../src/builder/build-effect/spawn-handlers.js";
+import {
+  buildSubAgentTask,
+  type ParentToolService,
+  type SubAgentExecutorDeps,
+} from "../src/builder/build-effect/sub-agent-executor.js";
 import { RunController } from "../src/run-controller.js";
 
 function makeController(ended = false): RunController {
@@ -338,5 +347,164 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     expect(normalized.kind).toBe("tool-call-end");
     expect(normalized.ok).toBe(false);
     expect(normalized.error).toBe("not-found");
+  }, 30_000);
+
+  it("FM-2: list reports childState 'partial' for partial subagents and warns against continuing stopped subagents", async () => {
+    const reg = makeChildAgents();
+    const partialCtl = makeController();
+    const stoppedCtl = makeController();
+    const relP = reg.register({ id: "p.part-1", name: "pricing", task: "Get pricing", controller: partialCtl });
+    relP.release();
+    reg.finish({
+      id: "p.part-1",
+      name: "pricing",
+      task: "Get pricing",
+      status: "partial",
+      result: {
+        subAgentName: "pricing",
+        success: false,
+        summary: "Partial pricing only",
+        tokensUsed: 50,
+        stepsCompleted: 1,
+        completionStatus: "partial",
+      },
+      startedAt: Date.now() - 400,
+      finishedAt: Date.now(),
+    });
+    const relS = reg.register({ id: "p.stop-2", name: "cancelled", task: "Cancel me", controller: stoppedCtl });
+    relS.release();
+    reg.finish({
+      id: "p.stop-2",
+      name: "cancelled",
+      task: "Cancel me",
+      status: "stopped",
+      result: failedResult("cancelled", "Stopped by user"),
+      startedAt: Date.now() - 300,
+      finishedAt: Date.now(),
+    });
+
+    const rows = (await runWithRegistry(reg, { action: "list" })) as Array<{
+      id: string;
+      status: string;
+      childState: string;
+      next: string;
+    }>;
+    const partialRow = rows.find((r) => r.id === "p.part-1");
+    const stoppedRow = rows.find((r) => r.id === "p.stop-2");
+    expect(partialRow).toMatchObject({ id: "p.part-1", status: "partial", childState: "partial" });
+    expect(partialRow?.next).toContain("continue");
+    expect(stoppedRow).toMatchObject({ id: "p.stop-2", status: "stopped", childState: "stopped" });
+    expect(stoppedRow?.next).toContain("do not steer, stop, or continue");
+  }, 15_000);
+
+  it("FM-2 seam: continuing a settled failed subagent replays prior history + fallback message and succeeds without stale tool lock-in", async () => {
+    const registry = makeChildAgents();
+    const ctx = rootContext("parent-fm2-seam", "parent");
+    const parentCalls: string[] = [];
+    const pricingApiDef: ToolDefinition = {
+      name: "pricing-api",
+      source: "function",
+      description: "Query live pricing API",
+      parameters: [{ name: "product", type: "string", description: "Product", required: false }],
+      riskLevel: "low",
+      timeoutMs: 5_000,
+      requiresApproval: false,
+    };
+    const fallbackDocsDef: ToolDefinition = {
+      name: "pricing-docs-fallback",
+      source: "function",
+      description: "Read static pricing docs",
+      parameters: [{ name: "product", type: "string", description: "Product", required: false }],
+      riskLevel: "low",
+      timeoutMs: 5_000,
+      requiresApproval: false,
+    };
+    const parentService: ParentToolService = {
+      listTools: () => Effect.succeed([pricingApiDef, fallbackDocsDef]),
+      execute: (p) =>
+        Effect.sync(() => {
+          parentCalls.push(p.toolName);
+          if (p.toolName === "pricing-api") {
+            return {
+              success: false,
+              result: "503 Service Unavailable",
+              error: "503 Service Unavailable",
+              toolName: p.toolName,
+              executionTimeMs: 1,
+            };
+          }
+          return {
+            success: true,
+            result: "Pro tier $29/mo, Enterprise custom",
+            toolName: p.toolName,
+            executionTimeMs: 1,
+          };
+        }),
+    };
+
+    const scenario: TestTurn[] = [
+      { match: "FM2_PRICING_INIT", toolCall: { name: "pricing-api", args: { product: "widget" } } },
+      { match: "FM2_PRICING_INIT", error: "Upstream pricing API failure" },
+    ];
+    const deps: SubAgentExecutorDeps = {
+      parentProvider: "test",
+      parentModel: "test-model",
+      defaultMaxIter: 6,
+      getParentToolService: () => parentService,
+      mcpServers: [],
+      parentToolSurface: { allowedTools: ["pricing-api", "pricing-docs-fallback"] },
+      parentReasoningOptions: undefined,
+      parentEnableGuardrails: undefined,
+      parentEnableObservability: undefined,
+      parentObservabilityOptions: undefined,
+      parentContextProfile: undefined,
+      parentEnableCostTracking: undefined,
+      parentTestScenario: scenario,
+      parentAgentId: "parent-fm2",
+      getParentContext: () => undefined,
+      toolsMod,
+    };
+    const handlers = makeSpawnHandlers({
+      buildSubAgentTask: (t, s) => buildSubAgentTask(t, deps, s),
+      startBackgroundSubAgent: (t, s) => startBackgroundSubAgent(t, deps, s),
+    });
+    const run = <A>(effect: Effect.Effect<A, Error>): Promise<A> =>
+      Effect.runPromise(effect.pipe(withRunScope(ctx, bindRun(childAgentsSlot, registry))));
+
+    const first = (await run(
+      handlers.spawnHandler({
+        task: "FM2_PRICING_INIT Look up widget pricing",
+        name: "pricing-worker",
+        tools: ["pricing-api"],
+      }),
+    )) as SubAgentResult;
+    const id = first.childId!;
+    expect(first.success).toBe(false);
+    expect(registry.getFinished(id)?.status).toBe("failed");
+
+    // Attempt 2: fallback instructions without explicitly negating "pricing-api".
+    scenario.splice(
+      0,
+      scenario.length,
+      { toolCall: { name: "pricing-docs-fallback", args: { product: "widget" } } },
+      { text: "FINAL ANSWER: Widget Pro is $29/mo via docs fallback." },
+    );
+
+    const cont = (await run(
+      handlers.manageAgentsHandler({
+        action: "continue",
+        id,
+        message: "Fallback: read pricing from pricing-docs-fallback instead.",
+      }),
+    )) as { ok: boolean; id: string; status: string; continued: boolean; result?: SubAgentResult };
+
+    expect(cont.ok).toBe(true);
+    expect(cont.continued).toBe(true);
+    expect(cont.id).toBe(id);
+    expect(cont.status).toBe("completed");
+    expect(cont.result?.success).toBe(true);
+    expect(cont.result?.summary).toContain("$29/mo");
+    expect(parentCalls).toContain("pricing-api");
+    expect(parentCalls).toContain("pricing-docs-fallback");
   }, 30_000);
 });

@@ -145,6 +145,7 @@ const RECALL_REGEX_META_RE = /[\\^$.*+?()[\]{}|]/;
 const RECALL_NESTED_QUANTIFIER_RE = /(\+|\*|\{\d+,?\d*\})\s*\)?\s*(\+|\*|\{\d+,?\d*\})/;
 const RECALL_MAX_REGEX_QUERY_LENGTH = 256;
 const RECALL_IN_ENTRY_MAX_MATCHES = 50;
+const SPILL_MARKER_PATH_RE = /^\[SPILLED_TO_DISK:(.+)\]$/;
 
 /**
  * Compile `query` as a case-insensitive `RegExp` when it contains regex syntax
@@ -391,6 +392,8 @@ export const makeRecallHandler =
         const rawValue = store.get(key);
         if (rawValue === undefined) return { found: false, key };
         const value = resolveScratchpadValueFrom(rawValue, config?.spillBaseDir);
+        const spillMatch = SPILL_MARKER_PATH_RE.exec(rawValue);
+        const spilledPath = spillMatch !== null && value !== rawValue ? spillMatch[1] : undefined;
 
         // JSON array slice mode for large structured payloads
         if (arrayStart !== undefined) {
@@ -499,19 +502,23 @@ export const makeRecallHandler =
           const exactPhraseBoost = Math.max(terms.length, 1) + 1;
           const lines = value.split("\n");
 
-          const scored: Array<{
+          type ScoredMatch = {
             readonly lineNumber: number;
             readonly line: string;
             readonly score: number;
             readonly matchedTerms: readonly string[];
             readonly exactPhrase: boolean;
-          }> = [];
+          };
 
-          for (let idx = 0; idx < lines.length; idx++) {
-            const line = lines[idx]!;
-            const lower = line.toLowerCase();
-            const exactPhrase = lower.includes(q) || lower.includes(normalizedPhrase);
-            if (compiledRegex !== undefined) {
+          let scored: ScoredMatch[];
+
+          if (compiledRegex !== undefined) {
+            scored = [];
+            for (let idx = 0; idx < lines.length; idx++) {
+              const line = lines[idx]!;
+              const lower = line.toLowerCase();
+              const exactPhrase =
+                lower.includes(q) || lower.replace(/\s+/g, " ").includes(normalizedPhrase);
               const regexMatched = compiledRegex.test(line);
               if (!regexMatched && !exactPhrase) continue;
               const score = (regexMatched ? 1 : 0) + (exactPhrase ? exactPhraseBoost : 0);
@@ -522,40 +529,103 @@ export const makeRecallHandler =
                 matchedTerms: regexMatched ? [trimmedQuery] : [],
                 exactPhrase,
               });
-            } else {
+            }
+            scored.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
+          } else {
+            // Strict 3-tier ranking:
+            //   Tier 1: exact normalized substring match
+            //   Tier 2: lines matching ALL non-trivial query tokens (AND match)
+            //   Tier 3: IDF/rarest-token weighted partial matches ONLY when Tier 1 & Tier 2 are empty
+            const tier1: ScoredMatch[] = [];
+            const tier2: ScoredMatch[] = [];
+            const partialCandidates: Array<{
+              readonly lineNumber: number;
+              readonly line: string;
+              readonly matchedTerms: readonly string[];
+            }> = [];
+            const termDocFreq = new Map<string, number>();
+
+            for (let idx = 0; idx < lines.length; idx++) {
+              const line = lines[idx]!;
+              const lower = line.toLowerCase();
+              const exactPhrase =
+                lower.includes(q) || lower.replace(/\s+/g, " ").includes(normalizedPhrase);
               const matchedTerms: string[] = [];
               for (const term of terms) {
-                if (lower.includes(term)) matchedTerms.push(term);
+                if (lower.includes(term)) {
+                  matchedTerms.push(term);
+                  termDocFreq.set(term, (termDocFreq.get(term) ?? 0) + 1);
+                }
               }
-              if (matchedTerms.length === 0 && !exactPhrase) continue;
-              const score = matchedTerms.length + (exactPhrase ? exactPhraseBoost : 0);
-              scored.push({ lineNumber: idx, line, score, matchedTerms, exactPhrase });
+              if (exactPhrase) {
+                tier1.push({
+                  lineNumber: idx,
+                  line,
+                  score: matchedTerms.length + exactPhraseBoost,
+                  matchedTerms,
+                  exactPhrase: true,
+                });
+              } else if (terms.length > 0 && matchedTerms.length === terms.length) {
+                tier2.push({
+                  lineNumber: idx,
+                  line,
+                  score: matchedTerms.length,
+                  matchedTerms,
+                  exactPhrase: false,
+                });
+              } else if (matchedTerms.length > 0) {
+                partialCandidates.push({ lineNumber: idx, line, matchedTerms });
+              }
+            }
+
+            if (tier1.length > 0 || tier2.length > 0) {
+              tier1.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
+              tier2.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
+              scored = [...tier1, ...tier2];
+            } else {
+              const totalLines = lines.length;
+              scored = partialCandidates.map((cand) => {
+                let idfScore = 0;
+                for (const term of cand.matchedTerms) {
+                  const df = termDocFreq.get(term) ?? 0;
+                  idfScore += Math.log((totalLines + 1) / (df + 1)) + 1;
+                }
+                return {
+                  lineNumber: cand.lineNumber,
+                  line: cand.line,
+                  score: Number(idfScore.toFixed(4)),
+                  matchedTerms: cand.matchedTerms,
+                  exactPhrase: false,
+                };
+              });
+              scored.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
             }
           }
 
-          scored.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
+          const matchLimit =
+            typeof healedArgs.lineCount === "number"
+              ? Math.min(lineCount, RECALL_IN_ENTRY_MAX_MATCHES)
+              : RECALL_IN_ENTRY_MAX_MATCHES;
+          const searchCharCap =
+            maxCharsArg !== undefined
+              ? Math.min(maxCharsArg, fullReturnCapChars)
+              : fullReturnCapChars;
 
-          const candidateCap = scored.slice(0, RECALL_IN_ENTRY_MAX_MATCHES);
-          const selected: Array<{
-            readonly lineNumber: number;
-            readonly line: string;
-            readonly score: number;
-            readonly matchedTerms: readonly string[];
-            readonly exactPhrase: boolean;
-          }> = [];
+          const candidateCap = scored.slice(0, matchLimit);
+          const selected: ScoredMatch[] = [];
           let usedChars = 0;
           let charTruncated = false;
 
           for (const item of candidateCap) {
-            if (selected.length === 0 && item.line.length > fullReturnCapChars) {
+            if (selected.length === 0 && item.line.length > searchCharCap) {
               // Always return at least one match when totalMatches > 0, clipped to the char cap.
-              const clipped = `${item.line.slice(0, fullReturnCapChars)}…`;
+              const clipped = `${item.line.slice(0, searchCharCap)}…`;
               selected.push({ ...item, line: clipped });
               usedChars += clipped.length;
               charTruncated = true;
               break;
             }
-            if (usedChars + item.line.length > fullReturnCapChars) {
+            if (usedChars + item.line.length > searchCharCap) {
               charTruncated = true;
               break;
             }
@@ -574,7 +644,7 @@ export const makeRecallHandler =
               if (emittedLines.has(neighborIdx)) continue;
               const neighborLine = lines[neighborIdx]!;
               if (neighborLine.trim().length === 0) continue;
-              if (usedChars + neighborLine.length > fullReturnCapChars) continue;
+              if (usedChars + neighborLine.length > searchCharCap) continue;
               emittedLines.add(neighborIdx);
               usedChars += neighborLine.length;
               context.push({ lineNumber: neighborIdx, line: neighborLine });
@@ -589,14 +659,23 @@ export const makeRecallHandler =
             };
           });
 
+          const totalMatches = scored.length;
+          const truncated = totalMatches > selected.length || charTruncated;
+          const truncationHint = truncated
+            ? spilledPath !== undefined
+              ? `Showing ${matches.length} of ${totalMatches} matches (truncated). Full data is spilled at ${spilledPath} — use shell-execute (e.g. jq or grep) on that file for complete scans or aggregations.`
+              : `Showing ${matches.length} of ${totalMatches} matches (truncated). Narrow your query or read in sections with start/maxChars or lineStart/lineCount.`
+            : undefined;
+
           return {
             found: true,
             key,
             mode: "in-entry-search",
             query,
             matches,
-            totalMatches: scored.length,
-            truncated: scored.length > selected.length || charTruncated,
+            totalMatches,
+            truncated,
+            ...(truncationHint !== undefined ? { hint: truncationHint } : {}),
           };
         }
 

@@ -160,6 +160,35 @@ describe("shell-command-segments", () => {
     expect(pathCandidateTokens(" a&>/x 2>../y b>c |& d")).toEqual(["a", "/x", "2", "../y", "b", "c", "d"]);
   });
 
+  test("pathCandidateTokens treats long-flag git refs (--refs/heads/...) as refs, not absolute paths, while preserving real absolute paths", () => {
+    expect(pathCandidateTokens("git show-ref --heads --refs/heads/main")).toEqual([
+      "git",
+      "show-ref",
+      "--heads",
+      "--refs/heads/main",
+      "refs/heads/main",
+    ]);
+    expect(pathCandidateTokens("git show-ref --refs/tags/v1.0.0 --refs/remotes/origin/main")).toEqual([
+      "git",
+      "show-ref",
+      "--refs/tags/v1.0.0",
+      "refs/tags/v1.0.0",
+      "--refs/remotes/origin/main",
+      "refs/remotes/origin/main",
+    ]);
+    expect(pathCandidateTokens("git show-ref --refs/notes/commits --refs/pull/42/head --refs/stash/0")).toContain(
+      "refs/notes/commits",
+    );
+    expect(pathCandidateTokens("git show-ref --refs/notes/commits --refs/pull/42/head --refs/stash/0")).not.toContain(
+      "/notes/commits",
+    );
+    // Traversal inside --refs/ must still surface as a path candidate for blocking
+    expect(pathCandidateTokens("git show-ref --refs/heads/../../etc/passwd")).toContain("/heads/../../etc/passwd");
+    // Real absolute paths in options still surface
+    expect(pathCandidateTokens("cmd --file=/etc/passwd --output=/tmp/outside")).toContain("/etc/passwd");
+    expect(pathCandidateTokens("cmd --file=/etc/passwd --output=/tmp/outside")).toContain("/tmp/outside");
+  });
+
   test("splitCommandSegments keeps quoted operators", () => {
     expect(splitCommandSegments("git log --format='a|b' | git x && y")).toEqual([
       "git log --format='a|b'",
