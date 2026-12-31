@@ -58,6 +58,30 @@ describe("ContextWindowPanel", () => {
     expect(markup(await renderComponent(file, { timeline: [], live: true, onInspect: () => {} }))).toContain("fills in as the run calls the model");
     expect(markup(await renderComponent(file, { timeline: [], loading: true, onInspect: () => {} }))).toContain("Loading the run");
   });
+
+  test("surfaces compact Turn 0 prompt badge from iteration-0 inputTokens alongside the headline iteration metric", async () => {
+    const iterZeroRows = [
+      row(1, 0, { kind: "llm-exchange", model: "m1", systemPrompt: text(200), messages: [{ role: "user", content: text(100) }], response: { content: "ok", tokensIn: 4395 } }),
+      row(2, 1, { kind: "llm-exchange", model: "m1", systemPrompt: text(200), messages: [{ role: "tool", content: text(1000) }], response: { content: "ok", tokensIn: 5620 } }),
+    ];
+    const html = markup(await renderComponent(file, { timeline: group(iterZeroRows), window: 128000, onInspect: () => {} }));
+    expect(html).toContain("Call 2, iteration 1");
+    expect(html).toContain('data-testid="turn-zero-prompt-badge"');
+    expect(html).toContain("Turn 0 prompt: 4,395 tok");
+  });
+
+  test("falls back to turnZeroPromptTokens when trace has no iteration-0 inputTokens and omits badge when neither is present", async () => {
+    const withFallback = markup(
+      await renderComponent(file, { timeline: group(rows), window: 4000, turnZeroPromptTokens: 4395, onInspect: () => {} }),
+    );
+    expect(withFallback).toContain('data-testid="turn-zero-prompt-badge"');
+    expect(withFallback).toContain("Turn 0 prompt: 4,395 tok");
+
+    const withoutEither = markup(
+      await renderComponent(file, { timeline: group(rows), window: 4000, onInspect: () => {} }),
+    );
+    expect(withoutEither).not.toContain('data-testid="turn-zero-prompt-badge"');
+  });
 });
 
 /** The call breakdown is the package's `ContextAttribution`; these pin it over Cortex's trace-shape adapter. */

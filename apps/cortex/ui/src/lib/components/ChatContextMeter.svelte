@@ -5,7 +5,13 @@
   import RollingNumber from "$lib/components/RollingNumber.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Meter from "$lib/components/kit/Meter.svelte";
-  import { contextMeterView } from "$lib/context-meter-view.js";
+  import {
+    contextMeterView,
+    initialContextMeterPopoverState,
+    isContextMeterPopoverOpen,
+    reduceContextMeterPopover,
+    type ContextMeterPopoverEvent,
+  } from "$lib/context-meter-view.js";
   import { buildContextBreakdown, type MeasuredContextBreakdown } from "$lib/context-breakdown.js";
   import { tooltip } from "$lib/actions/tooltip.js";
 
@@ -81,18 +87,34 @@
   const view = $derived(contextMeterView(context));
   const filling = $derived(view.filling);
 
-  // Opens on hover/focus for a quick peek and toggles pinned on click; Escape or outside click dismisses.
-  let hover = $state(false);
-  let pinned = $state(false);
-  const open = $derived(hover || pinned);
+  // Opens on hover/focus for a quick peek and toggles pinned on click; Escape, action, or outside click dismisses.
+  let popoverState = $state(initialContextMeterPopoverState());
+  let wrapEl = $state<HTMLDivElement | null>(null);
+  const open = $derived(isContextMeterPopoverOpen(popoverState));
 
-  function closePopover() {
-    pinned = false;
-    hover = false;
+  function blurWithinWrap() {
+    if (typeof document === "undefined" || !wrapEl) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && wrapEl.contains(active)) {
+      active.blur();
+    }
+  }
+
+  function dispatchPopover(event: ContextMeterPopoverEvent) {
+    popoverState = reduceContextMeterPopover(popoverState, event);
+  }
+
+  function closePopover(reason: "action" | "escape" | "outside-click" = "action") {
+    dispatchPopover(reason);
+    blurWithinWrap();
+  }
+
+  function handleWindowClick() {
+    if (open) closePopover("outside-click");
   }
 
   function handleWindowKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape" && open) closePopover();
+    if (e.key === "Escape" && open) closePopover("escape");
   }
 
   const lastSplit = $derived(last ? splitTokens(last.tokensIn, last.tokensOut, last.tokens) : null);
@@ -126,24 +148,22 @@
   ] as [string, string][]);
 </script>
 
-<svelte:window onclick={() => (pinned = false)} onkeydown={handleWindowKeydown} />
+<svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
 <div
+  bind:this={wrapEl}
   class="relative meter-wrap"
   role="presentation"
-  onmouseenter={() => (hover = true)}
-  onmouseleave={() => (hover = false)}
+  onmouseenter={() => dispatchPopover("mouseenter")}
+  onmouseleave={() => dispatchPopover("mouseleave")}
   onclick={(e) => e.stopPropagation()}
 >
   <button
     type="button"
     data-testid="context-meter-trigger"
-    onclick={() => {
-      pinned = !pinned;
-      if (!pinned) hover = false;
-    }}
-    onfocus={() => (hover = true)}
-    onblur={() => (hover = false)}
+    onclick={() => dispatchPopover("trigger-click")}
+    onfocus={() => dispatchPopover("focus")}
+    onblur={() => dispatchPopover("blur")}
     aria-expanded={open}
     aria-label="Context and usage details"
     class="trigger"

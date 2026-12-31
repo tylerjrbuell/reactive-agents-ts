@@ -133,3 +133,55 @@ describe("ChatContextMeter one-click Compact action", () => {
     expect(noHandlerHtml).not.toContain('data-testid="context-meter-compact"');
   });
 });
+
+describe("ChatContextMeter popover auto-close and hover suppression", () => {
+  test("closes immediately on Context tab click, Escape, and outside click, and suppresses hover/focus reopen until pointer leaves", async () => {
+    const mod = await import("../../context-meter-view.js");
+    expect(typeof mod.reduceContextMeterPopover).toBe("function");
+    expect(typeof mod.isContextMeterPopoverOpen).toBe("function");
+
+    const reduce = mod.reduceContextMeterPopover;
+    const isOpen = mod.isContextMeterPopoverOpen;
+
+    // 1. Open on hover, click "Context tab" (action) -> closes and stays closed on focus/hover until mouseleave
+    let s = mod.initialContextMeterPopoverState();
+    s = reduce(s, "mouseenter");
+    expect(isOpen(s)).toBe(true);
+    s = reduce(s, "action");
+    expect(isOpen(s)).toBe(false);
+    s = reduce(s, "focus");
+    expect(isOpen(s)).toBe(false);
+    s = reduce(s, "mouseleave");
+    expect(isOpen(s)).toBe(false);
+    s = reduce(s, "mouseenter");
+    expect(isOpen(s)).toBe(true);
+
+    // 2. Escape while hovered -> closes and stays closed until mouseleave or explicit trigger click
+    s = reduce(s, "escape");
+    expect(isOpen(s)).toBe(false);
+    s = reduce(s, "focus");
+    expect(isOpen(s)).toBe(false);
+    s = reduce(s, "trigger-click");
+    expect(isOpen(s)).toBe(true);
+
+    // 3. Outside click while hovered + pinned -> closes immediately (clears both pinned and hover)
+    s = reduce(s, "mouseenter");
+    expect(isOpen(s)).toBe(true);
+    s = reduce(s, "outside-click");
+    expect(isOpen(s)).toBe(false);
+    // Keyboard focus still works after outside click
+    s = reduce(s, "focus");
+    expect(isOpen(s)).toBe(true);
+  });
+
+  test("ChatContextMeter wires window onclick, Escape, Context tab action, and active-element blur to popover reducer", async () => {
+    const source = await Bun.file(meterFile).text();
+    expect(source).toContain("reduceContextMeterPopover");
+    expect(source).toContain("isContextMeterPopoverOpen");
+    expect(source).not.toContain("<svelte:window onclick={() => (pinned = false)}");
+    expect(source).toContain('"outside-click"');
+    expect(source).toContain('"escape"');
+    expect(source).toContain('"action"');
+    expect(source).toContain(".blur()");
+  });
+});

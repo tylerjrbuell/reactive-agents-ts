@@ -22,6 +22,8 @@
     window?: number | undefined;
     /** Exact counts, once the framework records them (the adapter seam). */
     recorded?: RecordedContextSource | undefined;
+    /** Fallback Turn 0 prompt token count (e.g. `turn.context.tokensUsed`) when iteration 0 is absent from the trace. */
+    turnZeroPromptTokens?: number | undefined;
     /** The run is still loading its trace. */
     loading?: boolean;
     /** The run is live: calls keep arriving. */
@@ -29,7 +31,7 @@
     /** Open the LLM call inspector on a call. */
     onInspect: (call: { readonly id: number; readonly iteration: number }) => void;
   }
-  const { timeline, window, recorded, loading = false, live = false, onInspect }: Props = $props();
+  const { timeline, window, recorded, turnZeroPromptTokens, loading = false, live = false, onInspect }: Props = $props();
 
   const built = $derived(inspectionsOf(timeline));
   const tl = $derived(contextTimeline(built.calls, window, recorded));
@@ -43,13 +45,33 @@
   });
   const attribution = $derived(picked ? attributeContext(picked, window, recorded) : undefined);
 
+  const iterZeroCall = $derived(
+    built.calls.find((c) => c.iteration === 0 && c.lane === "main" && typeof c.usage.tokensIn === "number" && c.usage.tokensIn > 0)
+      ?? built.calls.find((c) => c.iteration === 0 && typeof c.usage.tokensIn === "number" && c.usage.tokensIn > 0),
+  );
+  const turnZeroTokens = $derived.by((): number | undefined => {
+    const fromTrace = iterZeroCall?.usage.tokensIn;
+    if (typeof fromTrace === "number" && Number.isFinite(fromTrace) && fromTrace > 0) return Math.round(fromTrace);
+    if (typeof turnZeroPromptTokens === "number" && Number.isFinite(turnZeroPromptTokens) && turnZeroPromptTokens > 0) {
+      return Math.round(turnZeroPromptTokens);
+    }
+    return undefined;
+  });
+
   const changeGroups = $derived(contextChangeTimeline(built.calls));
 
   const inspectFinding = (f: ContextFinding) => onInspect({ id: f.callId, iteration: f.iteration });
 </script>
 
 <section class="cw" data-testid="context-window-panel" aria-label="Context window">
-  <h3>Where the window went</h3>
+  <div class="cw-head">
+    <h3>Where the window went</h3>
+    {#if turnZeroTokens !== undefined && (tl.points.length === 0 || !attribution || !picked)}
+      <span class="turn-zero-badge" data-testid="turn-zero-prompt-badge">
+        Turn 0 prompt: {turnZeroTokens.toLocaleString("en-US")} tok
+      </span>
+    {/if}
+  </div>
   {#if built.error}
     <p class="note" role="alert">Could not read this run's calls: {built.error}</p>
   {:else if loading && built.calls.length === 0}
@@ -62,7 +84,12 @@
       <ContextChart timeline={tl} selectedId={picked.id} onselect={(id) => (pickedId = id)} />
     {/if}
     <p class="which">
-      Call {picked.position}, iteration {picked.iteration}{picked.model ? `, ${picked.model}` : ""}
+      <span>Call {picked.position}, iteration {picked.iteration}{picked.model ? `, ${picked.model}` : ""}</span>
+      {#if turnZeroTokens !== undefined}
+        <span class="turn-zero-badge" data-testid="turn-zero-prompt-badge">
+          Turn 0 prompt: {turnZeroTokens.toLocaleString("en-US")} tok
+        </span>
+      {/if}
       <button type="button" class="lnk" onclick={() => onInspect({ id: picked.id, iteration: picked.iteration })}>Inspect call</button>
     </p>
     <ContextAttribution {attribution} tooltipEnabled={() => settings.get().tooltipsEnabled !== false} />
@@ -72,9 +99,24 @@
 
 <style>
   .cw { display: grid; gap: 10px; container-type: inline-size; min-width: 0; }
+  .cw-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; min-width: 0; }
   h3 { margin: 0; font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text-2); }
   .note { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
-  .which { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  .which { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  .turn-zero-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-chip);
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-2);
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
   .lnk { margin-left: auto; flex: none; padding: 0; border: 0; background: none; font: inherit; font-family: var(--cortex-font-ui); color: var(--cortex-accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .lnk:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; border-radius: 3px; }
 </style>

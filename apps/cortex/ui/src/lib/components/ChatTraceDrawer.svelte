@@ -541,9 +541,21 @@
       <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-4">
         {@render causeCard()}
         {#if trace.kind === "empty" || trace.kind === "error"}
-          <p class="m-0 text-[12px] text-[var(--cortex-text-3)]">{trace.kind === "error" ? `Could not load the trace: ${trace.message}` : trace.reason} The window breakdown needs the run trace.</p>
+          <div class="space-y-2">
+            {#if turn?.context?.tokensUsed && turn.context.tokensUsed > 0}
+              <div>
+                <span
+                  data-testid="turn-zero-prompt-badge"
+                  class="inline-flex items-center rounded-[var(--cortex-r-chip)] border border-[color:var(--cortex-line)] bg-[var(--cortex-surface-2)] px-[7px] py-[1px] font-mono text-[11px] tabular-nums leading-[1.4] text-[var(--cortex-text-2)]"
+                >
+                  Turn 0 prompt: {Math.round(turn.context.tokensUsed).toLocaleString("en-US")} tok
+                </span>
+              </div>
+            {/if}
+            <p class="m-0 text-[12px] text-[var(--cortex-text-3)]">{trace.kind === "error" ? `Could not load the trace: ${trace.message}` : trace.reason} The window breakdown needs the run trace.</p>
+          </div>
         {:else}
-          <ContextWindowPanel timeline={mainRun?.timeline ?? []} window={sessionContext.contextLimit ?? undefined} loading={trace.kind !== "ready"} live={turn?.streaming === true} onInspect={(c) => (inspectingCall = c.id)} />
+          <ContextWindowPanel timeline={mainRun?.timeline ?? []} window={sessionContext.contextLimit ?? undefined} turnZeroPromptTokens={turn?.context?.tokensUsed} loading={trace.kind !== "ready"} live={turn?.streaming === true} onInspect={(c) => (inspectingCall = c.id)} />
         {/if}
         <ContextSources skills={turn?.skills} recall={turn?.recalled ? { reported: true, items: turn.recalled } : undefined} claimsFiltered={turn?.claimsFiltered} agentId={session?.stableAgentId} runId={turn?.runId} settledKey={turn?.streaming ? "" : "done"} />
         <section>
