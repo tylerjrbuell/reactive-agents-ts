@@ -75,10 +75,26 @@ export type ContextMeterPopoverEvent =
   | "mouseleave"
   | "focus"
   | "blur"
+  | "focusout"
   | "trigger-click"
   | "action"
   | "escape"
   | "outside-click";
+
+/**
+ * Whether a `focusout` event on the context meter wrapper should dismiss the popover.
+ * Returns `true` when focus moves to a DOM node outside both the trigger and popover
+ * (e.g. keyboard Tab into the Inspector), while returning `false` when focus stays
+ * inside `wrapEl` or `relatedTarget` is `null` (clicking non-focusable text inside the popover).
+ */
+export function shouldDismissOnFocusOut(
+  wrapEl: { contains(node: Node | null): boolean } | null,
+  relatedTarget: EventTarget | null,
+): boolean {
+  if (!wrapEl || relatedTarget === null) return false;
+  if (typeof Node !== "undefined" && !(relatedTarget instanceof Node)) return false;
+  return !wrapEl.contains(relatedTarget as Node);
+}
 
 /** Initial closed state for the context meter popover. */
 export function initialContextMeterPopoverState(): ContextMeterPopoverState {
@@ -114,6 +130,7 @@ export function reduceContextMeterPopover(
     case "action":
     case "escape":
       return { hover: false, pinned: false, dismissed: true };
+    case "focusout":
     case "outside-click":
       return { hover: false, pinned: false, dismissed: false };
   }

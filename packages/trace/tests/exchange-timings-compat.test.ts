@@ -150,3 +150,114 @@ describe("llm-exchange response.usage", () => {
     expect(trace.skipped).toEqual({ "schema:llm-exchange": 1 });
   }, 15000);
 });
+
+describe("llm-exchange systemPromptChars and availableSkillsChars", () => {
+  it("a recorded JSONL line with systemPromptChars and availableSkillsChars round-trips, fields typed", () => {
+    const line = JSON.stringify({
+      ...EXCHANGE,
+      systemPromptChars: 4096,
+      availableSkillsChars: 1280,
+    });
+    const trace = parseTrace(`${line}\n`);
+    expect(trace.events).toHaveLength(1);
+    const ex = asExchange(trace.events[0]);
+    const sysChars: number | undefined = ex?.systemPromptChars;
+    const skillsChars: number | undefined = ex?.availableSkillsChars;
+    expect(sysChars).toBe(4096);
+    expect(skillsChars).toBe(1280);
+  }, 15000);
+
+  it("an exchange recorded without systemPromptChars/availableSkillsChars still loads (historical golden compat)", () => {
+    const ex = asExchange(parseTrace(`${JSON.stringify(EXCHANGE)}\n`).events[0]);
+    expect(ex).toBeDefined();
+    expect(ex?.systemPromptChars).toBeUndefined();
+    expect(ex?.availableSkillsChars).toBeUndefined();
+    expect("systemPromptChars" in (ex ?? {})).toBe(false);
+    expect("availableSkillsChars" in (ex ?? {})).toBe(false);
+  }, 15000);
+
+  it("toTraceEvent includes finite non-negative systemPromptChars and availableSkillsChars (including 0)", () => {
+    const raw = {
+      _tag: "LLMExchangeEmitted",
+      taskId: "run-1",
+      timestamp: 1000,
+      iteration: 0,
+      provider: "ollama",
+      model: "qwen3:4b",
+      requestKind: "complete",
+      systemPrompt: "sys",
+      systemPromptChars: 2048,
+      availableSkillsChars: 0,
+      messages: [{ role: "user", content: "hi" }],
+      toolSchemaNames: [],
+      response: { content: "hello", stopReason: "end_turn" },
+    } as AgentEvent;
+    const ex = asExchange(toTraceEvent(raw, 3));
+    expect(ex?.systemPromptChars).toBe(2048);
+    expect(ex?.availableSkillsChars).toBe(0);
+  }, 15000);
+
+  it("toTraceEvent omits systemPromptChars and availableSkillsChars when absent or invalid (never synthesizes)", () => {
+    const rawAbsent: Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }> = {
+      _tag: "LLMExchangeEmitted",
+      taskId: "run-1",
+      timestamp: 1000,
+      iteration: 0,
+      provider: "ollama",
+      model: "qwen3:4b",
+      requestKind: "complete",
+      systemPrompt: "sys",
+      messages: [{ role: "user", content: "hi" }],
+      toolSchemaNames: [],
+      response: { content: "hello", stopReason: "end_turn" },
+    };
+    const exAbsent = asExchange(toTraceEvent(rawAbsent, 3));
+    expect(exAbsent).toBeDefined();
+    expect("systemPromptChars" in (exAbsent ?? {})).toBe(false);
+    expect("availableSkillsChars" in (exAbsent ?? {})).toBe(false);
+
+    const rawInvalid: AgentEvent = {
+      ...rawAbsent,
+      systemPromptChars: -10,
+      availableSkillsChars: Number.NaN,
+    };
+    const exInvalid = asExchange(toTraceEvent(rawInvalid, 4));
+    expect(exInvalid).toBeDefined();
+    expect("systemPromptChars" in (exInvalid ?? {})).toBe(false);
+    expect("availableSkillsChars" in (exInvalid ?? {})).toBe(false);
+
+    const rawInfinity: AgentEvent = {
+      ...rawAbsent,
+      systemPromptChars: Number.POSITIVE_INFINITY,
+      availableSkillsChars: Number.POSITIVE_INFINITY,
+    };
+    const exInfinity = asExchange(toTraceEvent(rawInfinity, 5));
+    expect(exInfinity).toBeDefined();
+    expect("systemPromptChars" in (exInfinity ?? {})).toBe(false);
+    expect("availableSkillsChars" in (exInfinity ?? {})).toBe(false);
+
+    const rawNonNumeric: AgentEvent = JSON.parse(
+      JSON.stringify({
+        ...rawAbsent,
+        systemPromptChars: "2048",
+        availableSkillsChars: "1280",
+      }),
+    );
+    const exNonNumeric = asExchange(toTraceEvent(rawNonNumeric, 6));
+    expect(exNonNumeric).toBeDefined();
+    expect("systemPromptChars" in (exNonNumeric ?? {})).toBe(false);
+    expect("availableSkillsChars" in (exNonNumeric ?? {})).toBe(false);
+  }, 15000);
+
+  it("parseTrace rejects malformed non-numeric systemPromptChars or availableSkillsChars", () => {
+    const badSys = JSON.stringify({ ...EXCHANGE, systemPromptChars: "4096" });
+    const traceSys = parseTrace(`${badSys}\n`);
+    expect(traceSys.events).toHaveLength(0);
+    expect(traceSys.skipped).toEqual({ "schema:llm-exchange": 1 });
+
+    const badSkills = JSON.stringify({ ...EXCHANGE, availableSkillsChars: "1280" });
+    const traceSkills = parseTrace(`${badSkills}\n`);
+    expect(traceSkills.events).toHaveLength(0);
+    expect(traceSkills.skipped).toEqual({ "schema:llm-exchange": 1 });
+  }, 15000);
+});

@@ -32,7 +32,7 @@ export interface ReceiptTurn {
   /** The receipt on the live turn's `StreamCompleted`, when it carried one. */
   readonly receipt?: Record<string, unknown>;
   /** Tool calls recorded on the turn (including meta-tools such as `activate-skill`). */
-  readonly toolCalls?: ReadonlyArray<{ readonly name?: string }>;
+  readonly toolCalls?: ReadonlyArray<{ readonly name?: string; readonly status?: string; readonly error?: string }>;
   /** Flat list of tool names used on the turn, when present. */
   readonly toolsUsed?: readonly string[];
 }

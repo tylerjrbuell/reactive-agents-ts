@@ -64,7 +64,9 @@
     /** Called when the user picks a turn from the Context tab or selector. */
     onSelectTurn?: (id: number) => void;
   }
-  const { turn, session, totals, turns = [], sessionId, onClose, overlay = false, width, onWidth, initialTab = "context", onSelectTurn }: Props = $props();
+  const { turn: turnProp, session, totals, turns = [], sessionId, onClose, overlay = false, width, onWidth, initialTab = "context", onSelectTurn }: Props = $props();
+  // Default to the latest assistant turn when opened without an explicit turn; preserve an explicit turn when passed.
+  const turn = $derived(turnProp ?? turns.findLast((t) => t.role === "assistant"));
 
   type Tab = "context" | "steps" | "trace" | "surface" | "receipt" | "ledger";
   const TABS: ReadonlyArray<{ id: Tab; label: string }> = [

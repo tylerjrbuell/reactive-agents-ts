@@ -307,6 +307,53 @@ describe("receiptViewOf: run-level wording", () => {
     expect(mixed.verdict.meaning).not.toBe(expectedMeaning);
   });
 
+  it("populates muted meta-tool summary when toolsUsed is empty and meta-tools succeeded, keeping Ungrounded", () => {
+    const single = receiptViewOf(
+      { ...clean, verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+      {
+        invokedTools: ["activate-skill"],
+        invokedToolCalls: [{ name: "activate-skill", status: "done" }],
+      },
+    );
+    if (single.state !== "present") throw new Error("expected present");
+    expect(single.verdict.value).toBe("ungrounded");
+    expect(single.verdict.label).toBe("Ungrounded");
+    expect(single.tools.used).toEqual([]);
+    expect(single.tools.metaTools).toEqual([{ name: "activate-skill", ok: 1 }]);
+    expect(single.tools.metaSummary).toBe("Meta-tools: activate-skill (1 ok)");
+
+    const multi = receiptViewOf(
+      { ...clean, verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+      {
+        invokedTools: ["activate-skill", "recall"],
+        invokedToolCalls: [
+          { name: "activate-skill", status: "done" },
+          { name: "recall", status: "done" },
+          { name: "recall", status: "done" },
+          { name: "brief", status: "failed", error: "nope" },
+        ],
+      },
+    );
+    if (multi.state !== "present") throw new Error("expected present");
+    expect(multi.tools.metaTools).toEqual([
+      { name: "activate-skill", ok: 1 },
+      { name: "recall", ok: 2 },
+    ]);
+    expect(multi.tools.metaSummary).toBe("Meta-tools: activate-skill (1 ok), recall (2 ok)");
+
+    // When external toolsUsed is non-empty, metaSummary is omitted
+    const withExternal = receiptViewOf(clean, {
+      invokedTools: ["activate-skill", "file-read"],
+      invokedToolCalls: [
+        { name: "activate-skill", status: "done" },
+        { name: "file-read", status: "done" },
+      ],
+    });
+    if (withExternal.state !== "present") throw new Error("expected present");
+    expect(withExternal.tools.metaSummary).toBeUndefined();
+    expect(withExternal.tools.metaTools).toBeUndefined();
+  });
+
   it("partially-grounded names every cause the grade can have", () => {
     const { meaning } = present({ ...clean, verdict: "partially-grounded" }).verdict;
     for (const cause of [

@@ -53,6 +53,12 @@ export interface ReceiptVerdictView {
   readonly method?: string;
 }
 
+/** Summary of a successful harness meta-tool when no external tool succeeded. */
+export interface ReceiptMetaToolSummary {
+  readonly name: string;
+  readonly ok: number;
+}
+
 /** Tool use, from `toolsUsed` and `toolCallStats`. */
 export interface ReceiptToolsView {
   /** Distinct tools with at least one successful substantive call, in first-use order. */
@@ -61,6 +67,10 @@ export interface ReceiptToolsView {
   readonly ok?: number;
   /** Failed tool calls; absent when the receipt has no call counts. */
   readonly failed?: number;
+  /** Successful harness meta-tools when `used` is empty; absent otherwise. */
+  readonly metaTools?: readonly ReceiptMetaToolSummary[];
+  /** Muted summary chip text for `metaTools` (e.g. `"Meta-tools: activate-skill (1 ok)"`). */
+  readonly metaSummary?: string;
 }
 
 /** One declared deliverable and whether the run produced it. */
@@ -156,6 +166,15 @@ export interface ReceiptViewOptions {
    * zero-tool run without promoting the verdict.
    */
   readonly invokedTools?: readonly string[];
+  /**
+   * Individual tool call records from the turn (including status/error) used to summarize
+   * successful meta-tools when `receipt.toolsUsed` is empty.
+   */
+  readonly invokedToolCalls?: ReadonlyArray<{
+    readonly name?: string;
+    readonly status?: string;
+    readonly error?: string;
+  }>;
 }
 
 /** The scope note of every receipt. */
@@ -289,14 +308,50 @@ function runRows(r: Record<string, unknown>): readonly ReceiptRow[] {
   return rows;
 }
 
-function toolsOf(r: Record<string, unknown>): ReceiptToolsView {
+function metaToolsOf(
+  used: readonly string[],
+  invokedTools: readonly string[] | undefined,
+  invokedToolCalls: ReceiptViewOptions["invokedToolCalls"],
+): { readonly metaTools?: readonly ReceiptMetaToolSummary[]; readonly metaSummary?: string } {
+  if (used.length > 0) return {};
+  const counts = new Map<string, number>();
+  if (invokedToolCalls && invokedToolCalls.length > 0) {
+    for (const tc of invokedToolCalls) {
+      const name = str(tc.name);
+      if (!name || !isMetaToolName(name)) continue;
+      const status = str(tc.status)?.toLowerCase();
+      const notSucceeded = status === "failed" || status === "error" || status === "running" || str(tc.error) !== undefined;
+      if (notSucceeded) continue;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  } else if (invokedTools && invokedTools.length > 0) {
+    for (const raw of invokedTools) {
+      const name = str(raw);
+      if (!name || !isMetaToolName(name)) continue;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  }
+  if (counts.size === 0) return {};
+  const metaTools: ReceiptMetaToolSummary[] = [...counts.entries()].map(([name, ok]) => ({ name, ok }));
+  const metaSummary = `Meta-tools: ${metaTools.map((m) => `${m.name} (${m.ok} ok)`).join(", ")}`;
+  return { metaTools, metaSummary };
+}
+
+function toolsOf(
+  r: Record<string, unknown>,
+  invokedTools?: readonly string[],
+  invokedToolCalls?: ReceiptViewOptions["invokedToolCalls"],
+): ReceiptToolsView {
   const stats = record(r["toolCallStats"]);
   const ok = num(stats?.["ok"]);
   const failed = num(stats?.["failed"]);
+  const used = list(r["toolsUsed"]).filter((t): t is string => typeof t === "string");
+  const meta = metaToolsOf(used, invokedTools, invokedToolCalls);
   return {
-    used: list(r["toolsUsed"]).filter((t): t is string => typeof t === "string"),
+    used,
     ...(ok !== undefined ? { ok } : {}),
     ...(failed !== undefined ? { failed } : {}),
+    ...(meta.metaTools !== undefined ? { metaTools: meta.metaTools, metaSummary: meta.metaSummary } : {}),
   };
 }
 
@@ -427,9 +482,9 @@ export function receiptViewOf(receipt: unknown, options: ReceiptViewOptions = {}
   if (r === undefined || verdict === undefined) {
     return { state: "unreadable", title: "This receipt cannot be read", detail: "The stored value is not a receipt (it has no verdict)." };
   }
-  const tools = toolsOf(r);
-  const combinedTools =
-    options.invokedTools !== undefined ? [...tools.used, ...options.invokedTools] : tools.used;
+  const tools = toolsOf(r, options.invokedTools, options.invokedToolCalls);
+  const callNames = options.invokedToolCalls?.map((c) => c.name ?? "") ?? [];
+  const combinedTools = [...tools.used, ...(options.invokedTools ?? []), ...callNames];
   const metaToolOnly = isMetaToolOnlyRun(combinedTools);
   return {
     state: "present",

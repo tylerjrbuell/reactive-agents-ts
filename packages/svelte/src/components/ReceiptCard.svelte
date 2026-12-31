@@ -30,6 +30,8 @@
     noneReason?: string | undefined;
     /** Tool names invoked during the turn (including meta-tools such as `activate-skill`). */
     invokedTools?: readonly string[] | undefined;
+    /** Tool call records from the turn (used to summarize succeeded meta-tools when external `toolsUsed` is empty). */
+    invokedToolCalls?: ReadonlyArray<{ readonly name?: string; readonly status?: string; readonly error?: string }> | undefined;
     labels?: Partial<ReceiptCardLabels>;
     /** Replaces the clipboard write of the copy action: receives the raw JSON. */
     onCopy?: ((json: string) => void) | undefined;
@@ -38,7 +40,7 @@
     class?: string;
   }
 
-  const { receipt, signature, redacted = false, noneReason, invokedTools, labels: labelsProp, onCopy, checks, class: className = "" }: Props = $props();
+  const { receipt, signature, redacted = false, noneReason, invokedTools, invokedToolCalls, labels: labelsProp, onCopy, checks, class: className = "" }: Props = $props();
 
   const labels = $derived({ ...DEFAULT_RECEIPT_LABELS, ...labelsProp });
   const view = $derived(
@@ -47,6 +49,7 @@
       ...(redacted ? { redacted } : {}),
       ...(noneReason !== undefined ? { noneReason } : {}),
       ...(invokedTools !== undefined ? { invokedTools } : {}),
+      ...(invokedToolCalls !== undefined ? { invokedToolCalls } : {}),
     }),
   );
   let copied = $state(false);
@@ -129,6 +132,10 @@
       {#if view.tools.used.length > 0}
         <ul class="chips">
           {#each view.tools.used as tool (tool)}<li class="mono">{tool}</li>{/each}
+        </ul>
+      {:else if view.tools.metaSummary}
+        <ul class="chips" data-testid="receipt-meta-tools">
+          <li class="mono meta-chip">{view.tools.metaSummary}</li>
         </ul>
       {:else}
         <p class="detail">{labels.noTools}</p>
@@ -255,6 +262,11 @@
     padding: 1px 6px;
     color: var(--ra-fg-muted);
     font-size: var(--ra-text-xs);
+  }
+  .chips li.meta-chip {
+    border-color: var(--ra-border);
+    background: var(--ra-surface-raised);
+    color: var(--ra-fg-subtle);
   }
   .items { display: grid; gap: 6px; }
   .items li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
