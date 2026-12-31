@@ -15,8 +15,7 @@ describe("spawn tools expose `model` only when models are allowed", () => {
         access: { type: "string", enum: ["inherit", "read-only"] },
         background: {
           type: "boolean",
-          description:
-            "start the child and return its id at once; it will report back automatically when finished (do not poll or await it)",
+          description: "run in background; returns id, auto-reports done",
         },
       },
     });

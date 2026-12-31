@@ -103,7 +103,7 @@ function legacyRender(pending: PendingGuidance, loopDetectedMessage?: string): s
 }
 
 /** Kinds added after the channel landed have no legacy builder; the oracle sweeps cover the rest. */
-const POST_CHANNEL_KINDS: readonly GuidanceKind[] = ["toolUnavailable", "toolRecovery", "loopWarning"];
+const POST_CHANNEL_KINDS: readonly GuidanceKind[] = ["toolUnavailable", "toolRecovery", "loopWarning", "preActOrientation"];
 const LEGACY_ORDER = GUIDANCE_RENDER_ORDER.filter((k) => !POST_CHANNEL_KINDS.includes(k));
 const TEXT_KINDS = GUIDANCE_RENDER_ORDER.filter(
   (k): k is Exclude<GuidanceKind, "requiredToolsPending" | "loopDetected"> =>

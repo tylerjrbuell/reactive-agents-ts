@@ -43,19 +43,24 @@ export interface CortexChatToolOptions {
   readonly sessionId?: string | undefined;
 }
 
+const CORTEX_PARAM_DESCRIPTIONS: Readonly<Record<"op" | "input" | "offer", string>> = {
+  op: "Op ID",
+  input: "Op args",
+  offer: "Offer only",
+};
+
 const CortexToolInput = Schema.Struct({
   op: Schema.String.annotations({
-    description: "Cortex op ID (noun.verb, e.g. autonomic.list, runs.get, settings.get).",
+    description: CORTEX_PARAM_DESCRIPTIONS.op,
   }),
   input: Schema.optional(
     Schema.Record({ key: Schema.String, value: Schema.Unknown }).annotations({
-      description: "Op parameters as key-value fields.",
+      description: CORTEX_PARAM_DESCRIPTIONS.input,
     }),
   ),
   offer: Schema.optional(
     Schema.Boolean.annotations({
-      description:
-        "Validate and emit an interactive Offer card awaiting user confirmation without mutating state yet (offerable ops only).",
+      description: CORTEX_PARAM_DESCRIPTIONS.offer,
     }),
   ),
 });
@@ -200,8 +205,8 @@ function enrichDirectMutationResult(result: unknown): unknown {
 /** Build a concise, brace-free description (op IDs live on the `op` enum parameter). */
 function buildToolDescription(isReadOnly: boolean): string {
   return isReadOnly
-    ? "Inspect Cortex control-plane state (read-only). Pass op from enum and optional input."
-    : "Inspect and manage Cortex control-plane resources. Pass op from enum and optional input; destructive ops require approval.";
+    ? "Inspect Cortex (read-only) via op and optional input."
+    : "Inspect/manage Cortex via op and optional input.";
 }
 
 /** Whether an op is advertised and executable under `read-only` posture. */
@@ -377,9 +382,15 @@ export function makeCortexChatTool(
     },
     definition: {
       ...tool.definition,
-      parameters: tool.definition.parameters.map((p) =>
-        p.name === "op" ? { ...p, enum: [...advertisedIds] } : p,
-      ),
+      parameters: tool.definition.parameters.map((p) => {
+        const description =
+          p.name === "op" || p.name === "input" || p.name === "offer"
+            ? CORTEX_PARAM_DESCRIPTIONS[p.name]
+            : p.description;
+        return p.name === "op"
+          ? { ...p, description, enum: [...advertisedIds] }
+          : { ...p, description };
+      }),
     },
   };
 }

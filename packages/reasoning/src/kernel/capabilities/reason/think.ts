@@ -79,6 +79,8 @@ import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-sc
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
+import { buildPreActOrientation } from "../attend/pre-act-orientation.js";
+import { sanitizeToolName } from "../attend/context-utils.js";
 import { normalizeThinkResponse } from "./normalize-think-response.js";
 import { dispatchThinkResponse, type ThinkTurnParams } from "./dispatch-think-response.js";
 import { evaluateThinkTermination } from "./evaluate-think-termination.js";
@@ -212,7 +214,24 @@ export function handleThinking(
     const struck = shouldWithholdTools(state);
     const answerTurn = !struck && answerTurnPending(state);
     const withholdTools = struck || answerTurn;
-    const turnGuidance: PendingGuidance = { ...(pending ?? {}), environmentUpdate: envStep.notice, checklistReminder };
+    const preActOrientation =
+      state.iteration === 0 &&
+      !withholdTools &&
+      promptSchemas.length > 0 &&
+      ((lazyServers?.length ?? 0) > 0 || hasDeferredTools === true)
+        ? buildPreActOrientation({
+            schemas: promptSchemas.map((ts) => ({ name: sanitizeToolName(ts.name) })),
+            ...(lazyServers && lazyServers.length > 0 ? { lazyServers } : {}),
+            ...(hasDeferredTools ? { hasDeferredTools: true } : {}),
+            tier: profile.tier,
+          }) || undefined
+        : undefined;
+    const turnGuidance: PendingGuidance = {
+      ...(pending ?? {}),
+      environmentUpdate: envStep.notice,
+      checklistReminder,
+      ...(preActOrientation ? { preActOrientation } : {}),
+    };
     const guidance = struck ? guidanceForToolsWithheld(turnGuidance) : answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : turnGuidance;
     let loopDetectedMessage: string | undefined;
     if (guidance.loopDetected && pipeline) {

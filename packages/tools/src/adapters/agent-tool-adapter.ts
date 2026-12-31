@@ -599,24 +599,22 @@ const deriveInputSchemaFromCapabilities = (
 const spawnModelParameter = (allowedModels: readonly string[]): ToolParameter => ({
   name: "model",
   type: "string" as const,
-  description: `Optional model (${allowedModels.join(", ")}); omit for parent model.`,
+  description: `Model (${allowedModels.join(", ")}); omit for parent.`,
   required: false,
   enum: [...allowedModels],
 });
 
 /** Text shared by the `access` parameter and the per-task `access` entry. */
-const SPAWN_ACCESS_TEXT =
-  "'read-only' limits to read-only tools; 'inherit' (default) keeps offered tools (can only tighten).";
+const SPAWN_ACCESS_TEXT = "'read-only' or 'inherit' (default); only tighten.";
 
 /** Text shared by the `background` parameter and the per-task `background` entry. */
-const SPAWN_BACKGROUND_TEXT =
-  "start the child and return its id at once; it will report back automatically when finished (do not poll or await it)";
+const SPAWN_BACKGROUND_TEXT = "run in background; returns id, auto-reports done";
 
 /** The optional `background` parameter of `spawn-agent`. */
 const spawnBackgroundParameter: ToolParameter = {
   name: "background",
   type: "boolean" as const,
-  description: "Start in background and return id at once; children report back automatically when done (do not poll/await).",
+  description: "Run in background (returns id; report back automatically).",
   required: false,
   default: false,
 };
@@ -625,7 +623,7 @@ const spawnBackgroundParameter: ToolParameter = {
 const spawnAccessParameter: ToolParameter = {
   name: "access",
   type: "string" as const,
-  description: `Tool access level. ${SPAWN_ACCESS_TEXT}`,
+  description: SPAWN_ACCESS_TEXT,
   required: false,
   enum: ["inherit", "read-only"],
 };
@@ -677,46 +675,45 @@ export const createSpawnAgentTool = (
 ): ToolDefinition => ({
   name: SPAWN_AGENT_TOOL_NAME,
   description:
-    "Spawn a sub-agent with a fresh context window (inherits parent tools, MCP servers, model, config). " +
-    "Use 'tools' to whitelist tools. With background: true returns its id at once; background sub-agents report back automatically when done (do not poll/await)." +
-    (allowedModels !== undefined && allowedModels.length > 0 ? " Use 'model' to pick model." : ""),
+    "Spawn a sub-agent with fresh context (inherits tools/model; whitelist via 'tools'). " +
+    "With background: true returns id immediately and children report back automatically." +
+    (allowedModels !== undefined && allowedModels.length > 0 ? " Pick 'model' if needed." : ""),
   parameters: [
     {
       name: "task",
       type: "string" as const,
-      description:
-        "Self-contained task with all concrete values (URLs, paths, IDs, recipients) — sub-agent has no conversation history.",
+      description: "Self-contained task with concrete values (no parent history).",
       required: true,
     },
     {
       name: "name",
       type: "string" as const,
-      description: "Descriptive kebab-case name (e.g. 'code-reviewer').",
+      description: "Kebab-case name.",
       required: true,
     },
     {
       name: "role",
       type: "string" as const,
-      description: "Optional role (e.g. 'researcher').",
+      description: "Sub-agent role.",
       required: false,
     },
     {
       name: "instructions",
       type: "string" as const,
-      description: "Optional behavioral guidance.",
+      description: "Extra instructions.",
       required: false,
     },
     {
       name: "tone",
       type: "string" as const,
-      description: "Optional tone.",
+      description: "Tone.",
       required: false,
     },
     {
       name: "tools",
       type: "array" as const,
       items: { type: "string" as const },
-      description: "Optional tool whitelist (default: all parent tools; unavailable names are reported).",
+      description: "Tool whitelist (default: parent tools).",
       required: false,
     },
     spawnAccessParameter,
@@ -745,10 +742,8 @@ export const createSpawnAgentsTool = (
 ): ToolDefinition => ({
   name: SPAWN_AGENTS_TOOL_NAME,
   description:
-    "Dispatch independent sub-agents in parallel (use spawn-agent for one task or sequential work). " +
-    "Each task must be self-contained with all concrete values. " +
-    "Use failFast for all-or-nothing, maxConcurrency for rate-limited APIs, or top-level `background: true` " +
-    "so children return ids at once and report back automatically when done (do not poll/await).",
+    "Run independent sub-agents in parallel (use spawn-agent for one/sequential). " +
+    "Tasks must be self-contained. With top-level `background: true`, children return ids and report back automatically.",
   parameters: [
     {
       name: "tasks",
@@ -764,32 +759,30 @@ export const createSpawnAgentsTool = (
         },
       },
       description:
-        "Parallel tasks: { task (self-contained), name (kebab-case), role?, instructions?, tone?, " +
+        "Tasks: { task, name, role?, instructions?, tone?, " +
         (allowedModels !== undefined && allowedModels.length > 0
           ? `model? (${allowedModels.join("|")}), `
           : "") +
-        `tools? (whitelist), access?: 'inherit' | 'read-only' (${SPAWN_ACCESS_TEXT}), ` +
-        `background?: boolean (${SPAWN_BACKGROUND_TEXT}) }.`,
+        "tools?, access?: 'inherit' | 'read-only' (only tighten), background?: boolean }.",
       required: true,
     },
     {
       name: "failFast",
       type: "boolean" as const,
-      description: "Abort remaining agents on first failure (default: false).",
+      description: "Abort rest on first failure.",
       required: false,
       default: false,
     },
     {
       name: "maxConcurrency",
       type: "number" as const,
-      description: "Max simultaneous agents (default: all).",
+      description: "Max concurrent agents.",
       required: false,
     },
     {
       name: "background",
       type: "boolean" as const,
-      description:
-        "Default background flag for tasks without one: true returns ids at once and each child reports back automatically.",
+      description: "Default background flag; true returns ids, reports back automatically.",
       required: false,
       default: false,
     },

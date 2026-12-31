@@ -85,13 +85,6 @@
       "reviewBy": "2027-02-01"
     },
     {
-      "path": "packages/tools/src/skills/todo.ts",
-      "term": "umami",
-      "reason": "The todo tool description (sent to the model every run) uses `umami/list_websites` as its example tool. Fix: a neutral placeholder tool name.",
-      "owner": "tools-warden",
-      "reviewBy": "2027-02-01"
-    },
-    {
       "path": "packages/tools/src/skills/shell-command-catalog.ts",
       "term": "github",
       "reason": "Public shell capability group `github` grants the `gh` CLI. Public API value (also in runtime agent-config); renaming is breaking. Owner decides whether a vendor-named group stays; tools/src takes no exemption, so it is tracked here.",

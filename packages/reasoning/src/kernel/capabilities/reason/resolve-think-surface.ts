@@ -30,6 +30,7 @@ import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
+import { classifyTaskHorizon } from "../comprehend/task-horizon.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { resolveCapability as resolveModelCapability, estimateTokenCount } from "@reactive-agents/llm-provider";
@@ -245,6 +246,18 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
             (t) => META_TOOLS.has(t.name) || t.name === requestUserInputTool.name || t.name === ABSTAIN_TOOL_NAME,
           )
         : [...augmentedToolSchemas, ...hydrated];
+    const taskHorizon: "short" | "long" =
+      input.horizonProfile === "long" ||
+      state.meta.runContract?.horizon === "long" ||
+      classifyTaskHorizon(input.task).horizon === "long"
+        ? "long"
+        : "short";
+    const checklistActive =
+      isPlanPosture(input) ||
+      input.checklistGuidance?.reminder === true ||
+      input.checklistGuidance?.systemLine === true ||
+      (input.initialAdvisory?.length ?? 0) > 0 ||
+      (state.ledger?.some((e) => e.kind === "checklist-item") ?? false);
     const resolvedSurface = resolveToolSurface({
       augmented: withComputeToolSchema(allowFilteredAugmented, input.allToolSchemas, offload && (allowedNow === undefined || matchesAllowedTool("code-execute", allowedNow))),
       finalAnswerSchema: {
@@ -285,6 +298,8 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       harness: h,
       iteration: state.iteration,
       withheld,
+      taskHorizon,
+      ...(checklistActive ? { checklistActive: true } : {}),
       ...(recallFromStart ? { recallFromStart: true } : {}),
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
       // Tool schema allocator (tool-schema-allocator.ts): an absolute budget

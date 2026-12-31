@@ -7,6 +7,7 @@ import {
   ToolServiceLive,
   makeToolPolicyGate,
   resolveToolEffect,
+  toFunctionCallingTool,
   toolEffect,
   type ToolEffect,
 } from "@reactive-agents/tools";
@@ -27,6 +28,7 @@ import {
 import { scopesForPosture } from "../services/run-tokens.js";
 import { getPreferences, patchPreferences } from "../services/preferences.js";
 import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { CORTEX_OPS } from "../ops/registry.js";
 import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { makeLoadMcpServerTool, LOAD_MCP_SERVER_TOOL_NAME, McpLazyTurnState, buildMcpServerCatalog, composeLazyMcpExtensions } from "../services/mcp-lazy-loader.js";
 import { makeSessionControlTool } from "../services/session-control-tool.js";
@@ -424,6 +426,59 @@ describe("Cortex-owned tool metadata classification (zero unknown, zero name-gue
     expect(resolveToolEffect(sessionControlTool.definition, { action: "list-schedules" })).toBe("read");
     expect(resolveToolEffect(sessionControlTool.definition, { action: "set-model", value: "gpt-4o" })).toBe("write");
     opFixture.close();
+  });
+
+  it("cortex tool keeps compact brace-free schema prose while preserving op enum, input, and offer", () => {
+    const db = makeDb();
+    const gw = makeGateway();
+    const opFixture = makeTestCortexOpDeps({ db, gateway: gw });
+
+    try {
+      const autoTool = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+      const roTool = makeCortexChatTool(opFixture.deps, { posture: "read-only" });
+
+      const autoWire = JSON.stringify(toFunctionCallingTool(autoTool.definition));
+      const roWire = JSON.stringify(toFunctionCallingTool(roTool.definition));
+
+      // Tightened below the 1,388-char auto / 828-char read-only baselines.
+      expect(autoWire.length).toBeLessThanOrEqual(1300);
+      expect(roWire.length).toBeLessThanOrEqual(790);
+      expect(autoTool.definition.description.length).toBeLessThanOrEqual(60);
+      expect(roTool.definition.description.length).toBeLessThanOrEqual(60);
+
+      for (const tool of [autoTool, roTool]) {
+        expect(tool.definition.description).not.toContain("{");
+        expect(tool.definition.description).not.toContain("}");
+        for (const p of tool.definition.parameters) {
+          expect(p.description).not.toContain("{");
+          expect(p.description).not.toContain("}");
+        }
+      }
+
+      const params = autoTool.definition.parameters;
+      expect(params.map((p) => p.name)).toEqual(["op", "input", "offer"]);
+
+      const opParam = params.find((p) => p.name === "op");
+      expect(opParam?.type).toBe("string");
+      expect(opParam?.required).toBe(true);
+      expect(opParam?.description.length).toBeLessThanOrEqual(10);
+      expect(opParam?.enum?.length).toBe(CORTEX_OPS.length);
+      for (const op of CORTEX_OPS) {
+        expect(opParam?.enum).toContain(op.id);
+      }
+
+      const inputParam = params.find((p) => p.name === "input");
+      expect(inputParam?.type).toBe("object");
+      expect(inputParam?.required).toBe(false);
+      expect(inputParam?.description.length).toBeLessThanOrEqual(10);
+
+      const offerParam = params.find((p) => p.name === "offer");
+      expect(offerParam?.type).toBe("boolean");
+      expect(offerParam?.required).toBe(false);
+      expect(offerParam?.description.length).toBeLessThanOrEqual(12);
+    } finally {
+      opFixture.close();
+    }
   });
 });
 

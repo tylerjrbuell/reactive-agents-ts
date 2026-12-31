@@ -9,11 +9,14 @@ import {
   createSpawnAgentsTool,
   subAgentResultForDisplay,
   isBackgroundSpawnResult,
+  toParameterJsonSchema,
+  todoTool,
   SPAWN_AGENT_TOOL_NAME,
   SPAWN_AGENTS_TOOL_NAME,
   MANAGE_AGENTS_TOOL_NAME,
   type BackgroundSpawnResult,
   type ManageAgentsArgs,
+  type ToolDefinition,
 } from "../src/index.js";
 
 describe("delegation tool names", () => {
@@ -202,5 +205,90 @@ describe("display stripping keeps ids that belong to the model", () => {
   it("blocking spawn result still hides childId", () => {
     const r = { subAgentName: "w", success: true, summary: "s", tokensUsed: 1, childId: "child-w-1" };
     expect(JSON.stringify(subAgentResultForDisplay(r))).not.toContain("child-w-1");
+  });
+});
+
+describe("built-in heavy tool schema compaction", () => {
+  const wireChars = (def: ToolDefinition): number =>
+    JSON.stringify({
+      name: def.name,
+      description: def.description,
+      inputSchema: {
+        type: "object",
+        properties: Object.fromEntries(def.parameters.map((p) => [p.name, toParameterJsonSchema(p)])),
+        required: def.parameters.filter((p) => p.required).map((p) => p.name),
+      },
+    }).length;
+
+  const paramShape = (def: ToolDefinition) =>
+    def.parameters.map((p) => ({
+      name: p.name,
+      type: p.type,
+      required: p.required,
+      ...(p.enum !== undefined ? { enum: p.enum } : {}),
+      ...(p.default !== undefined ? { default: p.default } : {}),
+      ...(p.items !== undefined ? { itemsType: p.items.type } : {}),
+    }));
+
+  it("keeps combined wire chars >=35% below the 6,622-char baseline with per-tool ceilings", () => {
+    const todoChars = wireChars(todoTool);
+    const manageChars = wireChars(createManageAgentsTool());
+    const spawnAgentsChars = wireChars(createSpawnAgentsTool());
+    const spawnAgentChars = wireChars(createSpawnAgentTool());
+    const combined = todoChars + manageChars + spawnAgentsChars + spawnAgentChars;
+
+    expect(todoChars).toBeLessThanOrEqual(1_300);
+    expect(manageChars).toBeLessThanOrEqual(1_000);
+    expect(spawnAgentsChars).toBeLessThanOrEqual(1_050);
+    expect(spawnAgentChars).toBeLessThanOrEqual(1_050);
+    expect(combined).toBeLessThanOrEqual(Math.floor(6_622 * 0.65));
+  });
+
+  it("preserves every parameter name, type, enum, default, and required flag verbatim", () => {
+    expect(paramShape(todoTool)).toEqual([
+      {
+        name: "action",
+        type: "string",
+        required: true,
+        enum: ["add", "start", "done", "reopen", "edit", "remove", "clear", "patch", "list"],
+      },
+      { name: "items", type: "array", required: false },
+      { name: "tools", type: "array", required: false, itemsType: "string" },
+      { name: "id", type: "number", required: false },
+      { name: "ids", type: "array", required: false, itemsType: "number" },
+      { name: "text", type: "string", required: false },
+      { name: "status", type: "string", required: false, enum: ["pending", "in_progress", "completed"] },
+      { name: "ops", type: "string", required: false },
+    ]);
+
+    expect(paramShape(createManageAgentsTool())).toEqual([
+      { name: "action", type: "string", required: true, enum: ["list", "steer", "continue", "stop"] },
+      { name: "id", type: "string", required: false },
+      { name: "message", type: "string", required: false },
+      { name: "background", type: "boolean", required: false },
+      { name: "reason", type: "string", required: false },
+    ]);
+
+    expect(paramShape(createSpawnAgentTool())).toEqual([
+      { name: "task", type: "string", required: true },
+      { name: "name", type: "string", required: true },
+      { name: "role", type: "string", required: false },
+      { name: "instructions", type: "string", required: false },
+      { name: "tone", type: "string", required: false },
+      { name: "tools", type: "array", required: false, itemsType: "string" },
+      { name: "access", type: "string", required: false, enum: ["inherit", "read-only"] },
+      { name: "background", type: "boolean", required: false, default: false },
+    ]);
+
+    const spawnAgents = createSpawnAgentsTool();
+    expect(paramShape(spawnAgents)).toEqual([
+      { name: "tasks", type: "array", required: true, itemsType: "object" },
+      { name: "failFast", type: "boolean", required: false, default: false },
+      { name: "maxConcurrency", type: "number", required: false },
+      { name: "background", type: "boolean", required: false, default: false },
+    ]);
+    const tasksItems = spawnAgents.parameters.find((p) => p.name === "tasks")?.items;
+    expect(tasksItems?.properties?.access).toEqual({ type: "string", enum: ["inherit", "read-only"] });
+    expect(tasksItems?.properties?.background).toMatchObject({ type: "boolean" });
   });
 });
