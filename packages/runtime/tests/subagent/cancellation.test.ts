@@ -15,8 +15,11 @@
 // `Effect.runPromise(subEffect.pipe(Effect.provide(subRuntime)))` and this fails
 // — the orphan emits AgentCompleted inside the observation window.
 import { describe, expect, it } from "bun:test";
+import { Effect, Scope } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
 import { ReactiveAgents } from "../../src/index.js";
+import { makeChildAgents } from "../../src/child-agents.js";
+import { RunController } from "../../src/run-controller.js";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const waitFor = async (pred: () => boolean, timeoutMs = 5000): Promise<void> => {
@@ -106,4 +109,39 @@ describe("sub-agent cancellation (B8-T4)", () => {
     await runP;
     await agent.dispose();
   }, 30000);
+
+  it("ChildAgents.close() immediately aborts live child controllers, marks background children stopped, and is non-throwing even on throwing finalizers (Wave 7c Fix 3)", async () => {
+    const registry = makeChildAgents();
+    const ac1 = new AbortController();
+    const ac2 = new AbortController();
+    const ctl1 = new RunController(ac1);
+    const ctl2 = new RunController(ac2);
+
+    registry.register({ id: "parent.c1-11111111", name: "c1", task: "task 1", controller: ctl1 });
+    registry.register({ id: "parent.c2-22222222", name: "c2", task: "task 2", controller: ctl2 });
+    registry.expectBackground("parent.c1-11111111");
+    registry.expectBackground("parent.c2-22222222");
+
+    // Attach a throwing finalizer to the lifetime scope to prove close() never throws.
+    const lifetime = registry.lifetime();
+    await Effect.runPromise(
+      Effect.addFinalizer(() => Effect.die(new Error("simulated finalizer crash"))).pipe(
+        Effect.provideService(Scope.Scope, lifetime),
+      ),
+    );
+
+    expect(ac1.signal.aborted).toBe(false);
+    expect(ac2.signal.aborted).toBe(false);
+
+    await Effect.runPromise(registry.close());
+
+    expect(ac1.signal.aborted).toBe(true);
+    expect(ac2.signal.aborted).toBe(true);
+    expect(ctl1.status()).toBe("terminated");
+    expect(ctl2.status()).toBe("terminated");
+    expect(registry.list()).toEqual([]);
+    expect(registry.runningBackground()).toBe(0);
+    expect(registry.getFinished("parent.c1-11111111")?.status).toBe("stopped");
+    expect(registry.getFinished("parent.c2-22222222")?.status).toBe("stopped");
+  }, 15000);
 });

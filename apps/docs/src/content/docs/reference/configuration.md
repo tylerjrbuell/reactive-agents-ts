@@ -78,6 +78,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `durableRuns.retention.maxAgeDays` | `number` | no |  |
 | `dynamicSubAgents.allowedModels` | `array` | no |  |
 | `dynamicSubAgents.charter` | `boolean` | no |  |
+| `dynamicSubAgents.maxConcurrentBackground` | `number` | no |  |
 | `dynamicSubAgents.maxIterations` | `number` | no |  |
 | `dynamicSubAgents.maxRecursionDepth` | `number` | no |  |
 | `dynamicSubAgents.model` | `string` | no |  |

@@ -296,9 +296,12 @@ const stoppedByRunEnd = (name: string): SubAgentResult => ({
   completionStatus: "failed",
 });
 
+const CLOSE_SCOPE_TIMEOUT_MS = 2_000;
+
 /** Make an empty registry. */
 export const makeChildAgents = (): ChildAgents => {
   const live = new Map<string, ChildAgentHandle>();
+  const controllers = new Map<string, RunController>();
   const store = new Map<string, FinishedChild>();
   const priorAttempts = new Map<string, FinishedChild>();
   const snapshots = new Map<string, ChildHistorySnapshot>();
@@ -314,10 +317,24 @@ export const makeChildAgents = (): ChildAgents => {
       map.delete(oldest.value);
     }
   };
+  const terminateAllLive = (): void => {
+    for (const controller of [...controllers.values()]) {
+      try {
+        controller.terminate("parent run ended");
+      } catch {
+        // Non-throwing teardown: continue aborting remaining child controllers.
+      }
+    }
+  };
   const closeScope = Effect.suspend(() => {
     const s = scope;
     scope = undefined;
-    return s === undefined ? Effect.void : Scope.close(s, Exit.void);
+    if (s === undefined) return Effect.void;
+    return Scope.close(s, Exit.void).pipe(
+      Effect.timeoutOption(CLOSE_SCOPE_TIMEOUT_MS),
+      Effect.catchAllCause(() => Effect.void),
+      Effect.asVoid,
+    );
   });
   const recordSnapshot = (id: string, snapshot: ChildHistorySnapshot): void => {
     const prev = snapshots.get(id);
@@ -407,15 +424,20 @@ export const makeChildAgents = (): ChildAgents => {
     }
   };
   const close = Effect.suspend(() =>
-    Effect.zipRight(
-      closeScope,
-      Effect.sync(() => {
-        const now = Date.now();
-        for (const id of [...waiting.keys()]) {
-          const m = meta.get(id) ?? { name: id, task: "", startedAt: now };
-          finish({ id, ...m, status: "stopped", result: stoppedByRunEnd(m.name), finishedAt: now });
-        }
-      }),
+    Effect.sync(terminateAllLive).pipe(
+      Effect.zipRight(closeScope),
+      Effect.zipRight(
+        Effect.sync(() => {
+          const now = Date.now();
+          for (const id of [...waiting.keys()]) {
+            const m = meta.get(id) ?? { name: id, task: "", startedAt: now };
+            finish({ id, ...m, status: "stopped", result: stoppedByRunEnd(m.name), finishedAt: now });
+          }
+          live.clear();
+          controllers.clear();
+        }),
+      ),
+      Effect.catchAllCause(() => Effect.void),
     ),
   );
   const infoOfId = (id: string): ChildAgentInfo | undefined => {
@@ -428,7 +450,10 @@ export const makeChildAgents = (): ChildAgents => {
       return scope;
     },
     close: () => close,
-    closeSync: () => Effect.runFork(close),
+    closeSync: () => {
+      terminateAllLive();
+      Effect.runFork(close);
+    },
     expectBackground: (id) => {
       if (waiting.has(id)) return;
       waiting.set(id, Deferred.unsafeMake<FinishedChild>(FiberId.none));
@@ -604,7 +629,14 @@ export const makeChildAgents = (): ChildAgents => {
         resume: () => controller.resume(),
       };
       live.set(id, handle);
-      return { handle, release: () => void live.delete(id) };
+      controllers.set(id, controller);
+      return {
+        handle,
+        release: () => {
+          live.delete(id);
+          controllers.delete(id);
+        },
+      };
     },
     list: () => [...live.values()].map(infoOf),
     get: (id) => live.get(id),

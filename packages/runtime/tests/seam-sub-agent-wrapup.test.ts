@@ -162,7 +162,15 @@ describe("strict budget: a spawn-agents batch splits the remainder", () => {
         return Effect.succeed({ subAgentName: a.name, success: true, summary: "", tokensUsed: 0 });
       },
     });
-    await Effect.runPromise(handlers.spawnAgentsHandler({ tasks: [{ task: "a" }, { task: "b" }, { task: "c" }] }));
+    await Effect.runPromise(
+      handlers.spawnAgentsHandler({
+        tasks: [
+          { task: "a", name: "t1" },
+          { task: "b", name: "t2" },
+          { task: "c", name: "t3" },
+        ],
+      }),
+    );
     await Effect.runPromise(handlers.spawnHandler({ task: "solo", name: "solo" }));
     expect(seen).toEqual([3, 3, 3, undefined]);
   });

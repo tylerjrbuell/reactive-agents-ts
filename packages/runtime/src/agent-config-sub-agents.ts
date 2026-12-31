@@ -21,6 +21,8 @@ export const DynamicSubAgentsConfigSchema = Schema.Struct({
   charter: Schema.optional(Schema.Boolean),
   /** Tool timeout in ms for a blocking spawn-agent / spawn-agents call (default: the tools defaults, 600s / 900s). */
   timeoutMs: Schema.optional(Schema.Number),
+  /** Max concurrent background sub-agents per run (default: 2 on local tier / ollama, 6 on non-local). */
+  maxConcurrentBackground: Schema.optional(Schema.Number),
   /** Tool access for sub-agents: deny always wins, allow narrows (empty = none). */
   tools: Schema.optional(
     Schema.Struct({

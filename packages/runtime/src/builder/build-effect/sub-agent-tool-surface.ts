@@ -13,7 +13,9 @@
  * empty allowlist would mean "unrestricted").
  */
 import { Effect } from "effect";
-import type { ToolDefinition, SubAgentResult } from "@reactive-agents/tools";
+import { META_TOOLS } from "@reactive-agents/core";
+import { BUILTIN_TOOL_NAMES, type ToolDefinition, type SubAgentResult } from "@reactive-agents/tools";
+import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 import type { LightRuntimeOptions } from "../../runtime.js";
 import { narrowRequestedTools } from "./sub-agent-access.js";
 import {
@@ -28,8 +30,8 @@ import {
   type ParentToolSurface,
 } from "./sub-agent-inherited-tools.js";
 import {
+  invalidSubAgentToolsResult,
   resolveSubAgentToolNames,
-  subAgentToolUniverse,
   unresolvedSubAgentToolsResult,
   type SubAgentToolResolution,
 } from "./sub-agent-tool-names.js";
@@ -160,23 +162,55 @@ export const resolveChildToolSurface = (
       childSpawnToolNames,
     } = input;
 
-    // Resolve the requested names against the tools the child will have
+    // Compute the parent's monotonic delegatable tool universe: builtins
+    // permitted by `parentToolSurface` (all builtins when the parent set
+    // neither `allowedTools` nor `builtins`), proxied parent/MCP tools, and
+    // any delegation tools registered for this child.
+    const allowedBuiltins: Iterable<string> =
+      parentToolSurface !== undefined &&
+      (parentToolSurface.allowedTools !== undefined || parentToolSurface.builtins !== undefined)
+        ? inheritedBuiltinNames(parentToolSurface)
+        : BUILTIN_TOOL_NAMES;
+    const proxiedNames = proxiedToolDefs.map((m) => m.name);
+    // Include DELEGATION_TOOL_NAMES in resolutionUniverse so unregistered
+    // delegation requests produce the specific delegation refusal note below,
+    // while `validDelegatable` lists only tools this child is actually allowed.
+    const resolutionUniverse = new Set<string>([
+      ...allowedBuiltins,
+      ...proxiedNames,
+      ...childSpawnToolNames,
+      ...DELEGATION_TOOL_NAMES,
+      ...META_TOOLS,
+      ...toolsMod.ALWAYS_INCLUDE_TOOLS,
+    ]);
+    const validDelegatable = new Set<string>(
+      [...allowedBuiltins, ...proxiedNames, ...childSpawnToolNames].filter(
+        (n) => !META_TOOLS.has(n) && (gate === undefined || gate(n)),
+      ),
+    );
+
+    // Resolve the requested names against the parent's monotonic universe
     // (`umami_get_website_stats` → `umami/get_website_stats`) before they
-    // become its allowlist and required tools. Nothing resolves ⇒ do not
-    // start a child that could only fail with an empty toolbox.
-    const childUniverse = subAgentToolUniverse(proxiedToolDefs.map((m) => m.name));
+    // become its allowlist and required tools. Any unknown or parent-disallowed
+    // tool fails fast before spawning with an explicit bounded list of valid
+    // delegatable parent tools.
     const toolResolution =
       t.tools !== undefined && childToolNamesKnown
-        ? resolveSubAgentToolNames(t.tools, childUniverse)
+        ? resolveSubAgentToolNames(t.tools, resolutionUniverse)
         : undefined;
-    if (toolResolution && toolResolution.tools.length === 0 && toolResolution.unresolved.length > 0) {
-      return { refused: unresolvedSubAgentToolsResult(t.name, toolResolution, childUniverse) };
+    if (toolResolution && toolResolution.unresolved.length > 0) {
+      return {
+        refused:
+          toolResolution.tools.length === 0
+            ? unresolvedSubAgentToolsResult(t.name, toolResolution, validDelegatable)
+            : invalidSubAgentToolsResult(t.name, toolResolution.unresolved, validDelegatable),
+      };
     }
 
-    // The parent's per-spawn `tools` can only narrow: drop delegation tools
-    // the child was not given (a required-but-unregistered tool fails as
-    // "Tool not found"), then drop what the policy denies. Both tell the
-    // parent's model what went, and a request left with nothing starts no child.
+    // The parent's per-spawn `tools` can only narrow: check unregistered
+    // delegation tools and policy / read-only gates. Any explicitly named
+    // (non-prefix-expanded) tool that is disallowed fails fast before spawning
+    // with the reason and valid delegatable tools.
     const requestedTools = toolResolution?.tools ?? t.tools;
     const delegation =
       requestedTools !== undefined
@@ -185,17 +219,25 @@ export const resolveChildToolSurface = (
     const policyCheck =
       delegation !== undefined ? narrowRequestedTools(delegation.tools, policyGate, readOnlyGate) : undefined;
     const requestNote = [delegation?.note, policyCheck?.note].filter((n) => n !== undefined).join(" ") || undefined;
-    if (
-      requestedTools !== undefined &&
-      requestedTools.length > 0 &&
-      (policyCheck?.granted.length ?? 0) === 0
-    ) {
-      return {
-        refused: refusedSpawnResult(
-          t.name,
-          `Sub-agent not started: none of the requested tools can be used. ${requestNote ?? ""}`.trim(),
-        ),
-      };
+    const prefixExpanded = new Set<string>(toolResolution?.expandedFromPrefix ?? []);
+    if (requestedTools !== undefined && requestedTools.length > 0 && policyCheck !== undefined) {
+      const grantedSet = new Set(policyCheck.granted);
+      const droppedExplicit = requestedTools.filter(
+        (n) => !grantedSet.has(n) && !prefixExpanded.has(n),
+      );
+      if (droppedExplicit.length > 0) {
+        return {
+          refused: invalidSubAgentToolsResult(t.name, droppedExplicit, validDelegatable, requestNote),
+        };
+      }
+      if (policyCheck.granted.length === 0) {
+        return {
+          refused: refusedSpawnResult(
+            t.name,
+            `Sub-agent not started: none of the requested tools can be used. ${requestNote ?? ""}`.trim(),
+          ),
+        };
+      }
     }
     const grantedTools = policyCheck?.granted;
 
@@ -237,7 +279,6 @@ export const resolveChildToolSurface = (
     // auto-scoped by relevance when caller passed no explicit `tools`, and tools
     // mentioned conditionally/as fallback/negated in task prose.
     const alwaysIncluded = new Set<string>(toolsMod.ALWAYS_INCLUDE_TOOLS);
-    const prefixExpanded = new Set<string>(toolResolution?.expandedFromPrefix ?? []);
     const subRequiredToolNames =
       t.tools === undefined || autoRelevanceScoped
         ? []

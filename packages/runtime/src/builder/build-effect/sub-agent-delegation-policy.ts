@@ -63,6 +63,11 @@ export interface DynamicSubAgentOptions {
    * the tools defaults apply (600s `spawn-agent`, 900s `spawn-agents`).
    */
   timeoutMs?: number;
+  /**
+   * Max concurrent background sub-agents per run. Unset: defaults to 2 on local
+   * tier / ollama and 6 on non-local tiers.
+   */
+  maxConcurrentBackground?: number;
 }
 
 /** True when a name is permitted by the policy. */
