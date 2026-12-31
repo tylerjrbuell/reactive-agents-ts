@@ -67,6 +67,8 @@ function vetoCause(authority: string, input: FailureCauseInput): string {
       return "Run terminated early by dispatcher with 0 successful tool calls.";
     case "runtime-success-veto:dispatcher-early-stop-verifier-reject":
       return "Result verification rejected early-stopped run output.";
+    case "runtime-success-veto:harness-deliverable-verifier-reject":
+      return "Harness-deliverable termination rejected by terminal verifier.";
     case "runtime-success-veto:required-tool-unmet":
       return "No call to a required tool succeeded.";
     case "runtime-success-veto:empty-output":

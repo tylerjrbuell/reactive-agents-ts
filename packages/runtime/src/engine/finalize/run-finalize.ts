@@ -26,7 +26,9 @@ import {
 import {
   DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER,
   foldRuntimeAuthority,
+  HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER,
   isDispatcherEarlyStopReason,
+  isHarnessDeliverableReason,
 } from "./status-authority.js";
 import type { KernelVerdict } from "@reactive-agents/reasoning";
 import {
@@ -172,18 +174,29 @@ export const finalizeRun = (
   const earlyStopReason = isDispatcherEarlyStopReason(
     ctx.metadata?.rawTerminatedBy ?? kernelOutcome?.terminatedBy,
   );
+  const harnessDeliverableReason = isHarnessDeliverableReason(
+    ctx.metadata?.rawTerminatedBy ?? kernelOutcome?.terminatedBy,
+  );
   const resolvedBoundaryVerdict =
     boundaryVerdict !== undefined
       ? { verified: boundaryVerdict.verified, failedChecks: boundaryVerdict.failedChecks }
-      : typeof rawMetadataVerdict === "string" && (hasNonEmptyOutput || earlyStopReason)
+      : typeof rawMetadataVerdict === "string" && (hasNonEmptyOutput || earlyStopReason || harnessDeliverableReason)
         ? {
             verified: rawMetadataVerdict === "pass" || rawMetadataVerdict === "warn",
             failedChecks: [] as readonly string[],
           }
         : undefined;
   const authorityMetadata =
-    boundaryVerdict?.rejectedEarlyStop === true
-      ? { ...(ctx.metadata ?? {}), [DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER]: true }
+    boundaryVerdict?.rejectedEarlyStop === true || boundaryVerdict?.rejectedHarnessDeliverable === true
+      ? {
+          ...(ctx.metadata ?? {}),
+          ...(boundaryVerdict?.rejectedEarlyStop === true
+            ? { [DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER]: true }
+            : {}),
+          ...(boundaryVerdict?.rejectedHarnessDeliverable === true
+            ? { [HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER]: true }
+            : {}),
+        }
       : ctx.metadata;
   const foldedOutcome =
     kernelOutcome !== undefined

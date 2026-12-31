@@ -16,7 +16,7 @@ import type { ToolPosture } from "./tool-posture.js";
 /** Name of the host shell tool. */
 export const SHELL_TOOL_NAME = "shell-execute";
 
-/** Built-in tools the lean core keeps visible from iteration 0 (the shell is added by name, it is not a catalog entry). */
+/** Built-in tools the lean core keeps visible on long-horizon runs (the shell is added by name, it is not a catalog entry). */
 export const LEAN_CORE_BUILTINS: ReadonlySet<string> = new Set([
   "file-read",
   "file-edit",
@@ -24,6 +24,20 @@ export const LEAN_CORE_BUILTINS: ReadonlySet<string> = new Set([
   "grep",
   "list-directory",
   "web-search",
+]);
+
+/**
+ * Minimal Turn-0 upfront built-ins for short-horizon `auto` / `answer-for-me` posture.
+ * Paired with `shell-execute` (4 upfront domain tools), this keeps Turn 0 strictly `<= 10`
+ * tools on standard runs (even when `activate-skill` and `load_mcp_server` are present) and
+ * `<= 11` tools when sub-agent delegation tools (`spawn-agent`/`spawn-agents`/`manage-agents`)
+ * are enabled. Secondary built-ins (`file-edit`, `grep`, `web-search`) stay permitted in
+ * `allowedTools` and discoverable via `discover-tools` (and listed in Pre-Act Orientation).
+ */
+export const SHORT_HORIZON_FOCUSED_BUILTINS: ReadonlySet<string> = new Set([
+  "file-read",
+  "file-write",
+  "list-directory",
 ]);
 
 /**
@@ -112,11 +126,20 @@ export const builtinOnSurface = (posture: ToolPosture, name: string): boolean =>
 
 /**
  * Whether a built-in catalog entry is pinned in `focusedTools` from iteration 0. Under the lean
- * core, only `LEAN_CORE_BUILTINS` are pinned; `LAZY_DISCOVERABLE_BUILTINS` stay deferred until
- * `discover-tools` loads them.
+ * core, short-horizon runs pin `SHORT_HORIZON_FOCUSED_BUILTINS` (4 domain tools with the shell)
+ * so Turn 0 stays `<= 10` (standard) and `<= 11` (with sub-agents); long-horizon runs pin
+ * `LEAN_CORE_BUILTINS`. `LAZY_DISCOVERABLE_BUILTINS` stay deferred until `discover-tools` loads them.
  */
-export const builtinFocusedUpFront = (posture: ToolPosture, name: string): boolean =>
-  surfacesToolsUpFront(posture) && (!usesLeanCore(posture) || LEAN_CORE_BUILTINS.has(name));
+export const builtinFocusedUpFront = (
+  posture: ToolPosture,
+  name: string,
+  opts?: { readonly longHorizon?: boolean },
+): boolean =>
+  surfacesToolsUpFront(posture) &&
+  (!usesLeanCore(posture) ||
+    (opts?.longHorizon === true
+      ? LEAN_CORE_BUILTINS.has(name)
+      : SHORT_HORIZON_FOCUSED_BUILTINS.has(name)));
 
 /** Whether the posture registers the host shell on its surface. */
 export const offersShell = (posture: ToolPosture): boolean => usesLeanCore(posture) || posture === "read-only";

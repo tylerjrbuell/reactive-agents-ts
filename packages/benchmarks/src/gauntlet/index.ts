@@ -9,14 +9,17 @@ export {
 } from "./chaos-fixtures.js";
 export type { ChaosFixtureHandle } from "./chaos-fixtures.js";
 export {
+  resolveGauntletCortexTrustGrants,
   resolveRepoRoot,
   runCortexCell,
   startIsolatedCortexServer,
+  traceEventsBelongToCell,
 } from "./cortex-surface.js";
 export type {
   CortexCellRunInput,
   CortexCellRunOutput,
   CortexServerHandle,
+  CortexTrustGrantSpec,
 } from "./cortex-surface.js";
 export {
   parseModelSpec,

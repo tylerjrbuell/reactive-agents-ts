@@ -25,6 +25,7 @@ import type { ReconciledOutcome } from "./terminal-outcome-read.js";
 export const STRATEGY_RESULT_FAILED_MARKER = "strategyResultFailed";
 export const DISPATCHER_EARLY_STOP_ZERO_OK_MARKER = "dispatcherEarlyStopZeroOkNotSuccess";
 export const DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER = "dispatcherEarlyStopVerifierReject";
+export const HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER = "harnessDeliverableVerifierReject";
 
 export function isDispatcherEarlyStopReason(by: unknown): boolean {
   return (
@@ -35,11 +36,16 @@ export function isDispatcherEarlyStopReason(by: unknown): boolean {
   );
 }
 
+export function isHarnessDeliverableReason(by: unknown): boolean {
+  return by === "harness_deliverable";
+}
+
 /** Marker flag -> authority, in the order the engine applies them. */
 const VETO_MARKERS: readonly (readonly [string, string])[] = [
   [STRATEGY_RESULT_FAILED_MARKER, "runtime-success-veto:strategy-result-failed"],
   ["verificationBlocked", "runtime-verifier-gate"],
   [DISPATCHER_EARLY_STOP_VERIFIER_REJECT_MARKER, "runtime-success-veto:dispatcher-early-stop-verifier-reject"],
+  [HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER, "runtime-success-veto:harness-deliverable-verifier-reject"],
   ["abstainedNotSuccess", "runtime-success-veto:abstained"],
   ["outstandingContractNotSuccess", "runtime-success-veto:outstanding-criteria"],
   ["terminalOutcomeNotSuccess", "runtime-success-veto:terminal-outcome"],

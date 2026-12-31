@@ -485,10 +485,12 @@ export function resolveToolPostureBundle(
       : rawMcpConfigs;
 
   const enabledMcpServers = listMcpServers(db).filter((s) => s.enabled !== 0);
+  const longHorizon = isLongHorizonConfig(agentConfig);
   const catalog = buildToolCatalog(db).filter((entry) => entry.kind !== "meta" && entry.disabled !== true);
   const names = new Set<string>(["discover-tools", "activate-skill"]);
   const focused = new Set<string>();
   let hasEnabledMcp = enabledMcpServers.length > 0;
+  const hasUnloadedLazyMcp = enabledMcpServers.some((s) => !activeMcpSet.has(s.server_id));
   for (const entry of catalog) {
     if (entry.kind === "mcp") {
       hasEnabledMcp = true;
@@ -503,7 +505,7 @@ export function resolveToolPostureBundle(
       continue;
     }
     names.add(entry.name);
-    if (entry.kind === "built-in" && builtinFocusedUpFront(posture, entry.name)) {
+    if (entry.kind === "built-in" && builtinFocusedUpFront(posture, entry.name, { longHorizon })) {
       focused.add(entry.name);
     }
   }
@@ -514,8 +516,10 @@ export function resolveToolPostureBundle(
     if (surfacesToolsUpFront(posture)) focused.add(SHELL_TOOL_NAME);
   }
   if (hasEnabledMcp && includeLazyMcpLoader) {
-    names.add(LOAD_MCP_SERVER_TOOL_NAME);
-    if (surfacesToolsUpFront(posture)) focused.add(LOAD_MCP_SERVER_TOOL_NAME);
+    if (hasUnloadedLazyMcp) {
+      names.add(LOAD_MCP_SERVER_TOOL_NAME);
+      if (surfacesToolsUpFront(posture)) focused.add(LOAD_MCP_SERVER_TOOL_NAME);
+    }
     // Represent enabled lazy MCP servers via `<server>/*` in `allowedTools` under postures that
     // allow MCP usage so tools from `load_mcp_server` / `discover-tools` are never blocked as
     // "not in allowedTools". Read-only keeps strict per-effect filtering (never widened).
@@ -529,7 +533,6 @@ export function resolveToolPostureBundle(
 
   const isOrchestrator =
     agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator";
-  const longHorizon = isLongHorizonConfig(agentConfig);
   const explicitDelegation = hasExplicitDelegationConfig(agentConfig);
 
   // Interactive chats permit `request_user_input` in `allowedTools` so `discover-tools` (and

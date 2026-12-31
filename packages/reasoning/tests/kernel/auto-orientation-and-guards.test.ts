@@ -519,6 +519,77 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       expect(requiredOverride.visible.map((t) => t.name)).toContain("activate-skill");
     });
 
+    it("omits load_mcp_server when 0 lazy MCP servers are configured and omits both activate-skill and load_mcp_server on Turn-0 wire", async () => {
+      const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
+      const schemas = [tool("web-search"), tool("load_mcp_server"), tool("discover-tools")];
+      const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
+        resolveToolSurface({
+          augmented: schemas,
+          catalog: schemas,
+          finalAnswerSchema: tool("final-answer"),
+          lazyMode: true,
+          pressureCritical: false,
+          hasClassification: false,
+          requiredTools: [],
+          relevantTools: [],
+          allowedTools: [],
+          toolsUsed: new Set(),
+          discovered: new Set(),
+          gateBlockedTools: [],
+          missingRequiredTools: [],
+          pruneMinTools: 15,
+          harness: autoHarness,
+          iteration: 0,
+          taskText: "What is the current Node LTS version?",
+          taskHorizon: "short",
+          ...overrides,
+        });
+
+      const zeroLazy = resolveWith({ hasLazyMcpServers: false });
+      expect(zeroLazy.visible.map((t) => t.name)).not.toContain("load_mcp_server");
+      expect(zeroLazy.callable.map((t) => t.name)).not.toContain("load_mcp_server");
+      expect(zeroLazy.visible.map((t) => t.name)).not.toContain("discover-tools");
+      expect(zeroLazy.allocation?.entries.has("load_mcp_server")).toBe(false);
+      expect(zeroLazy.reasons.get("load_mcp_server")).toBe("hidden: no lazy MCP servers configured");
+
+      const withLazy = resolveWith({ hasLazyMcpServers: true, lazyLoadTools: ["load_mcp_server"] });
+      expect(withLazy.visible.map((t) => t.name)).toContain("load_mcp_server");
+
+      const requiredOverride = resolveWith({ hasLazyMcpServers: false, requiredTools: ["load_mcp_server"] });
+      expect(requiredOverride.visible.map((t) => t.name)).toContain("load_mcp_server");
+
+      const wireSink: { systemPrompt?: string; tools?: readonly { name: string }[] } = {};
+      const input: KernelInput = {
+        task: "Check the latest commits in this repo.",
+        availableToolSchemas: [tool("web-search"), tool("activate-skill"), tool("load_mcp_server")],
+        allToolSchemas: [tool("web-search"), tool("activate-skill"), tool("load_mcp_server")],
+        harness: autoHarness,
+      };
+      const ctx: KernelContext = {
+        input,
+        profile: CONTEXT_PROFILES.local,
+        compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
+        toolService: Option.none(),
+        hooks: noopHooks,
+        toolCallingDriver: new NativeFCDriver(),
+        memoryService: Option.none(),
+      };
+      const state0 = {
+        ...initialKernelState({ taskId: "t-zero-skills-lazy", strategy: "reactive", kernelType: "react", maxIterations: 5 }),
+        iteration: 0,
+        messages: [{ role: "user" as const, content: input.task }],
+      };
+      await Effect.runPromise(
+        handleThinking(state0, ctx).pipe(
+          Effect.provide(Layer.mergeAll(captureLLM(wireSink), Layer.succeed(RunEnvelope, buildRunEnvelope({ availableLazyServers: () => [] })))),
+        ),
+      );
+      const wireNames = (wireSink.tools ?? []).map((t) => t.name);
+      expect(wireNames).toContain("web-search");
+      expect(wireNames).not.toContain("activate-skill");
+      expect(wireNames).not.toContain("load_mcp_server");
+    });
+
     it("defers brief and find on short-horizon auto-mode Turn 0 with constant toolSurfaceHash, WIRE-01 parity, and eagerness overrides", () => {
       const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
       const fullHarness = resolveHarnessConfig(fromDisclosureMode("full"));

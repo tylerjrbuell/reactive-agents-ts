@@ -104,7 +104,7 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
     });
   }
 
-  it("harness-authored-only failure ships as labeled partial, answer stays outstanding", async () => {
+  it("harness-authored-only failure transitions state to failed with verifier error and preserves rejected verdict", async () => {
     const authorship: Verifier = {
       verify: (c) => ({
         verified: false,
@@ -120,14 +120,17 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
       deliverable: modelSynthesisDeliverable({ type: "thought", content: "artifact body", iteration: 1 }),
     });
     const out = await gate(done, authorship);
-    expect(out.status).toBe("done");
+    expect(out.status).toBe("failed");
+    expect(out.error).toContain("x");
     expect(out.meta.harnessAuthoredOutput).toBe(true);
+    expect(out.meta.deliverableDecision?.accepted).toBe(false);
+    expect(out.meta.deliverableDecision?.verifier).toEqual({ verified: false, failedChecks: ["output-is-model-authored"] });
     expect(answerStatuses(out)).toEqual(["declared"]);
-    expect(terminalDecisionMetadata(out).intent).toBe("deliver-partial");
+    expect(terminalDecisionMetadata(out).intent).toBe("fail");
   });
 
-  it("harness-authored-only + VERIFIED artifact ships ACCEPTED (success + warning + label); same verdict with NO artifact is refused", async () => {
-    const authorship: Verifier = {
+  it("harness_deliverable with verified:false fails state even when artifact evidence exists or severity is escalate", async () => {
+    const authorshipReject: Verifier = {
       verify: (c) => ({
         verified: false,
         checks: [{ name: "output-is-model-authored", passed: false, reason: "harness", severity: "reject" }],
@@ -135,6 +138,16 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
         action: c.action,
         softFail: false,
         severity: "reject",
+      }),
+    };
+    const authorshipEscalate: Verifier = {
+      verify: (c) => ({
+        verified: false,
+        checks: [{ name: "output-is-model-authored", passed: false, reason: "harness", severity: "escalate" }],
+        summary: "harness-authored-escalate",
+        action: c.action,
+        softFail: false,
+        severity: "escalate",
       }),
     };
     const artifactReq = { id: "artifact:./x.txt", description: "produce the file ./x.txt", kind: "artifact-produced" as const };
@@ -149,20 +162,21 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
         deliverable: modelSynthesisDeliverable({ type: "thought", content: "Wrote x.txt", iteration: 1 }),
       });
 
-    const verified = await gate(ship(withArtifact(true)), authorship);
-    expect(verified.status).toBe("done");
-    expect(verified.meta.harnessAuthoredOutput).toBe(true);
-    expect(verified.meta.verificationWarning).toBe("harness-authored");
-    expect(verified.meta.deliverableDecision).toMatchObject({ accepted: true, why: "harness-authored-verified-artifact" });
-    expect(answerStatuses(verified)).toEqual(["declared", "satisfied"]);
-    expect(resolveCompletionStatus(verified)).toBe("completed");
-    expect(deriveTerminalOutcome({ status: "completed", meta: verified.meta, ledger: verified.ledger }).success).toBe(true);
-
-    for (const unverified of [withArtifact(false), declaredState()]) {
-      const refused = await gate(ship(unverified), authorship);
-      expect(refused.meta.deliverableDecision?.accepted).toBe(false);
-      expect(answerStatuses(refused)).toEqual(["declared"]);
-      expect(resolveCompletionStatus(refused)).toBe("partial");
+    for (const [candidate, verifier] of [
+      [withArtifact(true), authorshipReject] as const,
+      [withArtifact(true), authorshipEscalate] as const,
+      [withArtifact(false), authorshipReject] as const,
+      [declaredState(), authorshipReject] as const,
+    ]) {
+      const failed = await gate(ship(candidate), verifier);
+      expect(failed.status).toBe("failed");
+      expect(failed.error).toBeDefined();
+      expect(failed.meta.harnessAuthoredOutput).toBe(true);
+      expect(failed.meta.deliverableDecision?.accepted).toBe(false);
+      expect(failed.meta.deliverableDecision?.verifier?.verified).toBe(false);
+      expect(answerStatuses(failed)).toEqual(["declared"]);
+      expect(resolveCompletionStatus(failed)).toBe("failed");
+      expect(deriveTerminalOutcome({ status: "failed", meta: failed.meta, ledger: failed.ledger }).success).toBe(false);
     }
   });
 

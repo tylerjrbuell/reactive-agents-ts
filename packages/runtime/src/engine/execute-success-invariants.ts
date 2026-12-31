@@ -20,9 +20,12 @@ import { isMetaTool } from "@reactive-agents/reasoning";
 import { readObservedDialect, type ObservedDialect } from "./util.js";
 import { readTerminalOutcome, reconcileDeliverablesForOutput } from "./finalize/terminal-outcome-read.js";
 import { isPausedResult } from "./finalize/run-finalize.js";
+import { kernelVerdictArg } from "./finalize/result-verification.js";
 import {
   DISPATCHER_EARLY_STOP_ZERO_OK_MARKER,
+  HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER,
   isDispatcherEarlyStopReason,
+  isHarnessDeliverableReason,
   PARTIAL_SUBSTANTIVE_OUTPUT,
   PARTIAL_TOLERANCE_MARKER,
   STRATEGY_RESULT_FAILED_MARKER,
@@ -254,6 +257,17 @@ export function deriveExecutionSuccess(
       executionSucceeded = false;
       ctx.metadata[DISPATCHER_EARLY_STOP_ZERO_OK_MARKER] = true;
     }
+  }
+
+  const harnessDeliverableTerminated =
+    isHarnessDeliverableReason(ctx.metadata.rawTerminatedBy) ||
+    isHarnessDeliverableReason(reconciled?.terminatedBy);
+  const terminalVerifierRejected =
+    reconciled?.verifierVerdict?.verified === false ||
+    kernelVerdictArg(rr?.metadata).kernelVerdict?.verified === false;
+  if (executionSucceeded && harnessDeliverableTerminated && terminalVerifierRejected) {
+    executionSucceeded = false;
+    ctx.metadata[HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER] = true;
   }
 
   // Required-data-tool veto (2026-10-29): the user declared

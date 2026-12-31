@@ -20,6 +20,7 @@ import {
   SHELL_TOOL_NAME,
   builtinFocusedUpFront,
   builtinOnSurface,
+  isLongHorizonConfig,
   offersShell,
 } from "./posture-tool-surface.js";
 import type { ToolPosture } from "./tool-posture.js";
@@ -356,7 +357,7 @@ export function resolveChatToolSurface(
         } else if (posture === "read-only" && entry.effect !== "read") {
           status = "excluded";
           reason = "Excluded in read-only posture.";
-        } else if (builtinFocusedUpFront(posture, entry.name)) {
+        } else if (builtinFocusedUpFront(posture, entry.name, { longHorizon: isLongHorizonConfig(cfg) })) {
           status = "active";
           reason = "Pinned upfront on iteration 0.";
         } else if (LAZY_DISCOVERABLE_BUILTINS.has(entry.name)) {

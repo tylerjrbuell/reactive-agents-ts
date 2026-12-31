@@ -1406,10 +1406,12 @@ describe("non-authoritative termination — harness deliverable promotion", () =
       }).pipe(Effect.provide(TestLLMServiceLayer())),
     );
 
-    expect(result.status).toBe("done");
+    expect(result.status).toBe("failed");
     expect(result.meta.terminatedBy).toBe("harness_deliverable");
     expect(result.meta.previousTerminatedBy).toBe("end_turn");
-    expect(result.output).toContain(ARTIFACT_PAYLOAD);
+    expect(result.meta.deliverableDecision?.accepted).toBe(false);
+    expect(result.meta.deliverableDecision?.verifier?.verified).toBe(false);
+    expect(result.meta.deliverableDecision?.rejected[0]?.excerpt).toContain(ARTIFACT_PAYLOAD);
     expect(result.output).not.toBe(GARBAGE_END_TURN);
   });
 

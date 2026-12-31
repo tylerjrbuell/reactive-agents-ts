@@ -48,6 +48,7 @@ export interface ShortHorizonDeferralInput {
   readonly planPosture: boolean;
   readonly documentsActive: boolean;
   readonly hasActivatableSkills: boolean | undefined;
+  readonly hasLazyMcpServers?: boolean | undefined;
 }
 
 function isExplicitlyPinned(name: string, input: ShortHorizonDeferralInput): boolean {
@@ -93,6 +94,15 @@ export function computeShortHorizonExcludedTools(
   ) {
     excluded.add("activate-skill");
   }
+  if (
+    input.hasLazyMcpServers === false &&
+    !input.requiredTools.includes("load_mcp_server") &&
+    !input.goalRequiredSet.has("load_mcp_server") &&
+    !input.usedSet.has("load_mcp_server") &&
+    !input.discoveredSet.has("load_mcp_server")
+  ) {
+    excluded.add("load_mcp_server");
+  }
 
   if (shortAuto) {
     if (!PROCESS_INTENT_RE.test(task) && !isExplicitlyPinned("manage-processes", input)) {
@@ -127,4 +137,11 @@ export function computeShortHorizonExcludedTools(
   }
 
   return excluded;
+}
+
+/** Reason string for a tool excluded by {@link computeShortHorizonExcludedTools}. */
+export function excludedToolHiddenReason(name: string): string {
+  if (name === "activate-skill") return "hidden: no activatable skills available";
+  if (name === "load_mcp_server") return "hidden: no lazy MCP servers configured";
+  return "hidden: deferred on short-horizon task (discoverable via discover-tools)";
 }

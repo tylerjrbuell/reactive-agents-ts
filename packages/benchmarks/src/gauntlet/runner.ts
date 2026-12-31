@@ -34,6 +34,7 @@ import {
   resolveGauntletTasks,
 } from "./chaos-fixtures.js";
 import {
+  resolveGauntletCortexTrustGrants,
   runCortexCell,
   startIsolatedCortexServer,
   type CortexServerHandle,
@@ -298,7 +299,7 @@ async function runChaosOnCortex(args: {
   readonly traceRoot?: string;
   readonly runIds: Set<string>;
   readonly taskMarkers: Set<string>;
-}): Promise<GauntletCellResult> {
+}): Promise<{ readonly cell: GauntletCellResult; readonly timedOut: boolean }> {
   if (!isChaosFixtureId(args.taskId)) {
     throw new GauntletError({ message: `Expected chaos fixture ID, got "${args.taskId}"` });
   }
@@ -316,6 +317,10 @@ async function runChaosOnCortex(args: {
       maxIterations: fixture.task.maxIterations,
       timeoutMs: args.timeoutMs,
       traceRoot: args.traceRoot,
+      trustGrants: resolveGauntletCortexTrustGrants({
+        taskId: fixture.id,
+        toolPosture: fixture.toolPosture,
+      }),
     });
     recordRunIds(out.traceEvents, args.runIds);
     const graded = fixture.grade(out.output, out.traceEvents);
@@ -334,19 +339,22 @@ async function runChaosOnCortex(args: {
     });
 
     return {
-      surface: "cortex",
-      model: args.model.model,
-      provider: args.model.provider,
-      taskId: fixture.id,
-      taskKind: "chaos",
-      solved: graded.solved,
-      status: out.status,
-      error: out.error,
-      output: out.output,
-      gradeDetails: graded.details,
-      traceFile: out.traceFile,
-      lintReport,
-      telemetry,
+      timedOut: out.timedOut === true,
+      cell: {
+        surface: "cortex",
+        model: args.model.model,
+        provider: args.model.provider,
+        taskId: fixture.id,
+        taskKind: "chaos",
+        solved: graded.solved,
+        status: out.status,
+        error: out.error,
+        output: out.output,
+        gradeDetails: graded.details,
+        traceFile: out.traceFile,
+        lintReport,
+        telemetry,
+      },
     };
   } finally {
     fixture.close();
@@ -446,7 +454,7 @@ async function runRealityOnCortex(args: {
   readonly traceRoot?: string;
   readonly runIds: Set<string>;
   readonly taskMarkers: Set<string>;
-}): Promise<GauntletCellResult> {
+}): Promise<{ readonly cell: GauntletCellResult; readonly timedOut: boolean }> {
   const scenario = scenarioById(args.taskId);
   if (!scenario) {
     throw new GauntletError({ message: `Unknown Catalyst Reality scenario "${args.taskId}"` });
@@ -470,6 +478,10 @@ async function runRealityOnCortex(args: {
       maxIterations: instance.task.maxIterations,
       timeoutMs: args.timeoutMs,
       traceRoot: args.traceRoot,
+      trustGrants: resolveGauntletCortexTrustGrants({
+        taskId: scenario.id,
+        toolPosture: "auto",
+      }),
     });
     recordRunIds(out.traceEvents, args.runIds);
 
@@ -490,19 +502,22 @@ async function runRealityOnCortex(args: {
     });
 
     return {
-      surface: "cortex",
-      model: args.model.model,
-      provider: args.model.provider,
-      taskId: scenario.id,
-      taskKind: "reality",
-      solved,
-      status: out.status,
-      error: out.error,
-      output: out.output,
-      gradeDetails: `cortex-reality:${out.status}`,
-      traceFile: out.traceFile,
-      lintReport,
-      telemetry,
+      timedOut: out.timedOut === true,
+      cell: {
+        surface: "cortex",
+        model: args.model.model,
+        provider: args.model.provider,
+        taskId: scenario.id,
+        taskKind: "reality",
+        solved,
+        status: out.status,
+        error: out.error,
+        output: out.output,
+        gradeDetails: `cortex-reality:${out.status}`,
+        traceFile: out.traceFile,
+        lintReport,
+        telemetry,
+      },
     };
   } finally {
     rmSync(cellDir, { recursive: true, force: true });
@@ -562,13 +577,14 @@ export async function runGauntlet(opts: GauntletOptions = {}): Promise<GauntletR
             cells.push(cell);
           }
         } else {
-          const server = await startIsolatedCortexServer({
+          let server = await startIsolatedCortexServer({
             bootTimeoutMs: opts.cortexBootTimeoutMs,
             repoRoot: opts.repoRoot,
           });
           try {
-            for (const task of tasks) {
-              const cell =
+            for (let tIdx = 0; tIdx < tasks.length; tIdx++) {
+              const task = tasks[tIdx]!;
+              const outcome =
                 task.kind === "chaos"
                   ? await runChaosOnCortex({
                       server,
@@ -588,7 +604,14 @@ export async function runGauntlet(opts: GauntletOptions = {}): Promise<GauntletR
                       runIds,
                       taskMarkers,
                     });
-              cells.push(cell);
+              cells.push(outcome.cell);
+              if (outcome.timedOut && tIdx < tasks.length - 1) {
+                await server.stop();
+                server = await startIsolatedCortexServer({
+                  bootTimeoutMs: opts.cortexBootTimeoutMs,
+                  repoRoot: opts.repoRoot,
+                });
+              }
             }
           } finally {
             await server.stop();

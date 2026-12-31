@@ -18,9 +18,10 @@ import { Effect } from "effect";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintTraceEvents, parseTrace } from "@reactive-agents/trace";
+import { lintTraceEvents, parseTrace, type TraceEvent } from "@reactive-agents/trace";
 import { ToolExecutionError } from "@reactive-agents/tools";
 import { ReactiveAgents } from "../src/builder.js";
+import { deriveExecOutput } from "../src/engine/execute-output-derivation.js";
 import { deriveExecutionSuccess } from "../src/engine/execute-success-invariants.js";
 import { assembleTaskResult } from "../src/engine/execute-result-assembly.js";
 import { finalizeRun } from "../src/engine/finalize/run-finalize.js";
@@ -459,6 +460,183 @@ describe("seam: dispatcher_early_stop & verifier reject fail cleanly with popula
     expect(result.outcome).toBe("success");
     expect(completed?.success).toBe(true);
     expect(completed?.outcome?.verifierVerdict).toEqual({ verified: true, failedChecks: [] });
+  });
+
+  it("harness_deliverable + rejected kernel verifier-verdict (output-is-model-authored) emits failure, preserves outcome.verifierVerdict, and passes trace-lint", async () => {
+    const ctx = makeExecutionContext();
+    const task = makeTask({ id: "t-hd-reject", input: { question: "Produce ./plan.json" } });
+    const config = makeRuntimeConfig();
+    const toolCallLog = [
+      { toolName: "file-write", success: true, durationMs: 10, iteration: 1 },
+    ];
+    const rr: ExecutionContext["metadata"]["reasoningResult"] = {
+      status: "completed",
+      output: "Written ./plan.json",
+      metadata: {
+        cost: 0,
+        tokensUsed: 120,
+        stepsCount: 4,
+        terminatedBy: "end_turn",
+        rawTerminatedBy: "harness_deliverable",
+        harnessAuthoredOutput: true,
+        extensions: {
+          terminalOutcome: {
+            status: "completed",
+            terminatedBy: "harness_deliverable",
+            provenance: "tool-artifact",
+            verdict: {
+              accepted: true,
+              summary: "overridden by deliverable decision: harness-authored-verified-artifact",
+            },
+            deliverable: {
+              outcome: "pass",
+              reason: "harness-authored-verified-artifact",
+              accepted: true,
+            },
+            verifierVerdict: {
+              verified: false,
+              failedChecks: ["output-is-model-authored"],
+            },
+            deliverables: [{ spec: "produce the file ./plan.json", produced: true }],
+            outstanding: [],
+            answerSatisfied: true,
+            success: true,
+            authority: "stall-deliverable",
+            toolCalls: [{ name: "file-write", ok: true }],
+          },
+        },
+      },
+    };
+    ctx.metadata.reasoningResult = rr;
+    ctx.metadata.lastResponse = String(rr.output ?? "");
+
+    const { sanitizedOutput, outputForSuccess, hasSubstantiveOutput } = deriveExecOutput(ctx);
+    expect(hasSubstantiveOutput).toBe(false);
+
+    const { terminatedByRaw, executionSucceeded } = deriveExecutionSuccess({
+      ctx,
+      task,
+      config,
+      rr,
+      hasSubstantiveOutput,
+      outputForSuccess,
+      toolCallLog,
+    });
+    expect(executionSucceeded).toBe(false);
+
+    const verificationOutcome = applyVerificationOutcome(
+      sanitizedOutput,
+      executionSucceeded,
+      ctx.metadata as Record<string, unknown>,
+    );
+    const boundaryVerification = await Effect.runPromise(
+      verifyResultBoundary({
+        config,
+        taskId: String(task.id),
+        task: "Produce ./plan.json",
+        output: String(verificationOutcome.output ?? ""),
+        success: verificationOutcome.success,
+        steps: [],
+        toolsUsed: new Set(["file-write"]),
+        terminatedBy: "harness_deliverable",
+        iteration: 2,
+      }),
+    );
+    const result = assembleTaskResult({
+      task,
+      ctx,
+      rr,
+      verificationOutcome,
+      executionDurationMs: 50,
+      toolCallLog,
+      entropyLog: [],
+      terminatedByRaw,
+      debrief: undefined,
+      boundaryVerification,
+      traceLinkage: null,
+      ambientRunMeter: null,
+    });
+    const { published, eb } = makeBus();
+    await Effect.runPromise(
+      finalizeRun({
+        ctx,
+        task,
+        config,
+        eb,
+        result,
+        executionStartMs: Date.now() - 50,
+        entropyLog: [],
+        executionSucceeded,
+      }),
+    );
+    const completed = published.find(
+      (e): e is Extract<AgentEvent, { _tag: "AgentCompleted" }> => e._tag === "AgentCompleted",
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.output).toBe("");
+    expect(result.outcome).toBe("failed");
+    expect(completed?.success).toBe(false);
+    expect(completed?.output).toBe("");
+    expect(completed?.terminationReason).toBe("harness_deliverable");
+    expect(completed?.runOutcome).toBe("failed");
+    expect(completed?.outcome?.authority).toBe("runtime-success-veto:harness-deliverable-verifier-reject");
+    expect(completed?.outcome?.verifierVerdict).toEqual({
+      verified: false,
+      failedChecks: ["output-is-model-authored"],
+    });
+
+    const events: TraceEvent[] = [
+      {
+        kind: "verifier-verdict",
+        runId: String(task.id),
+        timestamp: 1000,
+        iter: 2,
+        seq: 1,
+        action: "final-answer",
+        terminal: true,
+        source: "kernel",
+        verified: false,
+        severity: "escalate",
+        summary: "final-answer: failed at output-is-model-authored",
+        checks: [{ name: "output-is-model-authored", passed: false, severity: "escalate" }],
+      },
+      {
+        kind: "run-completed",
+        runId: String(task.id),
+        timestamp: 1001,
+        iter: -1,
+        seq: 2,
+        status: completed?.success ? "success" : "failure",
+        output: completed?.output,
+        terminatedBy: completed?.terminationReason,
+        outcome: completed?.outcome,
+        totalTokens: completed?.totalTokens ?? 0,
+        totalCostUsd: completed?.totalCostUsd ?? 0,
+        durationMs: completed?.durationMs ?? 0,
+      },
+    ];
+    const report = lintTraceEvents(events);
+    expect(report.errorCount).toBe(0);
+    expect(report.violations.some((v) => v.ruleId === "false-success-zero-ok-or-rejected")).toBe(false);
+  });
+
+  it("harness_deliverable with null kernel verifierVerdict still flips to failure when boundary verifier rejects", async () => {
+    const { result, completed, boundaryVerification } = await makeEarlyStopRun({
+      output: "Written ./plan.json",
+      rawTerminatedBy: "harness_deliverable",
+      toolCallLog: [{ toolName: "file-write", success: true, durationMs: 10, iteration: 1 }],
+      kernelStatus: "completed",
+      kernelVerifierVerdict: null,
+    });
+    expect(boundaryVerification?.result.verified).toBe(false);
+    expect(result.success).toBe(false);
+    expect(result.output).toBe("");
+    expect(result.outcome).toBe("failed");
+    expect(completed?.success).toBe(false);
+    expect(completed?.output).toBe("");
+    expect(completed?.outcome?.verifierVerdict?.verified).toBe(false);
+    expect(completed?.outcome?.verifierVerdict?.failedChecks).toContain("output-is-model-authored");
   });
 });
 

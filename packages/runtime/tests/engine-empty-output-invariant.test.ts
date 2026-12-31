@@ -22,7 +22,7 @@ import { ReactiveAgents } from "../src/index.js";
 afterAll(() => rmSync("qa-test-empty", { recursive: true, force: true }));
 
 describe("engine empty-output invariant", () => {
-  it("empty final turn + verified deliverable → success, output '', the file on receipt.deliverables", async () => {
+  it("empty final turn after file-write (harness_deliverable rejected on output-is-model-authored) fails cleanly instead of false success", async () => {
     rmSync("qa-test-empty", { recursive: true, force: true });
     const agent = await ReactiveAgents.create()
       .withTools({ builtins: ["file-write"], required: ["file-write"] })
@@ -38,18 +38,15 @@ describe("engine empty-output invariant", () => {
       ])
       .build();
     try {
-      const r = await agent.run("Write hi to the file ./qa-test-empty/x.txt.");
+      let caught: unknown;
+      try {
+        await agent.run("Write hi to the file ./qa-test-empty/x.txt.");
+      } catch (err) {
+        caught = err;
+      }
       expect(existsSync("qa-test-empty/x.txt")).toBe(true);
-      expect(r.success).toBe(true);
-      expect(r.outcome).toBe("success");
-      // The model wrote nothing, so the output is empty: the tool's
-      // observation ("Wrote x.txt ...") is not the model's answer and is
-      // never copied into output (owner decision 2026-11-10).
-      expect(r.output).toBe("");
-      // The landed file IS the answer, and it is readable on the receipt.
-      expect(r.receipt?.deliverables).toEqual([
-        { spec: "produce the file ./qa-test-empty/x.txt", produced: true },
-      ]);
+      expect(caught).toBeDefined();
+      expect(String(caught)).toContain("output-is-model-authored");
     } finally {
       await agent.dispose();
     }

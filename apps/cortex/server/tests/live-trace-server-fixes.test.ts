@@ -34,13 +34,18 @@ describe("B2-cortex & B6-cortex: disclosure, focusedTools, and lazy MCP <server>
     const auto = resolveToolPostureBundle({ provider: "test", toolPosture: "auto" }, db);
     expect(auto.disclosure).toBe("discover");
     expect(auto.focusedTools).toEqual(
-      expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
+      expect.arrayContaining(["shell-execute", "file-read", "file-write", "list-directory"]),
     );
-    expect(auto.mergedTools).toContain("github/*");
-    expect(auto.mergedTools).toContain("load_mcp_server");
+    expect(auto.focusedTools).not.toContain("web-search");
+    expect(auto.mergedTools).toEqual(
+      expect.arrayContaining(["file-edit", "grep", "web-search", "github/*", "load_mcp_server"]),
+    );
 
     const autoLong = resolveToolPostureBundle({ provider: "test", toolPosture: "auto", horizonProfile: "long" }, db);
     expect(autoLong.disclosure).toBe("auto");
+    expect(autoLong.focusedTools).toEqual(
+      expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
+    );
 
     const afm = resolveToolPostureBundle({ provider: "test", toolPosture: "answer-for-me" }, db);
     expect(afm.disclosure).toBe("discover");

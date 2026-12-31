@@ -37,7 +37,6 @@ import {
   commitDeliverable,
 } from "./runner-helpers/deliverable.js";
 import {
-  deliverableEvidenceVerified,
   failedCheckReason,
   finalizeDeliverableDecision,
   rejectedCandidate,
@@ -201,7 +200,6 @@ export function runTerminalVerifierGate(args: {
     }
 
     let accepted = verdict.verified;
-    let harnessAuthoredVerified = false;
     const lastCandidate = accepted ? undefined : rejectedCandidate(state, failedCheckReason(verdict));
 
     if (!verdict.verified) {
@@ -225,24 +223,21 @@ export function runTerminalVerifierGate(args: {
             },
       );
 
+      const isHarnessDeliverable = state.meta.terminatedBy === "harness_deliverable";
       const onlyHarnessAuthorshipFailed =
-        state.meta.terminatedBy === "harness_deliverable" &&
+        isHarnessDeliverable &&
         verdict.checks.every((c) => c.passed || c.name === "output-is-model-authored");
+      const harnessAuthoredMeta = onlyHarnessAuthorshipFailed
+        ? { meta: { ...state.meta, verificationWarning: verdict.summary, harnessAuthoredOutput: true } }
+        : {};
 
-      if (onlyHarnessAuthorshipFailed) {
-        state = transitionState(state, {
-          meta: { ...state.meta, verificationWarning: verdict.summary, harnessAuthoredOutput: true },
-        });
-        if (deliverableEvidenceVerified(state.ledger)) {
-          accepted = true;
-          harnessAuthoredVerified = true;
-        }
-      } else if (verdictSeverity === "escalate") {
+      if (verdictSeverity === "escalate") {
         state = transitionState(state, {
           status: "failed",
           error: `${VERIFIER_ESCALATION_PREFIX}${verdict.summary}`,
+          ...harnessAuthoredMeta,
         });
-      } else if (verdict.softFail && verdictSeverity !== "reject") {
+      } else if (verdict.softFail && verdictSeverity !== "reject" && !isHarnessDeliverable) {
         accepted = true;
         state = transitionState(state, {
           meta: { ...state.meta, verificationWarning: verdict.summary },
@@ -251,6 +246,7 @@ export function runTerminalVerifierGate(args: {
         state = transitionState(state, {
           status: "failed",
           error: `${VERIFIER_REJECTION_PREFIX}${verdict.summary}`,
+          ...harnessAuthoredMeta,
         });
       }
 
@@ -284,11 +280,7 @@ export function runTerminalVerifierGate(args: {
       accepted,
       verdictSummary: verdict.summary,
       why: accepted
-        ? (verdict.verified
-            ? "verified"
-            : harnessAuthoredVerified
-              ? "harness-authored-verified-artifact"
-              : "advisory-softfail")
+        ? (verdict.verified ? "verified" : "advisory-softfail")
         : failedCheckReason(verdict),
       rejected: rejectedCandidates,
       ...(finalRejected ? { finalRejected } : {}),

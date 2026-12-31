@@ -4,6 +4,7 @@
  */
 import type {
   LLMExchangeEvent,
+  RunStartedEvent,
   ToolSurfaceResolvedEvent,
   TraceEvent,
   TraceLintClusterSummary,
@@ -59,11 +60,30 @@ export function extractCellTelemetry(args: {
   const mainExchanges = exchanges.filter(isMainExchange);
   const utilityCalls = exchanges.filter(isUtilityExchange).length;
 
+  const isRootEvent = (e: TraceEvent): boolean => e.depth === undefined || e.depth === 0;
+  const rootStart =
+    args.events.find((e): e is RunStartedEvent => e.kind === "run-started" && isRootEvent(e)) ??
+    args.events.find((e): e is RunStartedEvent => e.kind === "run-started");
+  const rootRunId =
+    rootStart?.runId ??
+    mainExchanges.find((e) => isRootEvent(e))?.runId ??
+    mainExchanges[0]?.runId;
+
+  const parentMainExchanges =
+    rootRunId !== undefined
+      ? mainExchanges.filter((e) => e.runId === rootRunId)
+      : mainExchanges;
+  const childMainExchanges =
+    rootRunId !== undefined
+      ? mainExchanges.filter((e) => e.runId !== rootRunId)
+      : [];
+
   const surfaceEvents = args.events.filter(
-    (e): e is ToolSurfaceResolvedEvent => e.kind === "tool-surface-resolved",
+    (e): e is ToolSurfaceResolvedEvent =>
+      e.kind === "tool-surface-resolved" && (rootRunId === undefined || e.runId === rootRunId),
   );
   const firstSurface = surfaceEvents[0];
-  const firstMain = mainExchanges[0];
+  const firstMain = parentMainExchanges[0] ?? mainExchanges[0];
 
   let turn0Tools: number | null = null;
   if (firstMain) {
@@ -81,10 +101,19 @@ export function extractCellTelemetry(args: {
   }
 
   const prefixHashes: string[] = [];
-  for (const ex of mainExchanges) {
+  for (const ex of parentMainExchanges) {
     if (typeof ex.promptPrefixHash === "string" && ex.promptPrefixHash.length > 0) {
       if (!prefixHashes.includes(ex.promptPrefixHash)) {
         prefixHashes.push(ex.promptPrefixHash);
+      }
+    }
+  }
+
+  const childPrefixHashes: string[] = [];
+  for (const ex of childMainExchanges) {
+    if (typeof ex.promptPrefixHash === "string" && ex.promptPrefixHash.length > 0) {
+      if (!childPrefixHashes.includes(ex.promptPrefixHash)) {
+        childPrefixHashes.push(ex.promptPrefixHash);
       }
     }
   }
@@ -97,6 +126,7 @@ export function extractCellTelemetry(args: {
     turn0Tools,
     turn0PromptTokens,
     prefixHashes,
+    ...(childPrefixHashes.length > 0 ? { childPrefixHashes } : {}),
     utilityCalls,
     tokens: args.tokens,
     billedTokens: args.billedTokens,
@@ -238,8 +268,12 @@ export function renderGauntletMarkdown(report: GauntletReport): string {
   lines.push("| --- | --- | --- | ---: | :---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const c of report.cells) {
     const t = c.telemetry;
+    const prefixCell =
+      t.childPrefixHashes && t.childPrefixHashes.length > 0
+        ? `${t.prefixHashes.length} (+${t.childPrefixHashes.length} child)`
+        : String(t.prefixHashes.length);
     lines.push(
-      `| ${c.surface} | ${c.provider}/${c.model} | ${c.taskId} | ${(t.acc * 100).toFixed(0)}% | ${t.clean ? "yes" : "no"} | ${t.lintErrors}/${t.lintWarns} | ${fmtInt(t.turn0Tools)} | ${fmtInt(t.turn0PromptTokens)} | ${t.prefixHashes.length} | ${t.utilityCalls} | ${t.tokens} | ${t.durationMs}ms |`,
+      `| ${c.surface} | ${c.provider}/${c.model} | ${c.taskId} | ${(t.acc * 100).toFixed(0)}% | ${t.clean ? "yes" : "no"} | ${t.lintErrors}/${t.lintWarns} | ${fmtInt(t.turn0Tools)} | ${fmtInt(t.turn0PromptTokens)} | ${prefixCell} | ${t.utilityCalls} | ${t.tokens} | ${t.durationMs}ms |`,
     );
   }
   lines.push("");

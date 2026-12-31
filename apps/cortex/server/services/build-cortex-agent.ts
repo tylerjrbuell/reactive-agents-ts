@@ -45,7 +45,8 @@ import {
   CORTEX_READ_ONLY_SYSTEM_LINE,
   CORTEX_SYSTEM_LINE,
 } from "../ops/cortex-chat-tool.js";
-import { CORTEX_TOOL_NAME } from "../ops/types.js";
+import { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME } from "../ops/types.js";
+import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
 import { withBuiltinCortexSkills } from "./workspace-skills.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
 import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
@@ -569,8 +570,23 @@ export async function cortexAgentBuilder(
   const toolPolicy = processes && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
 
   const { allowedTools, focusedTools } = agentConfig.tools ?? {};
-  const nextAllowedTools =
-    processes && allowedTools ? [...allowedTools, MANAGE_PROCESSES_TOOL_NAME] : undefined;
+  const hasSkillsConfigured = agentConfig.skills !== undefined;
+  let nextAllowedTools: string[] | undefined;
+  if (allowedTools) {
+    const allowedList = [...allowedTools];
+    let allowedChanged = false;
+    if (processes && !allowedList.includes(MANAGE_PROCESSES_TOOL_NAME)) {
+      allowedList.push(MANAGE_PROCESSES_TOOL_NAME);
+      allowedChanged = true;
+    }
+    if (!hasSkillsConfigured && allowedList.includes("activate-skill")) {
+      const filtered = allowedList.filter((t) => t !== "activate-skill");
+      allowedList.length = 0;
+      allowedList.push(...filtered);
+      allowedChanged = true;
+    }
+    if (allowedChanged) nextAllowedTools = allowedList;
+  }
   let nextFocusedTools: string[] | undefined;
   if (focusedTools && focusedTools.length > 0) {
     const focusedSet = new Set<string>(focusedTools);
@@ -589,8 +605,15 @@ export async function cortexAgentBuilder(
       focusedSet.add("spawn-agent");
       focusedSet.add("spawn-agents");
     }
+    // Pin the host `cortex` tool on Turn 0 only for long-horizon runs or explicit `/skill cortex`
+    // pins; on short-horizon auto runs it stays permitted in `allowedTools` and discoverable via
+    // `discover-tools` so Turn 0 stays within the <= 10 (standard) / <= 11 (sub-agent) budget.
     const cortexTool = extraTools.find((t) => t.definition.name === CORTEX_TOOL_NAME);
-    if (cortexTool) {
+    const cortexExplicitlyPinned =
+      isLongHorizon ||
+      toolPolicy?.tools?.posture === "read-only" ||
+      (params.builtinSkillPins ?? []).some((p) => p.toLowerCase() === CORTEX_SKILL_NAME);
+    if (cortexTool && cortexExplicitlyPinned) {
       const def = cortexTool.definition;
       const eff =
         def.mutatesExternalState !== undefined ||
@@ -606,7 +629,20 @@ export async function cortexAgentBuilder(
         focusedSet.add(CORTEX_TOOL_NAME);
       }
     }
-    if (focusedSet.size > focusedTools.length) {
+    // Never pin `load_mcp_server` when 0 lazy MCP servers are configured/unloaded or attached.
+    const hasLazyMcpServers =
+      extraTools.some((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME) &&
+      (params.availableLazyServers === undefined || params.availableLazyServers().length > 0);
+    if (!hasLazyMcpServers) {
+      focusedSet.delete(LOAD_MCP_SERVER_TOOL_NAME);
+    }
+    if (!hasSkillsConfigured) {
+      focusedSet.delete("activate-skill");
+    }
+    if (
+      focusedSet.size !== focusedTools.length ||
+      focusedTools.some((t) => !focusedSet.has(t))
+    ) {
       nextFocusedTools = [...focusedSet];
     }
   }
