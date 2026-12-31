@@ -9,6 +9,7 @@ import {
   runDockerProbe,
 } from "../src/execution/docker-sandbox.js";
 import type {
+  DockerSandbox,
   DockerSandboxConfig,
   RunnerLanguage,
 } from "../src/execution/docker-sandbox.js";
@@ -74,84 +75,121 @@ describe("DockerSandbox — tool definition", () => {
   });
 });
 
-// ─── Execution Tests (Docker availability dependent) ───
+// ─── Execution Tests (injected probe, no real daemon) ───
+
+/** Probe that always answers `up` and records every command it was asked to run. */
+const fakeProbe = (up: boolean) => {
+  const calls: string[] = [];
+  return {
+    calls,
+    probe: async (argv: readonly string[]) => {
+      calls.push(argv.join(" "));
+      return up;
+    },
+  };
+};
 
 describe("DockerSandbox — execution", () => {
-  it("reports docker availability", async () => {
-    const sandbox = makeDockerSandbox();
-    // This test works regardless of whether Docker is installed
-    const available = await Effect.runPromise(sandbox.available());
-    expect(typeof available).toBe("boolean");
-  });
+  it("reports docker availability from the probe", async () => {
+    for (const up of [true, false]) {
+      const { probe, calls } = fakeProbe(up);
+      const sandbox = makeDockerSandbox({}, { probe });
+      expect(await Effect.runPromise(sandbox.available())).toBe(up);
+      expect(calls).toEqual(["docker info"]);
+    }
+  }, 15_000);
 
   it("fails gracefully when Docker is unavailable", async () => {
-    // Create sandbox with an impossible image to force failure path
-    const sandbox = makeDockerSandbox({
-      image: "nonexistent-image-that-does-not-exist:never",
-      timeoutMs: 15_000,
-    });
+    const { probe, calls } = fakeProbe(false);
+    const sandbox = makeDockerSandbox({}, { probe });
 
-    const isAvailable = await Effect.runPromise(sandbox.available());
+    const result = await Effect.runPromise(
+      sandbox.execute('console.log("hello")', "bun").pipe(Effect.either),
+    );
 
-    if (!isAvailable) {
-      // Docker is not installed — expect an error
-      const result = await Effect.runPromise(
-        sandbox.execute('console.log("hello")', "bun").pipe(
-          Effect.either,
-        ),
-      );
-      expect(result._tag).toBe("Left");
-    } else {
-      // Docker is installed — the nonexistent image will fail
-      const result = await Effect.runPromise(
-        sandbox.execute('console.log("hello")', "bun").pipe(
-          Effect.either,
-        ),
-      );
-      // Should either succeed (if docker pulls) or fail with execution error
-      expect(result._tag).toBeDefined();
+    expect(result._tag).toBe("Left");
+    if (result._tag === "Left") {
+      expect(result.left._tag).toBe("ToolExecutionError");
+      expect(result.left.message).toContain("Docker is not available");
     }
-  }, 30_000);
+    expect(calls).toEqual(["docker image inspect rax-sandbox:bun", "docker info"]);
+  }, 15_000);
 });
 
 // ─── Handler Tests ───
 
+/** Real sandbox (probe says Docker is down) with `execute` replaced by a canned success. */
+const succeedingSandbox = () => {
+  const languages: RunnerLanguage[] = [];
+  const sandbox: DockerSandbox = {
+    ...makeDockerSandbox({}, { probe: fakeProbe(false).probe }),
+    execute: (_code, language) => {
+      languages.push(language);
+      return Effect.succeed({
+        output: "test",
+        stderr: "",
+        exitCode: 0,
+        durationMs: 1,
+        truncated: false,
+        image: "fake-image",
+      });
+    },
+  };
+  return { sandbox, languages };
+};
+
 describe("DockerSandbox — makeDockerExecuteHandler", () => {
-  it("handler returns executed:false when docker is unavailable and code fails", async () => {
+  it("handler returns executed:false when docker is unavailable", async () => {
     const { makeDockerExecuteHandler } = await import(
       "../src/skills/docker-execution.js"
     );
-    const handler = makeDockerExecuteHandler({ timeoutMs: 3_000 });
+    const handler = makeDockerExecuteHandler(
+      {},
+      makeDockerSandbox({}, { probe: fakeProbe(false).probe }),
+    );
 
-    const result = (await Effect.runPromise(
+    const result = await Effect.runPromise(
       handler({ code: 'console.log("test")', language: "bun" }),
-    )) as Record<string, unknown>;
+    );
 
-    // Whether Docker is available or not, handler should return without throwing
-    expect(result).toBeDefined();
-    expect(typeof result.executed).toBe("boolean");
-    if (result.executed) {
-      expect(result.output).toBeDefined();
-      expect(result.exitCode).toBe(0);
-    } else {
-      expect(result.error).toBeDefined();
-    }
-  });
+    expect(result).toMatchObject({
+      executed: false,
+      exitCode: 1,
+      image: "unavailable",
+      error: expect.stringContaining("Docker is not available"),
+    });
+  }, 15_000);
+
+  it("handler returns the sandbox output on success", async () => {
+    const { makeDockerExecuteHandler } = await import(
+      "../src/skills/docker-execution.js"
+    );
+    const handler = makeDockerExecuteHandler({}, succeedingSandbox().sandbox);
+
+    const result = await Effect.runPromise(
+      handler({ code: 'console.log("test")', language: "bun" }),
+    );
+
+    expect(result).toMatchObject({
+      executed: true,
+      output: "test",
+      exitCode: 0,
+      image: "fake-image",
+      truncated: false,
+    });
+  }, 15_000);
 
   it("handler defaults language to bun", async () => {
     const { makeDockerExecuteHandler } = await import(
       "../src/skills/docker-execution.js"
     );
-    const handler = makeDockerExecuteHandler({ timeoutMs: 3_000 });
+    const { sandbox, languages } = succeedingSandbox();
+    const handler = makeDockerExecuteHandler({}, sandbox);
 
-    const result = (await Effect.runPromise(
-      handler({ code: 'console.log("test")' }),
-    )) as Record<string, unknown>;
+    await Effect.runPromise(handler({ code: 'console.log("test")' }));
 
-    // Should not throw even without language param
-    expect(result).toBeDefined();
-    expect(typeof result.executed).toBe("boolean");
-  });
+    expect(languages).toEqual(["bun"]);
+  }, 15_000);
 });
 
 // ─── Probe Timeout & Dangling Process Tests ───

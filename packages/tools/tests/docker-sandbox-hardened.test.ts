@@ -148,13 +148,15 @@ describe("DockerSandbox hardened — availability", () => {
   }, 15000);
 
   it("imageStatus returns per-language status", async () => {
-    const sandbox = makeDockerSandbox();
+    // Injected probe: six real `docker image inspect` calls can outlast the test
+    // timeout on a loaded daemon. Only the hardened images "exist" here.
+    const sandbox = makeDockerSandbox(
+      {},
+      { probe: async (argv) => argv.at(-1)?.startsWith("rax-sandbox:") ?? false },
+    );
     const status = await Effect.runPromise(sandbox.imageStatus());
-    expect(status.bun).toBeDefined();
-    expect(status.node).toBeDefined();
-    expect(status.python).toBeDefined();
-    expect(typeof status.bun.hardened).toBe("boolean");
-    expect(typeof status.bun.fallback).toBe("boolean");
+    const hardenedOnly = { hardened: true, fallback: false };
+    expect(status).toEqual({ bun: hardenedOnly, node: hardenedOnly, python: hardenedOnly });
   }, 15000);
 });
 
@@ -212,27 +214,21 @@ describe("DockerSandbox hardened — result shape", () => {
   it("execute returns result with truncated and image fields", async () => {
     const sandbox = makeDockerSandbox({ timeoutMs: 5_000 });
     const isAvail = await Effect.runPromise(sandbox.available());
+    // The unavailable path is covered with an injected probe in
+    // docker-sandbox.test.ts: this probe says nothing about the next one.
+    if (!isAvail) return; // skip if no Docker
 
-    if (!isAvail) {
-      // Docker not available — verify error shape
-      const result = await Effect.runPromise(
-        sandbox.execute('console.log("hello")', "bun").pipe(Effect.either),
-      );
-      expect(result._tag).toBe("Left");
-    } else {
-      // Docker available — verify success shape
-      const result = await Effect.runPromise(
-        sandbox.execute('console.log("hello")', "bun").pipe(Effect.either),
-      );
-      if (result._tag === "Right") {
-        const val = result.right;
-        expect(typeof val.truncated).toBe("boolean");
-        expect(typeof val.image).toBe("string");
-        expect(typeof val.output).toBe("string");
-        expect(typeof val.stderr).toBe("string");
-        expect(typeof val.exitCode).toBe("number");
-        expect(typeof val.durationMs).toBe("number");
-      }
+    const result = await Effect.runPromise(
+      sandbox.execute('console.log("hello")', "bun").pipe(Effect.either),
+    );
+    if (result._tag === "Right") {
+      const val = result.right;
+      expect(typeof val.truncated).toBe("boolean");
+      expect(typeof val.image).toBe("string");
+      expect(typeof val.output).toBe("string");
+      expect(typeof val.stderr).toBe("string");
+      expect(typeof val.exitCode).toBe("number");
+      expect(typeof val.durationMs).toBe("number");
     }
   }, 15000);
 });
@@ -306,18 +302,20 @@ describe("DockerSandbox hardened — handler integration", () => {
     const { makeDockerExecuteHandler } = await import(
       "../src/skills/docker-execution.js"
     );
-    const handler = makeDockerExecuteHandler({ timeoutMs: 5_000 });
+    const handler = makeDockerExecuteHandler(
+      {},
+      makeDockerSandbox({}, { probe: async () => false }),
+    );
 
-    const result = (await Effect.runPromise(
+    const result = await Effect.runPromise(
       handler({ code: 'console.log("test")', language: "bun" }),
-    )) as Record<string, unknown>;
+    );
 
-    expect(result).toBeDefined();
-    expect(typeof result.executed).toBe("boolean");
-    // New fields should be present in both success and failure paths
-    if (result.executed) {
-      expect(typeof result.image).toBe("string");
-      expect(typeof result.truncated).toBe("boolean");
-    }
+    // The success path's fields are asserted in docker-sandbox.test.ts.
+    expect(result).toMatchObject({
+      executed: false,
+      image: "unavailable",
+      truncated: false,
+    });
   }, 15000);
 });
