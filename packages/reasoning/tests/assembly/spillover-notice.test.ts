@@ -18,6 +18,7 @@ import { EventLog } from "../../src/assembly/event-log.js";
 import { resolveCapability } from "../../src/assembly/capability.js";
 import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { executeNativeToolCall } from "../../src/kernel/capabilities/act/tool-execution.js";
+import { formatCompressedPreviewFooter } from "../../src/kernel/capabilities/act/compressed-preview-footer.js";
 import type { ToolServiceInstance } from "../../src/kernel/state/kernel-state.js";
 
 const dirs: string[] = [];
@@ -140,5 +141,60 @@ describe("P-2: spillover path + anti-fabrication notice", () => {
     expect(res.storedKey).toBe("_tool_result_1");
     expect(res.content).toMatch(/do not guess|fabricate/i);
     expect(res.content).toContain('recall({"key": "_tool_result_1", "query":');
+    expect(res.content).toContain('TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_1"');
+    expect(res.content).toContain("JSON dataset (200 records; keys: id, sku, region, qty).");
+    expect(res.content).toContain('recall({"key": "_tool_result_1", "filter": "field=value", "aggregate": "sum:field"})');
+  });
+
+  it("spillObservation emits TRUNCATED PREVIEW banner and 1-line JSON dataset hint for >=3 record objects", () => {
+    const base = tmp();
+    const payload = JSON.stringify({
+      records: Array.from({ length: 12 }, (_, i) => ({
+        sku: `SKU-${i}`,
+        region: "emea",
+        qty: i + 1,
+        price: 9.99,
+      })),
+    });
+    const out = spillObservation({
+      raw: payload,
+      toolName: "file-read",
+      obsSeq: 3,
+      header: "[observation masked: file-read returned 1200 chars; ref _tool_result_3]",
+      previewChars: 120,
+      target: { runId: "run-json-spill", baseDir: base },
+      recallKey: "_tool_result_3",
+      recallCallable: true,
+    });
+
+    expect(out.content).toContain(
+      'TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_3"',
+    );
+    expect(out.content).toContain("JSON dataset (12 records; keys: sku, region, qty, price).");
+    expect(out.content).toContain(
+      'recall({"key": "_tool_result_3", "filter": "field=value", "aggregate": "sum:field"})',
+    );
+  });
+
+  it("formatCompressedPreviewFooter omits JSON dataset hint for non-JSON or <3 object arrays", () => {
+    const smallJson = JSON.stringify([{ a: 1 }, { a: 2 }]);
+    const footerSmall = formatCompressedPreviewFooter({
+      storedKey: "_tool_result_4",
+      continuation: 'recall({"key": "_tool_result_4", "start": 800})',
+      recallExposed: true,
+      rawContent: smallJson,
+    });
+    expect(footerSmall).toContain(
+      'TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_4"',
+    );
+    expect(footerSmall).not.toContain("JSON dataset");
+
+    const footerPlain = formatCompressedPreviewFooter({
+      storedKey: "_tool_result_5",
+      continuation: 'recall({"key": "_tool_result_5", "start": 800})',
+      recallExposed: true,
+      rawContent: "plain text line 1\nplain text line 2\n",
+    });
+    expect(footerPlain).not.toContain("JSON dataset");
   });
 });

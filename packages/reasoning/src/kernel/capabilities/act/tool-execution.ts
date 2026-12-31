@@ -831,6 +831,7 @@ export function executeNativeToolCall(
             storedKey,
             recallExposed: config.exposedToolNames?.has("recall") === true,
             spilledPath,
+            rawContent: storedKey !== undefined ? fullContent : undefined,
           });
           // Last, so a shell result still ends with its stderr section and exit code.
           if (compressed.finish !== undefined) content = compressed.finish(content);

@@ -24,13 +24,13 @@ beforeEach(() => Effect.runSync(Effect.gen(function* () {
 
 describe("recall tool definition", () => {
   it("has name 'recall'", () => expect(recallTool.name).toBe("recall"));
-  it("advertises the four modes plus the segmented-read params the handler honors", () => {
+  it("advertises the four modes plus the segmented-read and structured-query params the handler honors", () => {
     // 2026-11-19: the validator keeps only advertised params, so unadvertised
     // segmented params never reached the handler and every segmented-recall
     // hint the harness emits was dead. They are advertised again.
     const names = recallTool.parameters.map(p => p.name);
     expect(names.sort()).toEqual([
-      "arrayCount", "arrayStart", "content", "full", "key",
+      "aggregate", "arrayCount", "arrayStart", "content", "filter", "full", "key",
       "lineCount", "lineStart", "maxChars", "query", "start",
     ]);
   });
@@ -598,8 +598,8 @@ describe("recall key alias healing", () => {
     ),
   );
 
-  it("keeps recallTool.parameters at exactly 10 parameters (no alias params advertised)", () => {
-    expect(recallTool.parameters.length).toBe(10);
+  it("keeps recallTool.parameters at exactly 12 parameters (no alias params advertised)", () => {
+    expect(recallTool.parameters.length).toBe(12);
     for (const alias of RECALL_KEY_ALIASES) {
       expect(recallTool.parameters.some((p) => p.name === alias)).toBe(false);
     }
@@ -1198,5 +1198,352 @@ describe("recall(key, query) regex, literal fallback, bounded char cap, and spil
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("recall escape-tolerant fallback search (Wave 7d Fix 1)", () => {
+  const catalogLines = [
+    "[",
+    '  {"sku": "SKU-0001", "region": "us", "price": 10},',
+    '  {"sku": "SKU-0731", "region": "emea", "price": 42.5},',
+    '  {"sku": "SKU-0999", "region": "apac", "price": 99}',
+    "]",
+  ].join("\n");
+
+  beforeEach(() =>
+    Effect.runSync(
+      Ref.set(
+        storeRef,
+        new Map([
+          ["catalog", catalogLines],
+          [
+            "catalog-compact",
+            [
+              '{"sku":"SKU-0001","region":"us","price":10}',
+              '{"sku":"SKU-0731","region":"emea","price":42.5}',
+            ].join("\n"),
+          ],
+        ]),
+      ),
+    ),
+  );
+
+  it("matches single-escaped and double-escaped JSON regex queries with accurate totalMatches and lineNumber", async () => {
+    // Single-escaped JSON quote + \s*
+    const r1 = (await Effect.runPromise(
+      handler({ key: "catalog", query: 'sku\\":\\s*"SKU-0731"' }),
+    )) as {
+      found: boolean;
+      mode: string;
+      totalMatches: number;
+      truncated: boolean;
+      matches: Array<{ lineNumber: number; line: string }>;
+    };
+    expect(r1.found).toBe(true);
+    expect(r1.mode).toBe("in-entry-search");
+    expect(r1.totalMatches).toBe(1);
+    expect(r1.truncated).toBe(false);
+    expect(r1.matches[0]?.lineNumber).toBe(2);
+    expect(r1.matches[0]?.line).toContain("SKU-0731");
+
+    // Double-escaped JSON quotes and double-escaped \s* (as emitted when models double-escape in JSON args)
+    const r2 = (await Effect.runPromise(
+      handler({ key: "catalog", query: 'sku\\\\":\\\\s*\\\\"SKU-0731\\\\"' }),
+    )) as {
+      found: boolean;
+      mode: string;
+      totalMatches: number;
+      truncated: boolean;
+      matches: Array<{ lineNumber: number; line: string }>;
+    };
+    expect(r2.found).toBe(true);
+    expect(r2.mode).toBe("in-entry-search");
+    expect(r2.totalMatches).toBe(1);
+    expect(r2.truncated).toBe(false);
+    expect(r2.matches[0]?.lineNumber).toBe(2);
+    expect(r2.matches[0]?.line).toContain("SKU-0731");
+
+    // Escaped quotes around key and value without regex shorthands
+    const r3 = (await Effect.runPromise(
+      handler({ key: "catalog", query: '\\\\"sku\\\\": \\\\"SKU-0731\\\\"' }),
+    )) as { totalMatches: number; matches: Array<{ lineNumber: number }> };
+    expect(r3.totalMatches).toBe(1);
+    expect(r3.matches[0]?.lineNumber).toBe(2);
+  });
+
+  it("handles flex-whitespace and invalid escaped regex via safe unescaped token-AND fallback", async () => {
+    // \s+ fails on compact JSON {"sku":"SKU-0731"} -> flex-whitespace / token-AND recovers it
+    const compact = (await Effect.runPromise(
+      handler({ key: "catalog-compact", query: 'sku\\\\":\\\\s+\\\\"SKU-0731\\\\"' }),
+    )) as { totalMatches: number; matches: Array<{ lineNumber: number; line: string }> };
+    expect(compact.totalMatches).toBe(1);
+    expect(compact.matches[0]?.lineNumber).toBe(1);
+    expect(compact.matches[0]?.line).toContain("SKU-0731");
+
+    // Unbalanced bracket inside escaped pattern -> cannot compile as regex, falls back to token-AND
+    const malformed = (await Effect.runPromise(
+      handler({ key: "catalog", query: '\\\\"sku\\\\":\\\\s*["SKU-0731"' }),
+    )) as { totalMatches: number; matches: Array<{ lineNumber: number; line: string }> };
+    expect(malformed.totalMatches).toBe(1);
+    expect(malformed.matches[0]?.lineNumber).toBe(2);
+    expect(malformed.matches[0]?.line).toContain("SKU-0731");
+
+    // Nested quantifier ReDoS pattern is rejected from RegExp compilation and never hangs
+    const redos = (await Effect.runPromise(
+      handler({ key: "catalog", query: '\\\\"sku\\\\":\\\\s*(a+)+SKU-0731' }),
+    )) as { found: boolean; mode: string; totalMatches: number };
+    expect(redos.found).toBe(true);
+    expect(redos.mode).toBe("in-entry-search");
+  });
+});
+
+describe("recall deterministic JSON/NDJSON filter and aggregate (Wave 7d Fix 2)", () => {
+  const validateThenRun = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated)),
+    ) as Promise<any>;
+
+  it("keeps recallTool wire-schema length <= 1262 chars (delta <= +220 over baseline 1042)", () => {
+    const wireLen = JSON.stringify({
+      name: recallTool.name,
+      description: recallTool.description,
+      parameters: recallTool.parameters,
+    }).length;
+    expect(wireLen).toBeLessThanOrEqual(1262);
+    expect(recallTool.parameters.some((p) => p.name === "filter")).toBe(true);
+    expect(recallTool.parameters.some((p) => p.name === "aggregate")).toBe(true);
+  });
+
+  it("filters and aggregates a top-level JSON array with <=5 sampleMatches and exact reducers", async () => {
+    const records = Array.from({ length: 120 }, (_, i) => ({
+      sku: `SKU-${String(i + 1).padStart(4, "0")}`,
+      region: i % 3 === 0 ? "EMEA" : i % 3 === 1 ? "US" : "APAC",
+      price: (i + 1) * 10,
+      active: i % 2 === 0,
+    }));
+    await Effect.runPromise(handler({ key: "catalog", content: JSON.stringify(records) }));
+
+    // 40 EMEA records: i = 0, 3, 6, ..., 117 -> price = 10, 40, 70, ..., 1180
+    // sum = 40 * (10 + 1180) / 2 = 23800, avg = 595, min = 10, max = 1180
+    const res = await validateThenRun({
+      key: "catalog",
+      filter: "region=emea",
+      aggregate: "count,sum:price,avg:price,min:price,max:price",
+    });
+
+    expect(res.found).toBe(true);
+    expect(res.key).toBe("catalog");
+    expect(res.mode).toBe("query");
+    expect(res.matchedCount).toBe(40);
+    expect(res.totalRecords).toBe(120);
+    expect(res.aggregates).toEqual({
+      count: 40,
+      "sum:price": 23800,
+      "avg:price": 595,
+      "min:price": 10,
+      "max:price": 1180,
+    });
+    expect(res.sampleMatches.length).toBe(5);
+    expect(res.sampleMatches[0].sku).toBe("SKU-0001");
+    expect(res.truncated).toBe(false);
+  });
+
+  it("supports wrapper objects (items/records/rows/data/entries and largest array-of-objects)", async () => {
+    for (const prop of ["items", "records", "rows", "data", "entries"] as const) {
+      const payload = JSON.stringify({
+        meta: { page: 1 },
+        tags: ["a", "b", "c", "d", "e"],
+        [prop]: [
+          { region: "emea", price: 100 },
+          { region: "us", price: 200 },
+          { region: "emea", price: 50 },
+        ],
+      });
+      await Effect.runPromise(handler({ key: `wrap-${prop}`, content: payload }));
+      const res = await validateThenRun({
+        key: `wrap-${prop}`,
+        filter: "region=emea",
+        aggregate: "count,sum:price",
+      });
+      expect(res.matchedCount).toBe(2);
+      expect(res.totalRecords).toBe(3);
+      expect(res.aggregates).toEqual({ count: 2, "sum:price": 150 });
+    }
+
+    // Custom largest array-of-objects property (ignoring larger primitive array)
+    const customPayload = JSON.stringify({
+      labels: ["a", "b", "c", "d", "e", "f"],
+      smallList: [{ amount: 1 }],
+      transactions: [
+        { region: "emea", amount: 25 },
+        { region: "emea", amount: 75 },
+        { region: "us", amount: 500 },
+      ],
+    });
+    await Effect.runPromise(handler({ key: "wrap-custom", content: customPayload }));
+    const customRes = await validateThenRun({
+      key: "wrap-custom",
+      filter: "region=emea",
+      aggregate: "sum:amount",
+    });
+    expect(customRes.matchedCount).toBe(2);
+    expect(customRes.totalRecords).toBe(3);
+    expect(customRes.aggregates).toEqual({ "sum:amount": 100 });
+  });
+
+  it("supports NDJSON payloads", async () => {
+    const ndjson = [
+      '{"sku": "A1", "region": "emea", "price": 15.5}',
+      '{"sku": "A2", "region": "us", "price": 20}',
+      '{"sku": "A3", "region": "emea", "price": 24.5}',
+      "",
+    ].join("\n");
+    await Effect.runPromise(handler({ key: "nd", content: ndjson }));
+
+    const res = await validateThenRun({
+      key: "nd",
+      filter: "region=emea",
+      aggregate: "count,sum:price,avg:price",
+    });
+    expect(res.matchedCount).toBe(2);
+    expect(res.totalRecords).toBe(3);
+    expect(res.aggregates).toEqual({ count: 2, "sum:price": 40, "avg:price": 20 });
+    expect(res.truncated).toBe(false);
+  });
+
+  it("supports nested dotted paths and all comparison operators (=, !=, <, <=, >, >=)", async () => {
+    const rows = [
+      { id: 1, meta: { region: "EMEA", tier: "pro" }, stats: { score: 80 } },
+      { id: 2, meta: { region: "emea", tier: "free" }, stats: { score: 90 } },
+      { id: 3, meta: { region: "EMEA", tier: "pro" }, stats: { score: 50 } },
+      { id: 4, meta: { region: "US", tier: "pro" }, stats: { score: 95 } },
+      { id: 5, meta: { region: "emea", tier: "enterprise" }, stats: { score: 80 } },
+    ];
+    await Effect.runPromise(handler({ key: "nested", content: JSON.stringify(rows) }));
+
+    const gte = await validateThenRun({
+      key: "nested",
+      filter: "meta.region=emea,meta.tier!=free,stats.score>=80",
+      aggregate: "count,sum:stats.score,min:stats.score,max:stats.score",
+    });
+    expect(gte.matchedCount).toBe(2);
+    expect(gte.aggregates).toEqual({
+      count: 2,
+      "sum:stats.score": 160,
+      "min:stats.score": 80,
+      "max:stats.score": 80,
+    });
+
+    const lt = await validateThenRun({
+      key: "nested",
+      filter: "stats.score<80",
+      aggregate: "count",
+    });
+    expect(lt.matchedCount).toBe(1);
+    expect(lt.sampleMatches[0].id).toBe(3);
+
+    const gt = await validateThenRun({
+      key: "nested",
+      filter: "stats.score>80",
+      aggregate: "count",
+    });
+    expect(gt.matchedCount).toBe(2);
+
+    const lte = await validateThenRun({
+      key: "nested",
+      filter: "stats.score<=80",
+      aggregate: "count",
+    });
+    expect(lte.matchedCount).toBe(3);
+  });
+
+  it("returns structured error listing detected availableKeys when filter or aggregate field does not exist", async () => {
+    const rows = [
+      { sku: "SKU-1", price: 10, meta: { region: "emea" } },
+      { sku: "SKU-2", price: 20, meta: { region: "us" } },
+    ];
+    await Effect.runPromise(handler({ key: "keys-check", content: JSON.stringify(rows) }));
+
+    const badFilter = await validateThenRun({
+      key: "keys-check",
+      filter: "country=emea",
+      aggregate: "count",
+    });
+    expect(badFilter.found).toBe(true);
+    expect(badFilter.key).toBe("keys-check");
+    expect(badFilter.mode).toBe("query");
+    expect(typeof badFilter.error).toBe("string");
+    expect(badFilter.error).toContain("country");
+    expect(badFilter.availableKeys).toEqual(expect.arrayContaining(["sku", "price", "meta.region"]));
+
+    const badAgg = await validateThenRun({
+      key: "keys-check",
+      filter: "meta.region=emea",
+      aggregate: "sum:revenue",
+    });
+    expect(badAgg.found).toBe(true);
+    expect(badAgg.mode).toBe("query");
+    expect(badAgg.error).toContain("revenue");
+    expect(badAgg.availableKeys).toEqual(expect.arrayContaining(["sku", "price", "meta.region"]));
+  });
+
+  it("handles spilled-to-disk 135 KB+ JSON catalog with exact filter+aggregate", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "recall-spill-agg-"));
+    try {
+      const items = Array.from({ length: 1200 }, (_, i) => ({
+        sku: `SKU-${String(i + 1).padStart(4, "0")}`,
+        region: i % 4 === 0 ? "emea" : "us",
+        price: 100 + (i % 10),
+        description: "Catalog item description padding for realistic spilled payload size",
+      }));
+      const payload = JSON.stringify({ items });
+      expect(payload.length).toBeGreaterThan(135_000);
+
+      const rawMap = new Map<string, string>();
+      const writeRes = setScratchpadBounded(rawMap, "_tool_result_1", payload, "run-135k", 1, tempDir);
+      expect(writeRes.spilled.length).toBe(1);
+
+      const spilledRef = await Effect.runPromise(Ref.make(rawMap));
+      const spilledHandler = makeRecallHandler(spilledRef, { spillBaseDir: tempDir });
+
+      // 300 emea items (i = 0, 4, 8, ..., 1196).
+      // i % 10 cycles over {0, 4, 8, 2, 6} (60 times each), sum of one cycle = 20 -> avg price = 104, sum = 31200
+      const res = (await Effect.runPromise(
+        spilledHandler({ key: "_tool_result_1", filter: "region=emea", aggregate: "count,sum:price,avg:price" }),
+      )) as any;
+
+      expect(res.found).toBe(true);
+      expect(res.mode).toBe("query");
+      expect(res.totalRecords).toBe(1200);
+      expect(res.matchedCount).toBe(300);
+      expect(res.aggregates).toEqual({ count: 300, "sum:price": 31200, "avg:price": 104 });
+      expect(res.sampleMatches.length).toBe(5);
+      expect(res.truncated).toBe(false);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("treats filter/aggregate as read flags (no overwrite with stray content; hint when key omitted)", async () => {
+    const payload = JSON.stringify([{ region: "emea", price: 50 }]);
+    await Effect.runPromise(handler({ key: "orders", content: payload }));
+
+    // key + stray content + filter -> READ, does not overwrite
+    const readRes = await validateThenRun({
+      key: "orders",
+      content: "stray overwrite attempt",
+      filter: "region=emea",
+      aggregate: "sum:price",
+    });
+    expect(readRes.mode).toBe("query");
+    expect(readRes.aggregates).toEqual({ "sum:price": 50 });
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect(store.get("orders")).toBe(payload);
+
+    // filter without key -> lists entries with hint naming key and filter
+    const noKey = await validateThenRun({ filter: "region=emea" });
+    expect(noKey.hint).toContain('"key"');
+    expect(noKey.hint).toContain("filter");
+    expect(noKey.totalEntries).toBe(1);
   });
 });

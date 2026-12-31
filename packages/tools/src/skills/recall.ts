@@ -3,6 +3,11 @@ import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError } from "../errors.js";
 import { looksLikeSpillMarker, resolveScratchpadValueFrom } from "../scratchpad-spill.js";
 import { healParamNames } from "./arg-healing.js";
+import {
+  executeRecallStructuredQuery,
+  hasRecallEscapeOrRegexSyntax,
+  runEscapeTolerantRecallFallback,
+} from "./recall-query.js";
 import { currentScratchpadStore, resolveStore } from "./run-tool-stores.js";
 
 /** Default maximum characters returned by a single bounded recall read (`full` or `start`/`maxChars`). */
@@ -120,6 +125,8 @@ export const recallTool: ToolDefinition = {
     { name: "lineCount", type: "number", description: "Lines (def 40).", required: false },
     { name: "arrayStart", type: "number", description: "Array offset.", required: false },
     { name: "arrayCount", type: "number", description: "Items (def 20).", required: false },
+    { name: "filter", type: "string", description: "JSON filter: k=v,!=,<,<=,>,>=.", required: false },
+    { name: "aggregate", type: "string", description: "JSON agg: count,sum:f,avg:f,min:f,max:f.", required: false },
   ],
   returnType: "object",
   riskLevel: "low",
@@ -220,6 +227,8 @@ export const makeRecallHandler =
       let key = healedArgs.key as string | undefined;
       let content = healedArgs.content as string | undefined;
       const query = healedArgs.query as string | undefined;
+      const filter = typeof healedArgs.filter === "string" ? healedArgs.filter : undefined;
+      const aggregate = typeof healedArgs.aggregate === "string" ? healedArgs.aggregate : undefined;
       const full = healedArgs.full as boolean | undefined;
       const start = typeof healedArgs.start === "number" ? Math.max(0, Math.floor(healedArgs.start)) : undefined;
       const maxCharsArg =
@@ -239,6 +248,8 @@ export const makeRecallHandler =
         start !== undefined ||
         maxCharsArg !== undefined ||
         query !== undefined ||
+        filter !== undefined ||
+        aggregate !== undefined ||
         lineStart !== undefined ||
         typeof healedArgs.lineCount === "number" ||
         arrayStart !== undefined ||
@@ -339,7 +350,16 @@ export const makeRecallHandler =
       // plus a hint naming `key`: the list holds the names the read needs.
       let readHint: string | undefined;
       if (key === undefined && query === undefined) {
-        const readArgs = ["start", "maxChars", "lineStart", "lineCount", "arrayStart", "arrayCount"].filter(
+        const readArgs = [
+          "start",
+          "maxChars",
+          "lineStart",
+          "lineCount",
+          "arrayStart",
+          "arrayCount",
+          "filter",
+          "aggregate",
+        ].filter(
           (name) => healedArgs[name] !== undefined && healedArgs[name] !== null,
         );
         if (full === true) readArgs.unshift("full");
@@ -394,6 +414,11 @@ export const makeRecallHandler =
         const value = resolveScratchpadValueFrom(rawValue, config?.spillBaseDir);
         const spillMatch = SPILL_MARKER_PATH_RE.exec(rawValue);
         const spilledPath = spillMatch !== null && value !== rawValue ? spillMatch[1] : undefined;
+
+        // Structured JSON/NDJSON deterministic filter + aggregate mode
+        if (filter !== undefined || aggregate !== undefined) {
+          return executeRecallStructuredQuery(key, value, { filter, aggregate });
+        }
 
         // JSON array slice mode for large structured payloads
         if (arrayStart !== undefined) {
@@ -600,6 +625,10 @@ export const makeRecallHandler =
               });
               scored.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
             }
+          }
+
+          if (scored.length === 0 && hasRecallEscapeOrRegexSyntax(trimmedQuery)) {
+            scored = runEscapeTolerantRecallFallback(lines, trimmedQuery);
           }
 
           const matchLimit =
