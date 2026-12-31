@@ -70,4 +70,24 @@ describe("TurnReceiptPill", () => {
     expect(longTool).toContain('data-tier="refused"');
     expect(text(longTool)).toContain("Refused by policy");
   });
+
+  test("renders calm 'From conversation' badge on Turn-2+ zero-tool follow-ups when an earlier turn was grounded, preserving Ungrounded on Turn-1", async () => {
+    const turn1 = await renderComponent(pillFile, {
+      receipt: { verdict: "ungrounded" },
+      priorGrounded: false,
+    });
+    expect(turn1).toContain('data-tier="ungrounded"');
+    expect(text(turn1)).toContain("Ungrounded");
+
+    const turn2 = await renderComponent(pillFile, {
+      receipt: { verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } },
+      toolCalls: [],
+      priorGrounded: true,
+    });
+    expect(turn2).toContain('data-testid="turn-receipt-pill"');
+    expect(turn2).toContain('data-tier="conversation"');
+    expect(turn2).toContain('data-tone="neutral"');
+    expect(text(turn2)).toContain("From conversation");
+    expect(text(turn2)).not.toContain("Ungrounded");
+  });
 });

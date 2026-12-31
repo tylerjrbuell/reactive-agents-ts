@@ -1131,4 +1131,74 @@ describe("chatStore compaction and stale session-switch guards", () => {
     expect(meta?.agentConfig?.toolPosture).toBe("read-only");
     expect(meta?.mode).toBe("execute");
   });
+
+  it("rapid + New chat guard: beginNewSession + createSession deterministically clears/switches to a fresh thread even while initial session hydration is still settling", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    let resolveOldFetch: ((res: Response) => void) | undefined;
+    const oldSessionFetched = new Promise<void>((r) => {
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/api/chat/sessions/s-old")) {
+          r();
+          return new Promise<Response>((resolve) => {
+            resolveOldFetch = resolve;
+          });
+        }
+        if (url.endsWith("/api/chat/sessions") && init?.method === "POST") {
+          return json({ sessionId: "s-fresh" });
+        }
+        if (url.endsWith("/api/chat/sessions/s-fresh")) {
+          return json({
+            sessionId: "s-fresh",
+            name: "New Chat",
+            agentConfig: { provider: "test" },
+            createdAt: 2,
+            lastUsedAt: 2,
+            turns: [],
+          });
+        }
+        if (url.endsWith("/api/chat/sessions")) {
+          return json([
+            { sessionId: "s-old", name: "Old Chat", agentConfig: { provider: "test" }, createdAt: 1, lastUsedAt: 1 },
+            { sessionId: "s-fresh", name: "New Chat", agentConfig: { provider: "test" }, createdAt: 2, lastUsedAt: 2 },
+          ]);
+        }
+        return json({});
+      }) as FetchFn;
+    });
+
+    const seqBefore = chatStore.navigationSeq();
+    const slowSelect = chatStore.selectSession("s-old");
+    await oldSessionFetched;
+
+    // User rapidly clicks "+ New chat" while s-old hydration is still in flight.
+    const reservedSeq = chatStore.beginNewSession();
+    expect(reservedSeq).toBeGreaterThan(seqBefore);
+    expect(chatStore.navigationSeq()).toBe(reservedSeq);
+    expect(get(chatStore).activeSessionId).toBeNull();
+    expect(get(chatStore).activeTurns).toEqual([]);
+
+    const createPromise = chatStore.createSession({ provider: "test" }, { reservedSeq });
+
+    // Even if s-old's slow fetch resolves now, it must NOT overwrite the new chat.
+    resolveOldFetch?.(
+      json({
+        sessionId: "s-old",
+        name: "Old Chat",
+        agentConfig: { provider: "test" },
+        createdAt: 1,
+        lastUsedAt: 1,
+        turns: [
+          { id: 1, role: "user", content: "Old question", tokensUsed: 0, ts: 1 },
+          { id: 2, role: "assistant", content: "Old answer", tokensUsed: 10, ts: 2 },
+        ],
+      }),
+    );
+
+    const createdId = await createPromise;
+    await slowSelect;
+
+    expect(createdId).toBe("s-fresh");
+    expect(get(chatStore).activeSessionId).toBe("s-fresh");
+    expect(get(chatStore).activeTurns).toEqual([]);
+  });
 });

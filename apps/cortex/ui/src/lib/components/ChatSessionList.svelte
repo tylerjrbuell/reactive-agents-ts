@@ -179,9 +179,13 @@
   async function createDefault() {
     if (creating) return;
     creating = true;
+    const reservedSeq = chatStore.beginNewSession();
+    if (typeof window !== "undefined" && window.location.search.includes("session=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     try {
       const payload = await freshChatPayload(await settings.ready());
-      await chatStore.createSession(payload);
+      await chatStore.createSession(payload, { reservedSeq });
     } catch (e) {
       toast.error("Couldn't start a chat", e instanceof Error ? e.message : String(e));
     } finally {

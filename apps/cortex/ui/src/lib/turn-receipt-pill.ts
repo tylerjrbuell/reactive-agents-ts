@@ -11,7 +11,7 @@
  */
 
 /** Honest grounding / verification tier shown on the turn receipt pill. */
-export type TurnReceiptPillTier = "verified" | "partial" | "refused" | "ungrounded";
+export type TurnReceiptPillTier = "verified" | "partial" | "refused" | "ungrounded" | "conversation";
 
 /** Semantic tone mapped to Bench `--cortex-*` tokens. */
 export type TurnReceiptPillTone = "ok" | "warn" | "bad" | "neutral";
@@ -41,6 +41,50 @@ export interface TurnReceiptPillInput {
   readonly receipt?: Readonly<Record<string, unknown>>;
   readonly toolCalls?: readonly PillToolCallLike[];
   readonly streaming?: boolean;
+  /** True when an earlier completed turn in the same session was tool-grounded or delivered an AgentMessageCard. */
+  readonly priorGrounded?: boolean;
+}
+
+/** Minimal turn shape for {@link hasPriorGroundedTurn}. */
+export interface PriorGroundedTurnLike {
+  readonly role: "user" | "assistant";
+  readonly content?: string;
+  readonly streaming?: boolean;
+  readonly toolCalls?: readonly PillToolCallLike[];
+  readonly toolsUsed?: readonly string[];
+  readonly receipt?: Readonly<Record<string, unknown>>;
+}
+
+import { parseAgentMessageEnvelope } from "./agent-message-envelope.js";
+import { cleanCheckEvidence } from "./receipt-checks.js";
+
+/**
+ * True when at least one earlier completed assistant turn in the same session was
+ * tool-grounded (succeeded tool calls or `tool-grounded` receipt) or delivered an
+ * `AgentMessageCard` (autonomous run / worker report envelope).
+ */
+export function hasPriorGroundedTurn(
+  turns: readonly PriorGroundedTurnLike[],
+  currentIndex: number,
+): boolean {
+  const limit = Math.min(currentIndex, turns.length);
+  for (let i = 0; i < limit; i++) {
+    const t = turns[i];
+    if (!t || t.streaming === true) continue;
+    if (t.content && parseAgentMessageEnvelope(t.content) !== null) return true;
+    if (t.role !== "assistant") continue;
+    const verdict = t.receipt ? strOf(t.receipt.verdict) : undefined;
+    if (verdict === "tool-grounded") return true;
+    if (t.toolCalls?.some((c) => c.status === "done")) return true;
+    if (
+      (t.toolsUsed?.length ?? 0) > 0 &&
+      verdict !== "failed" &&
+      verdict !== "ungrounded"
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -125,12 +169,13 @@ export function turnReceiptPillOf(input: TurnReceiptPillInput): TurnReceiptPill 
   const receipt = input.receipt;
   const refusal = isPolicyRefused(receipt, input.toolCalls);
   if (refusal.refused) {
+    const cleanDetail = refusal.detail ? cleanCheckEvidence(refusal.detail) : undefined;
     return {
       tier: "refused",
       tone: "bad",
       label: "Refused by policy",
-      title: refusal.detail
-        ? `Refused by policy: ${refusal.detail}. Click to inspect the receipt.`
+      title: cleanDetail
+        ? `Refused by policy: ${cleanDetail}. Click to inspect the receipt.`
         : "Action refused by policy. Click to inspect the receipt.",
     };
   }
@@ -196,6 +241,18 @@ export function turnReceiptPillOf(input: TurnReceiptPillInput): TurnReceiptPill 
   }
 
   if (verdict === "ungrounded" && receipt.replayed !== true) {
+    const stats = isRecord(receipt.toolCallStats) ? receipt.toolCallStats : undefined;
+    const statsTotal = (stats ? numOf(stats.ok) ?? 0 : 0) + (stats ? numOf(stats.failed) ?? 0 : 0);
+    const receiptTools = Array.isArray(receipt.toolsUsed) ? receipt.toolsUsed.length : 0;
+    const zeroTools = (input.toolCalls?.length ?? 0) === 0 && statsTotal === 0 && receiptTools === 0;
+    if (input.priorGrounded === true && zeroTools) {
+      return {
+        tier: "conversation",
+        tone: "neutral",
+        label: "From conversation",
+        title: "Answered from earlier tool-grounded turns in this conversation. Click to inspect the receipt.",
+      };
+    }
     return {
       tier: "ungrounded",
       tone: "neutral",

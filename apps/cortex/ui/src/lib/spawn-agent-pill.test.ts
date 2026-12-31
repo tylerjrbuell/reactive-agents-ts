@@ -475,4 +475,45 @@ describe("spawn-agent-pill compact failed pills & deduplication", () => {
       ["Writer", "child-3", "running"],
     ]);
   }, 15000);
+
+  test("SubAgentSessionSheet deduplicates raw FINAL ANSWER: echo when the response bubble already renders that answer", async () => {
+    const { body } = render(SubAgentSessionSheet, {
+      props: {
+        target: {
+          kind: "subagent",
+          agent: {
+            key: "child-final-echo",
+            name: "Auditor",
+            depth: 1,
+            status: "done",
+            startedAt: Date.now() - 2000,
+            endedAt: Date.now(),
+            output: "Found 4 TypeScript files in src/.",
+            turn: {
+              id: 0,
+              role: "assistant",
+              content: "Found 4 TypeScript files in src/.",
+              tokensUsed: 90,
+              ts: Date.now(),
+              reasoningSteps: [
+                { iteration: 1, maxIterations: 4, thought: "Checking directory contents." },
+                { iteration: 2, maxIterations: 4, thought: "FINAL ANSWER: Found 4 TypeScript files in src/." },
+              ],
+              toolCalls: [
+                { id: "tc-fa-1", name: "final-answer", status: "done", iteration: 2, args: { output: "Found 4 TypeScript files in src/." } },
+              ],
+            },
+          },
+        },
+        onClose: () => {},
+      },
+    });
+    expect(body).toContain('data-testid="transcript-answer"');
+    expect(body).not.toContain("FINAL ANSWER:");
+    // The answer phrase must appear only once in the rendered transcript, not echoed above the bubble.
+    const matches = body.match(/Found 4 TypeScript files in src\//g) ?? [];
+    expect(matches.length).toBe(1);
+    // Earlier non-echo narration stays visible.
+    expect(body).toContain("Checking directory contents.");
+  }, 15000);
 });

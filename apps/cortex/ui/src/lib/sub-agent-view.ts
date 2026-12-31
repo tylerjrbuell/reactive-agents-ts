@@ -45,6 +45,68 @@ export interface ChatSubAgent {
 
 const childTurn = (over: Partial<ChatTurn>): ChatTurn => ({ id: 0, role: "assistant", content: "", tokensUsed: 0, ts: 0, ...over });
 
+const FINAL_ANSWER_PREFIX_RE = /^\s*FINAL\s+ANSWER\s*:\s*/i;
+const FINAL_ANSWER_BLOCK_RE = /^(?:([\s\S]*?)\r?\n)?\s*FINAL\s+ANSWER\s*:\s*([\s\S]*)$/i;
+const looseText = (text: string | undefined): string =>
+  (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+function stripFinalAnswerEcho(text: string | undefined, answerLoose: string): string | undefined {
+  if (!text) return undefined;
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  const m = FINAL_ANSWER_BLOCK_RE.exec(trimmed);
+  if (m) {
+    const preamble = m[1]?.trim() ?? "";
+    const echoed = looseText(m[2]);
+    if (
+      echoed.length === 0 ||
+      echoed === answerLoose ||
+      answerLoose.includes(echoed) ||
+      echoed.includes(answerLoose)
+    ) {
+      return preamble || undefined;
+    }
+  }
+  if (looseText(trimmed) === answerLoose) return undefined;
+  return text;
+}
+
+/**
+ * Deduplicate/strip raw `FINAL ANSWER:` echo lines from a drilled sub-agent or
+ * autonomous-run turn's reasoning steps when the response bubble (`turn.content`)
+ * already renders that answer.
+ */
+export function dedupeSubAgentTurn(turn: ChatTurn): ChatTurn {
+  const rawContent = turn.content ?? "";
+  const cleanedContent = FINAL_ANSWER_PREFIX_RE.test(rawContent)
+    ? rawContent.replace(FINAL_ANSWER_PREFIX_RE, "")
+    : rawContent;
+  const answerLoose = looseText(cleanedContent);
+  if (answerLoose.length === 0) {
+    return cleanedContent === rawContent ? turn : { ...turn, content: cleanedContent };
+  }
+  const steps = turn.reasoningSteps;
+  if (!steps || steps.length === 0) {
+    return cleanedContent === rawContent ? turn : { ...turn, content: cleanedContent };
+  }
+  let changed = cleanedContent !== rawContent;
+  const nextSteps = steps.map((step) => {
+    const nextThought = stripFinalAnswerEcho(step.thought, answerLoose);
+    const nextNarration = stripFinalAnswerEcho(step.narration, answerLoose);
+    if (nextThought !== step.thought || nextNarration !== step.narration) {
+      changed = true;
+      const copy = { ...step };
+      if (nextThought === undefined) delete copy.thought;
+      else copy.thought = nextThought;
+      if (nextNarration === undefined) delete copy.narration;
+      else copy.narration = nextNarration;
+      return copy;
+    }
+    return step;
+  });
+  return changed ? { ...turn, content: cleanedContent, reasoningSteps: nextSteps } : turn;
+}
+
 const endingOf = (o: TurnOutcome | undefined): { ending?: TurnEnding; reason?: string } => {
   if (o === undefined) return {};
   const reason = o.abstention?.reason ?? o.error;

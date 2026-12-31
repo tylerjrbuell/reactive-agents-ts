@@ -32,10 +32,11 @@
   async function startFreshChat() {
     if (starting) return;
     starting = true;
+    const reservedSeq = chatStore.beginNewSession();
     try {
       // The saved defaults, not the boot ones: a first load would otherwise open the chat on DEFAULTS.
       const payload = await freshChatPayload(await settings.ready());
-      await chatStore.createSession(payload);
+      await chatStore.createSession(payload, { reservedSeq });
       startFailed = false;
     } catch (e) {
       startFailed = true;
@@ -47,6 +48,7 @@
 
   async function loadChatSessions() {
     loadError = null;
+    const startSeq = chatStore.navigationSeq();
     try {
       await chatStore.loadSessions();
     } catch (e) {
@@ -54,6 +56,8 @@
       return;
     }
     loaded = true;
+    // User already clicked "+ New chat" or selected a session while initial hydration was settling.
+    if (chatStore.navigationSeq() !== startSeq) return;
     const params = new URLSearchParams(window.location.search);
     const sessionParam = params.get("session");
     const generalSessions = filterGeneralChatSessions(get(chatStore).sessions);

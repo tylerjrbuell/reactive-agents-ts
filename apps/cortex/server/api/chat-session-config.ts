@@ -33,8 +33,24 @@ export function startChatSession(
 ): ChatSessionStart {
   const own = chatSessionConfigOfBody(body);
   if (!body.agentId) {
-    const d = runDefaults({ provider: body.provider, model: body.model });
-    return { ok: true, config: { provider: d.provider, ...(d.model !== undefined ? { model: d.model } : {}), ...own } };
+    const d = runDefaults({ provider: body.provider, model: body.model, toolPosture: body.toolPosture });
+    // Inherit preferences.defaultToolPosture whenever toolPosture is omitted on POST /api/chat/sessions
+    // (including when terminalTools: true is passed), unless explicit legacy tool selection disables/pins tools.
+    const legacyExplicitTools =
+      body.enableTools === false ||
+      (Array.isArray(body.tools) && body.tools.length > 0) ||
+      (Array.isArray(body.mcpServerIds) && body.mcpServerIds.length > 0) ||
+      (Array.isArray(body.agentTools) && body.agentTools.length > 0) ||
+      (typeof body.additionalToolNames === "string" && body.additionalToolNames.trim() !== "");
+    return {
+      ok: true,
+      config: {
+        provider: d.provider,
+        ...(d.model !== undefined ? { model: d.model } : {}),
+        ...(body.toolPosture === undefined && !legacyExplicitTools ? { toolPosture: d.toolPosture } : {}),
+        ...own,
+      },
+    };
   }
   const saved = lookup?.(body.agentId) ?? null;
   if (!saved) return { ok: false, status: 404, error: `Agent ${body.agentId} not found` };

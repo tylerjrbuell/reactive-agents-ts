@@ -27,24 +27,79 @@ export const pendingApprovals = writable<readonly PendingApprovalWire[]>([]);
 /** What is on screen, as far as approvals care (set by the chat page and the run view). */
 export const approvalView = writable<ApprovalView>(OTHER_VIEW);
 
+const keyFor = (p: Pick<Pending, "runId" | "gateId">) => `approval:${p.runId}|${p.gateId}`;
+
+/** Toast keys currently shown by the watcher. */
+const shown = new Set<string>();
+/** Specific (runId|gateId) toast keys dismissed when switching away from a paused session. */
+const dismissedKeys = new Set<string>();
+/** Count and link of the summary toast now shown (empty when none). */
+let summarySig = "";
+
 /**
  * Report that `view` is on screen. Returns the release: it resets the view only
  * if it is still this one, so a page unmounting after the next page mounted does
  * not wipe the new page's view. Use as `$effect(() => setApprovalView(view))`.
+ *
+ * When switching away from a paused chat session to a different view, any
+ * currently pending approval toasts for that session are auto-dismissed so they
+ * do not pop up stale after the user left the paused thread.
  */
 export function setApprovalView(view: ApprovalView): () => void {
+  const prev = get(approvalView);
+  if (prev.kind === "chat" && (view.kind !== "chat" || view.sessionId !== prev.sessionId)) {
+    markSessionToastsDismissed(prev.sessionId);
+  }
   approvalView.set(view);
   return () => {
     if (get(approvalView) === view) approvalView.set(OTHER_VIEW);
   };
 }
 
-const keyFor = (p: Pick<Pending, "runId" | "gateId">) => `approval:${p.runId}|${p.gateId}`;
+function markSessionToastsDismissed(sessionId: string): void {
+  for (const a of get(pendingApprovals)) {
+    if (a.chatSessionId === sessionId) {
+      const key = keyFor(a);
+      dismissedKeys.add(key);
+      if (shown.has(key)) {
+        toast.removeByKey(key);
+        shown.delete(key);
+      }
+    }
+  }
+}
 
-/** Toast keys currently shown by the watcher. */
-const shown = new Set<string>();
-/** Count and link of the summary toast now shown (empty when none). */
-let summarySig = "";
+/**
+ * Auto-dismiss session-scoped "Approval needed" toasts for a paused chat session
+ * (e.g. when switching away from or abandoning that session). Does not delete the
+ * durable approval on the server; a new gateId for the session will still surface.
+ */
+export function dismissSessionApprovalToasts(sessionId: string): void {
+  if (!sessionId) return;
+  markSessionToastsDismissed(sessionId);
+  reconcile(get(pendingApprovals), get(approvalView));
+}
+
+/**
+ * Drop all pending approvals belonging to a deleted/abandoned chat session and
+ * immediately dismiss any active toasts for them.
+ */
+export function clearSessionApprovals(sessionId: string): void {
+  if (!sessionId) return;
+  const current = get(pendingApprovals);
+  const removed = current.filter((a) => a.chatSessionId === sessionId);
+  for (const a of removed) {
+    const key = keyFor(a);
+    dismissedKeys.delete(key);
+    if (shown.has(key)) {
+      toast.removeByKey(key);
+      shown.delete(key);
+    }
+  }
+  if (removed.length > 0) {
+    pendingApprovals.set(current.filter((a) => a.chatSessionId !== sessionId));
+  }
+}
 
 /**
  * Optimistically insert or update a live pending approval (e.g. streamed over Chat
@@ -121,8 +176,13 @@ async function decide(p: Pick<Pending, "runId" | "gateId">, action: "approve" | 
  * for each pending approval that is not on screen, remove the rest.
  */
 function reconcile(approvals: readonly Pending[], view: ApprovalView): void {
+  // Prune dismissed keys that are no longer pending so the set stays bounded.
+  const activeKeys = new Set(approvals.map(keyFor));
+  for (const k of [...dismissedKeys]) {
+    if (!activeKeys.has(k)) dismissedKeys.delete(k);
+  }
   const wanted = new Map<string, Pending>();
-  const plan = approvalToastPlan(approvals.filter((p) => showToast(p, view)));
+  const plan = approvalToastPlan(approvals.filter((p) => !dismissedKeys.has(keyFor(p)) && showToast(p, view)));
   if (plan.kind === "each") for (const p of plan.approvals) wanted.set(keyFor(p), p);
   const summaryKey = plan.kind === "summary" ? APPROVAL_SUMMARY_KEY : undefined;
   for (const key of [...shown]) {
