@@ -530,7 +530,7 @@ export function emitLLMExchange(args: ExchangeAttribution & {
     readonly stopReason?: string;
     readonly tokensIn?: number;
     readonly tokensOut?: number;
-    readonly totalTokens?: number; // provider total: tokensUsed when the split is unreported; not on the exchange
+    readonly totalTokens?: number; // provider total: tokensUsed when the split is unreported; surfaced on response.usage
     /** Anthropic prompt-caching: tokens that wrote new cache entries (Lever 1). */
     readonly cacheCreationTokensIn?: number;
     /** Anthropic prompt-caching: tokens served from cache hits. */
@@ -585,6 +585,23 @@ export function emitLLMExchange(args: ExchangeAttribution & {
     });
     const respTrunc = truncate(args.response.content, RESPONSE_MAX);
 
+    const tokensIn = typeof args.response.tokensIn === "number" ? args.response.tokensIn : undefined;
+    const tokensOut = typeof args.response.tokensOut === "number" ? args.response.tokensOut : undefined;
+    const totalTokens =
+      typeof args.response.totalTokens === "number"
+        ? args.response.totalTokens
+        : tokensIn !== undefined && tokensOut !== undefined
+          ? tokensIn + tokensOut
+          : undefined;
+    const usage =
+      tokensIn !== undefined || tokensOut !== undefined || totalTokens !== undefined
+        ? {
+            ...(tokensIn !== undefined ? { inputTokens: tokensIn } : {}),
+            ...(tokensOut !== undefined ? { outputTokens: tokensOut } : {}),
+            ...(totalTokens !== undefined ? { totalTokens } : {}),
+          }
+        : undefined;
+
     // W1.4 forensics — derive the capped thinking fields onto the published
     // exchange (the full reasoning text NEVER rides onto the trace payload).
     // The cap is the EXISTING trace-budgeting constant PREVIEW_MAX (top of
@@ -598,6 +615,7 @@ export function emitLLMExchange(args: ExchangeAttribution & {
       stopReason: args.response.stopReason,
       tokensIn: args.response.tokensIn,
       tokensOut: args.response.tokensOut,
+      ...(usage !== undefined ? { usage } : {}),
       ...(typeof args.response.cacheCreationTokensIn === "number"
         ? { cacheCreationTokensIn: args.response.cacheCreationTokensIn }
         : {}),

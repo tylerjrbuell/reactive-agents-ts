@@ -48,12 +48,12 @@ export interface AllowedRoot {
 export type PathIntent = "read" | "write";
 
 /**
- * How a developer grants another directory. Named in every refusal so the
- * model can tell the user what to change; the runtime's builder option must
- * keep this exact name.
+ * Surface-neutral guidance for granting access to another directory. Named in
+ * every refusal so the model or user knows how to allow an additional root
+ * without leaking SDK code syntax on non-SDK surfaces (such as Cortex or CLI).
  */
 export const ADDITIONAL_ROOTS_HINT =
-  'A developer can grant another directory with .withTools({ additionalRoots: [{ path: "/abs/dir", access: "read" | "read-write" }] }).';
+  "To access another directory, add it as an allowed directory (read-only or read-write) in your workspace settings or tool configuration.";
 
 const additionalRootsStore = new AsyncLocalStorage<ReadonlyArray<AllowedRoot>>();
 
@@ -238,6 +238,6 @@ export function readOnlyRefusal(raw: string, resolved: string, root: AllowedRoot
   return (
     `Write not allowed: ${raw} resolves to ${resolved}, inside ${root.path}, which is a read-only root. ` +
     `Writable roots: ${writable.map((r) => r.path).join(", ") || "none"}. ` +
-    `Write under one of them instead, or ask the developer for write access. ${ADDITIONAL_ROOTS_HINT}`
+    `Write under one of them instead, or grant write access to that directory. ${ADDITIONAL_ROOTS_HINT}`
   );
 }

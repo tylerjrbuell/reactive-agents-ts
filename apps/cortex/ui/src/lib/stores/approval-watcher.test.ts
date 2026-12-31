@@ -245,4 +245,50 @@ describe("approval-watcher (WS push invalidation, zero setInterval)", () => {
     releaseS2();
     stop();
   });
+
+  test("Svelte 5 $effect cleanup-first navigation from Session A to B/C/D dismisses Session A toast while keeping pendingApprovals intact", () => {
+    const approvalKeys = () => toast.get().flatMap((t) => (t.key?.startsWith("approval:") ? [t.key] : []));
+    globalThis.fetch = (async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })) as typeof fetch;
+    const stop = startApprovalWatcher({ subscribe: () => () => {} });
+
+    const pausedA: PendingApprovalWire = {
+      runId: "r-session-a",
+      agentId: "a-session-a",
+      gateId: "g-session-a",
+      toolName: "shell-execute",
+      args: { command: "echo hi" },
+      chatSessionId: "session-a",
+    };
+
+    // 1. User is viewing Session A with a pending approval (inline card shown, no toast).
+    const releaseA = setApprovalView({ kind: "chat", sessionId: "session-a" });
+    pendingApprovals.set([pausedA]);
+    expect(approvalKeys()).toEqual([]);
+
+    // 2. Svelte 5 $effect runs cleanup releaseA() FIRST before mounting Session B.
+    releaseA();
+    expect(approvalKeys()).toEqual([]);
+    const releaseB = setApprovalView({ kind: "chat", sessionId: "session-b" });
+    expect(approvalKeys()).toEqual([]);
+    // Pending approval stays in pendingApprovals so Inbox and Session A inline card stay intact.
+    expect(get(pendingApprovals)).toEqual([pausedA]);
+
+    // 3. Even if a Session A toast was already showing (e.g. arrived while on B), navigating to C and D dismisses it.
+    const pausedA2: PendingApprovalWire = { ...pausedA, gateId: "g-session-a-2" };
+    pendingApprovals.set([pausedA2]);
+    expect(approvalKeys()).toEqual(["approval:r-session-a|g-session-a-2"]);
+
+    releaseB();
+    const releaseC = setApprovalView({ kind: "chat", sessionId: "session-c" });
+    expect(approvalKeys()).toEqual([]);
+    expect(get(pendingApprovals)).toEqual([pausedA2]);
+
+    releaseC();
+    const releaseD = setApprovalView({ kind: "chat", sessionId: "session-d" });
+    expect(approvalKeys()).toEqual([]);
+    expect(get(pendingApprovals)).toEqual([pausedA2]);
+
+    releaseD();
+    stop();
+  });
 });

@@ -122,4 +122,35 @@ describe("emitLLMExchange -> LLMRequestCompleted", () => {
     );
     expect(true).toBe(true);
   });
+
+  it("populates response.usage on LLMExchangeEmitted for split, total-only, and omits when unreported", async () => {
+    const captureExchange = async (response: {
+      readonly content: string;
+      readonly tokensIn?: number;
+      readonly tokensOut?: number;
+      readonly totalTokens?: number;
+    }) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const sink = yield* Ref.make<readonly AgentEvent[]>([]);
+          yield* emitLLMExchange({ ...baseArgs, response }).pipe(Effect.provide(recordingBus(sink)));
+          const all = yield* Ref.get(sink);
+          return all.find((e) => e._tag === "LLMExchangeEmitted");
+        }),
+      );
+
+    const splitOnly = await captureExchange({ content: "ok", tokensIn: 800, tokensOut: 200 });
+    expect(splitOnly?.response.usage).toEqual({
+      inputTokens: 800,
+      outputTokens: 200,
+      totalTokens: 1_000,
+    });
+
+    const totalOnly = await captureExchange({ content: "ok", totalTokens: 750 });
+    expect(totalOnly?.response.usage).toEqual({ totalTokens: 750 });
+
+    const empty = await captureExchange({ content: "ok" });
+    expect(empty).toBeDefined();
+    expect("usage" in (empty?.response ?? {})).toBe(false);
+  });
 });

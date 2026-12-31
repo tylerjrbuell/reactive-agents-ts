@@ -3,14 +3,118 @@
  * config: each field the body sets, normalised for chat. Pure; the route adds the
  * provider default and, for a bound session, layers this over the saved agent's config.
  */
-import type { Static } from "elysia";
+import { getSchemaValidator, type Static } from "elysia";
 import { parseCortexSkillsConfig } from "../services/cortex-agent-config.js";
 import { chatConfigFromSavedAgent, type SavedAgentLookup } from "../services/chat-agent-binding.js";
 import { DEFAULT_CORTEX_PREFERENCES } from "../services/preferences.js";
 import { resolveRunDefaults, type ResolvedRunDefaults, type RunDefaultsRequest } from "../services/run-defaults.js";
+import { withCheckedWorkspace } from "../services/workspace-dir.js";
 import type { ChatSessionConfigBody } from "./chat.js";
 
 type ChatSessionBody = Static<typeof ChatSessionConfigBody>;
+
+const CHAT_SESSION_FIELD_SUGGESTIONS: Readonly<Record<string, string>> = {
+  workspacePath: "workspace",
+  workspaceDir: "workspace",
+  cwd: "workspace",
+  roots: "additionalRoots",
+};
+
+/** Shared wire-shape keys from `cortexRunsPostBody` that chat sessions ignore rather than reject. */
+const CHAT_SESSION_IGNORED_PASSTHROUGH_KEYS = new Set<string>(["gateway"]);
+
+/** Result of validating a `POST /api/chat/sessions` request body. */
+export type ChatSessionCreateValidation =
+  | { readonly ok: true; readonly body: ChatSessionBody }
+  | {
+      readonly ok: false;
+      readonly error: string;
+      readonly invalidFields: readonly string[];
+      readonly unsupportedFields?: readonly string[];
+    };
+
+/**
+ * Build a validator for `POST /api/chat/sessions` that returns structured 400 errors naming
+ * unsupported fields (e.g. `workspacePath` -> `workspace`) and invalid fields (e.g. `additionalRoots`).
+ */
+export function makeChatSessionCreateValidator(
+  schema: typeof ChatSessionConfigBody,
+): (raw: unknown) => ChatSessionCreateValidation {
+  const knownKeys = new Set<string>(Object.keys(schema.properties));
+  const validator = getSchemaValidator(schema, {});
+  return (raw: unknown): ChatSessionCreateValidation => {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      return { ok: false, error: "Request body must be a JSON object.", invalidFields: [] };
+    }
+    const obj = raw as Record<string, unknown>;
+    const unsupportedFields = Object.keys(obj).filter(
+      (k) => !knownKeys.has(k) && !CHAT_SESSION_IGNORED_PASSTHROUGH_KEYS.has(k),
+    );
+    if (unsupportedFields.length > 0) {
+      const details = unsupportedFields.map((k) => {
+        const suggested = CHAT_SESSION_FIELD_SUGGESTIONS[k];
+        return suggested ? `"${k}" (use "${suggested}" instead)` : `"${k}"`;
+      });
+      return {
+        ok: false,
+        error: `Unsupported field${unsupportedFields.length > 1 ? "s" : ""}: ${details.join(", ")}.`,
+        unsupportedFields,
+        invalidFields: unsupportedFields,
+      };
+    }
+    if (obj.workspace !== undefined && typeof obj.workspace !== "string") {
+      return {
+        ok: false,
+        error: 'Invalid field "workspace": must be a string path.',
+        invalidFields: ["workspace"],
+      };
+    }
+    if (obj.additionalRoots !== undefined) {
+      const checkedRoots = withCheckedWorkspace({ additionalRoots: obj.additionalRoots });
+      if (!checkedRoots.ok) {
+        return {
+          ok: false,
+          error: `Invalid field "additionalRoots": ${checkedRoots.error}`,
+          invalidFields: ["additionalRoots"],
+        };
+      }
+    }
+    const checkedWs = withCheckedWorkspace(typeof obj.workspace === "string" ? { workspace: obj.workspace } : {});
+    if (!checkedWs.ok) {
+      return {
+        ok: false,
+        error: `Invalid field "workspace": ${checkedWs.error}`,
+        invalidFields: ["workspace"],
+      };
+    }
+    const cleanObj: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (!CHAT_SESSION_IGNORED_PASSTHROUGH_KEYS.has(k)) cleanObj[k] = v;
+    }
+    if (!validator.Check(cleanObj)) {
+      const invalidSet = new Set<string>();
+      const messages: string[] = [];
+      for (const err of validator.Errors(cleanObj)) {
+        const topField = err.path.replace(/^\//, "").split("/")[0];
+        if (topField) invalidSet.add(topField);
+        if (messages.length < 3) {
+          messages.push(topField ? `"${topField}": ${err.message}` : err.message);
+        }
+      }
+      const invalidFields = [...invalidSet];
+      return {
+        ok: false,
+        error:
+          messages.length > 0
+            ? `Invalid chat session field${invalidFields.length > 1 ? "s" : ""}: ${messages.join("; ")}.`
+            : "Invalid chat session configuration.",
+        invalidFields,
+      };
+    }
+    const normalized = checkedWs.patch.workspace !== undefined ? { ...cleanObj, workspace: checkedWs.patch.workspace } : cleanObj;
+    return { ok: true, body: normalized as ChatSessionBody };
+  };
+}
 
 /** Resolves the saved Settings defaults for one start (`services/run-defaults.ts`). */
 export type RunDefaultsResolver = (request: RunDefaultsRequest) => ResolvedRunDefaults;

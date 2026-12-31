@@ -67,6 +67,28 @@ type ContextEconomyFields = {
 
 const nonEmpty = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
+const finiteNumber = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
+const normalizeExchangeUsage = (
+  response: Extract<AgentEvent, { readonly _tag: "LLMExchangeEmitted" }>["response"],
+): LLMExchangeEvent["response"]["usage"] => {
+  const rawUsage = response.usage;
+  const inputTokens = finiteNumber(rawUsage?.inputTokens) ?? finiteNumber(response.tokensIn);
+  const outputTokens = finiteNumber(rawUsage?.outputTokens) ?? finiteNumber(response.tokensOut);
+  const totalTokens =
+    finiteNumber(rawUsage?.totalTokens) ??
+    (inputTokens !== undefined && outputTokens !== undefined ? inputTokens + outputTokens : undefined);
+  if (inputTokens === undefined && outputTokens === undefined && totalTokens === undefined) {
+    return undefined;
+  }
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+  };
+};
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -460,7 +482,10 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         ...(isContextAttribution(econ.context) ? { context: econ.context } : {}),
         ...(toolIndex !== undefined ? { toolIndex } : {}),
         ...(isToolSurfaceChange(raw.toolSurfaceChange) ? { toolSurfaceChange: raw.toolSurfaceChange } : {}),
-        response: raw.response,
+        response: (() => {
+          const usage = normalizeExchangeUsage(raw.response);
+          return usage !== undefined ? { ...raw.response, usage } : raw.response;
+        })(),
       }
       return ev
     }

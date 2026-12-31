@@ -143,6 +143,30 @@ describe("file tools: additional roots", () => {
     );
     expect(err).not.toContain("Allowed roots:"); // one root: already named
   });
+
+  it("refusal guidance uses plain surface-neutral workspace/tool-configuration wording with no raw SDK jargon", async () => {
+    expect(ADDITIONAL_ROOTS_HINT).not.toContain(".withTools(");
+    expect(ADDITIONAL_ROOTS_HINT).not.toContain("additionalRoots:");
+    expect(ADDITIONAL_ROOTS_HINT.toLowerCase()).toContain("workspace settings");
+    expect(ADDITIONAL_ROOTS_HINT.toLowerCase()).toContain("tool configuration");
+
+    const outsideErr = await withFileRoot(ws, () => confinePath(path.join(outside, "s.txt"), "read")).catch(messageOf);
+    expect(outsideErr).toContain(path.join(outside, "s.txt"));
+    expect(outsideErr).toContain(ws);
+    expect(outsideErr).toContain(ADDITIONAL_ROOTS_HINT);
+    expect(outsideErr).not.toContain(".withTools(");
+
+    const readOnlyWrite = await inRoots(ws, extras(), () =>
+      run(fileWriteHandler, { path: path.join(ref, "blocked.txt"), content: "x" }),
+    );
+    expect(readOnlyWrite._tag).toBe("Left");
+    if (readOnlyWrite._tag === "Left") {
+      const msg = messageOf(readOnlyWrite.left);
+      expect(msg).toContain("Write not allowed");
+      expect(msg).toContain(ref);
+      expect(msg).not.toContain(".withTools(");
+    }
+  });
 });
 
 describe("shell path check", () => {

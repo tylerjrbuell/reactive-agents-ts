@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRunTrees, exportFilename, exportUrl, fetchExport, runViewHref, traceUrl, transcriptText } from "./chat-export.js";
+import { buildRunTrees, exportFilename, exportUrl, fetchExport, RECENT_TRACE_WINDOW_MS, runViewHref, traceNotFoundMessage, traceUrl, transcriptText } from "./chat-export.js";
 
 test("runViewHref links a run id to its run view page", () => {
   expect(runViewHref("01ABC")).toBe("/run/01ABC");
@@ -94,6 +94,17 @@ describe("export helpers", () => {
   test("urls encode ids", () => {
     expect(exportUrl("http://s", "a/b", "json")).toBe("http://s/api/chat/sessions/a%2Fb/export?format=json");
     expect(traceUrl("http://s", "sid", 5)).toBe("http://s/api/chat/sessions/sid/turns/5/trace");
+  });
+  test("traceNotFoundMessage distinguishes recent turns from older cleaned-up traces", () => {
+    const now = 1_800_000_000_000;
+    const recent = traceNotFoundMessage(now - 2_000, now);
+    expect(recent).toBe("Trace indexing or unavailable for this turn.");
+    expect(recent).not.toContain("cleaned up");
+
+    const old = traceNotFoundMessage(now - RECENT_TRACE_WINDOW_MS - 1_000, now);
+    expect(old).toBe("No trace file was found for this turn. It may have been cleaned up.");
+
+    expect(traceNotFoundMessage(undefined, now)).toBe("No trace file was found for this turn. It may have been cleaned up.");
   });
 });
 

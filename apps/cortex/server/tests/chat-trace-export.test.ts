@@ -144,6 +144,54 @@ describe("GET /sessions/:id/turns/:turnId/trace", () => {
       await cleanup();
     }
   });
+
+  it("resolves turn traces from REACTIVE_AGENTS_TRACE_DIR, REACTIVE_AGENTS_HOME, and custom traceDirsProvider", async () => {
+    const raTraceDir = mkdtempSync(join(tmpdir(), "cortex-chat-ra-trace-"));
+    const raHomeDir = mkdtempSync(join(tmpdir(), "cortex-chat-ra-home-"));
+    const scopedDir = mkdtempSync(join(tmpdir(), "cortex-chat-scoped-trace-"));
+    const prevRaTrace = process.env.REACTIVE_AGENTS_TRACE_DIR;
+    const prevRaHome = process.env.REACTIVE_AGENTS_HOME;
+    const path = tmpDbPath("chat-trace-env");
+    const db = openDatabase(path);
+    const svc = new ChatSessionService(db);
+    try {
+      delete process.env.CORTEX_TRACE_DIR;
+      process.env.REACTIVE_AGENTS_TRACE_DIR = raTraceDir;
+      writeFileSync(join(raTraceDir, "ENV_RUN1.jsonl"), ev("ENV_RUN1") + "\n");
+      const s1 = seed(db, "ENV_RUN1");
+      const defaultApp = new Elysia().use(chatRouter(svc));
+      const r1 = await defaultApp.handle(new Request(`http://localhost/api/chat/sessions/${s1.sessionId}/turns/${s1.turnId}/trace`));
+      expect(r1.status).toBe(200);
+
+      delete process.env.REACTIVE_AGENTS_TRACE_DIR;
+      process.env.REACTIVE_AGENTS_HOME = raHomeDir;
+      mkdirSync(join(raHomeDir, "traces"), { recursive: true });
+      writeFileSync(join(raHomeDir, "traces", "HOME_RUN1.jsonl"), ev("HOME_RUN1") + "\n");
+      const s2 = seed(db, "HOME_RUN1");
+      const r2 = await defaultApp.handle(new Request(`http://localhost/api/chat/sessions/${s2.sessionId}/turns/${s2.turnId}/trace`));
+      expect(r2.status).toBe(200);
+
+      delete process.env.REACTIVE_AGENTS_HOME;
+      writeFileSync(join(scopedDir, "SCOPED_RUN1.jsonl"), ev("SCOPED_RUN1") + "\n");
+      const s3 = seed(db, "SCOPED_RUN1");
+      const scopedApp = new Elysia().use(
+        chatRouter(svc, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => [scopedDir]),
+      );
+      const r3 = await scopedApp.handle(new Request(`http://localhost/api/chat/sessions/${s3.sessionId}/turns/${s3.turnId}/trace`));
+      expect(r3.status).toBe(200);
+    } finally {
+      if (prevRaTrace === undefined) delete process.env.REACTIVE_AGENTS_TRACE_DIR;
+      else process.env.REACTIVE_AGENTS_TRACE_DIR = prevRaTrace;
+      if (prevRaHome === undefined) delete process.env.REACTIVE_AGENTS_HOME;
+      else process.env.REACTIVE_AGENTS_HOME = prevRaHome;
+      await svc.disposeAll();
+      db.close();
+      rmDbFiles(path);
+      rmSync(raTraceDir, { recursive: true, force: true });
+      rmSync(raHomeDir, { recursive: true, force: true });
+      rmSync(scopedDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("GET /sessions/:id/export", () => {

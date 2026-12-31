@@ -50,3 +50,24 @@ describe("LLMExchangeEmitted response timings", () => {
     expect(asCore.decodeMs).toBe(2);
   });
 });
+
+describe("LLMExchangeEmitted response usage", () => {
+  it("an exchange without usage still type-checks (additive)", () => {
+    expect(base.response.usage).toBeUndefined();
+  });
+
+  it("carries a full or partial usage object and survives JSON round trip", () => {
+    const usage = { inputTokens: 120, outputTokens: 45, totalTokens: 165 } as const;
+    const full: Exchange = { ...base, response: { ...base.response, usage } };
+    const back = JSON.parse(JSON.stringify(full)) as Exchange;
+    expect(back.response.usage).toEqual(usage);
+
+    const partial: Exchange = {
+      ...base,
+      response: { ...base.response, usage: { inputTokens: 80 } },
+    };
+    expect(partial.response.usage?.inputTokens).toBe(80);
+    expect(partial.response.usage?.outputTokens).toBeUndefined();
+    expect(partial.response.usage?.totalTokens).toBeUndefined();
+  });
+});

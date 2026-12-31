@@ -24,27 +24,61 @@ export { watchOllamaLoadedCtx } from './ollama-ctx-preflight.js'
 
 /** The fields of a final Ollama chat response (or `done` stream chunk) read here. */
 export type OllamaCallFacts = {
-    readonly prompt_eval_count?: number
-    readonly eval_count?: number
+    readonly prompt_eval_count?: number | string | null
+    readonly eval_count?: number | string | null
     readonly total_duration?: number
     readonly load_duration?: number
     readonly prompt_eval_duration?: number
     readonly eval_duration?: number
 }
 
+/** Parse an Ollama token count (number or numeric string) into a finite non-negative integer/number, else undefined. */
+const parseTokenCount = (raw: unknown): number | undefined => {
+    if (typeof raw === 'number') {
+        return Number.isFinite(raw) && raw >= 0 ? raw : undefined
+    }
+    if (typeof raw === 'string' && raw.trim() !== '') {
+        const parsed = Number(raw)
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+    }
+    return undefined
+}
+
 /**
- * Token usage of one Ollama call. An absent count stays `undefined`
- * (unknown), never a measured 0; `totalTokens` sums what was reported.
- * Explicit user pricing (`registry`) wins when configured for `model`;
- * otherwise local models default to $0 (`price-book`).
+ * Merge streaming Ollama call facts across chunks so counts or timings
+ * reported on an earlier chunk are never clobbered by a later chunk that
+ * omits them, while later valid values still win.
+ */
+export function mergeOllamaCallFacts(
+    acc: OllamaCallFacts,
+    chunk: OllamaCallFacts,
+): OllamaCallFacts {
+    const promptEval = parseTokenCount(chunk.prompt_eval_count)
+    const evalCount = parseTokenCount(chunk.eval_count)
+    return {
+        ...acc,
+        ...(promptEval !== undefined ? { prompt_eval_count: promptEval } : {}),
+        ...(evalCount !== undefined ? { eval_count: evalCount } : {}),
+        ...(nsToMs(chunk.total_duration) !== undefined ? { total_duration: chunk.total_duration } : {}),
+        ...(nsToMs(chunk.load_duration) !== undefined ? { load_duration: chunk.load_duration } : {}),
+        ...(nsToMs(chunk.prompt_eval_duration) !== undefined ? { prompt_eval_duration: chunk.prompt_eval_duration } : {}),
+        ...(nsToMs(chunk.eval_duration) !== undefined ? { eval_duration: chunk.eval_duration } : {}),
+    }
+}
+
+/**
+ * Token usage of one Ollama call. An absent or non-finite count stays
+ * `undefined` (unknown), never a measured 0; `totalTokens` sums what was
+ * reported. Explicit user pricing (`registry`) wins when configured for
+ * `model`; otherwise local models default to $0 (`price-book`).
  */
 export function ollamaUsage(
     response: OllamaCallFacts,
     model?: string,
     registry?: PricingRegistry,
 ): TokenUsage {
-    const inputTokens = response.prompt_eval_count
-    const outputTokens = response.eval_count
+    const inputTokens = parseTokenCount(response.prompt_eval_count)
+    const outputTokens = parseTokenCount(response.eval_count)
     const cost =
         model !== undefined && registry !== undefined
             ? costFields(
@@ -58,8 +92,8 @@ export function ollamaUsage(
               )
             : LOCAL_COST_FIELDS
     return {
-        inputTokens,
-        outputTokens,
+        ...(inputTokens !== undefined ? { inputTokens } : {}),
+        ...(outputTokens !== undefined ? { outputTokens } : {}),
         totalTokens: (inputTokens ?? 0) + (outputTokens ?? 0),
         ...cost,
     }

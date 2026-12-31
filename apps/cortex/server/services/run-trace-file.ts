@@ -1,28 +1,39 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { cortexEnv } from "../env-config.js";
 
 /** Run ids are ULIDs / `cortex-run-…` slugs; anything else never touches the filesystem. */
 const SAFE_RUN_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
  * Directories the framework tracer writes `<runId>.jsonl` into, most specific first.
+ * Honors `CORTEX_TRACE_DIR`, `REACTIVE_AGENTS_TRACE_DIR`, and `REACTIVE_AGENTS_HOME/traces`
+ * (matching `@reactive-agents/trace`'s `effectiveTraceDir`).
  * When `dataDir` is passed (isolated/custom Cortex storage), searches only `CORTEX_TRACE_DIR`
- * (if set) and `<dataDir>/traces`, never the host `~/.reactive-agents/traces` directory.
+ * (if set) and `<dataDir>/traces`, never host `REACTIVE_AGENTS_HOME` or `~/.reactive-agents/traces`.
  */
 export function traceDirs(dataDir?: string): string[] {
-  const fromEnv = process.env.CORTEX_TRACE_DIR?.trim();
+  const candidates: string[] = [];
+  const add = (dir: string | undefined): void => {
+    if (!dir) return;
+    const trimmed = dir.trim();
+    if (trimmed === "") return;
+    const resolved = resolve(trimmed);
+    if (!candidates.includes(resolved)) candidates.push(resolved);
+  };
+  add(process.env.CORTEX_TRACE_DIR);
   if (dataDir !== undefined && dataDir.trim() !== "") {
-    return [
-      ...(fromEnv ? [resolve(fromEnv)] : []),
-      join(resolve(dataDir), "traces"),
-    ];
+    add(join(resolve(dataDir), "traces"));
+    return candidates;
   }
-  return [
-    ...(fromEnv ? [resolve(fromEnv)] : []),
-    join(homedir(), ".reactive-agents", "traces"),
-    resolve(".reactive-agents", "traces"),
-  ];
+  const env = cortexEnv().raw;
+  add(env.REACTIVE_AGENTS_TRACE_DIR);
+  const raHome = env.REACTIVE_AGENTS_HOME?.trim();
+  if (raHome) add(join(resolve(raHome), "traces"));
+  add(join(homedir(), ".reactive-agents", "traces"));
+  add(resolve(".reactive-agents", "traces"));
+  return candidates;
 }
 
 /**
