@@ -532,3 +532,129 @@ describe("SubAgentSpawned structured correlation event", () => {
     expect(typeof ev.timestamp).toBe("number");
   }, 15_000);
 });
+
+describe("same-name subagent spawn dedup (Wave 7c Fix 1)", () => {
+  it("refuses spawning a duplicate active child (normalized case/whitespace) with exact agentId and wait/steer guidance", async () => {
+    const h = await harness();
+    const first = startedOf(await h.spawn({ task: "slow job", name: "Worker-A", background: true }));
+    const dup = (await h.spawn({ task: "duplicate job", name: "  worker-a  ", background: true })) as SubAgentResult;
+    expect(dup.success).toBe(false);
+    expect(dup.summary).toContain(first.childId);
+    expect(dup.summary).toContain('manage-agents({ action: "wait"');
+    expect(dup.summary).toContain("steer");
+    expect(h.registry.list()).toHaveLength(1);
+    await h.registry.close().pipe(Effect.runPromise);
+  }, 30_000);
+
+  it("refuses re-spawning a settled completed/failed child with exact agentId, status, and continue/result guidance", async () => {
+    const h = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: done once" }] });
+    const first = (await h.spawn({ task: "first pass", name: "analyst" })) as SubAgentResult;
+    expect(first.success).toBe(true);
+    const finishedId = h.registry.finished()[0]!.id;
+
+    const dup = (await h.spawn({ task: "second pass", name: "ANALYST" })) as SubAgentResult;
+    expect(dup.success).toBe(false);
+    expect(dup.summary).toContain(finishedId);
+    expect(dup.summary).toContain("completed");
+    expect(dup.summary).toContain('manage-agents({ action: "continue"');
+    expect(dup.summary).toContain("result");
+  }, 30_000);
+
+  it("allows fresh spawn of the same name after the prior child was stopped (not continuable)", async () => {
+    const h = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: done", delayMs: 250 }] });
+    const first = startedOf(await h.spawn({ task: "job 1", name: "ephemeral", background: true }));
+    await h.manage({ action: "stop", id: first.childId });
+    await h.registry.close().pipe(Effect.runPromise);
+    expect(h.registry.getFinished(first.childId)?.status).toBe("stopped");
+
+    const second = startedOf(await h.spawn({ task: "job 2", name: "ephemeral", background: true }));
+    expect(second.childId).not.toBe(first.childId);
+    await h.registry.close().pipe(Effect.runPromise);
+  }, 30_000);
+
+  it("catches within-batch duplicate names in spawn-agents while allowing distinct-name parallel fan-out", async () => {
+    const h = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: ok" }] });
+    const out = (await h.spawnMany({
+      tasks: [
+        { task: "a", name: "alpha" },
+        { task: "b", name: "beta" },
+        { task: "a2", name: "  ALPHA " },
+      ],
+    })) as { results: SubAgentResult[]; summary: { total: number; succeeded: number; failed: number } };
+    expect(out.summary).toEqual({ total: 3, succeeded: 2, failed: 1 });
+    expect(out.results[0]?.success).toBe(true);
+    expect(out.results[1]?.success).toBe(true);
+    expect(out.results[2]?.success).toBe(false);
+    expect(out.results[2]?.summary.toLowerCase()).toContain("duplicate");
+  }, 30_000);
+
+  it("honors allowDuplicateName: true opt-in for both spawn-agent and spawn-agents", async () => {
+    const h = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: ok" }] });
+    const first = (await h.spawn({ task: "one", name: "reusable" })) as SubAgentResult;
+    expect(first.success).toBe(true);
+
+    const second = (await h.spawn({ task: "two", name: "reusable", allowDuplicateName: true })) as SubAgentResult;
+    expect(second.success).toBe(true);
+
+    const batch = (await h.spawnMany({
+      allowDuplicateName: true,
+      tasks: [
+        { task: "three", name: "reusable" },
+        { task: "four", name: "reusable" },
+      ],
+    })) as { summary: { total: number; succeeded: number; failed: number } };
+    expect(batch.summary).toEqual({ total: 2, succeeded: 2, failed: 0 });
+  }, 30_000);
+});
+
+describe("tier-aware concurrent background subagent cap (Wave 7c Fix 2a)", () => {
+  it("enforces default cap of 2 on local tier (and ollama) and lists active agentIds + wait hint on excess", async () => {
+    const h = await harness({ parentContextProfile: { tier: "local" } });
+    const a = startedOf(await h.spawn({ task: "job a", name: "bg-a", background: true }));
+    const b = startedOf(await h.spawn({ task: "job b", name: "bg-b", background: true }));
+    const c = (await h.spawn({ task: "job c", name: "bg-c", background: true })) as SubAgentResult;
+
+    expect(c.success).toBe(false);
+    expect(c.summary).toContain("2/2");
+    expect(c.summary).toContain(a.childId);
+    expect(c.summary).toContain("bg-a");
+    expect(c.summary).toContain(b.childId);
+    expect(c.summary).toContain("bg-b");
+    expect(c.summary).toContain('manage-agents({ action: "wait"');
+
+    // Once one finishes, spawning again succeeds.
+    await h.manage({ action: "await", id: a.childId, timeoutMs: 10_000 });
+    const d = startedOf(await h.spawn({ task: "job d", name: "bg-d", background: true }));
+    expect(d.status).toBe("running");
+    await h.registry.close().pipe(Effect.runPromise);
+  }, 30_000);
+
+  it("enforces cap race-free under concurrent Effect.all background spawns", async () => {
+    const h = await harness({ parentProvider: "ollama" as never });
+    const results = (await Promise.all([
+      h.spawn({ task: "j1", name: "r1", background: true }),
+      h.spawn({ task: "j2", name: "r2", background: true }),
+      h.spawn({ task: "j3", name: "r3", background: true }),
+      h.spawn({ task: "j4", name: "r4", background: true }),
+    ])) as Array<Started | SubAgentResult>;
+
+    const started = results.filter(isStarted);
+    const refused = results.filter((r): r is SubAgentResult => !isStarted(r) && !r.success);
+    expect(started).toHaveLength(2);
+    expect(refused).toHaveLength(2);
+    await h.registry.close().pipe(Effect.runPromise);
+  }, 30_000);
+
+  it("defaults to 6 on non-local tier and honors explicit maxConcurrentBackground override", async () => {
+    const h = await harness({ maxConcurrentBackground: 3 });
+    const s1 = startedOf(await h.spawn({ task: "1", name: "n1", background: true }));
+    const s2 = startedOf(await h.spawn({ task: "2", name: "n2", background: true }));
+    const s3 = startedOf(await h.spawn({ task: "3", name: "n3", background: true }));
+    expect([s1.status, s2.status, s3.status]).toEqual(["running", "running", "running"]);
+
+    const s4 = (await h.spawn({ task: "4", name: "n4", background: true })) as SubAgentResult;
+    expect(s4.success).toBe(false);
+    expect(s4.summary).toContain("3/3");
+    await h.registry.close().pipe(Effect.runPromise);
+  }, 30_000);
+});

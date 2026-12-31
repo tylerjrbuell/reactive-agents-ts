@@ -466,6 +466,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   dynamicSubAgents: proven("subagent/nesting-depth.test.ts", "withDynamicSubAgents"),
   ...under("dynamicSubAgents", ["maxIterations", "maxRecursionDepth", "model", "allowedModels", "charter"], wired(SUB_AGENT_EXEC)),
   "dynamicSubAgents.timeoutMs": wired(`${R}/builder/build-effect/tool-mcp-registrations.ts`),
+  "dynamicSubAgents.maxConcurrentBackground": wired(`${R}/builder/build-effect/background-spawn.ts`),
   "dynamicSubAgents.tools": wired(`${R}/builder/build-effect/sub-agent-delegation-policy.ts`),
   ...under("dynamicSubAgents.tools", ["allow", "deny", "access"], wired(`${R}/builder/build-effect/sub-agent-delegation-policy.ts`)),
   verificationStep: proven(BSB, "withVerificationStep"),

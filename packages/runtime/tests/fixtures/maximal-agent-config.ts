@@ -400,6 +400,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     tools: { allow: ["web-search", "file-read"], deny: ["shell-execute"], access: "read-only" },
     charter: true,
     timeoutMs: 300000,
+    maxConcurrentBackground: 4,
   },
   verificationStep: { mode: "reflect", prompt: "Check the answer against the task." },
   documents: [

@@ -218,6 +218,8 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
   readonly charter?: boolean;
   /** `.withDynamicSubAgents({ timeoutMs })`: blocking spawn tool timeout, also for a child's own spawn tools. */
   readonly spawnTimeoutMs?: number;
+  /** `.withDynamicSubAgents({ maxConcurrentBackground })`: cap on concurrent background sub-agents per run. */
+  readonly maxConcurrentBackground?: number;
   /** `.withDynamicSubAgents({ model })`: the model a child runs on when the spawn call names none. */
   readonly subAgentModel?: string;
   /** `.withDynamicSubAgents({ allowedModels })`: models the parent's LLM may pick; children that sub-delegate get the same list. */

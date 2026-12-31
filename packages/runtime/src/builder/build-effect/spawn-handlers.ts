@@ -8,6 +8,7 @@
 
 import { Effect, Option } from "effect";
 import { EventBus } from "@reactive-agents/core";
+import { getRunSlot } from "@reactive-agents/core/internal/run-scope";
 import { ChildDashboardRegistry } from "@reactive-agents/observability";
 import {
   createManageAgentsHandler,
@@ -19,6 +20,7 @@ import {
   type BackgroundSpawnResult,
   type SubAgentResult,
 } from "@reactive-agents/tools";
+import { childAgentsSlot, type ChildAgents } from "../../child-agents.js";
 import type {
   SubAgentTaskArgs,
   SubAgentRuntimeShared,
@@ -100,6 +102,46 @@ const deriveSubAgentName = (task: string): string => {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+const normalizeSubAgentName = (name: string): string => name.trim().toLowerCase();
+
+/**
+ * Check whether a sub-agent with the same normalized name is already active or
+ * settled (completed / partial / failed) in this run's registry. `stopped`
+ * children are not continuable and do not block a fresh spawn.
+ */
+const checkDuplicateSubAgentName = (
+  registry: ChildAgents,
+  name: string,
+): SubAgentResult | undefined => {
+  const norm = normalizeSubAgentName(name);
+  if (norm.length === 0) return undefined;
+  const active = registry.list().find((c) => normalizeSubAgentName(c.name) === norm);
+  if (active !== undefined) {
+    return refusedSpawnResult(
+      name,
+      `Sub-agent "${name}" is already active (agentId: ${active.id}, status: ${active.status}). ` +
+        `Do not spawn a duplicate — call manage-agents({ action: "wait", id: "${active.id}" }) to await its result, ` +
+        `or manage-agents({ action: "steer", id: "${active.id}", message: "..." }) to redirect it.`,
+    );
+  }
+  const finishedList = registry.finished();
+  for (let i = finishedList.length - 1; i >= 0; i--) {
+    const settled = finishedList[i]!;
+    if (
+      normalizeSubAgentName(settled.name) === norm &&
+      (settled.status === "completed" || settled.status === "partial" || settled.status === "failed")
+    ) {
+      return refusedSpawnResult(
+        name,
+        `Sub-agent "${name}" already ran and settled (agentId: ${settled.id}, status: ${settled.status}). ` +
+          `Do not re-spawn it — call manage-agents({ action: "continue", id: "${settled.id}", message: "..." }) to follow up in place, ` +
+          `or manage-agents({ action: "result", id: "${settled.id}" }) to read its output.`,
+      );
+    }
+  }
+  return undefined;
+};
+
 /** One `spawn-agents` batch element after normalisation. */
 interface BatchEntry {
   readonly task: SubAgentTaskArgs;
@@ -107,7 +149,9 @@ interface BatchEntry {
   readonly model: unknown;
   /** The element's own `background`; absent = the batch default. */
   readonly background?: boolean;
-  /** Set when the element was not an object: it is refused, nothing starts. */
+  /** The element's own `allowDuplicateName`; absent = the batch default (false). */
+  readonly allowDuplicateName?: boolean;
+  /** Set when the element was not an object or was rejected pre-spawn: nothing starts. */
   readonly malformed?: string;
 }
 
@@ -135,6 +179,7 @@ const normaliseBatchItem = (item: unknown, index: number, batchSize: number): Ba
     },
     model: item.model,
     ...(typeof item.background === "boolean" ? { background: item.background } : {}),
+    ...(typeof item.allowDuplicateName === "boolean" ? { allowDuplicateName: item.allowDuplicateName } : {}),
   };
 };
 
@@ -240,6 +285,12 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         typeof args.name === "string" && args.name.trim().length > 0
           ? args.name.trim()
           : deriveSubAgentName(task);
+      const allowDuplicateName = args.allowDuplicateName === true;
+      if (!allowDuplicateName) {
+        const childRegistry = yield* getRunSlot(childAgentsSlot);
+        const duplicateRefusal = checkDuplicateSubAgentName(childRegistry, subName);
+        if (duplicateRefusal !== undefined) return duplicateRefusal;
+      }
       // Forked into THIS fiber's tree by the executor — parent interruption
       // reaches the child. No detached runPromise.
       return yield* runTask(
@@ -287,7 +338,30 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
 
       // Normalise the batch once. A model-supplied element that is not an object
       // (null, a string, an array) becomes a refused task, never a TypeError.
-      const entries: BatchEntry[] = rawTasks.map((item, i) => normaliseBatchItem(item, i, rawTasks.length));
+      const defaultAllowDuplicate = args.allowDuplicateName === true;
+      const childRegistry = yield* getRunSlot(childAgentsSlot);
+      const seenBatchNames = new Set<string>();
+      const entries: BatchEntry[] = rawTasks.map((item, i) => {
+        const entry = normaliseBatchItem(item, i, rawTasks.length);
+        if (entry.malformed !== undefined) return entry;
+        const allowDup = entry.allowDuplicateName ?? defaultAllowDuplicate;
+        if (allowDup) return entry;
+        const duplicateRefusal = checkDuplicateSubAgentName(childRegistry, entry.task.name);
+        if (duplicateRefusal !== undefined) {
+          return { ...entry, malformed: duplicateRefusal.summary };
+        }
+        const norm = normalizeSubAgentName(entry.task.name);
+        if (norm.length > 0 && seenBatchNames.has(norm)) {
+          return {
+            ...entry,
+            malformed:
+              `Sub-agent "${entry.task.name}" is duplicated within this spawn-agents batch. ` +
+              `Each parallel sub-agent in a batch must have a distinct name (or set allowDuplicateName: true).`,
+          };
+        }
+        if (norm.length > 0) seenBatchNames.add(norm);
+        return entry;
+      });
 
       // Each sub-agent forks into this fiber's tree (via the executor) and is
       // run concurrently by Effect.all. buildSubAgentTask never fails, so a

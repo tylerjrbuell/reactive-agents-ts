@@ -369,3 +369,56 @@ export const unresolvedSubAgentToolsResult = (
     completionStatus: "failed",
   };
 };
+
+/**
+ * Format a bounded list of valid delegatable parent tool names for an upfront
+ * tool-subset refusal, so the parent model can immediately retry with valid
+ * tools without guessing. Pure.
+ */
+export const formatValidDelegatableTools = (
+  validDelegatable: ReadonlySet<string>,
+  invalidTools: readonly string[] = [],
+  maxChars = 220,
+): string => {
+  const meta: ReadonlySet<string> = new Set<string>(META_TOOLS);
+  const listed = [...validDelegatable].filter((n) => !meta.has(n)).sort();
+  if (listed.length === 0) return "Valid delegatable tools: (none).";
+  const flat = `Valid delegatable tools (${listed.length}): ${listed.join(", ")}.`;
+  if (listed.length <= 12 && flat.length <= maxChars) return flat;
+  const parts: string[] = [`Valid delegatable tools (${listed.length}):`];
+  const closest = closestAvailableTools(invalidTools, listed, 3);
+  if (closest.length > 0) parts.push(`closest: ${formatBoundedList(closest, 90)};`);
+  const mcpServers = [...groupMcpToolsByServer(new Set(listed)).keys()].sort();
+  if (mcpServers.length > 0) {
+    parts.push(`MCP servers: ${formatBoundedList(mcpServers, 80)}.`);
+  } else {
+    parts.push(`${formatBoundedList(listed, Math.max(40, maxChars - parts.join(" ").length - 2))}.`);
+  }
+  const joined = parts.join(" ");
+  return joined.length <= maxChars ? joined : `${joined.slice(0, maxChars - 1)}…`;
+};
+
+/**
+ * Upfront fail-fast refusal when an explicit `tools` subset contains unknown or
+ * disallowed tool names outside the parent's monotonic delegatable tool set.
+ */
+export const invalidSubAgentToolsResult = (
+  subAgentName: string,
+  invalidTools: readonly string[],
+  validDelegatable: ReadonlySet<string>,
+  reasonNote?: string,
+): SubAgentResult => {
+  const uniqueInvalid = [...new Set(invalidTools)];
+  const invalidList = formatBoundedList(uniqueInvalid, 100);
+  const validList = formatValidDelegatableTools(validDelegatable, uniqueInvalid);
+  const head = `Sub-agent not started: requested tool subset includes unknown or disallowed tool(s) (${invalidList}).`;
+  const summary = [head, reasonNote, validList].filter((p) => p !== undefined && p.length > 0).join(" ");
+  return {
+    subAgentName,
+    success: false,
+    summary,
+    tokensUsed: 0,
+    stepsCompleted: 0,
+    completionStatus: "failed",
+  };
+};

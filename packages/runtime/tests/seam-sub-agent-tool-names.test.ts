@@ -504,4 +504,65 @@ describe("buildSubAgentTask MCP server expansion, lazy hydration, and monotonic 
     expect(res.summary).toContain("nonexistent_xyz_tool");
     expect(calls).toEqual([]);
   }, 30000);
+
+  it("fails fast before spawning when explicit tools subset mixes valid + unknown tools (Wave 7c Fix 2b)", async () => {
+    const { calls, service } = makeParent();
+    const res = await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "do work", name: "mixed-unknown", tools: ["umami/get_website_stats", "no_such_tool"] },
+        deps(service, [{ text: "should not run" }]),
+      ),
+    );
+    expect(res.success).toBe(false);
+    expect(res.tokensUsed).toBe(0);
+    expect(res.summary).toContain("no_such_tool");
+    expect(res.summary).toContain("umami/get_website_stats");
+    expect(calls).toEqual([]);
+  }, 30000);
+
+  it("fails fast before spawning when explicit tools subset contains a tool outside parent allowedTools", async () => {
+    const { calls, service } = makeParent();
+    const res = await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "write file", name: "outside-parent", tools: ["file-read", "file-write"] },
+        mcpDeps(service, [{ text: "should not run" }], {
+          parentToolSurface: { allowedTools: ["file-read"] },
+        }),
+      ),
+    );
+    expect(res.success).toBe(false);
+    expect(res.tokensUsed).toBe(0);
+    expect(res.summary).toContain("file-write");
+    expect(res.summary).toContain("file-read");
+    expect(calls).toEqual([]);
+  }, 30000);
+
+  it("fails fast before spawning when explicit tools subset includes a policy-denied or unregistered delegation tool", async () => {
+    const { calls, service } = makeParent();
+    const deniedRes = await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "do work", name: "policy-mixed", tools: ["file-read", "file-write"] },
+        mcpDeps(service, [{ text: "should not run" }], {
+          subAgentToolPolicy: { deny: ["file-write"] },
+        }),
+      ),
+    );
+    expect(deniedRes.success).toBe(false);
+    expect(deniedRes.tokensUsed).toBe(0);
+    expect(deniedRes.summary).toContain("file-write");
+    expect(deniedRes.summary).toContain("file-read");
+    expect(calls).toEqual([]);
+
+    const delegRes = await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "do work", name: "deleg-mixed", tools: ["file-read", "spawn-agent"] },
+        mcpDeps(service, [{ text: "should not run" }]),
+      ),
+    );
+    expect(delegRes.success).toBe(false);
+    expect(delegRes.tokensUsed).toBe(0);
+    expect(delegRes.summary).toContain("spawn-agent");
+    expect(delegRes.summary).toContain("file-read");
+    expect(calls).toEqual([]);
+  }, 30000);
 });

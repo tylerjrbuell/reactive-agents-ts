@@ -28,6 +28,7 @@ const decode = (input: unknown) =>
 describe("config", () => {
   const dyn = {
     maxIterations: 3,
+    maxConcurrentBackground: 4,
     model: "small-model",
     allowedModels: ["small-model", "big-model"],
     tools: { allow: ["web-search", "file-read"], deny: ["file-write"] },

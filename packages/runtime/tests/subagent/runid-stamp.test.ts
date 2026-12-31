@@ -26,8 +26,8 @@ describe("AgentStarted/AgentCompleted carry the child's own runId", () => {
             name: "spawn-agents",
             args: {
               tasks: [
-                { task: "CHILDWORK one", name: "worker" },
-                { task: "CHILDWORK two", name: "worker" },
+                { task: "CHILDWORK one", name: "worker", allowDuplicateName: true },
+                { task: "CHILDWORK two", name: "worker", allowDuplicateName: true },
               ],
             },
           },

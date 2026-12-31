@@ -173,7 +173,15 @@ describe("(4) same-name children get distinct agent ids", () => {
       .withTestScenario([
         {
           match: "TWINS",
-          toolCall: { name: "spawn-agents", args: { tasks: [{ task: "job one", name: "twin" }, { task: "job two", name: "twin" }] } },
+          toolCall: {
+            name: "spawn-agents",
+            args: {
+              tasks: [
+                { task: "job one", name: "twin", allowDuplicateName: true },
+                { task: "job two", name: "twin", allowDuplicateName: true },
+              ],
+            },
+          },
         },
         { text: "Done." },
       ])

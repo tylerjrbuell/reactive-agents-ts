@@ -215,9 +215,11 @@ export const buildToolMcpRegistrations = (
           deps.dynamicSubAgentOptions?.maxRecursionDepth;
         const allowedModels = deps.dynamicSubAgentOptions?.allowedModels;
         const spawnTimeoutMs = deps.dynamicSubAgentOptions?.timeoutMs;
+        const maxConcurrentBackground = deps.dynamicSubAgentOptions?.maxConcurrentBackground;
 
         const executorDeps: SubAgentExecutorDeps = {
               ...(spawnTimeoutMs !== undefined ? { spawnTimeoutMs } : {}),
+              ...(maxConcurrentBackground !== undefined ? { maxConcurrentBackground } : {}),
               parentProvider: deps.parentProvider,
               parentModel: deps.parentModel,
               ...(deps.parentName !== undefined ? { parentName: deps.parentName } : {}),
