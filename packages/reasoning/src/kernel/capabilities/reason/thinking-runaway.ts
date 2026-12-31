@@ -47,7 +47,8 @@ export const POST_RUNAWAY_TRUNCATION_MESSAGE =
 export const THINKING_RUNAWAY_TOOL_FIRST_GUIDANCE =
   "Thinking budget exhausted. Do not outline or explain steps in prose — call your first tool directly now.";
 
-function hasEmittedAnyToolCall(state: KernelState): boolean {
+/** True when the run has already executed or recorded at least one tool call. */
+export function hasEmittedAnyToolCall(state: KernelState): boolean {
   if (state.toolsUsed.size > 0) return true;
   return state.steps.some((s) => s.type === "action");
 }

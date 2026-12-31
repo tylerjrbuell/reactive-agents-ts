@@ -24,6 +24,7 @@ import { LLMService } from "@reactive-agents/llm-provider";
 import type { ObservationResult } from "../../../types/observation.js";
 import { makeObservationResult } from "../../utils/observation-helpers.js";
 import { resolveEffectiveNumCtx, type ContextProfile } from "../../../context/context-profile.js";
+import { withEnvContext } from "../../../context/context-engine.js";
 import { shapeRecallRead } from "../attend/recall-read.js";
 import {
   ToolNotFoundError,
@@ -953,6 +954,7 @@ export function extractObservationFacts(
   args: Record<string, unknown>,
   compressionBudget: number,
   traceContext?: { taskId?: string; iteration?: number },
+  systemPrompt?: string,
 ): Effect.Effect<string | undefined, never, LLMService> {
   if (EXTRACTION_SKIP_META_TOOLS.has(toolName)) return Effect.succeed(undefined);
   if (rawResult.length <= compressionBudget) return Effect.succeed(undefined);
@@ -968,6 +970,7 @@ export function extractObservationFacts(
   return Effect.gen(function* () {
     const llm = yield* LLMService;
     const response = yield* gatewayComplete(llm, { purpose: "extract", budgetClass: "terse" }, {
+      systemPrompt: systemPrompt ?? withEnvContext(undefined),
       messages: [{
         role: "user",
         content: [
