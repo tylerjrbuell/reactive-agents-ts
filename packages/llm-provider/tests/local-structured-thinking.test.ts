@@ -150,3 +150,70 @@ describe("ollama-thinking seam — resolveStructuredThinking (direct import)", (
     expect(await resolveStructuredThinking(showCapable, "seam-structured-optout", false)).toBe(false);
   });
 });
+
+const runComplete = async (
+  request: {
+    readonly model: string;
+    readonly maxTokens?: number;
+    readonly thinking?: boolean;
+    readonly purpose?: "think" | "plan" | "synthesize" | "extract" | "classify" | "verify";
+  },
+  configLayer = makeConfig(),
+): Promise<void> => {
+  chatCalls.length = 0;
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const llm = yield* LLMService;
+      return yield* llm.complete({
+        messages: [{ role: "user", content: "hi" }],
+        ...request,
+      });
+    }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(configLayer)))),
+  );
+};
+
+describe("local complete — utility thinking cap (Wave 7b)", () => {
+  it("utility purposes (extract/classify/verify) on thinking-capable model send think:false and exact num_predict === maxTokens", async () => {
+    for (const purpose of ["extract", "classify", "verify"] as const) {
+      await runComplete({ model: "qwen3:4b", maxTokens: 2048, purpose });
+      expect(chatCalls.length).toBe(1);
+      expect(chatCalls[0]?.think).toBe(false);
+      expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048);
+    }
+  }, 15000);
+
+  it("utility purpose stays think:false + exact num_predict even when config.thinking is true", async () => {
+    await runComplete({ model: "qwen3:4b", maxTokens: 2048, purpose: "extract" }, makeConfig({ thinking: true }));
+    expect(chatCalls[0]?.think).toBe(false);
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048);
+  }, 15000);
+
+  it("explicit request.thinking:true on utility purpose honors opt-in + headroom", async () => {
+    await runComplete({ model: "qwen3:4b", maxTokens: 2048, purpose: "extract", thinking: true });
+    expect(chatCalls[0]?.think).toBe(true);
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048 + THINKING_NUM_PREDICT_ALLOWANCE);
+  }, 15000);
+
+  it("utility purpose on non-thinking model omits think key and keeps exact num_predict", async () => {
+    await runComplete({ model: "cogito:14b", maxTokens: 2048, purpose: "extract" });
+    expect(Object.keys(chatCalls[0] ?? {})).not.toContain("think");
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048);
+  }, 15000);
+
+  it("explicit request.thinking:false on main reasoning turn sends think:false and exact num_predict", async () => {
+    await runComplete({ model: "qwen3:4b", maxTokens: 2048, purpose: "think", thinking: false }, makeConfig({ thinking: true }));
+    expect(chatCalls[0]?.think).toBe(false);
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048);
+  }, 15000);
+
+  it("main reasoning turns (think/plan/synthesize/unset) preserve default thinking + headroom", async () => {
+    for (const purpose of ["think", "plan", "synthesize", undefined] as const) {
+      await runComplete({ model: "qwen3:4b", maxTokens: 2048, purpose });
+      expect(Object.keys(chatCalls[0] ?? {})).not.toContain("think");
+      expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048 + THINKING_NUM_PREDICT_ALLOWANCE);
+    }
+    await runComplete({ model: "qwen3:4b", maxTokens: 2048, purpose: "think" }, makeConfig({ thinking: true }));
+    expect(chatCalls[0]?.think).toBe(true);
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048 + THINKING_NUM_PREDICT_ALLOWANCE);
+  }, 15000);
+});

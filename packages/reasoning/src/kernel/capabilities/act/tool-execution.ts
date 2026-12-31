@@ -50,7 +50,7 @@ import { EXTRACTION_SKIP_META_TOOLS, emitErrorSwallowed, emitLoadBearingFailure,
 import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
 import { compressOrDelegation, delegationChildFailed, renderChildResult } from "./delegation-result.js";
-import { shellObservationText } from "./shell-observation.js";
+import { shellObservationText, shellResultFailed } from "./shell-observation.js";
 import { formatNativeCompressedPreview } from "./compressed-preview-footer.js";
 
 // ── Result type ──────────────────────────────────────────────────────────────
@@ -562,7 +562,7 @@ export function executeToolCall(
               ? { content: r.result, ok: true }
               : stringifyToolResultSafe(toolRequest.tool, r.result, r.success === false);
           const resultOk =
-            r.success !== false && stringified.ok && !codeDidNotExecute(toolRequest.tool, r.result) && !delegationChildFailed(r.result);
+            r.success !== false && stringified.ok && !codeDidNotExecute(toolRequest.tool, r.result) && !shellResultFailed(toolRequest.tool, r.result) && !delegationChildFailed(r.result);
           const normalized = normalizeObservation(toolRequest.tool, stringified.content, config?.exposedToolNames);
           // Wave 5.3: child completion envelopes ride the observation (NOT the
           // display text) so the parent terminal can join them worst-of. Empty
@@ -769,7 +769,7 @@ export function executeNativeToolCall(
         let content = stringified.content;
         if (config?.preprocess) content = config.preprocess(content);
         const success =
-          r.success !== false && stringified.ok && !codeDidNotExecute(toolCall.name, r.result) && !delegationChildFailed(r.result);
+          r.success !== false && stringified.ok && !codeDidNotExecute(toolCall.name, r.result) && !shellResultFailed(toolCall.name, r.result) && !delegationChildFailed(r.result);
 
         // Apply tool-specific normalization (HTML stripping for http-get, etc.)
         content = normalizeObservation(toolCall.name, content, config?.exposedToolNames);

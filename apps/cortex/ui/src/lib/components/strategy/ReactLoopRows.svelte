@@ -29,8 +29,8 @@
       <span class="main">
         {#if r.thought}<span class="thought" data-testid="loop-thought">{r.thought}</span>{/if}
         {#each r.actions as a (a.id)}
-          {@const badExit = a.status === "done" && a.exitCode ? `exit ${a.exitCode}` : undefined}
-          {@const visualStatus = badExit ? "warn" : a.status}
+          {@const badExit = a.status !== "running" && a.exitCode ? `exit ${a.exitCode}` : undefined}
+          {@const visualStatus = a.status === "done" && badExit ? "warn" : a.status}
           <span class="action" data-status={visualStatus} data-testid="loop-action">
             <span class="ico" role="img" aria-label={badExit ?? WORD[visualStatus]}><Icon name={ICON[visualStatus]} size="sm" /></span>
             <span class="call">

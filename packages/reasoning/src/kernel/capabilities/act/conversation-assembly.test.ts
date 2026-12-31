@@ -254,4 +254,35 @@ describe("assembleConversation — required-tools-satisfied completion nudge", (
     expect(result.actReminder).toBeUndefined();
     expect(result.completionNudgeSent).toBe(false);
   });
+
+  it("suppresses 'You have tool results above' and marks tool_result isError on failed shell-execute (jq exit 5 stderr-only)", () => {
+    const state = baseState();
+    const jqStderr = '[stderr]\njq: error (at <stdin>:1): Cannot index string with string "foo"\n\n[exit code 5]';
+    const failedShellObs = makeStep("observation", jqStderr, {
+      toolCallId: "tc-jq5",
+      observationResult: makeObservationResult("shell-execute", false, jqStderr),
+    });
+    const allSteps = [
+      makeStep("action", "[ACT] shell-execute", {
+        toolCall: { id: "tc-jq5", name: "shell-execute", arguments: { command: "jq .foo" } },
+      }),
+      failedShellObs,
+    ];
+
+    const result = assembleConversation({
+      state,
+      context,
+      adapter,
+      allSteps,
+      normalizedPendingCalls: [{ id: "tc-jq5", name: "shell-execute", arguments: { command: "jq .foo" } }],
+      newToolsUsed: new Set(["shell-execute"]),
+      sharedScratchpad: new Map(),
+    });
+
+    expect(result.actReminder).toBeUndefined();
+    expect(result.completionNudgeSent).toBe(false);
+    const toolMsg = result.messages.find((m) => m.role === "tool_result" && m.toolCallId === "tc-jq5");
+    expect(toolMsg).toBeDefined();
+    expect((toolMsg as { isError?: boolean }).isError).toBe(true);
+  });
 });

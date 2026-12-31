@@ -93,6 +93,7 @@ describe.each([
     const result = await run(config, command);
     expect(result[marker]).toBe(true);
     expect(result.executed).toBe(true);
+    expect((result as { success?: boolean }).success).toBe(false);
     expect(result.error).toBe("boom");
     expect(dockerCalls).toContain("start");
     expectShellResult(result, { output: "out", stderr: "boom", exitCode: 3 });

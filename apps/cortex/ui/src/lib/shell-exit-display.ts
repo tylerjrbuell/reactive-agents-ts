@@ -70,17 +70,17 @@ export function parseShellResult(toolName: string, result: string | undefined): 
 }
 
 /** True when a shell result was cut at the end, so an exit code or stderr section may be missing from it. */
-export function shellExitUnknown(call: { readonly name: string; readonly result?: string; readonly resultTruncated?: boolean }): boolean {
-  return call.resultTruncated === true && isShellExecuteTool(call.name) && parseShellResult(call.name, call.result) === null;
+export function shellExitUnknown(call: { readonly name: string; readonly result?: string; readonly error?: string; readonly resultTruncated?: boolean }): boolean {
+  return call.resultTruncated === true && isShellExecuteTool(call.name) && parseShellResult(call.name, call.result ?? call.error) === null;
 }
 
 /**
  * A turn's calls for the ReAct loop rows: each result as one plain line, plus the exit code read from
- * the full result, because the one-line form no longer has the sections that carry it.
+ * the full result (or error for failed shell calls), because the one-line form no longer has the sections that carry it.
  */
-export function loopCallsOf<T extends { readonly name: string; readonly result?: string }>(calls: readonly T[]): (T & { readonly exitCode?: number })[] {
+export function loopCallsOf<T extends { readonly name: string; readonly result?: string; readonly error?: string }>(calls: readonly T[]): (T & { readonly exitCode?: number })[] {
   return withCleanResults(calls, true).map((line, i) => {
-    const exitCode = parseShellResult(line.name, calls[i]?.result)?.exitCode;
+    const exitCode = parseShellResult(line.name, calls[i]?.result ?? calls[i]?.error)?.exitCode;
     return exitCode === undefined ? line : { ...line, exitCode };
   });
 }

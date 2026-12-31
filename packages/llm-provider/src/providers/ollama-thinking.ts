@@ -7,6 +7,8 @@
  */
 import { Effect } from 'effect'
 import type { Capability } from '../capability.js'
+import type { LlmCallPurpose } from '../types.js'
+import { isToolCallRequired, type ToolChoice, type ToolDefinition } from '../tool-protocol.js'
 import { resolveThinkingEnabled } from '../thinking/index.js'
 import { _resetProbedRegistryForTesting } from '../capability-resolver.js'
 import { _resetProbeCacheForTesting } from './local-probe.js'
@@ -222,3 +224,59 @@ export const logStructuredThinkingSuppressed = (
               })
           )
         : Effect.void
+
+// ─── Utility Complete Policy ───
+
+const UTILITY_PURPOSES: ReadonlySet<LlmCallPurpose> = new Set<LlmCallPurpose>([
+    'extract',
+    'classify',
+    'verify',
+])
+
+/**
+ * True when an LLM call purpose is a non-reasoning utility call (`extract`,
+ * `classify`, `verify`) rather than a main reasoning turn (`think`, `plan`,
+ * `synthesize`, or unset).
+ */
+export function isUtilityPurpose(purpose: LlmCallPurpose | undefined): boolean {
+    return purpose !== undefined && UTILITY_PURPOSES.has(purpose)
+}
+
+/** Minimal request slice needed to resolve `think` for `complete()`. */
+export type CompleteThinkingRequest = {
+    readonly thinking?: boolean
+    readonly purpose?: LlmCallPurpose
+    readonly toolChoice?: ToolChoice
+    readonly tools?: readonly ToolDefinition[]
+}
+
+/**
+ * Resolve `think` for Ollama `complete()` calls:
+ * - Explicit `request.thinking` (`true` or `false`) always wins.
+ * - Non-reasoning utility purposes (`extract`, `classify`, `verify`) default
+ *   thinking OFF (`false` on thinking-capable models, `undefined` otherwise)
+ *   even when `configThinking` is `true`, so `widenNumPredictForThinking` does
+ *   not add `THINKING_NUM_PREDICT_ALLOWANCE` and `num_predict === maxTokens`.
+ * - Forced tool calls (`toolChoice: "required"` with tools) keep the
+ *   structured-output default (`resolveStructuredThinking`).
+ * - Main reasoning turns (`think`, `plan`, `synthesize`, or unset) preserve
+ *   `resolveThinking(client, model, configThinking, capability)` unchanged.
+ */
+export function resolveCompleteThinking(
+    client: OllamaShowClient,
+    model: string,
+    request: CompleteThinkingRequest,
+    configThinking: boolean | undefined,
+    capability?: Capability
+): Promise<boolean | undefined> {
+    if (request.thinking !== undefined) {
+        return resolveThinking(client, model, request.thinking, capability)
+    }
+    if (isUtilityPurpose(request.purpose)) {
+        return resolveThinking(client, model, false, capability)
+    }
+    if (isToolCallRequired(request)) {
+        return resolveStructuredThinking(client, model, configThinking, capability)
+    }
+    return resolveThinking(client, model, configThinking, capability)
+}

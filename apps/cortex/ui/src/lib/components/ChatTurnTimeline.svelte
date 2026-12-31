@@ -54,7 +54,7 @@
 
 {#snippet toolCard(call: ChatToolCall)}
         {@const open = isOpen(call.id, false)}
-        {@const shell = call.status !== "running" && call.status !== "failed" ? parseShellResult(call.name, call.result) : null}
+        {@const shell = call.status !== "running" ? parseShellResult(call.name, call.result ?? call.error) : null}
         {@const shellNonZero = shell?.nonZero === true}
         <div class="overflow-hidden rounded-md border border-[color:var(--cortex-line)] bg-[var(--cortex-surface-3)]/40">
           <button
@@ -115,8 +115,8 @@
                   {#if shell.note !== ""}
                     <p class="m-0 mt-1.5 whitespace-pre-wrap break-words leading-snug text-[var(--cortex-text-2)] {text}" data-testid="shell-note">{shell.note}</p>
                   {/if}
-                {:else if (call.status === "failed" ? call.error : call.result) !== undefined}
-                  <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text)]'} {text}">{call.status === "failed" ? call.error : stripResultWrapper(call.result ?? "")}{call.resultTruncated ? (call.status !== "failed" && shellExitUnknown(call) ? "\n… (truncated: any exit code or stderr was in the missing part)" : "\n… (truncated)") : ""}</pre>
+                {:else if (call.status === "failed" ? (call.error ?? call.result) : call.result) !== undefined}
+                  <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text)]'} {text}">{call.status === "failed" ? (call.error ?? stripResultWrapper(call.result ?? "")) : stripResultWrapper(call.result ?? "")}{call.resultTruncated ? (call.result !== undefined && shellExitUnknown(call) ? "\n… (truncated: any exit code or stderr was in the missing part)" : "\n… (truncated)") : ""}</pre>
                 {:else}
                   <span class="font-mono italic text-[var(--cortex-text-2)] {text}">no output</span>
                 {/if}

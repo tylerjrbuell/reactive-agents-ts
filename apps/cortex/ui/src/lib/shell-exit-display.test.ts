@@ -202,6 +202,24 @@ describe("shell-exit-display", () => {
     expect(html).toMatch(/data-testid="shell-note">Timed out\./);
   });
 
+  it("renders the exit badge, stdout and collapsible stderr in ChatTurnTimeline for failed shell calls too", async () => {
+    const html = await timelineOf({ status: "failed", error: QA_TEXT });
+    expect(html).toContain('data-testid="shell-exit-badge"');
+    expect(html).toContain("exit 2");
+    expect(stderrBlock(html)).toContain("stderr (1 line)");
+    expect(stderrBlock(html)).toContain("ERR_LINE");
+    expect(html.replace(stderrBlock(html), "")).toMatch(/<pre[^>]*>OUT_LINE\n<\/pre>/);
+    expect(html.replace(stderrBlock(html), "")).not.toContain("ERR_LINE");
+  });
+
+  it("renders exit-code badge on failed shell calls in ReactLoopRows", async () => {
+    const calls = loopCallsOf([{ id: "call-1", name: "shell-execute", status: "failed" as const, iteration: 1, args: { command: "x" }, error: QA_TEXT, durationMs: 42 }]);
+    const html = await renderComponent(join(import.meta.dir, "components/strategy/ReactLoopRows.svelte"), { loop: reactLoopOf({ steps: [], calls, ended: false }) });
+    expect(html).toContain('data-status="failed"');
+    expect(html).toContain('data-testid="shell-exit-badge"');
+    expect(html).toContain("exit 2");
+  });
+
   it("renders amber exit-code badge and collapsible stderr in TraceFrameCard", async () => {
     const html = await renderComponent(join(import.meta.dir, "components/TraceFrameCard.svelte"), {
       frame: {

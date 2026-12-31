@@ -80,4 +80,19 @@ describe("clipToolResultText", () => {
     expect(call?.resultTruncated).toBe(true);
     expect(parseShellResultText(call?.result ?? "")).toMatchObject({ exitCode: 2, stderr: "boom" });
   });
+
+  test("finishTurnTrace keeps the exit code and stderr of a long failed shell call on error", () => {
+    const s = foldTurnTrace(initialTurnTrace(), {
+      _tag: "ToolCallCompleted",
+      toolName: "shell-execute",
+      callId: "c1",
+      durationMs: 1,
+      success: false,
+      error: failed("x".repeat(5_000), "boom"),
+    });
+    const call = finishTurnTrace(s, { resultCap: 1_000 })?.toolCalls[0];
+    expect(call?.status).toBe("failed");
+    expect(call?.resultTruncated).toBe(true);
+    expect(parseShellResultText(call?.error ?? "")).toMatchObject({ exitCode: 2, stderr: "boom" });
+  });
 });

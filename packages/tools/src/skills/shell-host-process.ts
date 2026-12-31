@@ -211,6 +211,39 @@ export function timeoutMarker(
   };
 }
 
+/**
+ * Model-facing outcome marker for a completed shell run, spread into the
+ * shell-execute result.
+ *
+ * - `timedOut`: preserves {@link timeoutMarker} (`timedOut: true`,
+ *   `success: false`, `failureKind: "timed-out"`, `note`).
+ * - `exitCode === 0`: `{}` (normal success; no extra fields).
+ * - `exitCode >= 2`: `{ success: false }` (genuine command/syntax/usage error).
+ * - `exitCode === 1`: `{ success: false }` when `stderr` is non-empty and
+ *   `stdout` is empty; benign exit-1 commands (`grep`, `rg`, `diff`, `test`)
+ *   with empty `stderr` stay `{}`.
+ */
+export function shellExitOutcome(
+  exitCode: number,
+  stdout: string,
+  stderr: string,
+  timedOut: boolean,
+  timeoutMs: number,
+): {
+  readonly timedOut?: true;
+  readonly success?: false;
+  readonly failureKind?: "timed-out";
+  readonly note?: string;
+} {
+  if (timedOut) return timeoutMarker(true, timeoutMs);
+  if (exitCode === 0) return {};
+  if (exitCode >= 2) return { success: false };
+  if (exitCode === 1 && stderr.trim().length > 0 && stdout.trim().length === 0) {
+    return { success: false };
+  }
+  return {};
+}
+
 /** The parts of a {@link HostShellRequest} that decide the child's environment. */
 export type HostShellEnvRequest = Pick<
   HostShellRequest,
