@@ -159,9 +159,9 @@ export function handleActing(
     // every emit shares the same handle.
     const pipeline = input.harnessPipeline;
 
-    const obsMode = input.observationSummary;
-    const shouldExtract = obsMode === true
-      || (obsMode !== false && (profile.tier === "local" || profile.tier === "mid"));
+    // Opt-in only (Wave 7b): default-on LLM extraction froze local/mid runs
+    // and wiped structured output; deterministic preview + spill ref is default.
+    const shouldExtract = input.observationSummary === true;
 
     // ── ACTING BRANCH ──────────────────────────────────────────────────────────
     // For text-parse mode: extract tool calls from the last assistant message text

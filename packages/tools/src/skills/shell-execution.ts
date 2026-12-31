@@ -7,7 +7,7 @@ import * as os from "node:os";
 import { ToolExecutionError, toToolError } from "../errors.js";
 import { makeDockerSandbox, runSandboxEffect, type DockerSandboxConfig, type RunnerLanguage } from "../execution/docker-sandbox.js";
 import { sandboxDockerEnabled } from "../flags.js";
-import { capShellOutput, runHostShell, timeoutMarker } from "./shell-host-process.js";
+import { capShellOutput, runHostShell, shellExitOutcome } from "./shell-host-process.js";
 import { grantedForRun, pathForRun, resolveCommandDirectories } from "./shell-host-programs.js";
 import { backgroundShellRefusal, backgroundShellResult, startBackgroundShell, type ShellBackgroundConfig } from "./shell-background.js";
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
@@ -444,7 +444,7 @@ export function shellExecuteHandler(
             executed: dockerResult.image !== "unavailable",
             output: dockerResult.output,
             stderr: dockerResult.stderr,
-            exitCode: dockerResult.exitCode,
+            exitCode: dockerResult.exitCode, ...shellExitOutcome(dockerResult.exitCode, dockerResult.output, dockerResult.stderr, false, timeoutMs),
             truncated: dockerResult.truncated,
             dockerSandboxed: true,
             image: dockerResult.image,
@@ -479,7 +479,7 @@ export function shellExecuteHandler(
               executed: dockerResult.image !== "unknown",
               output: dockerResult.output,
               stderr: dockerResult.stderr,
-              exitCode: dockerResult.exitCode,
+              exitCode: dockerResult.exitCode, ...shellExitOutcome(dockerResult.exitCode, dockerResult.output, dockerResult.stderr, false, timeoutMs),
               truncated: dockerResult.truncated,
               dockerEscalated: true,
               image: dockerResult.image,
@@ -525,7 +525,7 @@ export function shellExecuteHandler(
           ...(truncated ? { fullOutput } : {}),
           stderr,
           ...(stderrTruncated ? { fullStderr } : {}),
-          exitCode, ...timeoutMarker(timedOut, timeoutMs), // timed-out runs: timedOut + note
+          exitCode, ...shellExitOutcome(exitCode, fullOutput, fullStderr, timedOut, timeoutMs), // timed-out or failed exit
           truncated,
           stderrTruncated,
         } satisfies ShellResult;

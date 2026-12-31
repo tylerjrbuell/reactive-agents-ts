@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach } from "bun:test";
-import { _resetLocalProviderCachesForTesting } from "../src/providers/ollama-thinking.js";
+import {
+    _resetLocalProviderCachesForTesting,
+    isUtilityPurpose,
+    resolveCompleteThinking,
+} from "../src/providers/ollama-thinking.js";
 import {
     resolveThinking,
     widenNumPredictForThinking,
@@ -78,5 +82,55 @@ describe("widenNumPredictForThinking", () => {
     });
     it("explicit think:false does NOT widen even on a capable model (off-switch pays nothing)", () => {
         expect(widenNumPredictForThinking(4096, false, thinking)).toBe(4096);
+    });
+});
+
+describe("isUtilityPurpose & resolveCompleteThinking (Wave 7b)", () => {
+    it("classifies extract, classify, verify as utility purposes and main turns as non-utility", () => {
+        expect(isUtilityPurpose("extract")).toBe(true);
+        expect(isUtilityPurpose("classify")).toBe(true);
+        expect(isUtilityPurpose("verify")).toBe(true);
+        expect(isUtilityPurpose("think")).toBe(false);
+        expect(isUtilityPurpose("plan")).toBe(false);
+        expect(isUtilityPurpose("synthesize")).toBe(false);
+        expect(isUtilityPurpose(undefined)).toBe(false);
+    });
+
+    it("utility purposes default thinking off on capable models (even when configThinking is true)", async () => {
+        for (const purpose of ["extract", "classify", "verify"] as const) {
+            expect(await resolveCompleteThinking(showCapable, `qwen3:4b-util-${purpose}`, { purpose }, undefined)).toBe(false);
+            expect(await resolveCompleteThinking(showCapable, `qwen3:4b-util-cfg-${purpose}`, { purpose }, true)).toBe(false);
+        }
+    });
+
+    it("utility purposes omit think param on non-capable models", async () => {
+        expect(await resolveCompleteThinking(showIncapable, "granite3.3-util-extract", { purpose: "extract" }, undefined)).toBeUndefined();
+    });
+
+    it("explicit request.thinking:true overrides utility default on capable models", async () => {
+        expect(await resolveCompleteThinking(showCapable, "qwen3:4b-util-optin", { purpose: "extract", thinking: true }, undefined)).toBe(true);
+    });
+
+    it("explicit request.thinking:false suppresses thinking on main reasoning turns even when configThinking is true", async () => {
+        expect(await resolveCompleteThinking(showCapable, "qwen3:4b-main-optout", { purpose: "think", thinking: false }, true)).toBe(false);
+        expect(await resolveCompleteThinking(showCapable, "qwen3:4b-unset-optout", { thinking: false }, true)).toBe(false);
+    });
+
+    it("main reasoning turns preserve existing config/default behavior", async () => {
+        for (const purpose of ["think", "plan", "synthesize", undefined] as const) {
+            const tag = purpose ?? "unset";
+            expect(await resolveCompleteThinking(showCapable, `qwen3:4b-main-undef-${tag}`, { purpose }, undefined)).toBeUndefined();
+            expect(await resolveCompleteThinking(showCapable, `qwen3:4b-main-true-${tag}`, { purpose }, true)).toBe(true);
+            expect(await resolveCompleteThinking(showCapable, `qwen3:4b-main-false-${tag}`, { purpose }, false)).toBe(false);
+        }
+    });
+
+    it("forced tool call (toolChoice required + tools) preserves structured-default thinking policy", async () => {
+        const forcedReq = {
+            toolChoice: "required" as const,
+            tools: [{ name: "ping", description: "ping", inputSchema: { type: "object", properties: {} } }],
+        };
+        expect(await resolveCompleteThinking(showCapable, "qwen3:4b-forced-undef", forcedReq, undefined)).toBe(false);
+        expect(await resolveCompleteThinking(showCapable, "qwen3:4b-forced-cfg", forcedReq, true)).toBe(true);
     });
 });

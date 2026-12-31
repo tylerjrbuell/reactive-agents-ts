@@ -17,9 +17,9 @@ import { describe, it, expect } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { HarnessPipeline, RegistrationHarness, renderShellResult } from "@reactive-agents/core";
-import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
+import { LLMService, TestLLMServiceLayer, type CompletionRequest } from "@reactive-agents/llm-provider";
 import { resolveScratchpadValue, TextParseDriver, withFileRoot, type ToolCallSpec } from "@reactive-agents/tools";
 import { handleActing } from "../../../src/kernel/capabilities/act/act.js";
 import { executeNativeToolCall, executeToolCall } from "../../../src/kernel/capabilities/act/tool-execution.js";
@@ -27,14 +27,18 @@ import {
   buildEvidenceCorpusFromSteps,
   detectContradictedTestClaim,
 } from "../../../src/kernel/capabilities/verify/evidence-grounding.js";
+import { collectValidatedObservations } from "../../../src/kernel/loop/runner-helpers/deliverable.js";
 import { sanitizeToolOutput } from "../../../src/strategies/planning/plan-text.js";
 import {
   initialKernelState,
   noopHooks,
+  type EventBusInstance,
   type KernelContext,
   type KernelState,
   type ToolServiceInstance,
 } from "../../../src/kernel/state/kernel-state.js";
+import { buildKernelHooks } from "../../../src/kernel/state/kernel-hooks.js";
+import { executedToolResults } from "../../../src/kernel/ledger/run-ledger.js";
 import { makeKernelInput } from "../../../src/testing/kernel-fixtures.js";
 import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
 import type { StepId } from "../../../src/types/step.js";
@@ -413,4 +417,197 @@ describe("a large observation spills under the ambient file root", () => {
       rmSync(tmpRoot, { recursive: true, force: true });
     }
   }, 15000);
+});
+
+// ── Wave 7b: default-off extractObservationFacts + shell failure honesty ──────
+
+function capturingLLMLayer(captured: CompletionRequest[]): Layer.Layer<LLMService> {
+  const unused = (method: string) =>
+    Effect.die(new Error(`LLMService.${method} is not used in shell-stderr-on-success tests`));
+  return Layer.succeed(LLMService, {
+    complete: (req) => {
+      captured.push(req);
+      return Effect.succeed({
+        content: "- commit 01\n- commit 02",
+        stopReason: "end_turn" as const,
+        usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 },
+        model: "test",
+      });
+    },
+    stream: () => unused("stream"),
+    completeStructured: () => unused("completeStructured"),
+    embed: () => unused("embed"),
+    countTokens: () => Effect.succeed(0),
+    getModelConfig: () => unused("getModelConfig"),
+    getStructuredOutputCapabilities: () => unused("getStructuredOutputCapabilities"),
+    capabilities: () => unused("capabilities"),
+  });
+}
+
+describe("Wave 7b: extractObservationFacts is opt-in only across local/mid tiers", () => {
+  // 25 git-log commit lines totaling >2000 chars (and >16 KB when padded for spill).
+  const COMMIT_LOG = Array.from(
+    { length: 25 },
+    (_, i) => `a1b2c${String(i).padStart(2, "0")} 2026-12-31 feat(kernel): commit message number ${i + 1} with detail ${"x".repeat(640)}`,
+  ).join("\n");
+
+  for (const tier of ["local", "mid"] as const) {
+    for (const obsMode of [undefined, "auto"] as const) {
+      it(`${tier} tier with observationSummary=${String(obsMode)} makes 0 extract LLM calls on >2000-char shell output and preserves commit lines + spill ref`, async () => {
+        const tmpRoot = mkdtempSync(join(tmpdir(), "kernel-w7b-extract-"));
+        const captured: CompletionRequest[] = [];
+        try {
+          const profile = CONTEXT_PROFILES[tier];
+          const sessionId = `w7b-${tier}-${String(obsMode)}`;
+          const ctx: KernelContext = {
+            input: {
+              ...makeKernelInput({
+                task: "List the last 25 commits.",
+                requiredTools: [],
+                requiredToolQuantities: {},
+                sessionId,
+                ...(obsMode !== undefined ? { observationSummary: obsMode } : {}),
+              }),
+              availableToolSchemas: [{ name: "shell-execute", description: "run a shell command", parameters: [] }],
+              harnessPipeline: new HarnessPipeline(new RegistrationHarness()._collected),
+            } as KernelContext["input"],
+            profile,
+            compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
+            toolService: Option.some(shellTools(shellResult(COMMIT_LOG, "", 0))),
+            hooks: noopHooks,
+            toolCallingDriver: new TextParseDriver(),
+          };
+          const call: ToolCallSpec = { id: "c-log", name: "shell-execute", arguments: { command: "git log -n 25" } };
+
+          const next = await withFileRoot(tmpRoot, () =>
+            Effect.runPromise(handleActing(stateWith([call]), ctx).pipe(Effect.provide(capturingLLMLayer(captured)))),
+          );
+
+          expect(captured).toHaveLength(0);
+          const toolMsg = next.messages.find((m) => m.role === "tool_result" && m.toolCallId === "c-log");
+          expect(toolMsg).toBeDefined();
+          const content = typeof toolMsg!.content === "string" ? toolMsg!.content : JSON.stringify(toolMsg!.content);
+          expect(content).toContain("feat(kernel): commit message number 1");
+          expect(content).toMatch(new RegExp(`\\.rax/runs/${sessionId}/obs/_tool_result_\\d+\\.txt`));
+          expect(content).not.toContain("result — key facts");
+        } finally {
+          rmSync(tmpRoot, { recursive: true, force: true });
+        }
+      }, 15000);
+    }
+  }
+
+  it("explicit observationSummary: true still invokes extractObservationFacts with W6b-B context threading", async () => {
+    const captured: CompletionRequest[] = [];
+    const profile = CONTEXT_PROFILES["local"];
+    const shortCommits = Array.from(
+      { length: 25 },
+      (_, i) => `a1b2c${String(i).padStart(2, "0")} 2026-12-31 feat(kernel): commit ${i + 1} ${"y".repeat(80)}`,
+    ).join("\n");
+    const ctx: KernelContext = {
+      input: {
+        ...makeKernelInput({
+          task: "List the last 25 commits.",
+          requiredTools: [],
+          requiredToolQuantities: {},
+          observationSummary: true,
+        }),
+        availableToolSchemas: [{ name: "shell-execute", description: "run a shell command", parameters: [] }],
+        harnessPipeline: new HarnessPipeline(new RegistrationHarness()._collected),
+      } as KernelContext["input"],
+      profile,
+      compression: { budget: 100, previewItems: 5, autoStore: false, codeTransform: true },
+      toolService: Option.some(shellTools(shellResult(shortCommits, "", 0))),
+      hooks: noopHooks,
+      toolCallingDriver: new TextParseDriver(),
+    };
+    const call: ToolCallSpec = { id: "c-optin", name: "shell-execute", arguments: { command: "git log -n 25" } };
+    const startState: KernelState = {
+      ...stateWith([call]),
+      iteration: 3,
+      meta: {
+        ...stateWith([call]).meta,
+        lastSystemPrompt: "Kernel opt-in system prompt",
+      },
+    };
+
+    const next = await Effect.runPromise(
+      handleActing(startState, ctx).pipe(Effect.provide(capturingLLMLayer(captured))),
+    );
+
+    expect(captured).toHaveLength(1);
+    expect(captured[0]?.systemPrompt).toBe("Kernel opt-in system prompt");
+    expect(captured[0]?.traceContext).toEqual({ taskId: "shell-stderr", iteration: 3 });
+    const obsStep = next.steps.find((s) => s.type === "observation" && s.metadata?.toolCallId === "c-optin");
+    expect(obsStep?.content).toContain("[shell-execute result — key facts]");
+  });
+});
+
+describe("Wave 7b: non-zero shell-execute result with success: false surfaces honestly", () => {
+  const jqExit5 = {
+    executed: true,
+    output: "",
+    stderr: 'jq: error (at <stdin>:1): Cannot index string with string "foo"\n',
+    exitCode: 5,
+    truncated: false,
+    stderrTruncated: false,
+    success: false,
+  };
+
+  const exit1StderrOnly = {
+    executed: true,
+    output: "",
+    stderr: "fatal: not a git repository\n",
+    exitCode: 1,
+    truncated: false,
+    stderrTruncated: false,
+    success: false,
+  };
+
+  it("executeNativeToolCall and executeToolCall return success: false when shell payload carries success: false", async () => {
+    for (const payload of [jqExit5, exit1StderrOnly]) {
+      const nativeRes = await observe(payload);
+      expect(nativeRes.success).toBe(false);
+      expect(nativeRes.content).toContain(`[exit code ${payload.exitCode}]`);
+
+      const textRes = await Effect.runPromise(
+        executeToolCall(
+          Option.some(shellTools(payload)),
+          { tool: "shell-execute", input: '{"command":"jq .foo"}' },
+          {},
+        ),
+      );
+      expect(textRes.observationResult.success).toBe(false);
+    }
+  });
+
+  it("jq exit 5 stderr-only sets ToolCallCompleted success: false, ledger success: false, okToolCalls === 0, and suppresses actReminder", async () => {
+    const toolEvents: Array<{ readonly _tag: string; readonly success?: boolean; readonly callId?: string }> = [];
+    const bus: EventBusInstance = {
+      publish: (event) =>
+        Effect.sync(() => {
+          const ev = event as { readonly _tag?: string; readonly success?: boolean; readonly callId?: string };
+          if (ev._tag === "ToolCallCompleted") {
+            toolEvents.push({ _tag: ev._tag, success: ev.success, callId: ev.callId });
+          }
+        }),
+    };
+    const ctx: KernelContext = {
+      ...context(jqExit5),
+      hooks: buildKernelHooks(Option.some(bus), "agent-w7b"),
+    };
+    const call: ToolCallSpec = { id: "c-jq5", name: "shell-execute", arguments: { command: "jq .foo" } };
+
+    const next = await Effect.runPromise(
+      handleActing(stateWith([call]), ctx).pipe(Effect.provide(TestLLMServiceLayer())),
+    );
+
+    expect(toolEvents).toEqual([{ _tag: "ToolCallCompleted", success: false, callId: "c-jq5" }]);
+    const ledgerResults = executedToolResults(next.ledger);
+    expect(ledgerResults).toHaveLength(1);
+    expect(ledgerResults[0]?.success).toBe(false);
+    expect(collectValidatedObservations(next)).toHaveLength(0);
+    expect(next.pendingGuidance?.actReminder).toBeUndefined();
+    expect(next.meta.completionNudgeSent).not.toBe(true);
+  });
 });

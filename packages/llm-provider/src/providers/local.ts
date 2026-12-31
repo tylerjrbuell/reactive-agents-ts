@@ -32,6 +32,7 @@ import { deepClone } from '../schema-utils.js'
 import {
     inlineProbeCache,
     logStructuredThinkingSuppressed,
+    resolveCompleteThinking,
     resolveStructuredThinking,
     resolveThinking,
     widenNumPredictForThinking,
@@ -40,7 +41,6 @@ import { markCutOffToolCalls, resolveStopReason } from '../params/stop-reason.js
 import { emitContentDegradations, reportContentDegradations } from '../content-parts.js'
 import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from './ollama-messages.js'
 import { normalizeToolArguments, ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
-import { isToolCallRequired } from '../tool-protocol.js'
 import { ollamaSdkFetch } from './proxy-fetch.js'
 import { importProviderSdk } from './load-sdk.js'
 
@@ -392,11 +392,11 @@ export const LocalProviderLive = Layer.effect(
                                 })
                             }
 
-                            // A forced tool call is a `format`-constrained JSON answer: thinking defaults off as for completeStructured.
-                            const think = await (isToolCallRequired(request) ? resolveStructuredThinking : resolveThinking)(
+                            // Utility purposes (extract/classify/verify) and forced tool calls default thinking off; main reasoning keeps config/default.
+                            const think = await resolveCompleteThinking(
                                 client,
                                 model,
-                                request.thinking ?? config.thinking,
+                                request, config.thinking,
                                 capability
                             )
 

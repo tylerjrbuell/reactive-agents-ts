@@ -58,6 +58,18 @@ export function asShellResult(value: unknown): ShellResult | undefined {
 }
 
 /**
+ * True when a shell-execute payload explicitly reports `success: false`
+ * (e.g. exit code >= 2 or exit code 1 with stderr and empty stdout).
+ * Accepts the raw object or its JSON string so both handler-wrapped and
+ * pre-serialized results surface as `exec.success === false`.
+ */
+export function shellResultFailed(toolName: string, value: unknown): boolean {
+  if (toolName !== "shell-execute") return false;
+  const payload = parsePayload(value);
+  return typeof payload === "object" && payload !== null && Reflect.get(payload, "success") === false;
+}
+
+/**
  * The observation text of a shell-execute payload. A payload without an exit
  * code gives its only non-blank stream (a custom shell tool may report no exit
  * code), else `undefined`: the caller then shows the payload as it is.

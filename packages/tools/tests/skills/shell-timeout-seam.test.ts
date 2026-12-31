@@ -13,7 +13,7 @@ import {
   shellExecuteToolFor,
 } from "../../src/skills/shell-execute-definition.js";
 import { shellExecuteHandler, type ShellExecuteConfig } from "../../src/skills/shell-execution.js";
-import { runHostShell } from "../../src/skills/shell-host-process.js";
+import { runHostShell, shellExitOutcome } from "../../src/skills/shell-host-process.js";
 import { tmpdir } from "node:os";
 import { HANDLER_TIMEOUT_GRACE_MS } from "../../src/skills/timeout-grace.js";
 import { codeExecuteHandler, codeExecuteToolFor } from "../../src/skills/code-execution.js";
@@ -240,5 +240,85 @@ describe("shell-execute — a timed-out run is marked for the model", () => {
     expect(payload.success).toBe(false);
     expect(payload.error).toContain("5");
     expect(payload.error).toContain("1");
+  });
+});
+
+describe("shell-execute — non-zero exit code honesty", () => {
+  test("exit code >= 2 (e.g. exit 5 stderr-only) returns ToolOutput success: false and executed: true", async () => {
+    const res = await Effect.runPromise(
+      runShell(
+        { timeoutMs: 5_000, additionalCommands: ["bun"] },
+        `bun -e "console.error('jq: error'); process.exit(5)"`,
+      ).pipe(Effect.provide(TestToolLayer)),
+    );
+    expect(res.success).toBe(false);
+    const payload = res.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      output: string;
+      stderr: string;
+    };
+    expect(payload.executed).toBe(true);
+    expect(payload.success).toBe(false);
+    expect(payload.exitCode).toBe(5);
+    expect(payload.output).toBe("");
+    expect(payload.stderr).toContain("jq: error");
+  });
+
+  test("exit code 1 with non-empty stderr and empty stdout returns success: false", async () => {
+    const res = await Effect.runPromise(
+      runShell(
+        { timeoutMs: 5_000, additionalCommands: ["bun"] },
+        `bun -e "console.error('fatal: not a git repo'); process.exit(1)"`,
+      ).pipe(Effect.provide(TestToolLayer)),
+    );
+    expect(res.success).toBe(false);
+    const payload = res.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      output: string;
+      stderr: string;
+    };
+    expect(payload.executed).toBe(true);
+    expect(payload.success).toBe(false);
+    expect(payload.exitCode).toBe(1);
+    expect(payload.output).toBe("");
+    expect(payload.stderr).toContain("fatal: not a git repo");
+  });
+
+  test("benign exit code 1 with empty stderr (grep no match) returns success: true", async () => {
+    const res = await Effect.runPromise(
+      runShell({ timeoutMs: 5_000 }, "echo hello | grep nonexistent_pattern").pipe(
+        Effect.provide(TestToolLayer),
+      ),
+    );
+    expect(res.success).toBe(true);
+    const payload = res.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      stderr: string;
+    };
+    expect(payload.executed).toBe(true);
+    expect(payload.success).toBeUndefined();
+    expect(payload.exitCode).toBe(1);
+    expect(payload.stderr).toBe("");
+  });
+
+  test("shellExitOutcome covers all contract branches", () => {
+    expect(shellExitOutcome(0, "ok", "", false, 5_000)).toEqual({});
+    expect(shellExitOutcome(5, "", "jq: error", false, 5_000)).toEqual({ success: false });
+    expect(shellExitOutcome(2, "partial", "", false, 5_000)).toEqual({ success: false });
+    expect(shellExitOutcome(1, "", "fatal error", false, 5_000)).toEqual({ success: false });
+    expect(shellExitOutcome(1, "", "", false, 5_000)).toEqual({});
+    expect(shellExitOutcome(1, "diff line", "", false, 5_000)).toEqual({});
+    expect(shellExitOutcome(1, "diff line", "warn", false, 5_000)).toEqual({});
+    const timed = shellExitOutcome(143, "partial", "", true, 1_000);
+    expect(timed.timedOut).toBe(true);
+    expect(timed.success).toBe(false);
+    expect(timed.failureKind).toBe("timed-out");
+    expect(timed.note).toContain("timed out after 1000ms");
   });
 });
