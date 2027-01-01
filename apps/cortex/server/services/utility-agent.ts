@@ -6,6 +6,9 @@
  */
 export const UTILITY_MEMORY_OFF = { working: false, episodic: false, semantic: false } as const;
 
+/** Hard output-token cap for one-shot conversation title generation (`<= 64`). */
+export const UTILITY_TITLE_MAX_TOKENS = 64;
+
 /**
  * Build params shared by Cortex utility prompts (chat titling, compaction
  * summaries, goal rubric checks). These are single-shot, tool-less text jobs,

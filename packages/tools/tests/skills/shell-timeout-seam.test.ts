@@ -436,4 +436,77 @@ describe("shell-execute — non-zero exit code honesty", () => {
     expect(headPayload.output).toBe("a\n");
     expect(headPayload.success).toBeUndefined();
   });
+
+  test("CLI flag/subcommand/usage errors with empty stdout and exit 0 return success: false, while preserving warnings and non-empty stdout", () => {
+    for (const cliUsageErr of [
+      "unknown flag: --limit\n\nUsage:  gh repo <command> [flags]\n",
+      "unknown flag: --number\n\nUsage:  gh repo <command> [flags]\n",
+      'unknown command "commits" for "gh repo"',
+      "unknown shorthand flag: 'z' in -z",
+      "error: unknown option 'foo'",
+      "grep: unrecognized option '--bad-flag'",
+      "ls: invalid option -- 'Z'",
+      "flag provided but not defined: -bogus",
+      "error: unexpected argument '--nope' found",
+      "git: 'bogus' is not a git command.",
+      "error: missing required flag --repo",
+    ]) {
+      expect(shellExitOutcome(0, "", cliUsageErr, false, 5_000)).toEqual({ success: false });
+    }
+
+    // Non-empty stdout with stderr warning/notice stays ok on exit 0.
+    expect(
+      shellExitOutcome(0, "commit-1\n", "unknown flag: --limit\nwarning: ignored", false, 5_000),
+    ).toEqual({});
+    // Empty stdout with benign non-error stderr warning stays ok on exit 0.
+    expect(
+      shellExitOutcome(0, "", "warning: deprecated flag --old; use --new instead", false, 5_000),
+    ).toEqual({});
+    // Benign exit-1 grep/diff preserved.
+    expect(shellExitOutcome(1, "", "", false, 5_000)).toEqual({});
+    expect(shellExitOutcome(1, "1c1\n< a\n---\n> b\n", "diff: warning", false, 5_000)).toEqual({});
+  });
+
+  test("end-to-end pipeline: upstream CLI unknown flag piped to jq exits 0 with empty stdout and reports success: false", async () => {
+    const res = await Effect.runPromise(
+      runShell(
+        { timeoutMs: 5_000, additionalCommands: ["bun"] },
+        `bun -e "console.error('unknown flag: --limit\\n\\nUsage:  gh repo <command> [flags]'); process.exit(1)" | jq -r '.[]'`,
+      ).pipe(Effect.provide(TestToolLayer)),
+    );
+    expect(res.success).toBe(false);
+    const payload = res.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      output: string;
+      stderr: string;
+      note?: string;
+    };
+    expect(payload.executed).toBe(true);
+    expect(payload.exitCode).toBe(0);
+    expect(payload.output.trim()).toBe("");
+    expect(payload.stderr).toContain("unknown flag: --limit");
+    expect(payload.success).toBe(false);
+    expect(payload.note).toBeUndefined();
+
+    // Non-empty stdout + stderr warning exiting 0 stays success: true.
+    const okWarn = await Effect.runPromise(
+      runShell(
+        { timeoutMs: 5_000, additionalCommands: ["bun"] },
+        `bun -e "console.log('ok'); console.error('warning: deprecated flag'); process.exit(0)" | cat`,
+      ).pipe(Effect.provide(TestToolLayer)),
+    );
+    expect(okWarn.success).toBe(true);
+    const okPayload = okWarn.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      output: string;
+    };
+    expect(okPayload.executed).toBe(true);
+    expect(okPayload.exitCode).toBe(0);
+    expect(okPayload.output.trim()).toBe("ok");
+    expect(okPayload.success).toBeUndefined();
+  });
 });

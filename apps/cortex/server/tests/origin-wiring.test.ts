@@ -26,7 +26,7 @@ describe("Cortex origin wiring", () => {
     for (const s of spies.splice(0)) s.mockRestore();
   });
 
-  it("title generation runs as cortex-utility", async () => {
+  it("title generation uses direct LLMService.complete() without full agent.run() kernel overhead", async () => {
     const db = new Database(":memory:");
     applySchema(db);
     const calls: RunArgs[] = [];
@@ -40,9 +40,9 @@ describe("Cortex origin wiring", () => {
     const t = svc as unknown as {
       titleWithAgent: (u: string, r: string, c: Record<string, unknown>) => Promise<string>;
     };
-    await t.titleWithAgent("hi", "hello", { provider: "test" });
-    expect(calls.length).toBe(1);
-    expect(calls[0]?.[1]?.origin).toBe("cortex-utility");
+    const title = await t.titleWithAgent("hi", "hello", { provider: "test" });
+    expect(typeof title).toBe("string");
+    expect(calls.length).toBe(0);
   });
 
   it("compaction summary runs as cortex-utility", async () => {

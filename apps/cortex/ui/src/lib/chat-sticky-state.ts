@@ -48,6 +48,11 @@ function formatCompactCount(n: number): string {
 export interface StickyStateChipsOptions {
   readonly nowMs?: number;
   /**
+   * Active chat session ID. When provided and `snapshot.sessionId` differs, the snapshot
+   * is treated as stale/foreign and suppressed so MCP or skill badges never bleed across chats.
+   */
+  readonly sessionId?: string;
+  /**
    * Whether the session currently has any unresolved pending approvals.
    * When explicitly `false`, approval-waiting paused goals (`pending_decision_gate`, `paused`)
    * are treated as resolved and hidden so a stale `Paused:` chip never lingers.
@@ -95,9 +100,13 @@ export function stickyStateChips(
 ): readonly StickyStateChip[] {
   const chips: StickyStateChip[] = [];
   const nowMs = opts?.nowMs ?? Date.now();
+  const scopedSnapshot =
+    opts?.sessionId && snapshot?.sessionId && snapshot.sessionId !== opts.sessionId
+      ? undefined
+      : snapshot;
 
-  if (snapshot?.suspendedGoal && !isStalePausedGoal(snapshot.suspendedGoal.reason, opts)) {
-    const sg = snapshot.suspendedGoal;
+  if (scopedSnapshot?.suspendedGoal && !isStalePausedGoal(scopedSnapshot.suspendedGoal.reason, opts)) {
+    const sg = scopedSnapshot.suspendedGoal;
     const reasonLabel = PAUSED_REASON_LABELS[sg.reason] ?? sg.reason;
     const shortGoal = truncateText(previewLabelForAgentMessage(sg.goal), 38);
     const titleParts = [`Paused goal (${reasonLabel}): ${previewLabelForAgentMessage(sg.goal)}`];
@@ -112,7 +121,7 @@ export function stickyStateChips(
     });
   }
 
-  const skills = snapshot?.activatedSkills ?? [];
+  const skills = scopedSnapshot?.activatedSkills ?? [];
   if (skills.length > 0) {
     const names = skills.map((s) => s.name);
     chips.push({
@@ -125,7 +134,13 @@ export function stickyStateChips(
     });
   }
 
-  const servers = snapshot?.hydratedMcpServers ?? [];
+  const seenServerIds = new Set<string>();
+  const servers = (scopedSnapshot?.hydratedMcpServers ?? []).filter((m) => {
+    if (typeof m.toolCount === "number" && m.toolCount <= 0) return false;
+    if (seenServerIds.has(m.serverId)) return false;
+    seenServerIds.add(m.serverId);
+    return true;
+  });
   if (servers.length > 0) {
     const labels = servers.map((m) => m.serverName?.trim() || m.serverId);
     const totalTools = servers.reduce((sum, m) => sum + (m.toolCount ?? 0), 0);
@@ -140,7 +155,7 @@ export function stickyStateChips(
     });
   }
 
-  const activeGrants = (snapshot?.activeGrants ?? []).filter((g) => {
+  const activeGrants = (scopedSnapshot?.activeGrants ?? []).filter((g) => {
     if (typeof g.expiresAt === "number" && g.expiresAt <= nowMs) return false;
     if (typeof g.remainingCalls === "number" && g.remainingCalls <= 0) return false;
     return true;
@@ -157,7 +172,7 @@ export function stickyStateChips(
     });
   }
 
-  const liveChildren = (snapshot?.activeChildren ?? []).filter(
+  const liveChildren = (scopedSnapshot?.activeChildren ?? []).filter(
     (c) => c.status === "running" || c.status === "paused",
   );
   if (liveChildren.length > 0) {

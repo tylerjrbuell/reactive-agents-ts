@@ -72,10 +72,13 @@ function scriptFor(strategy: string) {
     return [
       planOf("Answer the capital of France. ANSWER-STEP"),
       { match: "ANSWER-STEP", text: "FINAL ANSWER: Paris is the capital of France." },
+      { match: "STEP RESULTS:", text: "SATISFIED: Answered the capital of France." },
+      { match: "Synthesize a clear", text: "Paris is the capital of France." },
       planOf("Use the echo tool with hello. ECHO-STEP"),
       { match: "ECHO-STEP", toolCall: ECHO_CALL },
       { match: "echo:hello", text: "FINAL ANSWER: The tool said hello." },
-      planOf("Answer briefly. ANSWER-STEP"),
+      { match: "STEP RESULTS:", text: "SATISFIED: Used the echo tool with hello." },
+      { match: "Synthesize a clear", text: "The tool said hello." },
     ];
   }
   if (strategy === "blueprint") {

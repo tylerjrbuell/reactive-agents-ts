@@ -349,6 +349,10 @@ describe("Cortex durable ChatSession binding (Wave 2: Item 349 + #611)", () => {
     expect(snap.hydratedMcpServers.map((m) => m.serverId)).toEqual([MCP_ID]);
     expect(snap.activeGrants.map((g) => g.grantId)).toEqual(["grant_1"]);
     expect(snap.activeChildren.map((c) => c.runId)).toEqual(["child_run_1"]);
+
+    // LRU eviction passes serverName; removeEvictedMcp must clear the server from hydratedMcpServers.
+    svc.durable.removeEvictedMcp(sessionId, ["matrix"]);
+    expect(svc.getSessionSnapshot(sessionId).hydratedMcpServers).toEqual([]);
   });
 
   it("append-only log: clear and delete are logical resets that never delete rows", async () => {

@@ -212,6 +212,8 @@ export function timeoutMarker(
 }
 
 const PARSE_FILTER_ERROR_RE = /(?:jq:\s*(?:parse\s+)?error|parse error|cannot index|\b(?:g?awk|sed):)/i;
+const CLI_USAGE_ERROR_RE =
+  /(?:\bunknown (?:shorthand )?(?:flag|command|subcommand|option)\b|\bunrecognized (?:option|arguments?|command|subcommand)\b|\binvalid (?:option|flag|subcommand)\b|\bflag provided but not defined\b|\bunexpected argument\b|\bis not a git command\b|\bmissing required (?:flag|option|argument)\b)/i;
 const UPSTREAM_PIPELINE_ERROR_RE =
   /(?:jq:\s*(?:parse\s+)?error|parse error|cannot index|\b(?:g?awk|sed):\s|Traceback \(most recent call last\)|(?:SyntaxError|ReferenceError|TypeError):|curl:\s*\(|command not found|No such file or directory)/i;
 const PARSE_FILTER_ERROR_HINT =
@@ -228,7 +230,10 @@ const PARSE_FILTER_ERROR_HINT =
  *   for parse/filter errors) ONLY when `stdout` is empty AND `stderr` contains
  *   an unambiguous upstream pipeline/parser failure (`jq: error`, `awk: `,
  *   `sed: `, `Traceback (most recent call last)`, `SyntaxError:`, `curl: (`,
- *   `command not found`, `No such file or directory`).
+ *   `command not found`, `No such file or directory`) or a CLI flag/subcommand/
+ *   usage failure (`unknown flag:`, `unknown command`, `unrecognized option`,
+ *   `invalid option`, `flag provided but not defined`, `unexpected argument`,
+ *   `is not a git command`, `missing required flag/option/argument`).
  * - `exitCode >= 2`: `{ success: false }` (genuine command/syntax/usage error);
  *   appends a 1-line peek hint when stdout is empty and stderr matches a
  *   structured parse/filter error (`jq: error`, `parse error`, `Cannot index`,
@@ -253,7 +258,11 @@ export function shellExitOutcome(
   const emptyStdout = stdout.trim().length === 0;
   const hasStderr = stderr.trim().length > 0;
   if (exitCode === 0) {
-    if (emptyStdout && hasStderr && UPSTREAM_PIPELINE_ERROR_RE.test(stderr)) {
+    if (
+      emptyStdout &&
+      hasStderr &&
+      (UPSTREAM_PIPELINE_ERROR_RE.test(stderr) || CLI_USAGE_ERROR_RE.test(stderr))
+    ) {
       return PARSE_FILTER_ERROR_RE.test(stderr)
         ? { success: false, note: PARSE_FILTER_ERROR_HINT }
         : { success: false };

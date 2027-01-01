@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import { applySchema } from "../db/schema.js";
-import { insertMcpServer } from "../db/mcp-queries.js";
+import { insertMcpServer, replaceMcpCachedTools } from "../db/mcp-queries.js";
 import {
   LOAD_MCP_SERVER_TOOL_NAME,
   McpLazyTurnState,
@@ -80,6 +80,42 @@ describe("load_mcp_server alreadyLoaded reports the tools actually attached", ()
     expect(out.loaded).toBe(false);
     expect(out.alreadyLoaded).toBeUndefined();
     expect(out.error).toBe("spawn failed");
+    db.close();
+  });
+
+  it("re-hydrates a server marked loaded when attachedTools is empty EVEN IF DB discovery cache is non-empty", async () => {
+    const db = makeDb();
+    replaceMcpCachedTools(db, "srv-notion", [
+      { toolName: "notion/search", description: "Search Notion" },
+      { toolName: "notion/get_page", description: "Get page" },
+    ]);
+    const state = new McpLazyTurnState();
+    state.load("s-split-brain", "srv-notion"); // marked loaded, but 0 tools attached in live ToolService
+    let hydrations = 0;
+    const hydrateServer = async (): Promise<HydrateMcpServerResult> => {
+      hydrations += 1;
+      return { ok: true, serverName: "notion", tools: ["search", "get_page"] };
+    };
+    const tool = composeLazyMcpExtensions({
+      sessionId: "s-split-brain",
+      db,
+      state,
+      posture: "auto",
+      hydrateServer,
+    }).extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME)!;
+
+    const first = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "notion" })))) as Payload;
+    expect(hydrations).toBe(1);
+    expect(first.loaded).toBe(true);
+    expect(first.live).toBe(true);
+    expect(first.alreadyLoaded).toBeUndefined();
+    expect(first.toolCount).toBe(2);
+
+    // Second call after real live attachment returns alreadyLoaded without re-hydrating.
+    const second = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "notion" })))) as Payload;
+    expect(hydrations).toBe(1);
+    expect(second.alreadyLoaded).toBe(true);
+    expect(second.sampleTools).toEqual(["notion/search", "notion/get_page"]);
     db.close();
   });
 

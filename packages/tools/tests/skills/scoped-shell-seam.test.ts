@@ -287,9 +287,10 @@ describe("git config: a shell that inherits git config sees the user's identity"
   const inheriting = (command: string): Promise<ShellResult> =>
     Effect.runPromise(shellExecuteHandler({ inheritGitConfig: true })({ command })) as Promise<ShellResult>;
   let fakeHome = "";
-  let saved: NodeJS.ProcessEnv = {};
+  const gitEnvKeys = ["HOME", "GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME"] as const;
+  const savedGitEnv: Record<string, string | undefined> = {};
   beforeAll(() => {
-    saved = { ...process.env };
+    for (const k of gitEnvKeys) savedGitEnv[k] = process.env[k];
     fakeHome = mkdtempSync(join(tmpdir(), "ra-fake-home-"));
     writeFileSync(join(fakeHome, ".gitconfig"), "[user]\n\tname = RA Test User\n\temail = ra@test.invalid\n");
     process.env.HOME = fakeHome;
@@ -297,7 +298,10 @@ describe("git config: a shell that inherits git config sees the user's identity"
     delete process.env.XDG_CONFIG_HOME;
   });
   afterAll(() => {
-    process.env = saved;
+    for (const k of gitEnvKeys) {
+      if (savedGitEnv[k] === undefined) delete process.env[k];
+      else process.env[k] = savedGitEnv[k];
+    }
     rmSync(fakeHome, { recursive: true, force: true });
   });
 
@@ -359,9 +363,21 @@ describe("git config: a shell that inherits git config sees the user's identity"
 });
 
 describe("host env: authenticated CLIs keep their credential store", () => {
-  test("gh gets its real config dir (hosts.yml from `gh auth login`) while HOME stays confined", () => {
-    const saved = { ...process.env };
+  const withEnvRestore = (keys: ReadonlyArray<string>, fn: () => void) => {
+    const saved: Record<string, string | undefined> = {};
+    for (const k of keys) saved[k] = process.env[k];
     try {
+      fn();
+    } finally {
+      for (const k of keys) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    }
+  };
+
+  test("gh gets its real config dir (hosts.yml from `gh auth login`) while HOME stays confined", () => {
+    withEnvRestore(["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME"], () => {
       delete process.env.GH_TOKEN;
       delete process.env.GITHUB_TOKEN;
       delete process.env.GH_CONFIG_DIR;
@@ -372,47 +388,36 @@ describe("host env: authenticated CLIs keep their credential store", () => {
       expect(buildHostShellEnv("/usr/bin", "/tmp/scratch", undefined, ["gh"]).GH_CONFIG_DIR).toBe("/xdg/gh");
       process.env.GH_CONFIG_DIR = "/srv/gh";
       expect(buildHostShellEnv("/usr/bin", "/tmp/scratch", undefined, ["gh"]).GH_CONFIG_DIR).toBe("/srv/gh");
-    } finally {
-      process.env = saved;
-    }
+    });
   });
 
   test("a gh token is forwarded and takes the place of the config dir", () => {
-    const saved = { ...process.env };
-    try {
+    withEnvRestore(["GH_TOKEN"], () => {
       process.env.GH_TOKEN = "tok";
       const env = buildHostShellEnv("/usr/bin", "/tmp/scratch", undefined, ["gh"]);
       expect(env.GH_TOKEN).toBe("tok");
       expect(env.GH_CONFIG_DIR).toBeUndefined();
-    } finally {
-      process.env = saved;
-    }
+    });
   });
 
   test("gws gets its real config dir while HOME stays confined", () => {
-    const saved = { ...process.env };
-    try {
+    withEnvRestore(["GOOGLE_WORKSPACE_CLI_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME"], () => {
       delete process.env.GOOGLE_WORKSPACE_CLI_CONFIG_DIR;
       delete process.env.XDG_CONFIG_HOME;
       process.env.HOME = "/home/someone";
       const env = buildHostShellEnv("/usr/bin", "/tmp/scratch", undefined, ["gws"]);
       expect(env.HOME).toBe("/tmp/scratch");
       expect(env.GOOGLE_WORKSPACE_CLI_CONFIG_DIR).toBe("/home/someone/.config/gws");
-    } finally {
-      process.env = saved;
-    }
+    });
   });
 
   test("an explicit gws config dir or token is forwarded as set", () => {
-    const saved = { ...process.env };
-    try {
+    withEnvRestore(["GOOGLE_WORKSPACE_CLI_CONFIG_DIR", "GOOGLE_WORKSPACE_CLI_TOKEN"], () => {
       process.env.GOOGLE_WORKSPACE_CLI_CONFIG_DIR = "/srv/gws";
       process.env.GOOGLE_WORKSPACE_CLI_TOKEN = "tok";
       const env = buildHostShellEnv("/usr/bin", "/tmp/scratch", undefined, ["gws"]);
       expect(env.GOOGLE_WORKSPACE_CLI_CONFIG_DIR).toBe("/srv/gws");
       expect(env.GOOGLE_WORKSPACE_CLI_TOKEN).toBe("tok");
-    } finally {
-      process.env = saved;
-    }
+    });
   });
 });

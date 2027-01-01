@@ -23,7 +23,7 @@ import { injectSignal } from "../reflect/signal-injection.js";
 import { emitWireRequest, type ToolProvenance } from "./wire-facts.js";
 import { resolveHarnessConfig } from "../../../harness-config.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
-import { hasSuccessfulToolCall, isThinkingRunawayRetry, thinkingRunawayRetryBudget } from "./thinking-runaway.js";
+import { hasSuccessfulWorkToolCall, isThinkingRunawayRetry, thinkingRunawayRetryBudget } from "./thinking-runaway.js";
 import { isEmptyArgsRecoveryTurn } from "../decide/tool-call-refusals.js";
 import { isZeroCallIntentRetryTurn } from "../decide/zero-call-fabrication.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
@@ -383,7 +383,7 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     const effectiveToolChoice =
       params.toolChoice !== undefined
         ? params.toolChoice
-        : (runawayRetry && wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" && !hasSuccessfulToolCall(state)) ||
+        : (runawayRetry && wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" && !hasSuccessfulWorkToolCall(state)) ||
           emptyArgsRecovery ||
           zeroCallIntentRetry
           ? "required"

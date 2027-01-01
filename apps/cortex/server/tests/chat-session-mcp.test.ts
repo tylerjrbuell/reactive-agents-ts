@@ -256,6 +256,8 @@ describe("createChatSessionMcp", () => {
     const bound = await handle.bind(runtime.runOnRuntime);
     expect(handle.callbacks.mcpLiveStatus.isCanonicalSynced?.()).toBe(true);
     expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])]).toEqual(["pinned"]);
+    expect(mcpLazy.attachedTools("sess-canonical-sync", "srv-pinned")).toEqual(["pinned/ping"]);
+    expect(mcpLazy.attachedTools("sess-canonical-sync", "srv-docs")).toBeUndefined();
 
     // On hydrate: docs joins the canonical connected set.
     const hydrated = await handle.callbacks.hydrateMcpServer("srv-docs");
@@ -271,6 +273,106 @@ describe("createChatSessionMcp", () => {
     // On disconnect: canonical connected set is cleared immediately.
     bound.disconnect();
     expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])]).toEqual([]);
+    db.close();
+  });
+
+  it("keeps context7 and reactive-agents-docs lazy across Turn 1 and Turn 2 retry of the Umami + Notion docs-site prompt", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-umami", {
+      name: "umami",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "umami-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-umami", [
+      { toolName: "umami/get_website_stats", description: "Fetch website analytics and visitor stats from Umami" },
+    ]);
+
+    insertMcpServer(db, "srv-notion", {
+      name: "notion",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "notion-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-notion", [
+      { toolName: "notion/create_page", description: "Create a report page in Notion" },
+    ]);
+
+    insertMcpServer(db, "srv-context7", {
+      name: "context7",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "context7-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-context7", [
+      { toolName: "context7/get-library-docs", description: "Fetch up-to-date library docs for a framework or docs site" },
+      { toolName: "context7/resolve-library-id", description: "Resolve library ID for documentation lookup" },
+    ]);
+
+    insertMcpServer(db, "srv-ra-docs", {
+      name: "reactive-agents-docs",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "reactive-agents-docs-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-ra-docs", [
+      { toolName: "reactive-agents-docs/search_docs", description: "Search the Reactive Agents docs site" },
+    ]);
+
+    const prompt =
+      "Analyze my umami website stats for the Reactive Agents docs site for the last week and create a full analysis report in Notion";
+
+    const recordedHydrations: string[] = [];
+    const runtime = makeFakeToolRuntime({
+      umami: ["umami/get_website_stats"],
+      notion: ["notion/create_page"],
+      context7: ["context7/get-library-docs", "context7/resolve-library-id"],
+      "reactive-agents-docs": ["reactive-agents-docs/search_docs"],
+    });
+    const mcpLazy = new McpLazyTurnState();
+    const mcpLru = new McpSchemaLruTracker(2);
+
+    const handle = createChatSessionMcp({
+      db,
+      sessionId: "sess-retry-umami-notion",
+      agentConfig: { toolPosture: "auto" },
+      mcpLazy,
+      mcpLru,
+      durable: {
+        recordHydratedMcp: (_sid, info) => {
+          recordedHydrations.push(info.serverId);
+        },
+        removeEvictedMcp: () => {},
+      },
+    });
+
+    const bound = await handle.bind(runtime.runOnRuntime);
+    expect([...runtime.registered].sort()).toEqual([
+      "context7",
+      "notion",
+      "reactive-agents-docs",
+      "umami",
+    ]);
+
+    // Turn 1: explicit standalone mentions hydrate umami + notion only; context7 & reactive-agents-docs stay lazy.
+    const turn1Tools = await bound.preHydrateMcpForTurn(prompt);
+    expect([...turn1Tools].sort()).toEqual(["notion/create_page", "umami/get_website_stats"]);
+    expect([...runtime.connected].sort()).toEqual(["notion", "umami"]);
+    expect([...handle.callbacks.mcpLiveStatus.mountedServerIds].sort()).toEqual(["srv-notion", "srv-umami"]);
+    expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])].sort()).toEqual(["notion", "umami"]);
+    expect([...mcpLazy.loadedIds("sess-retry-umami-notion", db)].sort()).toEqual(["srv-notion", "srv-umami"]);
+    expect([...recordedHydrations].sort()).toEqual(["srv-notion", "srv-umami"]);
+
+    // Turn 2 retry: umami + notion are already sticky; context7 (get-library-docs) and reactive-agents-docs must remain unhydrated.
+    const turn2Tools = await bound.preHydrateMcpForTurn(prompt);
+    expect(turn2Tools).toEqual([]);
+    expect([...runtime.connected].sort()).toEqual(["notion", "umami"]);
+    expect([...handle.callbacks.mcpLiveStatus.mountedServerIds].sort()).toEqual(["srv-notion", "srv-umami"]);
+    expect([...(handle.callbacks.mcpLiveStatus.connectedServerNames ?? [])].sort()).toEqual(["notion", "umami"]);
+    expect([...mcpLazy.loadedIds("sess-retry-umami-notion", db)].sort()).toEqual(["srv-notion", "srv-umami"]);
+    expect([...recordedHydrations].sort()).toEqual(["srv-notion", "srv-umami"]);
+
+    bound.disconnect();
     db.close();
   });
 });

@@ -52,6 +52,12 @@
       });
       return;
     }
+    untrack(() => {
+      if (fetchedSnapshot && fetchedSnapshot.sessionId !== id) {
+        fetchedSnapshot = undefined;
+        fetchedTelemetry = undefined;
+      }
+    });
     if (busy && count > 0) return;
     const ac = new AbortController();
     void fetch(`${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(id)}`, {
@@ -79,6 +85,7 @@
   const effectiveHasPendingApprovals = $derived(hasPendingApprovals ?? derivedHasPendingApprovals);
   const chips = $derived(
     stickyStateChips(effectiveSnapshot, effectiveTelemetry, {
+      ...(sessionId.trim() ? { sessionId: sessionId.trim() } : {}),
       hasPendingApprovals: effectiveHasPendingApprovals,
       ...(runStatus !== undefined ? { runStatus } : {}),
     }),

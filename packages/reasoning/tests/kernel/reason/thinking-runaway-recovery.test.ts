@@ -690,6 +690,37 @@ describe("W6b-A — forced toolChoice on 0-tool thinking-runaway retry", () => {
     expect(hashPromptPrefix(retryReq.systemPrompt)).toBe(hashPromptPrefix(baselineReq.systemPrompt));
   });
 
+  it("sets toolChoice: 'required' when only meta/discovery tools (e.g. load_mcp_server) have succeeded", async () => {
+    const metaTools = ["load_mcp_server", "discover-tools", "activate-skill", "recall", "brief", "find", "todo"] as const;
+    for (const toolName of metaTools) {
+      const metaOnlyState = makeState({
+        messages: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],
+        maxOutputTokensRecoveryCount: 1,
+        toolsUsed: new Set([toolName]),
+        steps: [
+          makeStep("action", `${toolName}({})`),
+          makeStep("observation", JSON.stringify({ ok: true, alreadyLoaded: true }), {
+            observationResult: {
+              success: true,
+              toolName,
+              displayText: "ok",
+              category: toolName,
+              resultKind: "data",
+              preserveOnCompaction: false,
+              trustLevel: "untrusted",
+            },
+          }),
+        ],
+      });
+      const req = await captureRequest({
+        state: metaOnlyState,
+        driver: new NativeFCDriver(),
+      });
+      expect(req.thinking).toBe(false);
+      expect(req.toolChoice).toBe("required");
+    }
+  });
+
   it("omits toolChoice when >=1 OK tool call has succeeded (leaves synthesis untouched)", async () => {
     const okToolState = makeState({
       messages: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],

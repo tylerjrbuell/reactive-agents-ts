@@ -96,7 +96,7 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
     db.close();
   });
 
-  it("C2 pre-loop matcher auto-hydrates high-confidence matches and incurs 0 connects on control tasks", async () => {
+  it("C2 pre-loop matcher requires unambiguous standalone server-name mention and refuses fuzzy/repo-slug auto-activation", async () => {
     const db = makeDb();
     insertMcpServer(db, "srv-context7", {
       name: "context7",
@@ -108,12 +108,36 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
       { toolName: "context7/resolve-library-id", description: "Resolve a library name to a Context7 library ID" },
       { toolName: "context7/query-docs", description: "Query up-to-date library documentation" },
     ]);
+    insertMcpServer(db, "srv-ra-docs", {
+      name: "reactive-agents-docs",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@reactive-agents/docs-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-ra-docs", [
+      { toolName: "reactive-agents-docs/search", description: "Search reactive agents framework documentation" },
+    ]);
+    insertMcpServer(db, "srv-github", {
+      name: "github",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@modelcontextprotocol/server-github"],
+    });
+    replaceMcpCachedTools(db, "srv-github", [
+      { toolName: "github/list_prs", description: "List GitHub pull requests" },
+    ]);
 
     const catalog = buildMcpServerCatalog(db);
-    // High-confidence capability match ("library documentation")
-    expect(matchHighConfidenceLazyServers("Look up the Effect-TS library documentation", catalog).map((s) => s.name)).toEqual(["context7"]);
-    // Explicit server name mention
+    // Fuzzy lexical overlap must NOT auto-activate (stays lazy until explicitly requested)
+    expect(matchHighConfidenceLazyServers("Look up the Effect-TS library documentation", catalog)).toEqual([]);
+    // Repo slugs, URLs, and hyphenated identifiers must NOT auto-activate unrelated or embedded servers
+    expect(matchHighConfidenceLazyServers("Check open PRs on tylerjrbuell/reactive-agents-ts", catalog)).toEqual([]);
+    expect(matchHighConfidenceLazyServers("Inspect tylerjrbuell/reactive-agents-docs", catalog)).toEqual([]);
+    expect(matchHighConfidenceLazyServers("Compare reactive-agents-docs-v2 changes", catalog)).toEqual([]);
+    expect(matchHighConfidenceLazyServers("Open https://github.com/tylerjrbuell/reactive-agents-ts", catalog)).toEqual([]);
+    // Explicit standalone server name mention DOES match
     expect(matchHighConfidenceLazyServers("Use context7 to check React 19 API", catalog).map((s) => s.name)).toEqual(["context7"]);
+    expect(matchHighConfidenceLazyServers("Check github for open PRs", catalog).map((s) => s.name)).toEqual(["github"]);
     // Control task: no match -> 0 extra connects
     expect(matchHighConfidenceLazyServers("What is 17 * 23?", catalog)).toEqual([]);
 
@@ -122,12 +146,12 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
     const control = await preHydrateMatchedMcpServers({
       db,
       sessionId: "sess-c2",
-      task: "What is 17 * 23?",
+      task: "Check tylerjrbuell/reactive-agents-ts for open PRs",
       state,
       loadedServerIds: new Set(),
       hydrateServer: async () => {
         connectCount += 1;
-        return { ok: true, serverName: "context7", tools: ["resolve-library-id", "query-docs"] };
+        return { ok: true, serverName: "reactive-agents-docs", tools: ["search"] };
       },
     });
     expect(connectCount).toBe(0);
@@ -136,7 +160,7 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
     const matched = await preHydrateMatchedMcpServers({
       db,
       sessionId: "sess-c2",
-      task: "Check the latest library documentation for Effect-TS",
+      task: "Use context7 to check Effect-TS API",
       state,
       loadedServerIds: new Set(),
       hydrateServer: async () => {
@@ -147,6 +171,7 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
     expect(connectCount).toBe(1);
     expect(matched.hydratedServerIds).toEqual(["srv-context7"]);
     expect(matched.tools).toEqual(["context7/resolve-library-id", "context7/query-docs"]);
+    expect(state.attachedTools("sess-c2", "srv-context7")).toEqual(["resolve-library-id", "query-docs"]);
     db.close();
   });
 

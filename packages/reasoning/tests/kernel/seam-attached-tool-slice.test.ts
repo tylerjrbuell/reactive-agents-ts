@@ -236,19 +236,18 @@ describe("slice: pinned tools fill the budget", () => {
     expect(midRunLoaded.shape("qaecho", 40).startsWith("c")).toBe(true);
   });
 
-  it("does not re-inject pre-attached connected MCP tools omitted from availableToolSchemas when load_mcp_server has not run", async () => {
-    const narrowed = await surfaceOf({
+  it("admits connected MCP tools at Turn 0 into attached.attached (budgeted, without jumping ahead of offered servers)", async () => {
+    const turn0 = await surfaceOf({
       offered: [...SMALL, ...server("notes", 40)],
       live: server("qaecho", 2),
       connected: ["qaecho"],
       usedLoadMcpServer: false,
       budget: 2558,
     });
-    expect(narrowed.shape("qaecho", 2)).toBe("--");
-    expect(narrowed.visible).not.toContain("qaecho/op_0");
-    expect(narrowed.visible).not.toContain("qaecho/op_1");
-    expect(narrowed.surface.universe.map((t) => t.name)).not.toContain("qaecho/op_0");
-    expect(narrowed.surface.universe.map((t) => t.name)).not.toContain("qaecho/op_1");
+    expect(turn0.surface.universe.map((t) => t.name)).toContain("qaecho/op_0");
+    expect(turn0.surface.universe.map((t) => t.name)).toContain("qaecho/op_1");
+    // Stayed in attached.attached (not attached.loaded), so notes keeps priority.
+    expect(turn0.shape("qaecho", 2)).toBe("ii");
   });
 });
 

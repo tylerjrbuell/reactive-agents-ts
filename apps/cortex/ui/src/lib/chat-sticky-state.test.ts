@@ -193,4 +193,25 @@ describe("stickyStateChips", () => {
       }),
     ).toEqual([]);
   });
+
+  it("scopes MCP badges strictly to the current sessionId and excludes 0-tool/duplicate entries", () => {
+    const otherSessionSnap = emptySnap({
+      sessionId: "sess_other",
+      hydratedMcpServers: [{ serverId: "srv_docs", serverName: "reactive-agents-docs", toolCount: 4 }],
+    });
+    expect(
+      stickyStateChips(otherSessionSnap, emptyTelemetry(), { sessionId: "sess_current" }),
+    ).toEqual([]);
+
+    const currentSnap = emptySnap({
+      sessionId: "sess_current",
+      hydratedMcpServers: [
+        { serverId: "srv_empty", serverName: "empty-mcp", toolCount: 0 },
+        { serverId: "srv_gh", serverName: "github", toolCount: 6 },
+        { serverId: "srv_gh", serverName: "github", toolCount: 6 },
+      ],
+    });
+    const chips = stickyStateChips(currentSnap, emptyTelemetry(), { sessionId: "sess_current" });
+    expect(chips.map((c) => [c.kind, c.label, c.value])).toEqual([["mcp", "MCP: github", undefined]]);
+  });
 });

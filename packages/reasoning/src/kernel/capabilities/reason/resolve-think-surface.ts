@@ -224,11 +224,9 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const allowedNow = expandAllowedWithConnectedMcp(input.allowedTools, loaded);
     const have = new Set(augmentedToolSchemas.map((t) => t.name));
     const midRunMcp = state.toolsUsed.has("load_mcp_server");
-    const hydrated = midRunMcp
-      ? liveCatalog.filter(
-          (t) => !have.has(t.name) && matchesAllowedTool(t.name, loadedPatterns) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
-        )
-      : [];
+    const hydrated = liveCatalog.filter(
+      (t) => !have.has(t.name) && matchesAllowedTool(t.name, loadedPatterns) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
+    );
     const isLoaded = (t: ToolSchema): boolean =>
       midRunMcp && matchesAllowedTool(t.name, loadedPatterns);
     const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
@@ -327,8 +325,8 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
         // Not under the stable list: it re-pins every visible tool at full, which passes the share.
         ...(stableList ? {} : {
           attached: {
-            loaded: new Set([...hydrated, ...mcpOffered.filter(isLoaded)].map((t) => t.name)),
-            attached: new Set(mcpOffered.filter((t) => !isLoaded(t)).map((t) => t.name)),
+            loaded: new Set([...(midRunMcp ? hydrated : []), ...mcpOffered.filter(isLoaded)].map((t) => t.name)),
+            attached: new Set([...(midRunMcp ? [] : hydrated), ...mcpOffered.filter((t) => !isLoaded(t))].map((t) => t.name)),
           },
         }),
       },
