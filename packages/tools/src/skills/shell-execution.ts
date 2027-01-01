@@ -274,7 +274,7 @@ export function shellInputPolicyFor(config?: ShellExecuteConfig): ShellInputPoli
       : DEFAULT_BLOCKED_RULES,
     customBlocklist: config?.blockedPatterns !== undefined,
     gitReadOnly: config?.gitReadOnly === true, readOnlyShell: config?.readOnlyShell === true, allowlistMode: config?.readOnlyShell === true ? "strict" : config?.allowlistMode,
-    ...(config?.approvalCommands ? { approvalCommands: config.approvalCommands } : {}), timeoutMs: config?.timeoutMs ?? 30_000,
+    ...(config?.approvalCommands ? { approvalCommands: config.approvalCommands } : {}), timeoutMs: config?.timeoutMs ?? 30_000, allowUnboundedSleep: grantedCommands(config).includes("sleep"),
   };
 }
 

@@ -60,6 +60,7 @@ export const DEFAULT_ALLOWED_COMMANDS: ReadonlyArray<string> = [
   "true",
   "false",
   "seq",
+  "sleep",
   // Compression (sandbox-scoped)
   "gzip",
   "gunzip",

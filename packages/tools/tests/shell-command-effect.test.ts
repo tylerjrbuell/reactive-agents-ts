@@ -490,4 +490,26 @@ describe("awk programs: regex slashes are not paths; operands and -f stay confin
       expect(classifyShellCommand(unsafe, sessionGrants).effect).not.toBe("read");
     }
   });
+
+  test("Stage 3c: standalone bash control-flow keyword segments act as harmless delimiters", () => {
+    expect(
+      classifyShellCommand("while true; do\n  curl -s -i http://127.0.0.1:43719/prices\n  sleep 1\ndone").effect,
+    ).toBe("read");
+
+    expect(
+      classifyShellCommand("while true; do\n  rm -rf /\ndone").effect,
+    ).toBe("destructive");
+
+    expect(
+      classifyShellCommand("if true; then\n  echo ok\nelse\n  echo no\nfi").effect,
+    ).toBe("read");
+
+    expect(
+      classifyShellCommand("if true; then\n  rm -rf /\nelse\n  echo no\nfi").effect,
+    ).toBe("destructive");
+
+    const delimiterOnly = classifyShellCommand("do\nthen\nelse\nfi");
+    expect(delimiterOnly.effect).toBe("unknown");
+    expect(delimiterOnly.matchedRule).toBe("empty-command");
+  });
 });

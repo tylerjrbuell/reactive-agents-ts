@@ -7,7 +7,8 @@
 import { describe, test, expect } from "bun:test";
 import { Effect } from "effect";
 
-import { shellExecuteHandler } from "../../src/index.js";
+import { DEFAULT_ALLOWED_COMMANDS, DEFAULT_BLOCKED_RULES, shellExecuteHandler } from "../../src/index.js";
+import { checkShellInput } from "../../src/skills/shell-input-denial.js";
 
 /** Run a command through the default-config handler and return the result object. */
 const run = (command: string, config = {}) =>
@@ -259,6 +260,38 @@ describe("F1a — shell-execute structural input hardening", () => {
     test("allows a literal `$` inside single quotes (digit, not expansion)", async () => {
       const r = await run("echo 'costs $5'");
       expect(r.executed).toBe(true);
+    }, 15000);
+  });
+
+  describe("Stage 3c: bounded sleep allowlist vs unbounded sleep refusal", () => {
+    const defaultPolicy = {
+      allowedCommands: DEFAULT_ALLOWED_COMMANDS,
+      blockedRules: DEFAULT_BLOCKED_RULES,
+      customBlocklist: false,
+      gitReadOnly: false,
+    };
+
+    test("allows bounded sleep 1 via default allowlist", () => {
+      const res = checkShellInput({ command: "sleep 1" }, defaultPolicy, undefined);
+      expect(res.denied).toBe(false);
+    }, 15000);
+
+    test("strictly refuses unbounded sleep (11, 15, 90, 3600) in strict and classifier modes", () => {
+      for (const command of ["sleep 11", "sleep 15", "sleep 90", "sleep 3600"]) {
+        const res = checkShellInput({ command }, defaultPolicy, undefined);
+        expect(res.denied).toBe(true);
+      }
+      for (const command of ["sleep 90", "sleep 3600"]) {
+        const res = checkShellInput(
+          { command },
+          { ...defaultPolicy, allowlistMode: "classifier" },
+          undefined,
+        );
+        expect(res.denied).toBe(true);
+        if (res.denied) {
+          expect(res.audit?.reason).toBe("sleep-exceeds-timeout");
+        }
+      }
     }, 15000);
   });
 });

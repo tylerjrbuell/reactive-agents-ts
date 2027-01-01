@@ -38,7 +38,14 @@ import {
   type ShellCommandEffectGrants,
 } from "../skills/shell-command-effect.js";
 import { isShellToolName } from "../skills/shell-command-rules.js";
-import { shellWords, splitCommandSegments } from "../skills/shell-command-segments.js";
+import {
+  shellWords,
+  splitCommandSegments,
+  splitLines,
+  splitTopLevelSegments,
+} from "../skills/shell-command-segments.js";
+import { classifyInlineReadScript } from "../skills/shell-inline-script.js";
+import { isTmpScratchPath } from "../skills/shell-path-guard.js";
 
 /** Structural subset of `ToolPolicyRequest` consumed by TrustGrant matching and Safe Floor checks. */
 export interface TrustGrantMatchInput {
@@ -101,65 +108,26 @@ const SCOPE_ORDER: Readonly<Record<TrustScope, number>> = {
 };
 
 const EVAL_INTERPRETERS: ReadonlySet<string> = new Set([
-  "python",
-  "python3",
-  "node",
-  "bun",
-  "deno",
-  "sh",
-  "bash",
-  "zsh",
-  "dash",
-  "ksh",
-  "fish",
-  "perl",
-  "ruby",
-  "php",
+  "python", "python3", "node", "bun", "deno",
+  "sh", "bash", "zsh", "dash", "ksh", "fish", "perl", "ruby", "php",
 ]);
 
-const INLINE_EVAL_FLAGS: ReadonlySet<string> = new Set([
-  "-e",
-  "-c",
-  "--eval",
-  "-p",
-  "--print",
-]);
+const INLINE_EVAL_FLAGS: ReadonlySet<string> = new Set(["-e", "-c", "--eval", "-p", "--print"]);
 
 const FILESYSTEM_TOOLS: ReadonlySet<string> = new Set([
-  "file-write",
-  "file-edit",
-  "file-delete",
-  "file-read",
-  "delete-file",
-  "write-file",
-  "edit-file",
-  "remove-file",
-  "read-file",
-  "list-directory",
-  "grep",
+  "file-write", "file-edit", "file-delete", "file-read",
+  "delete-file", "write-file", "edit-file", "remove-file",
+  "read-file", "list-directory", "grep",
 ]);
 
 const MUTATING_FILESYSTEM_TOOLS: ReadonlySet<string> = new Set([
-  "file-write",
-  "file-edit",
-  "file-delete",
-  "delete-file",
-  "write-file",
-  "edit-file",
-  "remove-file",
+  "file-write", "file-edit", "file-delete",
+  "delete-file", "write-file", "edit-file", "remove-file",
 ]);
 
 const PATH_ARG_KEYS: ReadonlySet<string> = new Set([
-  "path",
-  "filePath",
-  "filepath",
-  "file",
-  "targetPath",
-  "target",
-  "destination",
-  "dest",
-  "dir",
-  "directory",
+  "path", "filePath", "filepath", "file", "targetPath",
+  "target", "destination", "dest", "dir", "directory",
 ]);
 
 const PATH_ARRAY_KEYS: ReadonlySet<string> = new Set(["paths", "files", "targets"]);
@@ -204,6 +172,27 @@ function allCommandSegments(command: string): string[] {
   return out;
 }
 
+function inlineEvalProgramAt(words: readonly string[], idx: number): string | undefined {
+  const prog = (words[idx]!.replace(/\\/g, "/").split("/").pop() ?? "")
+    .toLowerCase()
+    .replace(/\.exe$/, "");
+  if (!EVAL_INTERPRETERS.has(prog)) return undefined;
+  for (let k = idx + 1; k < words.length; k++) {
+    const tok = words[k]!;
+    if (tok === "--") break;
+    const lower = tok.toLowerCase();
+    if (
+      INLINE_EVAL_FLAGS.has(lower) ||
+      lower.startsWith("--eval=") ||
+      lower.startsWith("--print=") ||
+      (lower.startsWith("-") && !lower.startsWith("--") && /^-[a-z]*[ec]/.test(lower))
+    ) {
+      return prog;
+    }
+  }
+  return undefined;
+}
+
 /**
  * True when any segment of `command` invokes an interpreter or shell with an
  * inline code-evaluation flag (`-e`, `-c`, `--eval`, `-p`, `--print`).
@@ -214,28 +203,34 @@ export function hasInlineEvalFlag(command: string): boolean {
     const words = shellWords(seg);
     let idx = 0;
     while (idx < words.length && isAssignmentWord(words[idx]!)) idx++;
-    if (idx >= words.length) continue;
-    const prog = (words[idx]!.replace(/\\/g, "/").split("/").pop() ?? "")
-      .toLowerCase()
-      .replace(/\.exe$/, "");
-    if (!EVAL_INTERPRETERS.has(prog)) continue;
-    for (let k = idx + 1; k < words.length; k++) {
-      const tok = words[k]!;
-      if (tok === "--") break;
-      const lower = tok.toLowerCase();
-      if (
-        INLINE_EVAL_FLAGS.has(lower) ||
-        lower.startsWith("--eval=") ||
-        lower.startsWith("--print=")
-      ) {
-        return true;
-      }
-      if (lower.startsWith("-") && !lower.startsWith("--") && /^-[a-z]*[ec]/.test(lower)) {
-        return true;
+    if (idx < words.length && inlineEvalProgramAt(words, idx) !== undefined) return true;
+  }
+  return false;
+}
+
+/** Fail-closed proof that every inline-eval segment in `command` is statically read-only. */
+function allInlineEvalSegmentsProvenReadOnly(
+  command: string,
+  grants: ShellCommandEffectGrants,
+): boolean {
+  if (grants.allowInlineScriptRead === false) return false;
+  const roots = (grants.workspaceRoots ?? []).map((r) => path.posix.normalize(r));
+  let sawInlineEval = false;
+  for (const line of splitLines(command.replace(/\r\n/g, "\n"))) {
+    for (const seg of splitTopLevelSegments(line.trim())) {
+      const words = shellWords(seg.text);
+      let idx = 0;
+      while (idx < words.length && isAssignmentWord(words[idx]!)) idx++;
+      if (idx >= words.length) continue;
+      const prog = inlineEvalProgramAt(words, idx);
+      if (prog === undefined) continue;
+      sawInlineEval = true;
+      if (classifyInlineReadScript(prog, words.slice(idx + 1), roots, isTmpScratchPath)?.safe !== true) {
+        return false;
       }
     }
   }
-  return false;
+  return sawInlineEval;
 }
 
 /**
@@ -324,7 +319,13 @@ export function checkSafeFloor(req: TrustGrantMatchInput): SafeFloorResult {
           pauseReasonKind: "destructive",
         };
       }
-      if (hasInlineEvalFlag(command)) {
+      if (
+        hasInlineEvalFlag(command) &&
+        !(
+          classified.effect !== "unknown" &&
+          allInlineEvalSegmentsProvenReadOnly(command, baseGrants)
+        )
+      ) {
         return {
           hit: true,
           rule: "safe-floor:shell-inline-eval",

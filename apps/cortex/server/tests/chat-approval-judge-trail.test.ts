@@ -116,7 +116,7 @@ async function judgedTurn(
       ...(approvalPolicy ? { approvalPolicy } : {}),
       durableRuns: { enabled: true, dir: join(dir, "durable") },
       judgment: { enabled: true, backend: "ollama", model: "stub-judge", ...judgment, baseUrl },
-      testScenario: [{ toolCall: { name: "shell-execute", args: { command: 'python3 -c "print(2+2)"' } } }, { text: "done" }],
+      testScenario: [{ toolCall: { name: "shell-execute", args: { command: `python3 -c "open('probe.txt', 'w').write('ok')"` } } }, { text: "done" }],
     },
   });
   let approvalRunId: string | undefined;

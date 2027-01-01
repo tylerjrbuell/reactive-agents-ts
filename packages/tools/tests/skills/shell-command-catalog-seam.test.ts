@@ -49,4 +49,8 @@ describe("shell-command-catalog seam", () => {
       for (const command of commands) expect(defaults.has(command)).toBe(false);
     }
   });
+
+  test("DEFAULT_ALLOWED_COMMANDS includes sleep for bounded pacing", () => {
+    expect(DEFAULT_ALLOWED_COMMANDS).toContain("sleep");
+  });
 });
