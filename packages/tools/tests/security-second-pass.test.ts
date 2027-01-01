@@ -43,12 +43,17 @@ describe("M3 — approval command rules see through wrappers and git global opti
 
 describe("M6 — host tokens reach only a shell granted the matching tool", () => {
   const withEnv = (vars: Record<string, string>, fn: () => void): void => {
-    const saved = { ...process.env };
+    const keys = Object.keys(vars);
+    const saved: Record<string, string | undefined> = {};
+    for (const k of keys) saved[k] = process.env[k];
     try {
       Object.assign(process.env, vars);
       fn();
     } finally {
-      process.env = saved;
+      for (const k of keys) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
     }
   };
   it("withholds gh and gws credentials when not granted", () =>
@@ -66,7 +71,9 @@ describe("M6 — host tokens reach only a shell granted the matching tool", () =
       expect(gws.GH_TOKEN).toBeUndefined();
     }));
   it("awk ENVIRON in a real default shell prints no token", async () => {
-    const saved = { ...process.env };
+    const keys = ["GH_TOKEN", "GOOGLE_WORKSPACE_CLI_TOKEN"] as const;
+    const saved: Record<string, string | undefined> = {};
+    for (const k of keys) saved[k] = process.env[k];
     process.env.GH_TOKEN = "ghp_leak_canary";
     process.env.GOOGLE_WORKSPACE_CLI_TOKEN = "gws_leak_canary";
     try {
@@ -78,7 +85,10 @@ describe("M6 — host tokens reach only a shell granted the matching tool", () =
       expect(r.executed).toBe(true);
       expect(r.output.trim()).toBe("[]");
     } finally {
-      process.env = saved;
+      for (const k of keys) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
     }
   });
 });

@@ -6,6 +6,7 @@
  * disconnect when a cached chat session is disposed.
  */
 import type { CortexDb } from "../db/toolset-queries.js";
+import { listMcpServers } from "../db/mcp-queries.js";
 import { Effect } from "effect";
 import { ToolService } from "@reactive-agents/tools";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
@@ -86,11 +87,15 @@ export function createChatSessionMcp(deps: ChatSessionMcpDeps): ChatSessionMcpHa
           ),
         );
         if (servers === undefined) return false;
-        liveMcp.replaceConnectedNames(
-          servers
-            .filter((s) => s.status === undefined || s.status === "connected")
-            .map((s) => s.name),
-        );
+        const connected = servers.filter((s) => s.status === undefined || s.status === "connected");
+        liveMcp.replaceConnectedNames(connected.map((s) => s.name));
+        const idByName = new Map(listMcpServers(db).map((row) => [row.name.toLowerCase(), row.server_id]));
+        for (const s of connected) {
+          if (Array.isArray(s.tools) && s.tools.length > 0) {
+            const sid = idByName.get(s.name.toLowerCase());
+            if (sid) mcpLazy.recordAttached(sessionId, sid, s.tools);
+          }
+        }
         return true;
       } catch {
         return false;

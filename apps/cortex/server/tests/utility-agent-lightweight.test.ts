@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
-import { UTILITY_AGENT_PARAMS, utilityOutput, utilityPrompt } from "../services/utility-agent.js";
+import { UTILITY_AGENT_PARAMS, UTILITY_TITLE_MAX_TOKENS, utilityOutput, utilityPrompt } from "../services/utility-agent.js";
+import { buildTitleCompletionRequest } from "../services/chat-turn-executor.js";
 import { compileRunContract } from "@reactive-agents/reasoning";
 
 const services = join(import.meta.dir, "..", "services");
@@ -62,9 +63,8 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
     expect(utilityOutput({ success: true, output: undefined })).toBe("");
   });
 
-  // Each utility call site must read its result through utilityOutput, never raw `.output`.
+  // Each agent.run() utility call site must read its result through utilityOutput, never raw `.output`.
   it.each([
-    ["chat-turn-executor.ts", "chat-titler"],
     ["chat-turn-executor.ts", "chat-compactor"],
     ["chat-goal-service.ts", "goal-checker"],
   ])("%s reads %s output through utilityOutput", (file, agentName) => {
@@ -72,6 +72,18 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
     const at = src.indexOf(`agentName: "${agentName}"`);
     const body = src.slice(at, src.indexOf("finally", at));
     expect(body).toContain("utilityOutput(");
+    expect(body).not.toContain(".output ??");
+  });
+
+  it("chat-turn-executor.ts runs chat-titler via direct LLMService.complete() + guardGeneratedTitle, never raw .output", () => {
+    const src = readFileSync(join(services, "chat-turn-executor.ts"), "utf8");
+    const at = src.indexOf(`agentName: "chat-titler"`);
+    expect(at).toBeGreaterThan(-1);
+    const body = src.slice(at, src.indexOf("finally", at));
+    expect(body).toContain("buildTitleCompletionRequest(");
+    expect(body).toContain("LLMService");
+    expect(body).toContain(".complete(");
+    expect(body).toContain("guardGeneratedTitle(");
     expect(body).not.toContain(".output ??");
   });
 
@@ -88,12 +100,27 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
   });
 
   it.each([
-    ["chat-turn-executor.ts", "chat-titler"],
     ["chat-goal-service.ts", "goal-checker"],
   ])("%s builds the %s prompt with utilityPrompt", (file, agentName) => {
     const src = readFileSync(join(services, file), "utf8");
     const at = src.indexOf(`agentName: "${agentName}"`);
     expect(src.slice(at, src.indexOf("finally", at))).toContain("utilityPrompt(");
+  });
+
+  it("buildTitleCompletionRequest builds the chat-titler prompt with utilityPrompt, thinking: false, and UTILITY_TITLE_MAX_TOKENS", () => {
+    const src = readFileSync(join(services, "chat-turn-executor.ts"), "utf8");
+    const at = src.indexOf("export function buildTitleCompletionRequest(");
+    const end = src.indexOf("export async function runUtilityTitleAgent(", at);
+    expect(at).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(at);
+    const body = src.slice(at, end);
+    expect(body).toContain("utilityPrompt(");
+    expect(body).toContain("thinking: false");
+    expect(body).toContain("UTILITY_TITLE_MAX_TOKENS");
+
+    const req = buildTitleCompletionRequest("Write a file notes.txt", "Done.", {});
+    expect(req.thinking).toBe(false);
+    expect(req.maxTokens).toBe(UTILITY_TITLE_MAX_TOKENS);
   });
 
   it("chat-compactor builds its prompt with compactionPrompt (bounded transcript + section contract)", () => {

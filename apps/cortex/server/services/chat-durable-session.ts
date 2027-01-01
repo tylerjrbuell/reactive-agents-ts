@@ -422,12 +422,16 @@ export class CortexDurableChatStore {
     this.updateSnapshot(sessionId, { hydratedMcpServers: next });
   }
 
-  /** Remove evicted MCP server IDs from the session's sticky `SessionSnapshot`. */
+  /** Remove evicted MCP server IDs or names from the session's sticky `SessionSnapshot`. */
   removeEvictedMcp(sessionId: string, evictedIds: readonly string[]): void {
     if (evictedIds.length === 0) return;
     const evicted = new Set(evictedIds);
     const snap = this.getSnapshot(sessionId);
-    this.updateSnapshot(sessionId, { hydratedMcpServers: snap.hydratedMcpServers.filter((s) => !evicted.has(s.serverId)) });
+    this.updateSnapshot(sessionId, {
+      hydratedMcpServers: snap.hydratedMcpServers.filter(
+        (s) => !evicted.has(s.serverId) && !(s.serverName !== undefined && evicted.has(s.serverName)),
+      ),
+    });
   }
 
   /** Read the current sticky `SessionSnapshot` enriched with persisted Cortex skill state. */

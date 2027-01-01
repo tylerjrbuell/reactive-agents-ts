@@ -53,10 +53,38 @@ export function hasEmittedAnyToolCall(state: KernelState): boolean {
   return state.steps.some((s) => s.type === "action");
 }
 
+/**
+ * Meta/discovery tools that load, inspect, or organize tools/context without
+ * performing substantive domain work. A successful call to these alone does
+ * not suppress `toolChoice: "required"` on thinking-runaway recovery retry.
+ */
+export const NON_SUBSTANTIVE_RUNAWAY_TOOLS: ReadonlySet<string> = new Set([
+  "load_mcp_server",
+  "discover-tools",
+  "activate-skill",
+  "recall",
+  "brief",
+  "find",
+  "todo",
+]);
+
 /** True when the run has at least one successful tool observation (`observationResult.success === true`). */
 export function hasSuccessfulToolCall(state: KernelState): boolean {
   return state.steps.some(
     (s) => s.type === "observation" && s.metadata?.observationResult?.success === true,
+  );
+}
+
+/**
+ * True when the run has at least one successful domain/work tool observation
+ * (excluding meta/discovery-only tools in {@link NON_SUBSTANTIVE_RUNAWAY_TOOLS}).
+ */
+export function hasSuccessfulWorkToolCall(state: KernelState): boolean {
+  return state.steps.some(
+    (s) =>
+      s.type === "observation" &&
+      s.metadata?.observationResult?.success === true &&
+      !NON_SUBSTANTIVE_RUNAWAY_TOOLS.has(s.metadata.observationResult.toolName),
   );
 }
 

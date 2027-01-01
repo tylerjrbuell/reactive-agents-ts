@@ -12,6 +12,7 @@ import type { ResolvedHarness } from "../../../harness-config.js";
 import { classifyToolProvenance } from "./wire-facts.js";
 import {
   allocateToolSchemas,
+  ATTACHED_TOOL_TOKENS,
   toolNeedSignals,
   DEFAULT_TOOL_SCHEMA_BUDGET,
   type AttachedTools,
@@ -26,31 +27,8 @@ import { matchesAllowedTool } from "@reactive-agents/tools";
 
 /**
  * Pure prune-set computation for the think-phase tool disclosure.
- *
- * Determines which tools the model actually sees this step. Two load-bearing
- * guarantees (P0 fix 2026-06-04, classifier-prunes-task-tool):
- *  - FLOOR: the caller's explicit `allowedTools` whitelist always survives the
- *    prune in BOTH the lazy and the non-lazy (RA_LAZY_TOOLS=0) arm. The floor
- *    only ADDS to the visible set — it never turns allowedTools into a hard
- *    restriction (that gate lives in act.ts).
- *  - NEVER-PRUNE-TO-META-ONLY: if the pre-prune set had ≥1 non-META domain tool
- *    but the post-prune set has 0, the classifier stranded the model — fall back
- *    to the unpruned set. Does NOT fire for legitimately pure-META tasks.
- *
- * `heuristicRelevant` is the UNPAID fallback for the lazy allow-set. Without it,
- * "no classification" was treated as "nothing is relevant", so lazy disclosure
- * hid every domain tool and the model had to spend an iteration on
- * `discover-tools` to reach a tool the task NAMED BY NAME. Measured 2026-07-28,
- * haiku + qwen3.5, task "Use the sql-query tool …" against a 21-tool surface:
- *
- *   classifier on   iter0 visible = file-write, sql-query, sql-schema, …  6 iters
- *   classifier off  iter0 visible = file-write, recall, discover-tools    9 iters
- *
- * The extra round trip is why the paid classifier appeared to "win" that cell by
- * 8-18% — not superior classification, but being the ONLY thing that populated
- * this set. The never-prune-to-meta-only guard does not catch it either: one
- * floored builtin counts as a domain tool, so the guard sees a non-empty surface
- * while twenty tools stay hidden.
+ * Guarantees: explicit `allowedTools` survive the prune (FLOOR), and a non-meta
+ * pre-prune set never prunes to meta-only (except under `strictDiscover`).
  */
 export function computePromptSchemas(opts: {
   effectiveSchemas: readonly ToolSchema[];
@@ -724,11 +702,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     strictDiscover,
   });
 
-  // Stage 2b — the permitted set's disclosure rules (spec 2026-11-06 §12.3, F3).
-  // Permitted domain = run catalog ∪ offered set, minus the deny-list and META.
+  // Stage 2b — permitted disclosure additions (task-named, goal, focused, connected MCP).
   const pressureArm = pressureCritical && !inputs.lazyMode;
-  // Task-named tools the disclosure rule left out ship anyway; the pressure
-  // arm's final-answer-only narrowing is deliberate and stays.
   const prunedNames = new Set(pruned.map((ts) => ts.name));
   const namedAdded: readonly ToolSchema[] = pressureArm
     ? []
@@ -739,30 +714,49 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const focusedAdded: readonly ToolSchema[] = pressureArm
     ? []
     : permittedDomain.filter((ts) => focusedSet.has(ts.name) && !prunedNames.has(ts.name) && !namedPinnedSet.has(ts.name) && !goalRequiredSet.has(ts.name));
-  const budgeted = namedAdded.length > 0 || goalAdded.length > 0 || focusedAdded.length > 0 ? [...pruned, ...namedAdded, ...goalAdded, ...focusedAdded] : pruned;
-  // Never-zero floor: a surface with no domain tool while some tool is
-  // permitted gets the floor's picks (the pressure arm's final-answer-only
-  // narrowing is deliberate and stays). A task-named pin alone does not count
-  // as a surviving domain tool: the floor still adds the required tools.
+  const baseBudgeted = namedAdded.length > 0 || goalAdded.length > 0 || focusedAdded.length > 0 ? [...pruned, ...namedAdded, ...goalAdded, ...focusedAdded] : pruned;
+  const baseBudgetedNames = new Set(baseBudgeted.map((ts) => ts.name));
+  const admittedAttached: ToolSchema[] = [];
+  const overflowAttached = new Set<string>();
+  if (autoAllocation === undefined && !pressureArm && inputs.lazyMode && settings.attached !== undefined) {
+    const rankGroup = (xs: readonly ToolSchema[]): readonly ToolSchema[] => {
+      if (!inputs.taskText || xs.length <= 1) return xs;
+      const top = rankToolsByRelevance(inputs.taskText, xs);
+      if (top.length === 0) return xs;
+      const topNames = new Set(top.map((t) => t.name));
+      return [...top, ...xs.filter((t) => !topNames.has(t.name))];
+    };
+    const loadedCands = effectiveSchemas.filter(
+      (ts) => settings.attached!.loaded.has(ts.name) && !baseBudgetedNames.has(ts.name) && !excludedMeta.has(ts.name),
+    );
+    const attachedCands = effectiveSchemas.filter(
+      (ts) => settings.attached!.attached.has(ts.name) && !settings.attached!.loaded.has(ts.name) && !baseBudgetedNames.has(ts.name) && !excludedMeta.has(ts.name),
+    );
+    const share = Math.min(ATTACHED_TOOL_TOKENS, settings.budget);
+    let spentAttached = 0;
+    for (const ts of [...rankGroup(loadedCands), ...rankGroup(attachedCands)]) {
+      const cost = settings.cost.compact(ts);
+      if (admittedAttached.length === 0 || spentAttached + cost <= share) {
+        admittedAttached.push(ts);
+        spentAttached += cost;
+      } else {
+        overflowAttached.add(ts.name);
+      }
+    }
+  }
+  const admittedAttachedNames = new Set(admittedAttached.map((ts) => ts.name));
+  const budgeted = admittedAttached.length > 0 ? [...baseBudgeted, ...admittedAttached] : baseBudgeted;
   const budgetedNames = new Set(budgeted.map((ts) => ts.name));
   const floor: readonly ToolSchema[] =
     !pressureArm && !strictDiscover && !pruned.some((ts) => !META_TOOL_SET.has(ts.name)) && permittedDomain.length > 0
       ? neverZeroFloor(permittedDomain, inputs).filter((ts) => !budgetedNames.has(ts.name))
       : [];
-  // Delegation companion: `manage-agents` rides with any spawn or agent-* tool
-  // on the surface (their descriptions tell the model to call it to await a
-  // background child). Permission bounds it: deny-list (`permittedDomain`) and
-  // a non-empty allowlist; never invented when it is not registered.
   const preCompanion = [...budgeted, ...floor];
   const companion: readonly ToolSchema[] = pressureArm
     ? []
     : delegationCompanion(preCompanion, permittedDomain, inputs.allowedTools, inputs.requiredTools);
   const companionNames = new Set(companion.map((ts) => ts.name));
   const floored = [...preCompanion, ...companion];
-  // Offer gating (META_OFFER_PRECONDITIONS): a meta-tool whose precondition
-  // fails over run state is withheld; required tools are exempt. Stable mode
-  // keeps it listed (`notReady`) and refuses the call instead; recall from
-  // start does the same for `recall` alone.
   const flooredNames = new Set(floored.map((ts) => ts.name));
   const offerState: OfferState = {
     permittedDomain: excludedMeta.has("load_mcp_server") ? permittedDomain.filter((ts) => ts.name !== "load_mcp_server") : permittedDomain,
@@ -806,12 +800,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
         ),
       ];
 
-  // Stage 3 — required-tools gate narrowing (previously buildToolSchemas):
-  // while the gate is actively blocking AND required tools are unsatisfied,
-  // the FC offer narrows to missing-required + META so models without
-  // tool_choice support stop re-selecting a previously successful tool.
-  // Stable mode: off. The act-time gate refuses those calls ("required-first")
-  // and `requiredToolsPending` guidance steers instead.
+  // Stage 3 — required-tools gate narrowing (off under stable tool list).
   const gateNarrowActive =
     !stable && inputs.gateBlockedTools.length > 0 && inputs.missingRequiredTools.length > 0;
   const callable = gateNarrowActive
@@ -820,8 +809,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       )
     : visible;
 
-  // Presentation per tool: the auto fill above, else the visible set as
-  // disclosure chose it ("disclosed": pinned rules only) or all full ("all").
+  const disclosedEssential = new Set([...namedPinnedSet, ...admittedAttachedNames]);
   const allocation = shippedAllocation(
     autoAllocation ?? allocateToolSchemas({
       mode: inputs.lazyMode ? "disclosed" : "all",
@@ -829,7 +817,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       pinned: need(visible),
       promoted: settings.argumentErrors ?? new Set(),
       ranked: [],
-      ...(namedPinnedSet.size > 0 ? { essential: namedPinnedSet } : {}),
+      ...(disclosedEssential.size > 0 ? { essential: disclosedEssential } : {}),
       budget: settings.budget,
       tier: settings.tier,
       ...(settings.maxContextTokens !== undefined ? { maxContextTokens: settings.maxContextTokens } : {}),
@@ -880,6 +868,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       } else if (autoAllocation !== undefined && entry === undefined && effectiveSchemas.some((ts) => ts.name === name)) {
         const limit = autoAllocation.sliced?.has(name) === true ? "loaded/attached MCP tools' share of the tools array" : "tool-schema budget";
         reasons.set(name, `hidden: past the ${limit} (no room for its index stub; a call by name still resolves)`);
+      } else if (overflowAttached.has(name)) {
+        reasons.set(name, "hidden: past the loaded/attached MCP tools' share of the tools array (still callable by name or via discover-tools)");
       } else if (pressureCritical && !inputs.lazyMode) {
         reasons.set(name, "hidden: pressure-critical (final-answer only)");
       } else if (inputs.lazyMode) {
@@ -892,6 +882,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
         name,
         `visible, gate-narrowed from FC: required tool(s) pending [${inputs.missingRequiredTools.join(", ")}]`,
       );
+    } else if (admittedAttachedNames.has(name)) {
+      reasons.set(name, "visible: loaded or attached MCP server, within its own share of the tools array");
     } else {
       // Presentation, rule and tokens ride the structured `allocation`
       // record on the event, not this string.

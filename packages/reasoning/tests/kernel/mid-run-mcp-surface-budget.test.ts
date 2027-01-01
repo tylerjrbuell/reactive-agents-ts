@@ -28,11 +28,12 @@ interface MockMcpServer {
   readonly status: "connected" | "disconnected" | "error";
 }
 
-const stateWith = (): KernelState =>
+const stateWith = (overrides: Partial<KernelState> = {}): KernelState =>
   withEvidence({
     taskId: "t", strategy: "reactive", kernelType: "react", steps: [], evidence: NO_TOOL_EVIDENCE,
     toolsUsed: new Set<string>(["load_mcp_server"]), scratchpad: new Map<string, string>(), iteration: 1, tokens: 0, cost: 0,
     status: "thinking", output: null, error: null, llmCalls: 1, meta: { maxIterations: 10 }, controllerDecisionLog: [], messages: [],
+    ...overrides,
   });
 
 const ctx = (extra: Partial<KernelContext["input"]> = {}): KernelContext => ({
@@ -59,6 +60,7 @@ const run = (
   servers: readonly MockMcpServer[],
   extra: Partial<KernelContext["input"]>,
   tools = serverTools(1),
+  stateOverrides: Partial<KernelState> = {},
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -71,7 +73,7 @@ const run = (
         tools: [],
         status: s.status,
       }));
-      return yield* resolveThinkToolSurface({ state: stateWith(), context: ctx(extra) }).pipe(
+      return yield* resolveThinkToolSurface({ state: stateWith(stateOverrides), context: ctx(extra) }).pipe(
         Effect.provideService(ToolService, {
           ...ts,
           listMCPServers: () => Effect.succeed(mcpServers),
@@ -128,10 +130,48 @@ describe("hydrated server tools reach the surface through the allocator", () => 
     expect(universeOf(blocked)).not.toContain("qaecho/tool_0");
   });
 
-  it("strict disclosure: discover keeps it out of the callable set until discovered", async () => {
+  it("already-connected MCP server at Turn 0 exposes tools on tool-surface-resolved (auto and discover modes)", async () => {
+    const turn0 = { iteration: 0, toolsUsed: new Set<string>(), llmCalls: 0 };
+    const autoTurn0 = await run(CONNECTED_QAECHO, {}, serverTools(3, "qaecho"), turn0);
+    expect(universeOf(autoTurn0)).toContain("qaecho/tool_0");
+    expect(callableOf(autoTurn0)).toContain("qaecho/tool_0");
+    expect(autoTurn0.toolSurface.reasons.get("qaecho/tool_0")).not.toContain("lazy-undisclosed");
+
+    const discoverTurn0 = await run(
+      CONNECTED_QAECHO,
+      { harness: { lazyDisclosure: true, toolDiscovery: true, toolIndex: false, disclosureMode: "discover" } },
+      serverTools(3, "qaecho"),
+      turn0,
+    );
+    expect(callableOf(discoverTurn0)).toContain("qaecho/tool_0");
+    expect(discoverTurn0.toolSurface.reasons.get("qaecho/tool_0")).not.toContain("lazy-undisclosed");
+  });
+
+  it("strict disclosure: discover admits connected/loaded MCP tools after load_mcp_server (including alreadyLoaded) and bounds huge servers", async () => {
     const r = await run(CONNECTED_QAECHO, {
       harness: { lazyDisclosure: true, toolDiscovery: true, toolIndex: false, disclosureMode: "discover" },
     });
-    expect(callableOf(r)).not.toContain("qaecho/tool_0");
+    expect(callableOf(r)).toContain("qaecho/tool_0");
+    expect(r.toolSurface.reasons.get("qaecho/tool_0")).not.toContain("lazy-undisclosed");
+
+    // 66-tool server (e.g. notion): admits tools within ATTACHED_TOOL_TOKENS without blowing Turn-0 budget
+    // and never hides overflow tools as lazy-undisclosed.
+    const huge = await run(
+      [{ name: "notion", status: "connected" }],
+      { harness: { lazyDisclosure: true, toolDiscovery: true, toolIndex: false, disclosureMode: "discover" } },
+      serverTools(66, "notion"),
+      { iteration: 0, toolsUsed: new Set<string>(), llmCalls: 0 },
+    );
+    const visibleNotion = callableOf(huge).filter((n) => n.startsWith("notion/"));
+    expect(visibleNotion.length).toBeGreaterThan(0);
+    expect(visibleNotion.length).toBeLessThan(66);
+    expect(universeOf(huge).filter((n) => n.startsWith("notion/")).length).toBe(66);
+    for (const name of universeOf(huge).filter((n) => n.startsWith("notion/"))) {
+      expect(huge.toolSurface.reasons.get(name)).not.toContain("lazy-undisclosed");
+    }
+    const notionTokens = [...(huge.toolSurface.allocation?.entries ?? [])]
+      .filter(([n]) => n.startsWith("notion/"))
+      .reduce((sum, [, e]) => sum + e.tokens, 0);
+    expect(notionTokens).toBeLessThanOrEqual(ATTACHED_TOOL_TOKENS);
   });
 });

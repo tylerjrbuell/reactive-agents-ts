@@ -2,7 +2,9 @@
  * Chat turn execution (non-stream and SSE streaming), cached session types,
  * history conversion, and one-shot utility agents (titler / compactor).
  */
+import { Effect, Option } from "effect";
 import { EMPTY_COST_SUM, type RunPosture } from "@reactive-agents/core";
+import { LLMService, type CompletionRequest } from "@reactive-agents/llm-provider";
 import type {
   AgentSession,
   AgentStreamEvent,
@@ -18,7 +20,7 @@ import type { ChatTurnRow, StoredContext } from "../db/chat-queries.js";
 import { durableApprovals } from "./durable-approvals.js";
 import { producedBy } from "./cortex-agent-config.js";
 import { buildCortexAgent } from "./build-cortex-agent.js";
-import { UTILITY_AGENT_PARAMS, utilityOutput, utilityPrompt } from "./utility-agent.js";
+import { UTILITY_AGENT_PARAMS, UTILITY_TITLE_MAX_TOKENS, utilityOutput, utilityPrompt } from "./utility-agent.js";
 import { compactionPrompt } from "./compaction-summary.js";
 import { withStartedArgs, type ChatIngestHandle } from "./chat-ingest.js";
 import type { TurnAssessmentRecorder } from "./turn-assessments.js";
@@ -712,7 +714,37 @@ export function guardGeneratedTitle(raw: string): string {
   return trimmed;
 }
 
-/** Default titler: a tool-less one-shot agent on the session's own provider/model. */
+/**
+ * Build the bounded direct `LLMService.complete()` request for one-shot
+ * conversation title generation: explicit `thinking: false` and `maxTokens <= 64`
+ * so local/thinking models never spend thousands of tokens or block GPU queues.
+ */
+export function buildTitleCompletionRequest(
+  userMessage: string,
+  reply: string,
+  cfg: Record<string, unknown>,
+): CompletionRequest {
+  const prompt = utilityPrompt(
+    reply.trim()
+      ? `User: ${userMessage.slice(0, 600)}\n\nAssistant: ${reply.slice(0, 600)}`
+      : `User: ${userMessage.slice(0, 600)}`,
+    "Write a title of 3 to 6 words for the conversation above. Reply with the title only — no quotes, no punctuation at the end.",
+  );
+  return {
+    systemPrompt: CHAT_TITLE_SYSTEM_PROMPT,
+    messages: [{ role: "user", content: prompt }],
+    thinking: false,
+    maxTokens: UTILITY_TITLE_MAX_TOKENS,
+    temperature: 0.2,
+    ...(typeof cfg.numCtx === "number" && cfg.numCtx > 0 ? { numCtx: cfg.numCtx } : {}),
+  };
+}
+
+/**
+ * Default titler: direct `LLMService.complete()` on the session's own
+ * provider/model with `thinking: false` and `maxTokens <= 64`, avoiding the
+ * full streaming kernel and recall-overflow-gate overhead.
+ */
 export async function runUtilityTitleAgent(
   userMessage: string,
   reply: string,
@@ -726,19 +758,19 @@ export async function runUtilityTitleAgent(
     ...(typeof cfg.model === "string" && cfg.model.trim() ? { model: cfg.model.trim() } : {}),
     ...(typeof cfg.numCtx === "number" && cfg.numCtx > 0 ? { numCtx: cfg.numCtx } : {}),
     temperature: 0.2,
+    maxTokens: UTILITY_TITLE_MAX_TOKENS,
   });
   try {
-    const result = await agent.run(
-      utilityPrompt(
-        reply.trim()
-          ? `User: ${userMessage.slice(0, 600)}\n\nAssistant: ${reply.slice(0, 600)}`
-          : `User: ${userMessage.slice(0, 600)}`,
-        "Write a title of 3 to 6 words for the conversation above. Reply with the title only — no quotes, no punctuation at the end.",
-      ),
-      { origin: "cortex-utility" },
+    const request = buildTitleCompletionRequest(userMessage, reply, cfg);
+    const response = await agent.runtime.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* Effect.serviceOption(LLMService);
+        if (!Option.isSome(llm)) return undefined;
+        return yield* llm.value.complete(request);
+      }).pipe(Effect.catchAll(() => Effect.succeed(undefined))),
     );
-    // A failed or runaway run yields "" so the provisional title stays.
-    return guardGeneratedTitle(utilityOutput(result));
+    // A failed or runaway completion yields "" so the provisional title stays.
+    return guardGeneratedTitle(response?.content ?? "");
   } finally {
     await agent.dispose();
   }

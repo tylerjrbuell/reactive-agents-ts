@@ -49,9 +49,18 @@ const preset = (command: string): Promise<ShellResult> =>
   ) as Promise<ShellResult>;
 
 const marker = (name: string): string => join(root, name);
+const ENV_KEYS = [
+  "HOME",
+  "GH_CONFIG_DIR",
+  "GIT_CONFIG_GLOBAL",
+  "XDG_CONFIG_HOME",
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+] as const;
 
 beforeAll(() => {
-  saved = { ...process.env };
+  saved = {};
+  for (const k of ENV_KEYS) saved[k] = process.env[k];
   root = mkdtempSync(join(tmpdir(), "ra-git-preset-"));
   fakeHome = join(root, "home");
   mkdirSync(fakeHome);
@@ -104,7 +113,10 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  process.env = saved;
+  for (const k of ENV_KEYS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
   rmSync(root, { recursive: true, force: true });
 });
 

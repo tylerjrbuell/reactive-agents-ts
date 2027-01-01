@@ -296,12 +296,26 @@ describe("B5-title: title generator system prompt and length/punctuation guard",
     ).toBe("");
   });
 
-  it("runUtilityTitleAgent rejects runaway replies and returns concise titles", async () => {
-    const runaway = await runUtilityTitleAgent("Help me debug MCP", "", {
-      provider: "test",
-      testScenario: [{ text: "Sure, I would be happy to help you debug your MCP configuration right now." }],
-    });
-    expect(runaway).toBe("");
+  it("runUtilityTitleAgent uses direct LLMService.complete() with thinking: false and maxTokens <= 64 (no full kernel run)", async () => {
+    const { ReactiveAgent } = await import("@reactive-agents/runtime");
+    const { spyOn } = await import("bun:test");
+    const { buildTitleCompletionRequest } = await import("../services/chat-turn-executor.js");
+
+    const req = buildTitleCompletionRequest("Help me debug MCP", "Let's check your server config.", { numCtx: 8192 });
+    expect(req.thinking).toBe(false);
+    expect(req.maxTokens).toBeLessThanOrEqual(64);
+    expect(req.systemPrompt).toBe(CHAT_TITLE_SYSTEM_PROMPT);
+
+    const runSpy = spyOn(ReactiveAgent.prototype, "run");
+    try {
+      const runaway = await runUtilityTitleAgent("Help me debug MCP", "", {
+        provider: "test",
+      });
+      expect(runaway).toBe("");
+      expect(runSpy).toHaveBeenCalledTimes(0);
+    } finally {
+      runSpy.mockRestore();
+    }
   });
 });
 
