@@ -133,6 +133,7 @@ const PUBLISH_SUBCOMMANDS: ReadonlySet<string> = new Set([
 ]);
 const CONTROL_KEYWORDS: ReadonlySet<string> = new Set(["if", "then", "else", "elif", "do", "while", "until", "for", "!", "{"]);
 const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(["done", "fi", "esac", "}"]);
+const DELIMITER_KEYWORDS: ReadonlySet<string> = new Set(["do", "then", "else", "fi", "done", "esac"]);
 const SPECIAL_PROGRAMS: ReadonlySet<string> = new Set([
   "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command", "base64", "sleep",
 ]);
@@ -766,10 +767,14 @@ function classifySegment(rawSeg: string, ctx: Ctx, pipedFromPrev = false): Verdi
   if (rawFirst === "for" || NEUTRAL_KEYWORDS.has(rawFirst ?? "")) {
     return redirect !== undefined ? worse(scan.hazard, redirect) : scan.hazard;
   }
+  const initialWords = words;
   while (words.length > 0 && CONTROL_KEYWORDS.has(words[0]!)) words = words.slice(1);
   if (words.length === 0) {
     if (scan.hadSubshell) return redirect !== undefined ? worse(scan.hazard, redirect) : scan.hazard;
     if (redirect !== undefined) return worse(scan.hazard, redirect);
+    if (initialWords.length > 0 && initialWords.every((w) => DELIMITER_KEYWORDS.has(w) || NEUTRAL_KEYWORDS.has(w))) {
+      return scan.hazard;
+    }
     return NEUTRAL_KEYWORDS.has(shellWords(seg)[0] ?? "") ? undefined : worse(scan.hazard, verdict("unknown", "empty-segment", "segment has no command"));
   }
   let program: Verdict;

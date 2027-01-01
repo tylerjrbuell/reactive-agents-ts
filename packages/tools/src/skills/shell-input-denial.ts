@@ -256,6 +256,7 @@ function findDisallowedCommandWithBindings(
   allowList: ReadonlyArray<string>,
   bindings: LocalBindings,
   depth: number,
+  allowUnboundedSleep = false,
 ): string | null {
   const trimmed = command.trim();
   if (!trimmed) return "";
@@ -295,7 +296,7 @@ function findDisallowedCommandWithBindings(
       if (depth >= 3) return null;
       for (const inner of substitutions) {
         if (!inner.trim()) continue;
-        const innerOffender = findDisallowedCommandWithBindings(inner, allowList, bindings, depth + 1);
+        const innerOffender = findDisallowedCommandWithBindings(inner, allowList, bindings, depth + 1, allowUnboundedSleep);
         if (innerOffender !== null && innerOffender !== "") return innerOffender;
       }
       return null;
@@ -342,7 +343,7 @@ function findDisallowedCommandWithBindings(
     const name = firstWord.includes("/") ? firstWord.split("/").pop()! : firstWord;
     if ((name === "[" || name === "[[") && allowBracketTest) continue;
     if (name === "sleep") {
-      if (allowList.includes("sleep") || isBoundedSleepArgs(words.slice(i + 1), bindings)) continue;
+      if (allowUnboundedSleep || isBoundedSleepArgs(words.slice(i + 1), bindings)) continue;
       return "sleep";
     }
     if (!allowList.includes(name)) return name;
@@ -363,10 +364,11 @@ function findDisallowedCommandWithBindings(
 export function findDisallowedCommand(
   command: string,
   allowList: ReadonlyArray<string> = DEFAULT_ALLOWED_COMMANDS,
+  allowUnboundedSleep = false,
 ): string | null {
   const trimmed = command.trim();
   if (!trimmed) return "";
-  return findDisallowedCommandWithBindings(trimmed, allowList, collectLocalBindings(trimmed), 0);
+  return findDisallowedCommandWithBindings(trimmed, allowList, collectLocalBindings(trimmed), 0, allowUnboundedSleep);
 }
 
 const EXPANSION_CONTROL_KEYWORDS = SHELL_CONTROL_PREFIXES;
@@ -735,6 +737,8 @@ export interface ShellInputPolicy extends ShellAllowlistConfig {
   readonly approvalCommands?: ReadonlyArray<string>;
   /** Configured command timeout in ms (default 30_000); used to reject literal `sleep <n>` exceeding it upfront. */
   readonly timeoutMs?: number;
+  /** True when the caller explicitly opted into `sleep` via `additionalCommands`/`commandAccess`, allowing durations > 10s. */
+  readonly allowUnboundedSleep?: boolean;
 }
 
 /** Outcome of {@link checkShellInput}. */
@@ -813,7 +817,10 @@ export function checkShellInput(
   }
 
   // ── 2. Allow-list check ──
-  const disallowed = policy.allowlistMode === "classifier" ? null : findDisallowedCommand(command, policy.allowedCommands);
+  const disallowed =
+    policy.allowlistMode === "classifier"
+      ? null
+      : findDisallowedCommand(command, policy.allowedCommands, policy.allowUnboundedSleep === true);
   if (disallowed !== null) {
     const firstWord = command.split(/\s+/)[0] ?? "";
     const offender = disallowed || firstWord;
