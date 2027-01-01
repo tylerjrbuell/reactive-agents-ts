@@ -94,10 +94,7 @@ export async function run(opts?: { provider?: string; model?: string }): Promise
 
   if (provider === "test") {
     b = b.withTestScenario([
-      { text: "Let me think about this problem carefully before answering." },
-      { text: "I should consider multiple angles here." },
-      { text: "Still reasoning — this seems to need more thought." },
-      { text: "FINAL ANSWER: The reactive strategy completed without requiring a switch under deterministic test input." },
+      { text: "FINAL ANSWER: A single-strategy reactive pass is sufficient for a one-shot factual answer; no strategy switch was needed under deterministic test input." },
     ]);
   }
 

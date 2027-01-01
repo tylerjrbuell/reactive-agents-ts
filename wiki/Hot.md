@@ -12,10 +12,10 @@ updated: 2027-01-01
 
 ---
 
-## 2027-01-01 — v0.24.0 pre-release prep PR (origin/dev through PR #761, `d3866ab17`)
+## 2027-01-01 — v0.24.0 QA gate & release readiness (origin/dev through PR #765, `c7d173962`)
 
-- **Landed on `dev` since #688 (#689–#761):** Catalyst Harness naming & KV-cache prefix stability, progressive skill disclosure, lossless meta-tool schema slimming, retired default LLM observation extraction, single exit-gate terminal authority, escape-tolerant `recall` + JSON filter/aggregate (`#701`–`#756`); One Log durable history (`session_entries` + `session_heads` cutover, rewind markers, 3-state Check receipts, truthful live phase pills, `#724`–`#730`); `rax diagnose lint` (14 zero-token trace invariant rules, `#747`); shell governance & symlink confinement (`#717`, `#755`–`#760`); dated 8-family local-model empirical reliability matrix (`#761`).
-- **Release readiness:** `origin/main` (`v0.23.0`, `ed5f6a5cc`) merged into `tylerjrbuell/v024-release-prep` (`VERSION=0.23.0`, 37 public packages, 0 new npm names). Docs frontmatter bumped to `0.24`, `index.mdx` / `whats-new.mdx` / `ROADMAP.md` synced through `#761`, changesets consolidated well under GitHub's 125 KB release-notes limit.
+- **Landed on `dev` since #688 (#689–#765):** Catalyst Harness naming & KV-cache prefix stability, progressive skill disclosure, lossless meta-tool schema slimming, retired default LLM observation extraction, single exit-gate terminal authority, escape-tolerant `recall` + JSON filter/aggregate (`#701`–`#756`); One Log durable history (`session_entries` + `session_heads` cutover, rewind markers, 3-state Check receipts, truthful live phase pills, `#724`–`#730`); `rax diagnose lint` (14 zero-token trace invariant rules, `#747`); shell governance & symlink confinement (`#717`, `#755`–`#760`); dated 8-family local-model empirical reliability matrix (`#761`); v0.24.0 release prep (`#764`); and live-trace P0 fixes (`#765`: MCP hydration/surface, chat badge scoping, lightweight title gen, thinking-runaway retry, shell pipeline error detection).
+- **Release readiness:** `origin/main` (`5c07ff00b`) is an ancestor of `origin/dev` (`c7d173962`); `VERSION=0.23.0`, 37 public packages (0 drift), 121 changesets (~83 KB, under GitHub's 125 KB limit); `whats-new.mdx`, `ROADMAP.md`, and offline smoke fixtures synced through `#765`.
 - **Still open (`whats-new.mdx` / `DEBT-REGISTER`):** `#613`, `#614`, `#641`; no builder option for `markdownSync`, nothing sets `deferLoading` yet.
 
 ## 2026-12-28 — Weekly docs & debt audit (origin/dev through PR #688, `e46065df1`)

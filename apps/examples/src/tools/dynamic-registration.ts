@@ -30,8 +30,8 @@ export async function run(): Promise<ExampleResult> {
     .withReasoning()
     .withTools()
     .withTestScenario([
-      { text: "I'll look that up for you." },
-      { text: "Done with the custom tool." },
+      { toolCall: { name: "custom_lookup", args: { query: "transformers", limit: 3 } } },
+      { text: "Found 3 recent papers on transformers via custom_lookup." },
     ])
     .build();
 
