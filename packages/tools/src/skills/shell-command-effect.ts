@@ -42,6 +42,7 @@ export { splitLines, splitTopLevelSegments } from "./shell-command-segments.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
 import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 import { awkDenial, sedDenial } from "./shell-program-guard.js";
+import { isReservedTmpNamespace, isSessionScratchRoot, rewriteEphemeralTmpToSessionScratch } from "./path-policy.js";
 import { isTmpScratchPath } from "./shell-path-guard.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
 import { MAX_READ_ONLY_SLEEP_SECONDS, parseLiteralSleepSeconds } from "./shell-sleep.js";
@@ -567,11 +568,24 @@ function findVerdict(args: readonly string[]): Verdict {
     : verdict("read", "read-allowlist:find", "find only lists paths");
 }
 
+/** True when `target` is a safe ephemeral `/tmp` scratch file (never another session's scratch namespace). */
+function isAllowedTmpScratchTarget(target: string, ctx: Ctx): boolean {
+  if (!isTmpScratchPath(target)) return false;
+  return !(ctx.roots.some(isSessionScratchRoot) && isReservedTmpNamespace(target));
+}
+
+/** True when `target` is a bare ephemeral `/tmp` file that rewrites into one of `ctx.roots`'s session scratch dirs. */
+function isSessionScratchTmpTarget(target: string, ctx: Ctx): boolean {
+  if (!isTmpScratchPath(target)) return false;
+  return ctx.roots.some((r) => rewriteEphemeralTmpToSessionScratch(target, r) !== undefined);
+}
+
 function curlVerdict(name: "curl" | "wget", args: readonly string[], ctx: Ctx): Verdict {
   return classifyNetworkCommand(name, args, {
     inCommandSub: ctx.inCommandSub,
     allowNetworkRead: ctx.grants.allowNetworkRead !== false,
-    writePaths: (paths, what) => writePaths(paths, ctx, what),
+    writePaths: (paths, what) =>
+      writePaths(paths.filter((p) => !isSessionScratchTmpTarget(p, ctx)), ctx, what),
   });
 }
 
@@ -732,7 +746,7 @@ function classifySegment(rawSeg: string, ctx: Ctx, pipedFromPrev = false): Verdi
   let redirect: Verdict | undefined;
   for (const t of scan.outTargets) {
     if (["/dev/null", "/dev/stdout", "/dev/stderr"].includes(t)) continue;
-    const isTmpScratch = isTmpScratchPath(t);
+    const isTmpScratch = isAllowedTmpScratchTarget(t, ctx);
     redirect = worse(redirect, isTmpScratch ? verdict("write", "tmp-scratch-redirect", `output redirect writes scratch file "${t}" under /tmp`) : writePaths([t], ctx, "output redirect"));
   }
   const secret = mentionsSecret([...scan.inTargets, ...pathCandidateTokens(seg)]);

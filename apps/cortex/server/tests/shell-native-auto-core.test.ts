@@ -10,12 +10,13 @@
  * the tools the model sees at iteration 0 (the first `think` request's `tools`).
  */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import type { TestTurn } from "@reactive-agents/llm-provider";
+import { classifyShellCommand } from "@reactive-agents/tools";
 import { applySchema } from "../db/schema.js";
 import { insertMcpServer, replaceMcpCachedTools } from "../db/mcp-queries.js";
 import { getChatSession } from "../db/chat-queries.js";
@@ -28,7 +29,7 @@ import { openShellLease, shellLeaseForBuild } from "../services/run-shell-lease.
 import { patchPreferences } from "../services/preferences.js";
 import { withSettingsVerifyCommand } from "../services/verify-command.js";
 import { SETTINGS_OPS } from "../ops/settings-ops.js";
-import { LEAN_CORE_BUILTINS } from "../services/posture-tool-surface.js";
+import { LEAN_CORE_BUILTINS, promptHasHttpFetchIntent } from "../services/posture-tool-surface.js";
 
 let db: Database;
 let svc: ChatSessionService;
@@ -164,6 +165,28 @@ describe("posture tool surface", () => {
     expect(LEAN_CORE_BUILTINS.has("crypto-price")).toBe(false);
   });
 
+  it("promotes http-get into focusedTools when the prompt has a URL or HTTP/API fetch intent and keeps it deferred otherwise", () => {
+    expect(promptHasHttpFetchIntent("Fetch http://127.0.0.1:1234/api/v1/deployments?limit=40")).toBe(true);
+    expect(promptHasHttpFetchIntent("Query the API endpoint for deployments")).toBe(true);
+    expect(promptHasHttpFetchIntent("Read a.txt and list files in the workspace")).toBe(false);
+
+    for (const toolPosture of ["auto", "answer-for-me", "read-only"]) {
+      const withUrl = chatPostureParams(
+        { provider: "test", toolPosture },
+        db,
+        { prompt: "Fetch http://127.0.0.1:1234/api/v1/deployments?limit=40" },
+      );
+      expect(withUrl.focusedTools).toContain("http-get");
+
+      const withoutUrl = chatPostureParams(
+        { provider: "test", toolPosture },
+        db,
+        { prompt: "Read a.txt and summarize its contents" },
+      );
+      expect(withoutUrl.focusedTools).not.toContain("http-get");
+    }
+  });
+
   it("Read-only offers the shell as the read-only preset, focuses minimal read core on short-horizon Turn 0, and omits write tools", () => {
     const p = surfaceOf({ toolPosture: "read-only" });
     expect(p.mergedTools).toContain("shell-execute");
@@ -225,6 +248,51 @@ describe("built agent behavior (scripted, zero tokens)", () => {
     ]);
     expect(String(r.output)).not.toContain("awaiting human approval");
     expect(readFileSync(join(ws, "a.txt"), "utf8")).toBe("edited");
+  });
+
+  it("Auto allows compound curl -o /tmp/deployments.json + wc -c + head as effect write without awaiting-approval in a session scratch root", async () => {
+    const scratchBase = join(tmpdir(), "rax-scratch");
+    mkdirSync(scratchBase, { recursive: true });
+    const scratchRoot = mkdtempSync(join(scratchBase, "cortex-curl-write-"));
+    const exactCmd =
+      'curl -s http://127.0.0.1:1234/api/v1/deployments?limit=40 -o /tmp/deployments.json && echo "bytes: $(wc -c < /tmp/deployments.json)" && head -c 500 /tmp/deployments.json';
+
+    const classified = classifyShellCommand(exactCmd, { workspaceRoots: [scratchRoot] });
+    expect(classified.effect).toBe("write");
+
+    const srv = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ deployments: [{ id: "dep-1", status: "ok" }] }),
+    });
+    const liveCmd = exactCmd.replace("127.0.0.1:1234", `127.0.0.1:${srv.port}`);
+    try {
+      expect(classifyShellCommand(liveCmd, { workspaceRoots: [scratchRoot] }).effect).toBe("write");
+      const sid = await svc.createSession({
+        agentConfig: { provider: "test", model: "test-model", enableTools: true, workspace: scratchRoot, toolPosture: "auto" },
+      });
+      const builder = await cortexAgentBuilder({
+        ...paramsOf(sid),
+        workspace: scratchRoot,
+        testScenario: [
+          { toolCall: { name: "shell-execute", args: { command: liveCmd } } },
+          { text: "FINAL ANSWER: fetched deployments." },
+        ],
+      });
+      const agent = await builder.build();
+      try {
+        const r = await agent.run("Fetch deployments");
+        expect(String(r.output)).not.toContain("awaiting human approval");
+        expect(observationsOf(r)).toContain("bytes:");
+        expect(observationsOf(r)).toContain("dep-1");
+      } finally {
+        await agent.dispose();
+      }
+    } finally {
+      srv.stop(true);
+      rmSync("/tmp/deployments.json", { force: true });
+      rmSync(scratchRoot, { recursive: true, force: true });
+    }
   });
 
   it("Auto pauses a destructive shell command for approval, never refuses it (the file stays)", async () => {

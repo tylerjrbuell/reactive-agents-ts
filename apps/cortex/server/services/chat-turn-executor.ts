@@ -212,6 +212,7 @@ export interface ChatTurnExecutorDeps {
     sessionId: string,
     cfg: Record<string, unknown>,
     stableAgentId: string | undefined,
+    prompt?: string,
   ) => Promise<CachedChatSession>;
   readonly persistTurn: PersistTurnFn;
   /** Optional pre-turn auto-compact hook when input utilization reaches ~78%. */
@@ -239,7 +240,7 @@ export async function executeChatTurn(
   try {
     await deps.maybeAutoCompact?.(sessionId, cfg);
     const enableTools = (await deps.prepareCortexPins(sessionId, cfg)) || resolveEnableTools(cfg);
-    const entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
+    const entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId, message);
     lease = entry.shellLease;
     lease?.begin();
     entry.ingest?.beginTurn();
@@ -383,7 +384,7 @@ export async function* executeChatStream(
         ? rawPins.filter((s) => s.toLowerCase() !== CORTEX_SKILL_NAME)
         : rawPins;
       enableTools = onDemand || enableTools;
-      entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
+      entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId, message);
       if (enableTools) await entry.preHydrateMcpForTurn?.(message);
     } catch (e) {
       yield failTurn(e);

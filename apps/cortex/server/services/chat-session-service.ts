@@ -313,6 +313,7 @@ export class ChatSessionService {
     sessionId: string,
     cfg: Record<string, unknown>,
     stableAgentId: string | undefined,
+    prompt?: string,
   ): Promise<CachedChatSession> {
     const cached = this.sessions.get(sessionId);
     if (cached) {
@@ -325,7 +326,7 @@ export class ChatSessionService {
     }
     let pending = this.building.get(sessionId);
     if (!pending) {
-      pending = this.buildSession(sessionId, cfg, stableAgentId)
+      pending = this.buildSession(sessionId, cfg, stableAgentId, prompt)
         .then(async (built) => {
           this.sessions.set(sessionId, built);
           await this.evictOverflow(sessionId);
@@ -479,7 +480,7 @@ export class ChatSessionService {
       turnAttachments: this.turnAttachments,
       acquireTurn: (id) => this.acquireTurn(id),
       prepareCortexPins: (id, cfg, pins) => this.prepareCortexPins(id, cfg, pins),
-      getOrBuildSession: (id, cfg, stable) => this.getOrBuildSession(id, cfg, stable),
+      getOrBuildSession: (id, cfg, stable, prompt) => this.getOrBuildSession(id, cfg, stable, prompt),
       persistTurn: (...args) => this.persistTurn(...args),
       durableStore: this.durable,
       maybeAutoCompact: (id, cfg) =>
@@ -610,6 +611,7 @@ export class ChatSessionService {
     sessionId: string,
     agentConfig: Record<string, unknown>,
     stableAgentId?: string,
+    prompt?: string,
   ): Promise<CachedChatSession> {
     const mcpBridge = createChatSessionMcp({
       db: this.db,
@@ -620,7 +622,7 @@ export class ChatSessionService {
       durable: this.durable,
     });
     const { params: built, warnings } = templateChatParams(
-      this.buildChatAgentParams(sessionId, agentConfig, stableAgentId, mcpBridge.callbacks),
+      this.buildChatAgentParams(sessionId, agentConfig, stableAgentId, mcpBridge.callbacks, prompt),
       sessionId,
       agentConfig,
     );
@@ -723,6 +725,7 @@ export class ChatSessionService {
     agentConfig: Record<string, unknown>,
     stableAgentId: string | undefined,
     liveMcp?: ChatSessionMcpCallbacks,
+    prompt?: string,
   ): BuildCortexAgentParams {
     return buildChatAgentParams({
       db: this.db,
@@ -735,6 +738,7 @@ export class ChatSessionService {
       cortexOps: this.cortexOps,
       onLazyMcpLoaded: () => { this.evictAfterTurn.add(sessionId); },
       ...(liveMcp ?? {}),
+      ...(prompt !== undefined ? { prompt } : {}),
     });
   }
 }

@@ -15,7 +15,7 @@ import { isRedirectAmpersand, shellWords, splitCommandSegments, withoutNullRedir
 import { allowedRoots, type AllowedRoot } from "./path-policy.js";
 import { checkShellPaths } from "./shell-path-guard.js";
 import { checkShellSymlinks } from "./shell-symlink-guard.js";
-import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
+import { findQuotedHeredocSpans, heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
 import {
   collectBoundVariables,
@@ -352,7 +352,18 @@ function detectShellExpansion(
   options?: { readonly allowCommandSubstitution?: boolean; readonly allowBoundVariables?: boolean },
 ): string | null {
   const allowBound = options?.allowBoundVariables === true;
-  const bound = allowBound ? collectBoundVariables(command) : new Set<string>();
+  const topBound = allowBound ? collectBoundVariables(command, false) : new Set<string>();
+  const heredocSpans = allowBound
+    ? findQuotedHeredocSpans(command).map((s) => ({
+        bodyStart: s.bodyStart,
+        bodyEnd: s.bodyEnd,
+        bound: collectBoundVariables(s.body, false),
+      }))
+    : [];
+  const boundAt = (idx: number): ReadonlySet<string> => {
+    const span = heredocSpans.find((s) => idx >= s.bodyStart && idx < s.bodyEnd);
+    return span !== undefined ? span.bound : topBound;
+  };
   let inSingle = false;
   let inDouble = false;
 
@@ -508,8 +519,9 @@ function detectShellExpansion(
         if (EXPANSION_FORBIDDEN_CMDS.has(currentCmd)) {
           return `shell variable expansion inside "${currentCmd}" is not supported by shell-execute`;
         }
+        const effectiveBound = boundAt(i);
         if (next === "{") {
-          const end = safeBoundBraceExpansionEnd(command, i + 1, bound);
+          const end = safeBoundBraceExpansionEnd(command, i + 1, effectiveBound);
           if (end !== -1) {
             inWord = true;
             i = end;
@@ -521,7 +533,7 @@ function detectShellExpansion(
         let j = i + 1;
         while (j < command.length && /[A-Za-z0-9_]/.test(command[j]!)) j++;
         const name = command.slice(i + 1, j);
-        if (bound.has(name)) {
+        if (effectiveBound.has(name)) {
           inWord = true;
           i = j - 1;
           continue;

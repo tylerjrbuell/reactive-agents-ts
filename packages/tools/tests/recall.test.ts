@@ -1546,4 +1546,62 @@ describe("recall deterministic JSON/NDJSON filter and aggregate (Wave 7d Fix 2)"
     expect(noKey.hint).toContain("filter");
     expect(noKey.totalEntries).toBe(1);
   });
+
+  it("unwraps http-get {status, statusText, body} envelopes for array, filter, and aggregate and accepts result. field prefix", async () => {
+    const records = [
+      { id: 1, status: "failed", duration: 10 },
+      { id: 2, status: "ok", duration: 20 },
+      { id: 3, status: "failed", duration: 30 },
+    ];
+    const httpArrayBody = JSON.stringify({ status: 200, statusText: "OK", body: records });
+    const httpStringBody = JSON.stringify({ status: 200, statusText: "OK", body: JSON.stringify({ deployments: records }) });
+
+    await Effect.runPromise(handler({ key: "http_arr", content: httpArrayBody }));
+    await Effect.runPromise(handler({ key: "http_str", content: httpStringBody }));
+
+    // arrayStart unwraps both array and JSON-stringified wrapper bodies.
+    const arrRes = (await Effect.runPromise(handler({ key: "http_arr", arrayStart: 0, arrayCount: 2 }))) as any;
+    expect(arrRes.mode).toBe("array");
+    expect(arrRes.error).toBeUndefined();
+    expect(arrRes.totalItems).toBe(3);
+    expect(arrRes.items).toHaveLength(2);
+
+    const strArrRes = (await Effect.runPromise(handler({ key: "http_str", arrayStart: 1, arrayCount: 2 }))) as any;
+    expect(strArrRes.mode).toBe("array");
+    expect(strArrRes.error).toBeUndefined();
+    expect(strArrRes.totalItems).toBe(3);
+    expect(strArrRes.items[0].id).toBe(2);
+
+    // filter + aggregate unwrap http-get {body} and accept stripped `result.` prefix.
+    const queryRes = (await Effect.runPromise(
+      handler({
+        key: "http_str",
+        filter: "result.status=failed",
+        aggregate: "count,avg:result.duration",
+      }),
+    )) as any;
+    expect(queryRes.mode).toBe("query");
+    expect(queryRes.error).toBeUndefined();
+    expect(queryRes.matchedCount).toBe(2);
+    expect(queryRes.totalRecords).toBe(3);
+    expect(queryRes.aggregates).toEqual({ count: 2, "avg:duration": 20 });
+  });
+
+  it("hard-caps in-entry-search single-line snippets to <= 500 chars centered around match", async () => {
+    const prefix = "a".repeat(8_500);
+    const needle = "NEEDLE_DEPLOY_FAILURE_42";
+    const suffix = "b".repeat(8_800);
+    const hugeMinifiedLine = `${prefix}${needle}${suffix}`;
+    expect(hugeMinifiedLine.length).toBeGreaterThan(17_000);
+
+    await Effect.runPromise(handler({ key: "minified_blob", content: hugeMinifiedLine }));
+    const res = (await Effect.runPromise(handler({ key: "minified_blob", query: needle }))) as any;
+    expect(res.mode).toBe("in-entry-search");
+    expect(res.totalMatches).toBe(1);
+    expect(res.truncated).toBe(true);
+    expect(res.matches[0].line.length).toBeLessThanOrEqual(500);
+    expect(res.matches[0].line).toContain(needle);
+    expect(res.matches[0].line.startsWith("…")).toBe(true);
+    expect(res.matches[0].line.endsWith("…")).toBe(true);
+  });
 });

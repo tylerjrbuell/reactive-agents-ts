@@ -349,6 +349,8 @@ export interface ResolveToolPostureOptions {
   readonly includeLazyMcpLoader?: boolean | undefined;
   /** For `explicit` posture, override whether tools are enabled (defaults to `true`). */
   readonly enableTools?: boolean | undefined;
+  /** Optional turn prompt used for Turn-0 intent promotions (e.g. `http-get` on URL/HTTP fetch intent). */
+  readonly prompt?: string | undefined;
 }
 
 /** Resolved tool posture bundle reused across Cortex Chat and headless Autonomics/Gateway runs. */
@@ -505,7 +507,7 @@ export function resolveToolPostureBundle(
       continue;
     }
     names.add(entry.name);
-    if (entry.kind === "built-in" && builtinFocusedUpFront(posture, entry.name, { longHorizon })) {
+    if (entry.kind === "built-in" && builtinFocusedUpFront(posture, entry.name, { longHorizon, prompt: options?.prompt })) {
       focused.add(entry.name);
     }
   }

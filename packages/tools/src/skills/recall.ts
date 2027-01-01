@@ -5,6 +5,7 @@ import { looksLikeSpillMarker, resolveScratchpadValueFrom } from "../scratchpad-
 import { healParamNames } from "./arg-healing.js";
 import {
   executeRecallStructuredQuery,
+  extractRecallArray,
   hasRecallEscapeOrRegexSyntax,
   runEscapeTolerantRecallFallback,
 } from "./recall-query.js";
@@ -152,7 +153,53 @@ const RECALL_REGEX_META_RE = /[\\^$.*+?()[\]{}|]/;
 const RECALL_NESTED_QUANTIFIER_RE = /(\+|\*|\{\d+,?\d*\})\s*\)?\s*(\+|\*|\{\d+,?\d*\})/;
 const RECALL_MAX_REGEX_QUERY_LENGTH = 256;
 const RECALL_IN_ENTRY_MAX_MATCHES = 50;
+/** Hard cap on a single line snippet returned by `recall` in-entry search. */
+export const RECALL_IN_ENTRY_MAX_LINE_CHARS = 500;
 const SPILL_MARKER_PATH_RE = /^\[SPILLED_TO_DISK:(.+)\]$/;
+
+/** Clip a single line to `<= maxChars`, centered around the first match when truncated. */
+function clipMatchLine(
+  line: string,
+  query: string,
+  matchedTerms: readonly string[],
+  compiledRegex: RegExp | undefined,
+  maxChars: number = RECALL_IN_ENTRY_MAX_LINE_CHARS,
+): { readonly text: string; readonly clipped: boolean } {
+  if (line.length <= maxChars) return { text: line, clipped: false };
+  let matchIdx = -1;
+  if (compiledRegex !== undefined) {
+    const m = compiledRegex.exec(line);
+    if (m !== null) matchIdx = m.index;
+  }
+  const lower = line.toLowerCase();
+  if (matchIdx === -1) {
+    const q = query.trim().toLowerCase();
+    if (q.length > 0) matchIdx = lower.indexOf(q);
+  }
+  if (matchIdx === -1) {
+    for (const term of matchedTerms) {
+      const idx = lower.indexOf(term.toLowerCase());
+      if (idx !== -1) {
+        matchIdx = idx;
+        break;
+      }
+    }
+  }
+  if (matchIdx === -1) matchIdx = 0;
+
+  const half = Math.floor((maxChars - 2) / 2);
+  let start = Math.max(0, matchIdx - half);
+  let end = start + (maxChars - 2);
+  if (end >= line.length) {
+    end = line.length;
+    start = Math.max(0, end - (maxChars - 1));
+  } else if (start === 0) {
+    end = Math.min(line.length, maxChars - 1);
+  }
+  const prefix = start > 0 ? "…" : "";
+  const suffix = end < line.length ? "…" : "";
+  return { text: `${prefix}${line.slice(start, end)}${suffix}`, clipped: true };
+}
 
 /**
  * Compile `query` as a case-insensitive `RegExp` when it contains regex syntax
@@ -420,30 +467,26 @@ export const makeRecallHandler =
           return executeRecallStructuredQuery(key, value, { filter, aggregate });
         }
 
-        // JSON array slice mode for large structured payloads
+        // JSON array slice mode for large structured payloads (unwraps http-get {body} and record wrappers)
         if (arrayStart !== undefined) {
-          try {
-            const parsed = JSON.parse(value) as unknown;
-            if (!Array.isArray(parsed)) {
-              return { found: true, key, mode: "array", error: "Stored value is not a JSON array" };
-            }
-            const items = parsed.slice(arrayStart, arrayStart + arrayCount);
-            const totalItems = parsed.length;
-            const nextArrayStart = arrayStart + items.length;
-            return {
-              found: true,
-              key,
-              mode: "array",
-              items,
-              totalItems,
-              arrayStart,
-              arrayCount: items.length,
-              hasMore: nextArrayStart < totalItems,
-              nextArrayStart,
-            };
-          } catch {
-            return { found: true, key, mode: "array", error: "Stored value is not valid JSON" };
+          const extracted = extractRecallArray(value);
+          if (!extracted.ok) {
+            return { found: true, key, mode: "array", error: extracted.error };
           }
+          const items = extracted.items.slice(arrayStart, arrayStart + arrayCount);
+          const totalItems = extracted.items.length;
+          const nextArrayStart = arrayStart + items.length;
+          return {
+            found: true,
+            key,
+            mode: "array",
+            items,
+            totalItems,
+            arrayStart,
+            arrayCount: items.length,
+            hasMore: nextArrayStart < totalItems,
+            nextArrayStart,
+          };
         }
 
         // Line-range mode for large text payloads
@@ -644,22 +687,23 @@ export const makeRecallHandler =
           const selected: ScoredMatch[] = [];
           let usedChars = 0;
           let charTruncated = false;
+          const lineCap = Math.min(RECALL_IN_ENTRY_MAX_LINE_CHARS, searchCharCap);
 
           for (const item of candidateCap) {
-            if (selected.length === 0 && item.line.length > searchCharCap) {
-              // Always return at least one match when totalMatches > 0, clipped to the char cap.
-              const clipped = `${item.line.slice(0, searchCharCap)}…`;
-              selected.push({ ...item, line: clipped });
-              usedChars += clipped.length;
+            const { text: boundedLine, clipped } = clipMatchLine(
+              item.line,
+              trimmedQuery,
+              item.matchedTerms,
+              compiledRegex,
+              lineCap,
+            );
+            if (clipped) charTruncated = true;
+            if (selected.length > 0 && usedChars + boundedLine.length > searchCharCap) {
               charTruncated = true;
               break;
             }
-            if (usedChars + item.line.length > searchCharCap) {
-              charTruncated = true;
-              break;
-            }
-            selected.push(item);
-            usedChars += item.line.length;
+            selected.push(clipped ? { ...item, line: boundedLine } : item);
+            usedChars += boundedLine.length;
           }
 
           // Deduplicate +/-1 context lines across returned matches: never repeat a
@@ -671,8 +715,10 @@ export const makeRecallHandler =
             for (const neighborIdx of [m.lineNumber - 1, m.lineNumber + 1]) {
               if (neighborIdx < 0 || neighborIdx >= lines.length) continue;
               if (emittedLines.has(neighborIdx)) continue;
-              const neighborLine = lines[neighborIdx]!;
-              if (neighborLine.trim().length === 0) continue;
+              const rawNeighbor = lines[neighborIdx]!;
+              if (rawNeighbor.trim().length === 0) continue;
+              const neighborLine =
+                rawNeighbor.length > lineCap ? `${rawNeighbor.slice(0, lineCap - 1)}…` : rawNeighbor;
               if (usedChars + neighborLine.length > searchCharCap) continue;
               emittedLines.add(neighborIdx);
               usedChars += neighborLine.length;

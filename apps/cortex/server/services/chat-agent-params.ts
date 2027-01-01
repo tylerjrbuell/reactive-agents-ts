@@ -73,6 +73,8 @@ export interface BuildChatAgentParamsContext {
   readonly hydrateMcpServer?: ((serverId: string) => Promise<import("./mcp-lazy-loader.js").HydrateMcpServerResult>) | undefined;
   readonly onMcpHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
   readonly mcpLiveStatus?: import("./mcp-lazy-loader.js").LazyMcpLiveStatus | undefined;
+  /** Optional turn prompt used for Turn-0 intent promotions (e.g. `http-get` on URL/HTTP fetch intent). */
+  readonly prompt?: string | undefined;
 }
 
 /**
@@ -93,11 +95,15 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     hydrateMcpServer,
     onMcpHydrationStatus,
     mcpLiveStatus,
+    prompt,
   } = ctx;
 
   const provider = (agentConfig.provider as string | undefined) ?? "test";
   const hasCortexPin = cortexTurnPins.hasCortexPin(sessionId);
-  const posture = chatPostureParams(agentConfig, db, { activeMcpServerIds: mcpLazy.loadedIds(sessionId, db) });
+  const posture = chatPostureParams(agentConfig, db, {
+    activeMcpServerIds: mcpLazy.loadedIds(sessionId, db),
+    ...(prompt !== undefined ? { prompt } : {}),
+  });
   // `discover-tools` is registered under `discover` and `auto` (when unloaded lazy MCP servers exist).
   const effectiveDisclosure = resolveEffectiveToolDisclosure(
     agentConfig.rawConfig && typeof agentConfig.rawConfig === "object" && !Array.isArray(agentConfig.rawConfig)
@@ -265,7 +271,12 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
   const skills = resolveChatCortexSkills(
     migrateChatSkillsConfig(parseCortexSkillsConfig(agentConfig.skills), { root: skillRootOf(agentConfig) }),
     {
-      cortexToolAttached: control.cortexToolAttached,
+      // Only attach the bundled `cortex` skill path on Turn 0 when cortex is explicitly
+      // pinned/elevated (longHorizon, orchestrator home, `/skill cortex`, or agentControl),
+      // so short-horizon chats in empty workspaces omit `activate-skill` when 0 workspace skills exist.
+      cortexToolAttached:
+        control.cortexToolAttached &&
+        (longHorizon || orchestratorHome || hasCortexPin || agentConfig.agentControl === true),
       posture: posture.posture,
       pinCortex: hasCortexPin,
     },

@@ -28,6 +28,7 @@ import {
   type ReactiveAgentBuilder,
 } from "@reactive-agents/runtime";
 import type { ModelTier } from "@reactive-agents/reasoning";
+import { discoverSkills } from "@reactive-agents/reactive-intelligence";
 
 export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
@@ -395,12 +396,21 @@ export async function cortexAgentBuilder(
   // Cortex tools never offer or auto-activate `cortex-orchestration` or desk skills.
   // Also guard against the server's cwd being `apps/cortex`, where default workspace
   // discovery (`<cwd>/.agents/skills`) would otherwise scan the unfiltered built-in dir.
-  const permittedBuiltinSkills = permittedBuiltinCortexSkillNames({
-    extraTools: params.extraTools,
-    allowedTools: baseConfig.tools?.allowedTools,
-    toolPolicy: params.toolPolicy,
-    explicitPins: [...(baseConfig.skills?.activate ?? []), ...(params.builtinSkillPins ?? [])],
-  });
+  const isLongHorizonRun = baseConfig.horizonProfile === "long";
+  const explicitSkillPins = [...(baseConfig.skills?.activate ?? []), ...(params.builtinSkillPins ?? [])];
+  const cortexDeferredOnShortHorizon =
+    !isLongHorizonRun &&
+    baseConfig.tools?.disclosure === "discover" &&
+    !(baseConfig.tools?.focusedTools ?? []).includes(CORTEX_TOOL_NAME) &&
+    !explicitSkillPins.some((p) => p.toLowerCase() === CORTEX_SKILL_NAME);
+  const permittedBuiltinSkills = cortexDeferredOnShortHorizon
+    ? []
+    : permittedBuiltinCortexSkillNames({
+        extraTools: params.extraTools,
+        allowedTools: baseConfig.tools?.allowedTools,
+        toolPolicy: params.toolPolicy,
+        explicitPins: explicitSkillPins,
+      });
   const builtinDir = cortexFilteredBuiltinSkillsDir(permittedBuiltinSkills);
   const effectiveSkillRoot = path.resolve(baseConfig.tools?.workspace ?? process.cwd());
   const rootDefaultIsCortexBuiltins =
@@ -570,12 +580,24 @@ export async function cortexAgentBuilder(
   const toolPolicy = processes && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
 
   const { allowedTools, focusedTools } = agentConfig.tools ?? {};
-  const hasSkillsConfigured =
-    agentConfig.skills !== undefined &&
-    (agentConfig.skills.workspace !== false ||
-      agentConfig.skills.global === true ||
-      (agentConfig.skills.paths?.length ?? 0) > 0 ||
-      (agentConfig.skills.activate?.length ?? 0) > 0);
+  const hasSkillsConfigured = (() => {
+    const skills = agentConfig.skills;
+    if (!skills) return false;
+    if ((skills.activate?.length ?? 0) > 0) return true;
+    const scansAnything =
+      skills.workspace !== false ||
+      skills.global === true ||
+      (skills.paths?.length ?? 0) > 0;
+    if (!scansAnything) return false;
+    const root = params.workspace ?? agentConfig.tools?.workspace ?? process.cwd();
+    return (
+      discoverSkills(root, skills.paths ?? [], {
+        ...(params.agentId ? { agentId: params.agentId } : {}),
+        global: skills.global === true,
+        ...(skills.workspace === false ? { workspace: false } : {}),
+      }).skills.length > 0
+    );
+  })();
   let nextAllowedTools: string[] | undefined;
   if (allowedTools) {
     const allowedList = [...allowedTools];

@@ -290,4 +290,26 @@ describe("default spill base = active fileRoot; single entries over 16 KB spill"
     expect(res.spilled).toEqual([]);
     expect(scratchpad.get("_tool_result_3")).toBe(payload);
   });
+
+  it("pretty-prints valid minified JSON on spill and skips pretty-printing past the 2 MB size guard", () => {
+    const minified = JSON.stringify({
+      deployments: Array.from({ length: 20 }, (_, i) => ({ id: i, status: i % 2 === 0 ? "ok" : "failed", duration: 10 + i })),
+    });
+    expect(minified.includes("\n")).toBe(false);
+
+    const written = writeRunSpillFile("run-json-pretty", "_tool_result_json", minified, { baseDir });
+    expect(written).toBeDefined();
+    const onDisk = readFileSync(written!.absPath, "utf8");
+    expect(onDisk.includes("\n")).toBe(true);
+    expect(onDisk.split("\n").length).toBeGreaterThan(40);
+    expect(JSON.parse(onDisk)).toEqual(JSON.parse(minified));
+
+    // Huge JSON > 2 MB skips pretty-printing safely and stays intact on disk.
+    const huge = `{"blob":"${"a".repeat(2 * 1024 * 1024 + 64)}"}`;
+    const hugeWritten = writeRunSpillFile("run-json-huge", "_tool_result_huge", huge, { baseDir });
+    expect(hugeWritten).toBeDefined();
+    const hugeOnDisk = readFileSync(hugeWritten!.absPath, "utf8");
+    expect(hugeOnDisk.includes("\n")).toBe(false);
+    expect(hugeOnDisk.length).toBe(huge.length);
+  });
 });

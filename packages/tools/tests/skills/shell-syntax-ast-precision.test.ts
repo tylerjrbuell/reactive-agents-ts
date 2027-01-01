@@ -23,6 +23,8 @@ import { splitCommandSegments } from "../../src/skills/shell-command-segments.js
 import { classifyShellCommand } from "../../src/skills/shell-command-effect.js";
 import { shellExecuteToolFor } from "../../src/skills/shell-execute-definition.js";
 import { resolveToolEffect } from "../../src/read-only.js";
+import { checkShellPaths } from "../../src/skills/shell-path-guard.js";
+import { collectLocalBindings } from "../../src/skills/shell-local-vars.js";
 
 const sandbox = os.tmpdir();
 const check = (command: string, config?: ShellExecuteConfig) =>
@@ -381,5 +383,75 @@ describe("6. Path C Wave 8e — control-flow keywords, bound local vars in sleep
       expect(check(cmd, classifier).denied).toBe(true);
       expect(classifyShellCommand(cmd).effect).toBe("destructive");
     }
+  });
+});
+
+describe("7. Stage 2A — quoted inline expressions and heredoc local vars", () => {
+  test("shell-path-guard ignores quoted filter/script expressions (jq add / length, awk, sed, grep, python3, node, bun) while blocking outside file operands", () => {
+    const traceCmd =
+      `curl -s http://127.0.0.1:35581/api/v1/deployments?limit=40 | jq -r '.deployments | {counts: {by_status: group_by(.status) | map({key: .[0].status, count: length}), total_failed: map(select(.status == "failed")) | length, mean_duration: map(select(.status == "failed")) | map(.duration) | add / length } }' | grep -v 'null' > /tmp/deployment_summary.json && echo 'Summary written to /tmp/deployment_summary.json'`;
+    expect(checkShellPaths(traceCmd, traceCmd, "/work/ws").ok).toBe(true);
+    expect(checkShellPaths(traceCmd, traceCmd, "/tmp/rax-scratch/session-1").ok).toBe(true);
+
+    for (const okCmd of [
+      `jq -r 'map(.duration) | add / length' data.json`,
+      `grep -E 'a / b' notes.txt`,
+      `python3 -c 'print(10 / 2)'`,
+      `node -e 'console.log(10 / 2)'`,
+      `bun -e 'console.log(10 / 2)'`,
+    ]) {
+      expect(checkShellPaths(okCmd, okCmd, "/work/ws").ok).toBe(true);
+    }
+
+    for (const blockedCmd of [
+      `jq '.' /etc/passwd`,
+      `jq -f /etc/passwd data.json`,
+      `grep -E 'a / b' /etc/passwd`,
+      `python3 /etc/passwd`,
+      `node /etc/passwd`,
+      `cat /etc/passwd`,
+    ]) {
+      expect(checkShellPaths(blockedCmd, blockedCmd, "/work/ws").ok).toBe(false);
+    }
+  });
+
+  test("heredoc local vars inside <<'EOF' are recognized while host/secret env vars and outer leaks remain blocked", () => {
+    const heredocWithFollowup = [
+      `cat <<'EOF' > run.sh`,
+      `URL="http://127.0.0.1:35581/api/v1/deployments"`,
+      `BODY=$(curl -s "$URL")`,
+      `N=$(echo "$BODY" | jq length)`,
+      `echo "$N"`,
+      `EOF`,
+      `cat run.sh`,
+    ].join("\n");
+
+    const bindings = collectLocalBindings(heredocWithFollowup);
+    expect(bindings.bound.has("URL")).toBe(true);
+    expect(bindings.bound.has("BODY")).toBe(true);
+    expect(bindings.bound.has("N")).toBe(true);
+
+    expect(check(heredocWithFollowup, classifier).denied).toBe(false);
+
+    // Real host/secret env vars inside the same heredoc remain strictly blocked.
+    for (const secretVar of ["ANTHROPIC_API_KEY", "GITHUB_TOKEN", "HOME", "UNKNOWN_HOST_VAR"]) {
+      const leakCmd = [
+        `cat <<'EOF' > leak.sh`,
+        `URL="http://127.0.0.1:35581/api"`,
+        `echo "$${secretVar}"`,
+        `EOF`,
+        `cat leak.sh`,
+      ].join("\n");
+      expect(check(leakCmd, classifier).denied).toBe(true);
+    }
+
+    // Heredoc-local vars do not leak to outer shell statements after EOF.
+    const outerLeak = [
+      `cat <<'EOF' > safe.sh`,
+      `URL="http://127.0.0.1:35581/api"`,
+      `EOF`,
+      `echo "$URL"`,
+    ].join("\n");
+    expect(check(outerLeak, classifier).denied).toBe(true);
   });
 });

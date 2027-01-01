@@ -25,6 +25,13 @@ export interface ParsedHeredoc {
   readonly quoted: boolean;
 }
 
+/** Character span of one quoted heredoc body (`<<'EOF'` or `<<"EOF"`). */
+export interface QuotedHeredocSpan {
+  readonly bodyStart: number;
+  readonly bodyEnd: number;
+  readonly body: string;
+}
+
 const OPERATOR = /^<<(-?)[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|([A-Za-z_]\w*))/;
 
 /** The single heredoc operator on `head` (outside quotes), or `null` when there is none or several. */
@@ -74,6 +81,52 @@ export function parseHeredoc(text: string): ParsedHeredoc | null {
   // An earlier terminator line would end the heredoc and run the rest as commands.
   if (bodyLines.some((line) => (op.dash ? line.replace(/^\t+/, "") : line) === op.delimiter)) return null;
   return { head, body: bodyLines.join("\n"), quoted: op.quoted };
+}
+
+/**
+ * Find every terminated quoted heredoc body (`<<'EOF'` or `<<"EOF"`) anywhere
+ * in a multiline command, returning its exact character offsets and text.
+ */
+export function findQuotedHeredocSpans(text: string): ReadonlyArray<QuotedHeredocSpan> {
+  if (!text.includes("<<") || !text.includes("\n")) return [];
+  const spans: QuotedHeredocSpan[] = [];
+  const lines = text.split("\n");
+  let offset = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const lineEnd = offset + line.length;
+    const nextOffset = lineEnd + 1;
+    const op = !line.endsWith("\\") ? findOperator(line) : null;
+    if (op === null) {
+      offset = nextOffset;
+      continue;
+    }
+    const bodyStart = nextOffset;
+    let cur = nextOffset;
+    let termIdx = -1;
+    let bodyEnd = bodyStart;
+    for (let j = i + 1; j < lines.length; j++) {
+      const candidate = lines[j]!;
+      const stripped = op.dash ? candidate.replace(/^\t+/, "") : candidate;
+      if (stripped === op.delimiter) {
+        termIdx = j;
+        bodyEnd = j === i + 1 ? bodyStart : cur - 1;
+        cur += candidate.length + 1;
+        break;
+      }
+      cur += candidate.length + 1;
+    }
+    if (termIdx === -1) {
+      offset = nextOffset;
+      continue;
+    }
+    if (op.quoted && bodyEnd >= bodyStart) {
+      spans.push({ bodyStart, bodyEnd, body: text.slice(bodyStart, bodyEnd) });
+    }
+    i = termIdx;
+    offset = cur;
+  }
+  return spans;
 }
 
 /**

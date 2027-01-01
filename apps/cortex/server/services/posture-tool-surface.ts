@@ -61,6 +61,19 @@ export const LAZY_DISCOVERABLE_BUILTINS: ReadonlySet<string> = new Set([
   "http-get",
 ]);
 
+const URL_INTENT_RE = /https?:\/\/\S+/i;
+const HTTP_FETCH_INTENT_RE =
+  /\b(?:http-get|curl|fetch\s+(?:from\s+)?(?:the\s+)?(?:url|api|endpoint|webpage|web\s+page|json|http)|(?:call|query|hit|get)\s+(?:the\s+)?(?:api|endpoint|url|http\s+endpoint)|(?:rest|http)\s+(?:api|endpoint|request))\b/i;
+
+/**
+ * True when a user prompt contains an HTTP(S) URL or clear HTTP/API fetch intent,
+ * promoting `http-get` onto the Turn-0 active tool surface while keeping Turn 0 lean.
+ */
+export function promptHasHttpFetchIntent(prompt: string | undefined): boolean {
+  if (!prompt) return false;
+  return URL_INTENT_RE.test(prompt) || HTTP_FETCH_INTENT_RE.test(prompt);
+}
+
 /**
  * Non-essential heavy/orchestration tools deferred off Turn 0 in default short-horizon
  * `auto` / `answer-for-me` posture so Turn 0 stays at <= 11 active tools. They remain
@@ -148,9 +161,12 @@ export const builtinOnSurface = (posture: ToolPosture, name: string): boolean =>
 export const builtinFocusedUpFront = (
   posture: ToolPosture,
   name: string,
-  opts?: { readonly longHorizon?: boolean },
+  opts?: { readonly longHorizon?: boolean; readonly prompt?: string | undefined },
 ): boolean => {
   if (!surfacesToolsUpFront(posture)) return false;
+  if (name === "http-get" && promptHasHttpFetchIntent(opts?.prompt)) {
+    return true;
+  }
   if (usesLeanCore(posture)) {
     return opts?.longHorizon === true
       ? LEAN_CORE_BUILTINS.has(name)

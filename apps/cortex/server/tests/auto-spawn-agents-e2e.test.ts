@@ -81,6 +81,7 @@ async function runTurn0Surface(opts: {
       sessionControl: undefined,
       cortexOps: opFixture?.deps,
       onLazyMcpLoaded: () => {},
+      ...(opts.prompt !== undefined ? { prompt: opts.prompt } : {}),
     });
 
     const agent = await buildCortexAgent({
@@ -457,5 +458,50 @@ describe("Cortex auto mode Turn-0 tool surface (short-horizon slimming & explici
     expect(report.toolsShipped).not.toContain("cortex");
     expect(report.visible).not.toContain("spawn-agent");
     expect(report.visible.length).toBeLessThanOrEqual(10);
+  }, 15000);
+
+  it("promotes http-get onto Turn 0 for URL and HTTP/API fetch prompts (keeping Turn 0 <= 9 tools) and keeps it deferred for non-HTTP prompts", async () => {
+    const urlReport = await runTurn0Surface({
+      agentConfig: { toolPosture: "auto", enableTools: true },
+      attachCortexOps: true,
+      prompt: "Fetch http://127.0.0.1:1234/api/v1/deployments?limit=40 and report the count.",
+    });
+    expect(urlReport.visible).toContain("http-get");
+    expect(urlReport.toolsShipped).toContain("http-get");
+    expect(urlReport.visible).not.toContain("activate-skill");
+    expect(urlReport.toolsShipped).not.toContain("activate-skill");
+    expect(urlReport.visible.length).toBeLessThanOrEqual(9);
+    expect(urlReport.toolsShipped.length).toBeLessThanOrEqual(9);
+
+    const apiIntentReport = await runTurn0Surface({
+      agentConfig: { toolPosture: "auto", enableTools: true },
+      attachCortexOps: true,
+      prompt: "Call the REST API endpoint to retrieve recent deployments.",
+    });
+    expect(apiIntentReport.visible).toContain("http-get");
+    expect(apiIntentReport.toolsShipped).toContain("http-get");
+    expect(apiIntentReport.visible.length).toBeLessThanOrEqual(9);
+
+    const nonHttpReport = await runTurn0Surface({
+      agentConfig: { toolPosture: "auto", enableTools: true },
+      attachCortexOps: true,
+      prompt: "List the files in this workspace and summarize README.md.",
+    });
+    expect(nonHttpReport.visible).not.toContain("http-get");
+    expect(nonHttpReport.toolsShipped).not.toContain("http-get");
+    expect(nonHttpReport.visible).not.toContain("activate-skill");
+    expect(nonHttpReport.toolsShipped).not.toContain("activate-skill");
+    expect(nonHttpReport.visible.length).toBeLessThanOrEqual(9);
+  }, 15000);
+
+  it("omits activate-skill from Turn 0 in an empty workspace with 0 skills even when cortexOps is attached", async () => {
+    const emptyWs = await runTurn0Surface({
+      agentConfig: { toolPosture: "auto", enableTools: true },
+      attachCortexOps: true,
+      prompt: "Check the workspace files.",
+    });
+    expect(emptyWs.visible).not.toContain("activate-skill");
+    expect(emptyWs.toolsShipped).not.toContain("activate-skill");
+    expect(emptyWs.visible.length).toBeLessThanOrEqual(9);
   }, 15000);
 });
