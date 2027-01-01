@@ -73,14 +73,19 @@ export function hasCommand(name: string): boolean {
   }
 }
 
-/** Check if Docker daemon is running */
-export function isDockerRunning(): boolean {
+/**
+ * Check if Docker daemon is running.
+ *
+ * @param timeoutMs - Upper bound on the `docker info` probe; a probe that exceeds it reports `false`.
+ */
+export function isDockerRunning(timeoutMs = 5_000): boolean {
   try {
     // Bounded probe: hosts where the docker CLI exists but the daemon is
     // unreachable (runner images, locked-down CI) can block this for
     // seconds-to-minutes on socket retries. The preflight must ANSWER, not
     // hang, so a slow/unresponsive daemon reports as not-running.
-    execSync("docker info", { stdio: "pipe", timeout: 5_000 });
+    // `env` is explicit because Bun otherwise ignores runtime changes to process.env.
+    execSync("docker info", { stdio: "pipe", timeout: timeoutMs, env: process.env });
     return true;
   } catch {
     return false;

@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { scaffoldDocker, scaffoldSdkServer, ensureDockerIgnore, detectAgentName, detectMonorepoRoot, checkEnvFile } from "../src/commands/deploy/scaffold.js";
 import { flyTomlTemplate } from "../src/templates/fly-toml.js";
 import { railwayJsonTemplate } from "../src/templates/railway.js";
-import { hasCommand } from "../src/commands/deploy/exec.js";
+import { hasCommand, isDockerRunning } from "../src/commands/deploy/exec.js";
 import { getProvider, listProviders, detectTarget } from "../src/commands/deploy/registry.js";
-import type { DeployContext } from "../src/commands/deploy/types.js";
+import type { DeployContext, DeployProbes } from "../src/commands/deploy/types.js";
 
 const TEST_DIR = join(import.meta.dir, ".test-deploy-output");
 
@@ -161,6 +161,31 @@ describe("Deploy — exec helpers", () => {
     // random string should not exist
     expect(hasCommand("nonexistent-rax-tool-xyz")).toBe(false);
   });
+
+  // Runs the real probe against a fake `docker` first on PATH. The log proves the fake
+  // (not a host docker) answered.
+  function probeWithFakeDocker(body: string, timeoutMs?: number): { running: boolean; calls: string } {
+    const bin = join(TEST_DIR, "bin");
+    const log = join(bin, "calls.log");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "docker"), `#!/bin/sh\necho "$*" >> '${log}'\n${body}\n`, { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const running = isDockerRunning(timeoutMs);
+      return { running, calls: readFileSync(log, "utf-8") };
+    } finally {
+      process.env.PATH = path;
+    }
+  }
+
+  it("isDockerRunning is true when `docker info` exits 0", () => {
+    expect(probeWithFakeDocker("exit 0")).toEqual({ running: true, calls: "info\n" });
+  });
+
+  it("isDockerRunning is false when `docker info` outlives the timeout", () => {
+    expect(probeWithFakeDocker("exec sleep 30", 1_000)).toEqual({ running: false, calls: "info\n" });
+  });
 });
 
 // ─── Registry Tests ─────────────────────────────────────────────────────────
@@ -230,8 +255,9 @@ describe("Deploy — registry", () => {
 // ─── Preflight Tests ────────────────────────────────────────────────────────
 
 describe("Deploy — preflight", () => {
-  function makeCtx(target: string): DeployContext {
+  function makeCtx(target: string, probes?: DeployProbes): DeployContext {
     return {
+      probes,
       cwd: TEST_DIR,
       opts: {
         target: target as any,
@@ -250,27 +276,47 @@ describe("Deploy — preflight", () => {
     };
   }
 
-  it("local preflight should check Docker CLI and daemon", () => {
-    const provider = getProvider("local");
-    const report = provider.preflight(makeCtx("local"));
+  // Local preflight tests inject the host probes: the host Docker CLI and daemon are never touched.
+  function localPreflight(host: { cli: boolean; daemon: boolean }) {
+    // With .env.production present, only the Docker checks can fail the report.
+    writeFileSync(join(TEST_DIR, ".env.production"), "ANTHROPIC_API_KEY=test");
+    let daemonProbes = 0;
+    const report = getProvider("local").preflight(
+      makeCtx("local", {
+        hasCommand: (name) => name === "docker" && host.cli,
+        isDockerRunning: () => {
+          daemonProbes++;
+          return host.daemon;
+        },
+      }),
+    );
+    const statusOf = (label: string) => report.checks.find((c) => c.label === label)?.status;
+    return {
+      provider: report.provider,
+      ok: report.ok,
+      cli: statusOf("Docker CLI installed"),
+      daemon: statusOf("Docker daemon running"),
+      daemonProbes,
+    };
+  }
 
-    expect(report.provider).toBe("local");
-    expect(report.checks.length).toBeGreaterThan(0);
-    expect(report.checks.some((c) => c.label.toLowerCase().includes("docker"))).toBe(true);
-    // ok depends on whether Docker is installed, so just verify structure
-    expect(typeof report.ok).toBe("boolean");
-    expect(Array.isArray(report.plan)).toBe(true);
-    expect(Array.isArray(report.filesToCreate)).toBe(true);
-    // Bounded probe pins: on hosts where docker exists but the daemon is
-    // unreachable (runners/CI images), the CLI/daemon checks must FAIL
-    // cleanly with a bounded probe — never hang past ~5s and never throw.
-    const cliCheck = report.checks.find((c) => c.label.toLowerCase().includes("cli"));
-    if (cliCheck) expect(typeof cliCheck.status).toBe("string");
-    // Explicit receipt timeout: the daemon probe is execSync (sync, real
-    // timers) — CI runners with a preinstalled-but-unreachable docker can
-    // legitimately take seconds; bun's default 5s test timeout killed this
-    // test before the probe answered (Margin 0-run 39345666034).
-  }, 30_000);
+  it("local preflight passes when the Docker daemon is up", () => {
+    expect(localPreflight({ cli: true, daemon: true })).toEqual({
+      provider: "local", ok: true, cli: "pass", daemon: "pass", daemonProbes: 1,
+    });
+  });
+
+  it("local preflight fails when the Docker daemon is down", () => {
+    expect(localPreflight({ cli: true, daemon: false })).toEqual({
+      provider: "local", ok: false, cli: "pass", daemon: "fail", daemonProbes: 1,
+    });
+  });
+
+  it("local preflight skips the daemon check when the Docker CLI is absent", () => {
+    expect(localPreflight({ cli: false, daemon: true })).toEqual({
+      provider: "local", ok: false, cli: "fail", daemon: undefined, daemonProbes: 0,
+    });
+  });
 
   it("fly preflight should include authentication check", () => {
     const provider = getProvider("fly");
@@ -295,10 +341,14 @@ describe("Deploy — preflight", () => {
 
   it("preflight filesToCreate should list missing config files", () => {
     const provider = getProvider("local");
-    const report = provider.preflight(makeCtx("local"));
+    const report = provider.preflight(
+      makeCtx("local", { hasCommand: () => true, isDockerRunning: () => true }),
+    );
 
-    // In a fresh directory, Dockerfile + compose should be listed
-    expect(report.filesToCreate.some((f) => f.includes("Dockerfile") || f.includes("docker-compose"))).toBe(true);
+    // In a fresh directory, every local scaffold file is listed
+    expect(report.filesToCreate).toEqual([
+      "Dockerfile", "docker-compose.yml", "raxd.config.ts", ".env.production.example",
+    ]);
   });
 });
 
