@@ -35,6 +35,7 @@ One line per term. The full definitions and the picture that ties them together 
 
 ## Harness
 
+- **[Catalyst Harness](/concepts/how-it-fits/#harness)**: the ratified name for Reactive Agents' transparent, controllable, adaptive harness (npm packages remain `reactive-agents` / `@reactive-agents/*`).
 - **[Harness](/concepts/how-it-fits/#harness)**: everything that governs the model's work inside a run: strategy, kernel, context, tools, guards and gates, Reactive Intelligence, verification.
 - **[Harness hooks](/concepts/how-it-fits/#harness-hooks)**: named points (tags) where you observe and adjust harness behavior.
 
@@ -84,7 +85,7 @@ One line per term. The full definitions and the picture that ties them together 
 - **[Events](/concepts/how-it-fits/#events)**: the typed stream every layer publishes.
 - **[Trace](/concepts/how-it-fits/#trace)**: the recorded, replayable event log of one run.
 - **[Receipt](/concepts/how-it-fits/#receipt)**: a signed summary of what a run did and why it ended.
-- **[rax diagnose](/concepts/how-it-fits/#rax-diagnose)**: the command that explains a recorded run.
+- **[rax diagnose](/concepts/how-it-fits/#rax-diagnose)**: the command that explains and lints recorded runs (`cause`, `attribute`, `lint`).
 
 ## Apps
 

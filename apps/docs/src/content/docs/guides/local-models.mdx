@@ -7,7 +7,7 @@ description: >-
 sidebar:
   order: 11
 topic: local-models
-updated: "0.19"
+updated: "0.24"
 related:
   - guides/ollama-tool-calling-not-working
   - features/local-model-performance
@@ -109,18 +109,22 @@ Or set `OLLAMA_API_KEY` (and `OLLAMA_ENDPOINT`) in the environment. An `OLLAMA_A
 
 ## Model Recommendations
 
-For measured pass rates per model and feature (tool calls, delegation, structured output, file edits, abstention), see the [Model Reliability Matrix](/guides/model-reliability-matrix/). For external function-calling results on vendored Berkeley Function Calling Leaderboard (BFCL v4) tasks, see [Third-Party Benchmarks (BFCL v4)](/guides/third-party-benchmarks/).
+For measured pass rates per model and feature—including the `2027-01-01` 8-family dual-surface gauntlet (`97046b5dd`) and cross-harness comparison—see the [Model Reliability Matrix](/guides/model-reliability-matrix/). For external function-calling results on vendored Berkeley Function Calling Leaderboard (BFCL v4) tasks, see [Third-Party Benchmarks (BFCL v4)](/guides/third-party-benchmarks/).
+
+:::caution[Avoid `llama3.1:latest` for multi-step tool loops]
+In the `2027-01-01` 8-family gauntlet (`97046b5dd`), `llama3.1:latest` solved `0/12` (`0.0%`) on SDK and `2/12` (`16.7%`) on Cortex (`2/24` combined). Avoid `llama3.1:latest` for multi-step agentic tool loops; use `gemma4:12b`, `mimo-v2.6:latest`, `qwen2.5:14b`, `qwen3:14b`, or `qwen3:4b` instead.
+:::
 
 ### By Task Type
 
 | Task | Recommended Model | Tier | Why |
 |------|-------------------|------|-----|
-| Simple Q&A (no tools) | `qwen3:4b` | local | Fast, low memory, good for chat |
-| Tool-calling tasks | `qwen3:14b` | local | Best native FC accuracy at this size |
-| Research with web search | `qwen3:14b` or `llama3.1:8b` | local | Reliable native function calling |
+| Simple Q&A / lightweight tools | `qwen3:4b` | local | Fast, low memory; `12/24` (`50.0%`) across SDK and Cortex |
+| Multi-step tool loops (balanced) | `gemma4:12b` | local | `9/12` (`75.0%`) on both SDK and Cortex, `100.0%` Lint-Free |
+| Fast multi-step tool loops | `mimo-v2.6:latest` | local | `11/12` (`91.7%`) SDK, `7/12` (`58.3%`) Cortex (`23.48s` SpS) |
+| General tool calling & research | `qwen2.5:14b` or `qwen3:14b` | local | `13/24` (`qwen2.5:14b`) and `12/24` (`qwen3:14b`) combined |
 | Code generation | `qwen2.5-coder:14b` | local | Specialized for code tasks |
 | Complex reasoning | `cogito:14b` | local | Extended thinking mode support |
-| Multi-step tool tasks | `qwen3:14b` with the default ReAct strategy | local | Best native FC accuracy at this size; heavier strategies cost more and showed no measured quality gain locally |
 
 ### Model Comparison
 
@@ -261,7 +265,7 @@ Tools never called, or the agent loops? See [Ollama tool calling not working](/g
 
 ### 3. Native function calling not supported or unreliable
 **Symptom:** Agent fails to invoke tools or returns malformed tool call responses.
-**Fix:** Switch to a model with better native FC support (`qwen3:14b` > `llama3.1:8b` for this). The framework uses native function calling (tool_use blocks) for all providers — the model must support the Ollama tool calling API. The `local` context profile uses simplified tool schemas to reduce parsing burden on smaller models.
+**Fix:** Switch to a model with stronger measured multi-step tool reliability (`gemma4:12b`, `mimo-v2.6:latest`, `qwen2.5:14b`, or `qwen3:14b`; avoid `llama3.1:latest`, which scored `2/24` combined in the `2027-01-01` gauntlet). The framework uses native function calling (tool_use blocks) for all providers — the model must support the Ollama tool calling API. The `local` context profile uses simplified tool schemas to reduce parsing burden on smaller models.
 
 ### 4. Out of memory
 **Symptom:** Ollama crashes or becomes unresponsive.

@@ -281,9 +281,10 @@ export function intentOf(query: string): QueryIntent | undefined {
 /**
  * Intent boost: a docs page of the kind the query is after scores 15% higher, and a page of the next-best
  * kind, or a `mixed` page (it does a second kind's job too), 7% higher. A query that opens with an explicit
- * explanation question ("what is", "why": `strong` intent) boosts explanation pages by 30% instead, so one
- * heading hit on a how-to page cannot outrank the page that explains the topic. Small on purpose: it
- * reorders results whose text scores are within that margin and cannot lift a weak match over a strong one.
+ * explanation question ("what is", "why": `strong` intent) boosts explanation pages by 30% instead and does
+ * not award the secondary boost to `mixed` non-explanation pages, so heading hits on a how-to page cannot
+ * outrank the page that explains the topic. Small on purpose: it reorders results whose text scores are
+ * within that margin and cannot lift a weak match over a strong one.
  */
 const INTENT_BOOST = 1.15;
 const INTENT_BOOST_STRONG = 1.3;
@@ -354,7 +355,7 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
   const boostOf = (doc: Entry["doc"]): number => {
     if (intent === undefined || doc === undefined) return 1;
     if (doc.docType === intent.docType) return intent.strong === true ? INTENT_BOOST_STRONG : INTENT_BOOST;
-    return doc.docType === intent.alsoFits || doc.mixed ? INTENT_BOOST_SECOND : 1;
+    return doc.docType === intent.alsoFits || (doc.mixed && intent.strong !== true) ? INTENT_BOOST_SECOND : 1;
   };
 
   let scored: { entry: Entry; score: number }[] = [];
@@ -368,6 +369,7 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
     let score = 0;
     let matched = 0;
     let covered = 0;
+    let maxHeadingIdf = 0;
     for (const t of terms) {
       let tfw = 0;
       entry.fields.forEach((f, i) => {
@@ -378,12 +380,16 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
       });
       if (tfw === 0) continue;
       matched++;
-      covered += idf.get(t) ?? 0;
+      const termIdf = idf.get(t) ?? 0;
+      covered += termIdf;
       // BM25F saturates the body quickly, so a title or heading hit adds a flat bonus on top:
       // a page named for the term beats a page that only mentions it often.
-      const bonus = (entry.fields[0].tf.has(t) ? TITLE_BONUS : 0) + (entry.fields[1].tf.has(t) ? HEADING_BONUS : 0);
-      score += (idf.get(t) ?? 0) * ((tfw * (K1 + 1)) / (tfw + K1) + bonus);
+      // Cap the heading bonus to at most one contribution per entry so multi-term headings cannot stack.
+      if (entry.fields[1].tf.has(t) && termIdf > maxHeadingIdf) maxHeadingIdf = termIdf;
+      const bonus = entry.fields[0].tf.has(t) ? TITLE_BONUS : 0;
+      score += termIdf * ((tfw * (K1 + 1)) / (tfw + K1) + bonus);
     }
+    score += maxHeadingIdf * HEADING_BONUS;
     if (score <= 0) continue;
     const covers = matched >= MIN_WORD_COVERAGE * terms.length || covered >= MIN_IDF_COVERAGE * totalIdf;
     if (options.loose !== true && !covers) continue;

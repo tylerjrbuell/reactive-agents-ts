@@ -170,12 +170,84 @@ describe("kind-aware ranking", () => {
     expect(intentOf("difference between strategies")?.strong).toBeUndefined();
   });
 
-  test("an explanation question ranks an explanation page first by a margin of at least 15% (real bundle)", () => {
-    const hits = search(buildSearchIndex(bundle), "what is the harness", { limit: 50 });
-    expect(hits[0]?.docType).toBe("explanation");
-    const bestOther = hits.find((h) => h.docType !== "explanation");
-    expect(bestOther).toBeDefined();
-    expect((hits[0]?.score ?? 0) / (bestOther?.score ?? Infinity)).toBeGreaterThanOrEqual(1.15);
+  test("explanation queries rank guides/reasoning-and-harness above features/harness-control by at least 20% (real bundle)", () => {
+    const index = buildSearchIndex(bundle);
+    for (const q of ["what is the harness", "what is the catalyst harness"]) {
+      const hits = search(index, q, { limit: 50 });
+      expect({ q, docType: hits[0]?.docType }).toEqual({ q, docType: "explanation" });
+      if (q === "what is the harness") expect(hits[0]?.id).toBe("guides/reasoning-and-harness");
+      const bestOther = hits.find((h) => h.docType !== "explanation");
+      if (bestOther !== undefined) {
+        expect((hits[0]?.score ?? 0) / bestOther.score).toBeGreaterThanOrEqual(1.2);
+      }
+      const all = search(index, q, { limit: 50, loose: true });
+      const explanation = all.find((h) => h.id === "guides/reasoning-and-harness");
+      const howTo = all.find((h) => h.id === "features/harness-control");
+      expect(explanation).toBeDefined();
+      expect(howTo).toBeDefined();
+      expect((explanation?.score ?? 0) / (howTo?.score ?? Infinity)).toBeGreaterThanOrEqual(1.2);
+    }
+  });
+
+  test("a mixed how-to page with multiple Catalyst Harness headings cannot overtake or crowd the explanation page (synthetic bundle)", () => {
+    const page = (
+      path: string,
+      title: string,
+      docType: "explanation" | "how-to",
+      headings: string[],
+      body: string,
+      mixed = false,
+    ) => ({
+      path,
+      title,
+      description: "",
+      url: `https://example.test/${path}`,
+      headings: headings.map((text) => ({ depth: 2, text, anchor: text.toLowerCase().replace(/\s+/g, "-") })),
+      body,
+      docType,
+      mixed,
+      releaseNote: false,
+      group: "Build",
+      subgroup: "",
+      position: 1,
+      overview: false,
+    });
+    const synthetic: ContentBundle = {
+      format: 2,
+      version: "0.0.0-test",
+      docsBaseUrl: "https://example.test",
+      groups: ["Build"],
+      docs: [
+        page(
+          "concepts/reasoning-and-harness",
+          "Reasoning & the Catalyst Harness",
+          "explanation",
+          ["Why a harness"],
+          "The Catalyst Harness governs model work in a run. It decides what the model sees and when a run ends.",
+        ),
+        page(
+          "features/harness-control",
+          "Catalyst Harness Control",
+          "how-to",
+          ["Catalyst Harness", "Configure the Catalyst Harness", "Catalyst Harness limits"],
+          "Configure the Catalyst Harness limit on each run. The Catalyst Harness reads the limit, applies the Catalyst Harness policy, and logs each Catalyst Harness check.",
+          true,
+        ),
+      ],
+      skills: [],
+      examples: [],
+    };
+    const index = buildSearchIndex(synthetic);
+    for (const q of ["what is the harness", "what is the catalyst harness"]) {
+      const boosted = search(index, q, { limit: 50, loose: true });
+      expect(boosted.map((h) => h.id)).toEqual(["concepts/reasoning-and-harness", "features/harness-control"]);
+      expect((boosted[0]?.score ?? 0) / (boosted[1]?.score ?? Infinity)).toBeGreaterThanOrEqual(1.2);
+      // Strong explanation queries do not award INTENT_BOOST_SECOND to mixed non-explanation pages.
+      const raw = search(index, q, { limit: 50, loose: true, intentBoost: false });
+      const boostedHowTo = boosted.find((h) => h.id === "features/harness-control")?.score ?? 0;
+      const rawHowTo = raw.find((h) => h.id === "features/harness-control")?.score ?? 0;
+      expect(boostedHowTo).toBe(rawHowTo);
+    }
   });
 
   test("a how-to page with a matching heading and repeated mentions cannot overtake the explanation page (synthetic bundle)", () => {
