@@ -22,6 +22,14 @@ export interface DeployOptions {
   allowUnauthenticated?: boolean;
 }
 
+/** Host probes used by preflight. Injectable so a report can be computed without touching the host. */
+export interface DeployProbes {
+  /** True when the named CLI tool is on PATH. */
+  hasCommand(name: string): boolean;
+  /** True when the Docker daemon answers. */
+  isDockerRunning(): boolean;
+}
+
 /** Everything a provider adapter needs to do its job */
 export interface DeployContext {
   /** Working directory (project root) */
@@ -32,6 +40,8 @@ export interface DeployContext {
   agentName: string;
   /** Monorepo workspace root, or null for standalone */
   monorepoRoot: string | null;
+  /** Host probes for `preflight` (currently read by the local target only). Defaults to the real ones. */
+  probes?: DeployProbes;
 }
 
 // ─── Preflight / Dry-Run ────────────────────────────────────────────────────

@@ -30,8 +30,10 @@ export const localProvider: DeployProvider = {
     const plan: string[] = [];
     const filesToCreate: string[] = [];
 
+    const probes = ctx.probes ?? { hasCommand, isDockerRunning };
+
     // CLI check
-    const hasDocker = hasCommand("docker");
+    const hasDocker = probes.hasCommand("docker");
     checks.push({
       label: "Docker CLI installed",
       status: hasDocker ? "pass" : "fail",
@@ -40,7 +42,7 @@ export const localProvider: DeployProvider = {
 
     // Daemon check
     if (hasDocker) {
-      const running = isDockerRunning();
+      const running = probes.isDockerRunning();
       checks.push({
         label: "Docker daemon running",
         status: running ? "pass" : "fail",
