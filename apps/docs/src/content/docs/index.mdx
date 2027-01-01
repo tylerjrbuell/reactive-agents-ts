@@ -283,31 +283,31 @@ Using Claude Code, Cursor, VS Code or Codex? Give it these docs, the skills and 
 <div class="ra-section-card ra-panel">
   <div class="ra-panel-inner">
 
-## What's new in 0.22
+## What's new in 0.24
 
-v0.22.0 slims the default install and hardens approvals. Two changes are breaking: provider SDKs are now optional peer dependencies, and the MCP SDK moved to v2. Read [the upgrade notes](/guides/whats-new/#breaking-changes-and-upgrade-notes) first.
+v0.24.0 brings five approval postures, the Catalyst Harness efficiency pass, One Log durable history, `rax diagnose lint`, and an updated local-model reliability matrix. Read [the upgrade notes](/guides/whats-new/#upgrade-notes) first.
 
 <div class="ra-release-cards">
 <CardGrid>
-    <Card title="A slimmer install (breaking)" icon="setting">
-        `ollama`, `@anthropic-ai/sdk`, `openai`, `@google/genai` and the OpenTelemetry packages are no longer installed by default. Install the SDK for the provider you use, or the first model call fails with an error that names the package. Measured on 2026-12-17: about 93 MB on disk instead of 212 MB.
+    <Card title="Approval postures & classified shell" icon="approve-check">
+        Five approval postures (`read-only` to `answer-for-me`), per-call risk classification, scoped `TrustGrant` rules, and a classified host shell with quote-aware blocklist and symlink confinement.
 
-        [See what to install](/guides/whats-new/#breaking-changes-and-upgrade-notes)
+        [Read scoping and policy](/guides/tools/scoping-and-policy/)
     </Card>
-    <Card title="MCP SDK v2 (breaking)" icon="puzzle">
-        The MCP server, docs MCP server and MCP client moved to `@modelcontextprotocol/client` and `@modelcontextprotocol/server` `~2.4.0`. If you import MCP SDK types through our packages, re-check them. The A2A v1 half of this currency work is deferred.
-
-        [Read the MCP v2 note](/guides/whats-new/#breaking-changes-and-upgrade-notes)
-    </Card>
-    <Card title="Fail-closed approvals" icon="approve-check">
-        A tool batch where any gated call is denied now runs none of its tools. A `.withHook()` hook that throws, rejects or times out blocks execution unless you set `onFailure: "ignore"`. Context compaction waits while an approval is pending.
+    <Card title="Catalyst Harness & KV-cache stability" icon="setting">
+        KV-cache-stable system prefixes, progressive skill disclosure, lossless meta-tool schema slimming, and retirement of default LLM observation extraction.
 
         [See the release highlights](/guides/whats-new/)
     </Card>
-    <Card title="Provider fallback and reliability data" icon="random">
-        `.withFallbacks(...)` fails over across an ordered list of providers and models on rate limits, outages and timeouts. A per-model reliability matrix is measured for five models; it is partial, and three runs per cell is not a guarantee.
+    <Card title="One Log history & Cortex ops" icon="document">
+        Append-only `session_entries` with derived `session_heads`, rewind markers, 3-state Check receipts, truthful live phase pills, and typed `/api/ops` with `rax cortex`.
 
-        [Read the model reliability matrix](/guides/model-reliability-matrix/)
+        [Explore Cortex Studio](/features/cortex/)
+    </Card>
+    <Card title="rax diagnose lint & reliability matrix" icon="magnifier">
+        14 zero-token trace invariant rules in `rax diagnose lint` backed by a Tier A replay corpus, alongside the dated 8-family local-model empirical reliability matrix.
+
+        [See rax diagnose](/reference/cli/diagnose/) · [Model reliability matrix](/guides/model-reliability-matrix/)
     </Card>
 </CardGrid>
 </div>
