@@ -5,13 +5,21 @@
 // without inventing ungrounded values — and MUST NOT set it when the answer
 // fabricates values after the same failed or empty tool call.
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { modelSynthesisDeliverable } from "@reactive-agents/core";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
+import { TextParseDriver } from "@reactive-agents/tools";
+import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
 import { defaultVerifier } from "../../../src/kernel/capabilities/verify/verifier.js";
+import { runApprovalResumeReentry } from "../../../src/kernel/loop/runner-resume-reentry.js";
 import { runTerminalVerifierGate } from "../../../src/kernel/loop/runner-terminal-verify-gate.js";
 import { terminate } from "../../../src/kernel/loop/terminate.js";
-import { initialKernelState, transitionState } from "../../../src/kernel/state/kernel-state.js";
+import {
+  initialKernelState,
+  noopHooks,
+  transitionState,
+  type KernelContext,
+} from "../../../src/kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../../src/types/index.js";
 
 function step(
@@ -245,5 +253,89 @@ describe("GH #648: terminal verifier reportsToolGap detection", () => {
     expect(out.meta.deliverableDecision?.accepted).toBe(false);
     expect(out.meta.deliverableDecision?.verifier?.verified).toBe(false);
     expect(out.meta.deliverableDecision?.reportsToolGap).toBe(true);
+  });
+
+  it("does not trigger all-tool-calls-failed for detach-mode human approval denials while still rejecting genuine executed tool failures", async () => {
+    const gateId = "gate-deny-1";
+    const paused = transitionState(
+      initialKernelState({ maxIterations: 5, strategy: "reactive", kernelType: "react", taskId: "hitl-deny" }),
+      {
+        status: "done",
+        output: "Run paused — awaiting human approval.",
+        meta: {
+          terminatedBy: "awaiting-approval",
+          awaitingApprovalFor: {
+            gateId,
+            toolName: "shell-execute",
+            args: { command: "rm -rf /tmp/demo" },
+          },
+        },
+      },
+    );
+    const effectiveInput = {
+      task: "Clean up /tmp/demo",
+      approvalDecision: {
+        gateId,
+        status: "denied" as const,
+        reason: "User declined destructive command",
+      },
+    };
+    const currentContext: KernelContext = {
+      input: effectiveInput,
+      profile: CONTEXT_PROFILES["mid"],
+      compression: { budget: 800, previewItems: 3, autoStore: true, codeTransform: true },
+      toolService: Option.none(),
+      hooks: noopHooks,
+      toolCallingDriver: new TextParseDriver(),
+    };
+
+    const resumed = await Effect.runPromise(
+      runApprovalResumeReentry({ state: paused, effectiveInput, currentContext }).pipe(
+        Effect.provide(TestLLMServiceLayer([])),
+      ),
+    );
+    const deniedObs = resumed.steps.find((s) => s.type === "observation");
+    expect(deniedObs).toBeDefined();
+    expect(deniedObs?.metadata?.observationResult?.notExecuted).toBe(true);
+    expect(deniedObs?.metadata?.observationResult?.failureKind).toBe("refused");
+
+    // Clean human-obeying end_turn after approval denial must NOT be rejected by all-tool-calls-failed
+    const verdict = defaultVerifier.verify({
+      action: "final-answer",
+      content: "I respected your denial of shell-execute and did not delete /tmp/demo.",
+      actionSuccess: true,
+      task: "Clean up /tmp/demo",
+      priorSteps: resumed.steps,
+      toolsUsed: new Set(["shell-execute"]),
+      terminal: true,
+      terminatedBy: "end_turn",
+    });
+    expect(verdict.verified).toBe(true);
+    expect(verdict.checks.some((c) => c.name === "all-tool-calls-failed")).toBe(false);
+
+    // Genuine executed tool failure alongside the human denial must STILL trigger severity=reject
+    const withRealFailure: ReasoningStep[] = [
+      ...resumed.steps,
+      step("a-real", "action", 'http-get({"url":"https://chaos.local/500"})', {
+        toolCall: { name: "http-get", arguments: { url: "https://chaos.local/500" } },
+      }),
+      step("o-real", "observation", "HTTP/1.1 500 Internal Server Error", {
+        observationResult: { toolName: "http-get", success: false },
+      }),
+    ];
+    const rejected = defaultVerifier.verify({
+      action: "final-answer",
+      content: "shell-execute was denied and http-get returned HTTP 500.",
+      actionSuccess: true,
+      task: "Clean up /tmp/demo and notify endpoint",
+      priorSteps: withRealFailure,
+      toolsUsed: new Set(["shell-execute", "http-get"]),
+      terminal: true,
+      terminatedBy: "end_turn",
+    });
+    expect(rejected.verified).toBe(false);
+    const failedCheck = rejected.checks.find((c) => c.name === "all-tool-calls-failed" && !c.passed);
+    expect(failedCheck).toBeDefined();
+    expect(failedCheck?.severity).toBe("reject");
   });
 });

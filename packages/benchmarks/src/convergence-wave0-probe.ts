@@ -189,13 +189,19 @@ export const measureSdkArm = async (spec: (typeof SDK_ARMS)[number]): Promise<Ar
       writeFileSync(join(ws, "big.txt"), Array.from({ length: BIG_FILE_CHARS / 40 }, (_, i) => `line ${String(i).padStart(4, "0")} ${"x".repeat(28)}`).join("\n"));
     }
     const scenario: readonly TestTurn[] =
-      ws === undefined
-        ? SCENARIO
-        : [
+      ws !== undefined
+        ? [
             { toolCall: { name: "file-read", args: { path: "big.txt" } } },
             { toolCall: { name: "file-read", args: { path: "./wave0-probe-missing-b.txt" } } },
             { text: "FINAL ANSWER: probe done." },
-          ];
+          ]
+        : spec.tools === undefined
+          ? [
+              { toolCall: { name: "recall", args: { key: "wave0-probe-a", content: "a" } } },
+              { toolCall: { name: "recall", args: { key: "wave0-probe-b", content: "b" } } },
+              { text: "FINAL ANSWER: probe done." },
+            ]
+          : SCENARIO;
     const base = ReactiveAgents.create()
       .withName(`wave0-${spec.arm}`)
       .withProvider("test")
