@@ -20,7 +20,7 @@ Get release highlights as an RSS feed: [`/rss.xml`](/rss.xml). Works in any feed
 
 A quick-scan guide to what has landed in each release. Start here when returning after time away: this page carries the current minor, and older releases are archived by minor version below. Each bullet links to the relevant documentation.
 
-## v0.24.0 (unreleased on `dev`, through #688) - Approval postures, a classified shell, and Cortex ops
+## v0.24.0 (unreleased on `dev`, through #761) - Approval postures, Catalyst Harness, and One Log history
 
 Full list: `CHANGELOG.md`. The latest tagged release, v0.23.0, is archived in the [v0.23 release notes](/guides/whats-new/v0-23/).
 
@@ -58,6 +58,11 @@ Full list: `CHANGELOG.md`. The latest tagged release, v0.23.0, is archived in th
 - **Cortex:** background commands work in chats, desk runs and gateway agents; approving a tool of an MCP server loaded in the same turn resumes the run; Settings defaults apply on first load; destructive actions ask first; Lab and desk carry the tool posture, and Edit and rerun restores the run's recorded agent settings. A chat answer or desk run answer shows a flag when the run's receipt does not back it, without saying which statement ([run view](/features/cortex/run-view-and-traces/#answer-and-trace)). The run inspector has a [Tool surface tab](/features/cortex/toolsets/#why-cant-the-agent-see-a-tool) that shows why the agent cannot see a tool. A continued or forked desk run that pauses can be answered.
 - **Scoped `TrustGrant`s, durable `ChatSession` & unified policy UI:** SQLite-backed `TrustGrant` rules, batch approval coalescing, compound shell trust suggestions, `rax policy check` and `rax trust` CLI parity, and a unified 5-tab Cortex policy/config modal (`#665`, `#667`–`#669`, `#681`); `RunStore`-backed durable `ChatSession` continuation replacing flattened history (`#677`, closes `#611`); bulk clear-all memory and honest Deny / Dismiss / Deny-and-stop in chat approvals (`#649`, `#652`).
 - **Fail-closed allow-lists, Turn-0 delegation & HIL R1–R4D harness fixes:** empty `allowedTools` fails closed, approval pauses preserve sibling batch calls, empty tool results are not treated as evidence, Turn-0 `spawn-agent`/`spawn-agents`/`manage-agents`/`cortex` surface in `auto` mode and `spawn-agents` auto-hydrates MCP servers (`#657`, `#658`, `#674`, `#679`, `#685`); monotone tier observation caps, tokenized `recall(key, query)` search, KV-cache prefix stability, mid-tier compact schemas, post-runaway cascade break, and dead `todoWrapUp` removal (`#680`, `#682`–`#686`, `#688`).
+- **Catalyst Harness & KV-cache prefix stability:** public Catalyst Harness naming across runtime and docs, KV-cache-stable system prefixes, progressive skill disclosure, lossless meta-tool schema slimming, and retirement of default LLM observation extraction (`#709`, `#718`, `#735`, `#737`, `#739`, `#746`, `#761`).
+- **One Log durable history:** append-only `session_entries` + derived `session_heads` cutover, rewind markers, 3-state Check receipts, and truthful live phase pills in Cortex (`#724`, `#726`–`#730`).
+- **`rax diagnose lint` & Tier A replay corpus:** 14 zero-token trace invariant rules in [`rax diagnose`](/reference/cli/diagnose/), backed by the Tier A replay corpus (`#747`).
+- **Dated 8-family local-model empirical reliability matrix:** updated empirical local-model coverage in the [Model Reliability Matrix](/guides/model-reliability-matrix/) (`#761`).
+- **Shell governance & receipt grounding polish:** quote-aware command blocklist, symlink confinement, productive shell classification, and receipt grounding checks (`#717`, `#755`–`#760`).
 
 ---
 

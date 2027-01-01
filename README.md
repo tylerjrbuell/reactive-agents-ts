@@ -36,7 +36,7 @@ An open-source TypeScript framework for building agents, powered by the **Cataly
 | ---------------------------- | ---------------------------------------------------------------- |
 | **9 LLM providers**          | Anthropic, OpenAI, Gemini, Groq, xAI, Amazon Bedrock (Claude), Ollama (local), LiteLLM (40+ models), Test; plus a bridge for any Vercel AI SDK model |
 | **8 reasoning strategies**   | ReAct, Blueprint, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive, Direct, Code-Action (@experimental) |
-| **20,700+ tests**             | Rounded-down count from a full-suite run (`bun run repo test --all`) |
+| **20,700+ tests**             | Rounded-down count from a full-suite run (`bun test`) |
 | **Effect-TS end to end**     | Schema-validated boundaries and tagged errors; a shrink-only CI ratchet drains the remaining string throws |
 
 <div align="center">
