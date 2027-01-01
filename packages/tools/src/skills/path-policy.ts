@@ -170,7 +170,7 @@ export type PathDecision =
       readonly root?: AllowedRoot;
     };
 
-/** All normalized temp root prefixes (`/tmp`, `/private/tmp`, `os.tmpdir()`, and its realpath). */
+/** All normalized temp root prefixes (`/tmp`, `/private/tmp`, `os.tmpdir()`, and its realpath), longest-prefix-first. */
 export function tmpScratchRoots(): ReadonlyArray<string> {
   const candidates = new Set<string>(["/tmp", "/private/tmp"]);
   const osTmp = path.resolve(os.tmpdir());
@@ -180,10 +180,25 @@ export function tmpScratchRoots(): ReadonlyArray<string> {
   } catch {
     // Keep resolved os.tmpdir() when realpath is unavailable.
   }
-  return [...candidates];
+  return [...candidates].sort((a, b) => b.length - a.length);
 }
 
-const SESSION_SCRATCH_REL_RE = /^(?:oacp-[^/]+\/)?rax-scratch\/[^/]+$/;
+const SESSION_SCRATCH_REL_RE = /^(?:oacp-[^/]+(?:\/[^/]+)*\/)?rax-scratch\/[^/]+$/;
+
+function matchDeepestTmpRoot(norm: string): { readonly root: string; readonly rel: string } | undefined {
+  for (const root of tmpScratchRoots()) {
+    if (norm === root) return { root, rel: "" };
+    const prefix = root.endsWith("/") ? root : `${root}/`;
+    if (norm.startsWith(prefix)) {
+      return { root, rel: norm.slice(prefix.length) };
+    }
+  }
+  return undefined;
+}
+
+function isReservedTmpSegment(seg: string): boolean {
+  return seg === "rax-scratch" || seg.startsWith("oacp-") || seg.startsWith("rax-sandbox-");
+}
 
 /**
  * True when `rootPath` is an isolated per-session scratch root
@@ -191,31 +206,21 @@ const SESSION_SCRATCH_REL_RE = /^(?:oacp-[^/]+\/)?rax-scratch\/[^/]+$/;
  */
 export function isSessionScratchRoot(rootPath: string): boolean {
   const norm = path.resolve(rootPath);
-  for (const root of tmpScratchRoots()) {
-    const prefix = root.endsWith("/") ? root : `${root}/`;
-    if (norm.startsWith(prefix) && SESSION_SCRATCH_REL_RE.test(norm.slice(prefix.length))) {
-      return true;
-    }
-  }
-  return false;
+  const match = matchDeepestTmpRoot(norm);
+  return match !== undefined && SESSION_SCRATCH_REL_RE.test(match.rel);
 }
 
 /**
  * True when `rawPath` resolves under a reserved session/sandbox namespace
- * (`rax-scratch/`, `oacp-*`, `rax-sandbox-*`) beneath a temp root.
+ * (`rax-scratch/`, `oacp-*`, `rax-sandbox-*`) beneath its deepest matching temp root.
  */
 export function isReservedTmpNamespace(rawPath: string): boolean {
   if (!rawPath.startsWith("/")) return false;
   const norm = path.resolve(rawPath);
-  for (const root of tmpScratchRoots()) {
-    const prefix = root.endsWith("/") ? root : `${root}/`;
-    if (!norm.startsWith(prefix)) continue;
-    const firstSeg = norm.slice(prefix.length).split("/")[0] ?? "";
-    if (firstSeg === "rax-scratch" || firstSeg.startsWith("oacp-") || firstSeg.startsWith("rax-sandbox-")) {
-      return true;
-    }
-  }
-  return false;
+  const match = matchDeepestTmpRoot(norm);
+  if (match === undefined || match.rel === "") return false;
+  const firstSeg = match.rel.split("/")[0] ?? "";
+  return isReservedTmpSegment(firstSeg);
 }
 
 /**
@@ -228,17 +233,10 @@ export function rewriteEphemeralTmpToSessionScratch(rawPath: string, sessionRoot
   if (!isSessionScratchRoot(sessionRoot)) return undefined;
   if (!rawPath.startsWith("/") || /[$`]/.test(rawPath)) return undefined;
   const norm = path.resolve(rawPath);
-  for (const root of tmpScratchRoots()) {
-    const prefix = root.endsWith("/") ? root : `${root}/`;
-    if (!norm.startsWith(prefix) || norm.length <= prefix.length) continue;
-    const rel = norm.slice(prefix.length);
-    const firstSeg = rel.split("/")[0] ?? "";
-    if (firstSeg === "rax-scratch" || firstSeg.startsWith("oacp-") || firstSeg.startsWith("rax-sandbox-")) {
-      return undefined;
-    }
-    return path.join(path.resolve(sessionRoot), rel);
-  }
-  return undefined;
+  if (isReservedTmpNamespace(norm)) return undefined;
+  const match = matchDeepestTmpRoot(norm);
+  if (match === undefined || match.rel === "") return undefined;
+  return path.join(path.resolve(sessionRoot), match.rel);
 }
 
 /**

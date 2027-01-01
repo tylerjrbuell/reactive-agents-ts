@@ -48,10 +48,12 @@ const TMP_SECRET_PATTERNS: readonly RegExp[] = [
 ];
 
 function isUnderTmpRoot(normalized: string, roots: ReadonlyArray<string>): boolean {
-  return roots.some((root) => {
+  for (const root of roots) {
+    if (normalized === root) return false;
     const prefix = root.endsWith("/") ? root : `${root}/`;
-    return normalized.startsWith(prefix) && normalized.length > prefix.length;
-  });
+    if (normalized.startsWith(prefix) && normalized.length > prefix.length) return true;
+  }
+  return false;
 }
 
 /**
@@ -321,7 +323,7 @@ function rewriteSessionTmpInCommand(
   command: string,
   sessionRoot: string,
 ): { readonly command: string; readonly rewrittenPaths: readonly string[] } {
-  const roots = [...tmpScratchRoots()].sort((a, b) => b.length - a.length);
+  const roots = tmpScratchRoots();
   const escaped = roots.map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const re = new RegExp(`(^|[\\s<>&|;("'=:])((?:${escaped.join("|")})\\/[^\\s<>&|;()"']+)`, "g");
   const rewrittenPaths: string[] = [];
@@ -355,8 +357,11 @@ function collectTmpScratchTokens(command: string, sessionScratch: boolean): Map<
     const norm = resolve(tok);
     if (!sessionScratch) {
       for (const root of tmpScratchRoots()) {
+        if (norm === root) return false;
         const prefix = root.endsWith("/") ? root : `${root}/`;
-        if (norm.startsWith(`${prefix}rax-`)) return true;
+        if (!norm.startsWith(prefix)) continue;
+        if (norm.slice(prefix.length).startsWith("rax-")) return true;
+        break;
       }
     } else if (isReservedTmpNamespace(tok)) {
       return false;

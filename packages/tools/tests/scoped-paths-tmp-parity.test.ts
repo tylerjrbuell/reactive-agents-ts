@@ -17,7 +17,13 @@ import {
   withFileRoot,
 } from "../src/skills/file-operations.js";
 import { grepTool } from "../src/skills/grep.js";
-import { checkPathAccess } from "../src/skills/path-policy.js";
+import {
+  checkPathAccess,
+  isReservedTmpNamespace,
+  isSessionScratchRoot,
+  rewriteEphemeralTmpToSessionScratch,
+  tmpScratchRoots,
+} from "../src/skills/path-policy.js";
 import { checkShellPaths, isTmpScratchPath } from "../src/skills/shell-path-guard.js";
 import { shellExecuteHandler } from "../src/skills/shell-execution.js";
 
@@ -285,6 +291,68 @@ describe("session /tmp scratch parity across shell-execute, file-read, and file-
       await fs.rm(sessionRoot, { recursive: true, force: true }).catch(() => {});
       await fs.rm(path.join(realTmp, `oacp-${sessionId}`), { recursive: true, force: true }).catch(() => {});
       await fs.rm(otherSessionRoot, { recursive: true, force: true }).catch(() => {});
+    }
+  }, 15000);
+
+  it("rejects cross-session siblings and reserved namespaces under /tmp and nested TMPDIR without falling through", async () => {
+    const prevTmpDir = process.env.TMPDIR;
+    const nestedTmp = path.join("/tmp", `custom-ci-tmp-${Date.now()}`);
+    await fs.mkdir(nestedTmp, { recursive: true });
+    process.env.TMPDIR = nestedTmp;
+
+    const sessionId = `nested-${Date.now()}`;
+    const sessionRoot = path.join(nestedTmp, "rax-scratch", sessionId);
+    const otherNestedSession = path.join(nestedTmp, "rax-scratch", `other-${sessionId}`, "secret.txt");
+    const otherNestedOacp = path.join(nestedTmp, "oacp-other", "rax-scratch", "s2", "secret.txt");
+    const otherNestedSandbox = path.join(nestedTmp, "rax-sandbox-other", "secret.txt");
+    const otherRootTmpSession = `/tmp/rax-scratch/other-${sessionId}/secret.txt`;
+    const otherRootTmpOacp = `/tmp/oacp-other/rax-scratch/s2/secret.txt`;
+    const multiSegOacpRoot = `/tmp/oacp-1000/b1820d3c/run-tsg8GH/rax-scratch/${sessionId}`;
+
+    try {
+      await fs.mkdir(sessionRoot, { recursive: true });
+
+      // Longest-prefix-first ordering ensures nested TMPDIR precedes /tmp.
+      const roots = tmpScratchRoots();
+      expect(roots.indexOf(nestedTmp)).toBeGreaterThanOrEqual(0);
+      expect(roots.indexOf(nestedTmp)).toBeLessThan(roots.indexOf("/tmp"));
+
+      // Multi-segment oacp-... session scratch roots are recognized and rewrite bare /tmp paths.
+      expect(isSessionScratchRoot(sessionRoot)).toBe(true);
+      expect(isSessionScratchRoot(multiSegOacpRoot)).toBe(true);
+      expect(rewriteEphemeralTmpToSessionScratch("/tmp/data.json", multiSegOacpRoot)).toBe(
+        path.join(multiSegOacpRoot, "data.json"),
+      );
+      expect(rewriteEphemeralTmpToSessionScratch("/tmp/oacp-1000/other/secret.txt", multiSegOacpRoot)).toBeUndefined();
+
+      // The nested temp root itself is never treated as a scratch file or rewritten via /tmp.
+      expect(isTmpScratchPath(nestedTmp)).toBe(false);
+      expect(rewriteEphemeralTmpToSessionScratch(nestedTmp, sessionRoot)).toBeUndefined();
+
+      // Bare ephemeral files under nested TMPDIR still rewrite into sessionRoot.
+      expect(rewriteEphemeralTmpToSessionScratch(path.join(nestedTmp, "ephemeral.json"), sessionRoot)).toBe(
+        path.join(sessionRoot, "ephemeral.json"),
+      );
+
+      // Reserved namespaces under both nested TMPDIR and /tmp are strictly rejected everywhere.
+      for (const forbidden of [
+        otherNestedSession,
+        otherNestedOacp,
+        otherNestedSandbox,
+        otherRootTmpSession,
+        otherRootTmpOacp,
+      ]) {
+        expect(isReservedTmpNamespace(forbidden)).toBe(true);
+        expect(rewriteEphemeralTmpToSessionScratch(forbidden, sessionRoot)).toBeUndefined();
+        const access = await checkPathAccess(forbidden, "read", [{ path: sessionRoot, access: "read-write" }]);
+        expect(access.ok).toBe(false);
+        expect(checkShellPaths(`cat ${forbidden}`, `cat ${forbidden}`, sessionRoot).ok).toBe(false);
+        expect(checkShellPaths(`echo hi > ${forbidden}`, `echo hi > ${forbidden}`, sessionRoot).ok).toBe(false);
+      }
+    } finally {
+      if (prevTmpDir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prevTmpDir;
+      await fs.rm(nestedTmp, { recursive: true, force: true }).catch(() => {});
     }
   }, 15000);
 });
