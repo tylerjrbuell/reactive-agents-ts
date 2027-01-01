@@ -518,7 +518,9 @@ export function resolveToolPostureBundle(
   if (hasEnabledMcp && includeLazyMcpLoader) {
     if (hasUnloadedLazyMcp) {
       names.add(LOAD_MCP_SERVER_TOOL_NAME);
-      if (surfacesToolsUpFront(posture)) focused.add(LOAD_MCP_SERVER_TOOL_NAME);
+      if (surfacesToolsUpFront(posture) && (posture !== "read-only" || longHorizon)) {
+        focused.add(LOAD_MCP_SERVER_TOOL_NAME);
+      }
     }
     // Represent enabled lazy MCP servers via `<server>/*` in `allowedTools` under postures that
     // allow MCP usage so tools from `load_mcp_server` / `discover-tools` are never blocked as

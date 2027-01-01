@@ -570,7 +570,12 @@ export async function cortexAgentBuilder(
   const toolPolicy = processes && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
 
   const { allowedTools, focusedTools } = agentConfig.tools ?? {};
-  const hasSkillsConfigured = agentConfig.skills !== undefined;
+  const hasSkillsConfigured =
+    agentConfig.skills !== undefined &&
+    (agentConfig.skills.workspace !== false ||
+      agentConfig.skills.global === true ||
+      (agentConfig.skills.paths?.length ?? 0) > 0 ||
+      (agentConfig.skills.activate?.length ?? 0) > 0);
   let nextAllowedTools: string[] | undefined;
   if (allowedTools) {
     const allowedList = [...allowedTools];
@@ -606,12 +611,11 @@ export async function cortexAgentBuilder(
       focusedSet.add("spawn-agents");
     }
     // Pin the host `cortex` tool on Turn 0 only for long-horizon runs or explicit `/skill cortex`
-    // pins; on short-horizon auto runs it stays permitted in `allowedTools` and discoverable via
-    // `discover-tools` so Turn 0 stays within the <= 10 (standard) / <= 11 (sub-agent) budget.
+    // pins; on short-horizon `auto` / `read-only` runs it stays permitted in `allowedTools` and
+    // discoverable via `discover-tools` so Turn 0 stays within the <= 10 (standard) / <= 11 (sub-agent) budget.
     const cortexTool = extraTools.find((t) => t.definition.name === CORTEX_TOOL_NAME);
     const cortexExplicitlyPinned =
       isLongHorizon ||
-      toolPolicy?.tools?.posture === "read-only" ||
       (params.builtinSkillPins ?? []).some((p) => p.toLowerCase() === CORTEX_SKILL_NAME);
     if (cortexTool && cortexExplicitlyPinned) {
       const def = cortexTool.definition;

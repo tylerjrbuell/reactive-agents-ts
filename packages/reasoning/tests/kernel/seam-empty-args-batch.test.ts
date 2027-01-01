@@ -23,6 +23,12 @@ const SHELL: ToolSchema = {
   parameters: [{ name: "command", type: "string", required: true }],
 };
 
+const DISCOVER_TOOLS: ToolSchema = {
+  name: "discover-tools",
+  description: "List available tools",
+  parameters: [],
+};
+
 type GuardEvent = Extract<AgentEvent, { _tag: "GuardFiredEmitted" }>;
 
 const resultFor = (messages: readonly KernelMessage[], id: string) =>
@@ -244,5 +250,134 @@ describe("empty-arg {} calls pass through to normal tool validation without dead
     );
 
     expect(captured).toEqual([undefined, undefined, undefined]);
+  }, 20000);
+
+  it("isEmptyArgsRecoveryTurn triggers on mixed batches with a trailing succeeding tool and retires on the next clean iteration", () => {
+    const thought0 = makeStep("thought", "");
+    const shellEmptyAction = makeStep("action", "shell-execute({})", {
+      toolCall: { id: "c1", name: "shell-execute", arguments: {} },
+    });
+    const shellMissingObs = makeStep("observation", 'Missing required parameter "command" for tool "shell-execute"', {
+      toolCallId: "c1",
+      observationResult: { toolName: "shell-execute", success: false, displayText: "Missing required parameter", category: "error" },
+    });
+    const discoverAction = makeStep("action", "discover-tools({})", {
+      toolCall: { id: "c2", name: "discover-tools", arguments: {} },
+    });
+    const discoverOkObs = makeStep("observation", "shell-execute, discover-tools", {
+      toolCallId: "c2",
+      observationResult: { toolName: "discover-tools", success: true, displayText: "shell-execute, discover-tools", category: "data" },
+    });
+
+    // Mixed batch: failing empty-{} shell-execute followed by succeeding discover-tools({})
+    expect(isEmptyArgsRecoveryTurn([thought0, shellEmptyAction, shellMissingObs, discoverAction, discoverOkObs])).toBe(true);
+
+    // Mixed batch with tool-gate empty-args refusal followed by succeeding discover-tools({})
+    const gateRefusal = refusalSteps(
+      [{ call: { id: "g1", name: "shell-execute", arguments: {} }, kind: "empty-args", reason: "empty arguments" }],
+      0,
+    );
+    expect(isEmptyArgsRecoveryTurn([thought0, ...gateRefusal, discoverAction, discoverOkObs])).toBe(true);
+
+    // Same-batch self-recovery: shell-execute({}) followed by shell-execute({command:"ls"}) ok
+    const shellOkAction = makeStep("action", 'shell-execute({"command":"ls"})', {
+      toolCall: { id: "c3", name: "shell-execute", arguments: { command: "ls" } },
+    });
+    const shellOkObs = makeStep("observation", "README.md", {
+      toolCallId: "c3",
+      observationResult: { toolName: "shell-execute", success: true, displayText: "README.md", category: "data" },
+    });
+    expect(isEmptyArgsRecoveryTurn([thought0, shellEmptyAction, shellMissingObs, shellOkAction, shellOkObs])).toBe(false);
+
+    // Subsequent clean iteration (even calling a different tool) retires recovery immediately
+    const thought1 = makeStep("thought", "Checking available tools");
+    expect(
+      isEmptyArgsRecoveryTurn([
+        thought0,
+        shellEmptyAction,
+        shellMissingObs,
+        discoverAction,
+        discoverOkObs,
+        thought1,
+        discoverAction,
+        discoverOkObs,
+      ]),
+    ).toBe(false);
+  });
+
+  it("mixed batch [shell-execute({}) fail, discover-tools({}) ok] arms toolChoice:'required' on next iteration without changing promptPrefixHash and retires on clean iteration", async () => {
+    const captured: Array<{ toolChoice: CompletionRequest["toolChoice"]; systemPrompt: string | undefined }> = [];
+    let turnIdx = 0;
+    const turnEvents: readonly (readonly StreamEvent[])[] = [
+      [
+        { type: "tool_use_start", id: "c1", name: "shell-execute" },
+        { type: "tool_use_delta", input: "{}" },
+        { type: "tool_use_start", id: "c2", name: "discover-tools" },
+        { type: "tool_use_delta", input: "{}" },
+        { type: "content_complete", content: "" },
+        { type: "usage", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 } },
+      ],
+      [
+        { type: "tool_use_start", id: "c3", name: "shell-execute" },
+        { type: "tool_use_delta", input: JSON.stringify({ command: "ls" }) },
+        { type: "content_complete", content: "" },
+        { type: "usage", usage: { inputTokens: 12, outputTokens: 6, totalTokens: 18, estimatedCost: 0 } },
+      ],
+      [
+        { type: "text_delta", text: "FINAL ANSWER: README.md and package.json." },
+        { type: "content_complete", content: "FINAL ANSWER: README.md and package.json." },
+        { type: "usage", usage: { inputTokens: 14, outputTokens: 8, totalTokens: 22, estimatedCost: 0 } },
+      ],
+    ];
+    const capturingLLM = Layer.succeed(LLMService, {
+      complete: () => Effect.succeed({ content: "ok", stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 }, model: "mimo-v2.6:latest" }) as never,
+      stream: (req: CompletionRequest) => {
+        captured.push({ toolChoice: req.toolChoice, systemPrompt: req.systemPrompt });
+        const events = turnEvents[Math.min(turnIdx++, turnEvents.length - 1)]!;
+        return Effect.succeed(Stream.fromIterable(events) as never);
+      },
+      completeStructured: () => Effect.succeed({ ok: true }) as never,
+      embed: () => Effect.succeed([]),
+      countTokens: () => Effect.succeed(0),
+      getModelConfig: () => Effect.succeed({} as never),
+      getStructuredOutputCapabilities: () => Effect.succeed({} as never),
+      capabilities: () => Effect.succeed({ supportsToolCalling: true, supportsStreaming: true, supportsStructuredOutput: true, supportsLogprobs: false } as never),
+    } as never);
+
+    const tools = mockToolServiceLayer({
+      execute: (req) => {
+        const args = ((req as { arguments?: Record<string, unknown>; args?: Record<string, unknown> }).arguments ?? req.args ?? {}) as Record<string, unknown>;
+        if (req.toolName === "discover-tools") {
+          return Effect.succeed({ success: true, result: "shell-execute, discover-tools" });
+        }
+        if (typeof args.command !== "string" || args.command.length === 0) {
+          return Effect.fail(new Error('Missing required parameter "command" for tool "shell-execute"'));
+        }
+        return Effect.succeed({ success: true, result: "README.md\npackage.json" });
+      },
+    });
+
+    const input: KernelInput = {
+      task: "List repo files",
+      availableToolSchemas: [SHELL, DISCOVER_TOOLS],
+      providerName: "ollama",
+      modelId: "mimo-v2.6:latest",
+    };
+
+    const pass = await Effect.runPromise(
+      runPass(reactKernel, input, { maxIterations: 6, strategy: "reactive", kernelType: "react", taskId: "empty-args-mixed-batch" })
+        .pipe(Effect.provide(Layer.mergeAll(capturingLLM, tools, EventBusLive))),
+    );
+
+    expect(pass.state.status).toBe("done");
+    expect(captured.length).toBe(3);
+    // Turn 0: untouched (never proactively forced)
+    expect(captured[0]!.toolChoice).toBeUndefined();
+    // Turn 1: reactive retry armed despite trailing discover-tools({}) success
+    expect(captured[1]!.toolChoice).toBe("required");
+    // promptPrefixHash unchanged between Turn 0 and Turn 1
+    expect(hashPromptPrefix(captured[1]!.systemPrompt)).toBe(hashPromptPrefix(captured[0]!.systemPrompt));
+    // Turn 2: retired immediately after clean Turn 1
+    expect(captured[2]!.toolChoice).toBeUndefined();
   }, 20000);
 });

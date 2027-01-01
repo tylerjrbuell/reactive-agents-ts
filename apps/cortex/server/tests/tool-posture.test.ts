@@ -541,6 +541,13 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(roParams.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS["read-only"]);
     expect(roParams.mergedTools).toContain("file-read");
     expect(roParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
+    expect(roParams.focusedTools).toEqual(
+      expect.arrayContaining(["file-read", "list-directory", "grep", "shell-execute"]),
+    );
+    expect(roParams.focusedTools).not.toContain(LOAD_MCP_SERVER_TOOL_NAME);
+    expect(roParams.focusedTools).not.toContain("crypto-price");
+    expect(roParams.focusedTools).not.toContain("http-get");
+    expect(roParams.focusedTools).not.toContain("web-search");
     expect(roParams.mergedTools).not.toContain("file-write");
     expect(roParams.mergedTools).not.toContain("file-edit");
     // The shell is on, as the read-only preset (readOnlyShellConfig): mutations are refused before they run.

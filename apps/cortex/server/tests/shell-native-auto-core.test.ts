@@ -164,12 +164,27 @@ describe("posture tool surface", () => {
     expect(LEAN_CORE_BUILTINS.has("crypto-price")).toBe(false);
   });
 
-  it("Read-only offers the shell as the read-only preset and no write tool", () => {
+  it("Read-only offers the shell as the read-only preset, focuses minimal read core on short-horizon Turn 0, and omits write tools", () => {
     const p = surfaceOf({ toolPosture: "read-only" });
     expect(p.mergedTools).toContain("shell-execute");
+    expect(p.mergedTools).toEqual(
+      expect.arrayContaining(["file-read", "list-directory", "grep", "web-search", "http-get", "crypto-price"]),
+    );
+    expect(p.focusedTools).toEqual(
+      expect.arrayContaining(["shell-execute", "file-read", "list-directory", "grep"]),
+    );
+    for (const deferred of ["crypto-price", "http-get", "web-search", "load_mcp_server"]) {
+      expect(p.focusedTools).not.toContain(deferred);
+    }
     expect(p.shellReadOnly).toBe(true);
     for (const w of ["file-write", "file-edit", "code-execute"]) expect(p.mergedTools).not.toContain(w);
     expect(p.approvalPolicy).toBeUndefined();
+
+    // Long-horizon read-only still focuses secondary read built-ins upfront.
+    const longP = surfaceOf({ toolPosture: "read-only", horizonProfile: "long" });
+    expect(longP.focusedTools).toEqual(
+      expect.arrayContaining(["shell-execute", "file-read", "list-directory", "grep", "web-search", "http-get", "crypto-price"]),
+    );
   });
 
   it("require-approval and edits-only keep the default approval policy and no shell", () => {

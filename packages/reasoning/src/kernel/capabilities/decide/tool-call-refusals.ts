@@ -119,30 +119,54 @@ function isEmptyArgsObject(args: unknown): boolean {
   return typeof args === "object" && args !== null && !Array.isArray(args) && Object.keys(args).length === 0;
 }
 
+function findActionForObservation(
+  steps: readonly ReasoningStep[],
+  obsIndex: number,
+  fallbackToolName?: string,
+) {
+  const callId = steps[obsIndex]?.metadata?.toolCallId;
+  for (let j = obsIndex - 1; j >= 0; j--) {
+    const prev = steps[j]!;
+    if (isLoopResumeMarker(prev) || prev.type === "thought") break;
+    if (prev.type !== "action") continue;
+    const tc = prev.metadata?.toolCall;
+    if (!tc) continue;
+    if (callId !== undefined ? tc.id === callId : fallbackToolName !== undefined && tc.name === fallbackToolName) {
+      return tc;
+    }
+  }
+  return undefined;
+}
+
 /**
- * True when the most recent observation was a missing-required-parameter failure
- * for an empty `{}` tool call (or a tool-gate `empty-args` refusal). Any other
- * observation (including a successful tool call) retires this immediately.
+ * True when any observation in the most recent iteration/batch was a
+ * missing-required-parameter failure for an empty `{}` tool call (or a
+ * tool-gate `empty-args` refusal) whose tool did not subsequently succeed in
+ * that same batch. Retires immediately on any subsequent clean iteration.
  */
 export function isEmptyArgsRecoveryTurn(steps: readonly ReasoningStep[]): boolean {
-  if (priorEmptyArgsTurns(steps) >= 1) return true;
+  const succeededTools = new Set<string>();
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i]!;
-    if (isLoopResumeMarker(s)) return false;
+    if (isLoopResumeMarker(s) || s.type === "thought") break;
     if (s.type !== "observation") continue;
     const obs = s.metadata?.observationResult;
-    if (obs?.success !== false || !MISSING_REQUIRED_PARAM_RE.test(s.content)) return false;
-    const callId = s.metadata?.toolCallId;
-    for (let j = i - 1; j >= 0; j--) {
-      const prev = steps[j]!;
-      if (prev.type !== "action") continue;
-      const tc = prev.metadata?.toolCall;
-      if (!tc) continue;
-      if (callId !== undefined ? tc.id === callId : tc.name === obs.toolName) {
-        return isEmptyArgsObject(tc.arguments);
+    if (obs?.success === true) {
+      if (obs.toolName) succeededTools.add(obs.toolName);
+      continue;
+    }
+    const iv = s.metadata?.intervention;
+    if (iv?.actor === TOOL_GATE_ACTOR && iv.evidence === "empty-args") {
+      const toolName = obs?.toolName ?? findActionForObservation(steps, i)?.name;
+      if (toolName === undefined || !succeededTools.has(toolName)) return true;
+      continue;
+    }
+    if (obs?.success === false && MISSING_REQUIRED_PARAM_RE.test(s.content)) {
+      const tc = findActionForObservation(steps, i, obs.toolName);
+      if (tc && isEmptyArgsObject(tc.arguments) && !succeededTools.has(tc.name)) {
+        return true;
       }
     }
-    return false;
   }
   return false;
 }

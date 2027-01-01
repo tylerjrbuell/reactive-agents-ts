@@ -240,6 +240,7 @@ export const buildToolMcpRegistrations = (
                 allowedTools: deps.toolsOptions?.allowedTools,
                 builtins: deps.toolsOptions?.builtins,
                 agentToolNames: deps.agentTools.map((a) => a.name),
+                focusedTools: deps.toolsOptions?.focusedTools,
               },
               parentReasoningOptions: deps.parentReasoningOptions,
               parentEnableGuardrails: deps.parentEnableGuardrails,

@@ -252,13 +252,16 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     const cfg = { ...baseCfg(), toolPosture: "read-only" };
     const sid = await svc.createSession({ agentConfig: cfg });
     await measure("cortex-read-only", `buildChatAgentParams session agentConfig=${JSON.stringify(cfg)}`, paramsOf(sid));
-    // Wave 3.4 pin: Read-only sees the read-only shell and no write tool.
+    // Wave 3.4 + Wave 8d pin: Read-only sees the read-only shell, minimal read core, and no write tool.
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "grep", "list-directory", "web-search", "recall"]));
+    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "grep", "list-directory", "discover-tools", "recall"]));
     for (const write of ["file-write", "file-edit", "code-execute"]) expect(names).not.toContain(write);
-    for (const deferred of ["brief", "find"]) expect(names).not.toContain(deferred);
-    // 8 read-only/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability (`brief` and `find` deferred on short-horizon Turn 0).
-    expect(names).toHaveLength(9);
+    for (const deferred of ["web-search", "http-get", "crypto-price", "activate-skill", "load_mcp_server", "brief", "find"]) {
+      expect(names).not.toContain(deferred);
+    }
+    // 4 upfront read-only core tools + `discover-tools` + `recall` = 6 tools on clean short-horizon Turn 0 (<= 10).
+    expect(names.length).toBeLessThanOrEqual(10);
+    expect(names).toHaveLength(6);
   });
 
   it("cortex-orchestrator-home: Orchestrator Autonomic Home Chat, posture auto", async () => {
