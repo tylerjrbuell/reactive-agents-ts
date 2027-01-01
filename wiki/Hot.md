@@ -1,7 +1,7 @@
 ---
 aliases: [Recent Context]
 tags: [meta, session-start]
-updated: 2026-12-28
+updated: 2027-01-01
 ---
 
 # Hot (Recent Context Cache)
@@ -12,16 +12,16 @@ updated: 2026-12-28
 
 ---
 
-## 2026-12-28 — Weekly docs & debt audit (origin/dev through PR #688, `e46065df1`); v0.24.0 unreleased
+## 2027-01-01 — v0.24.0 pre-release prep PR (origin/dev through PR #761, `d3866ab17`)
 
-- **Landed on `dev` since #645:** Wave 1–4 security/durability/workspace-trust/Tool Surface (`#674`–`#676`), durable `ChatSession` continuation (`#677`, closes `#611`), `TrustGrant` Waves A–C (`#665`–`#669`) + compound shell trust UX (`#681`), productive shell classification & pre-act orientation (`#659`, `#661`), Turn-0 `spawn-agent`/`manage-agents`/`cortex` surfacing (`#679`), `spawn-agents` MCP auto-hydration (`#685`), HIL R1–R4D (`#680`, `#682`–`#686`: monotone tier caps, tokenized `recall`, KV-prefix stability, compact schemas, runaway-cascade break, `todoWrapUp` removed), QA R6–R11 (`#660`, `#662`, `#670`–`#673`, `#678`, `#688`).
-- **Catalyst Final 120-cell H3 gate (`#687`, ledger `#100`):** `NO-CHANGE` (`status: "rejected"`; `harness:tool-call-dropped` `2→2`, `harness:answer-turn-tool-call` `0→2`, solved `71/120→64/120`, accuracy `-1.8pp` within noise, mean tokens `-13.4%`, 180s timeouts `4→1`, `observationMasking` 0/120 masked on local H3).
-- **Still open (`whats-new.mdx` / `DEBT-REGISTER`):** `#613`, `#614`, `#641`; no builder option for `markdownSync`, nothing sets `deferLoading` yet; `v0.23.0` (`225952981`) is already an ancestor of `dev` (unreleased changesets remain on `dev` until v0.24.0 tag).
+- **Landed on `dev` since #688 (#689–#761):** Catalyst Harness naming & KV-cache prefix stability, progressive skill disclosure, lossless meta-tool schema slimming, retired default LLM observation extraction, single exit-gate terminal authority, escape-tolerant `recall` + JSON filter/aggregate (`#701`–`#756`); One Log durable history (`session_entries` + `session_heads` cutover, rewind markers, 3-state Check receipts, truthful live phase pills, `#724`–`#730`); `rax diagnose lint` (14 zero-token trace invariant rules, `#747`); shell governance & symlink confinement (`#717`, `#755`–`#760`); dated 8-family local-model empirical reliability matrix (`#761`).
+- **Release readiness:** `origin/main` (`v0.23.0`, `ed5f6a5cc`) merged into `tylerjrbuell/v024-release-prep` (`VERSION=0.23.0`, 37 public packages, 0 new npm names). Docs frontmatter bumped to `0.24`, `index.mdx` / `whats-new.mdx` / `ROADMAP.md` synced through `#761`, changesets consolidated well under GitHub's 125 KB release-notes limit.
+- **Still open (`whats-new.mdx` / `DEBT-REGISTER`):** `#613`, `#614`, `#641`; no builder option for `markdownSync`, nothing sets `deferLoading` yet.
 
-## 2026-12-24 — v0.24.0 pre-release gate on `dev` (through PR #631, `fa743a8a7`)
+## 2026-12-28 — Weekly docs & debt audit (origin/dev through PR #688, `e46065df1`)
 
-- **On `dev`, unreleased:** approval postures + `answer-for-me`, shell classifier + `coding` toolset, Cortex `/api/ops` + `rax cortex` + Offer Cards, `rax reflex`, narrow-only fleet delegation, lazy MCP one-call connect (`#597`/`#600`), Anthropic `defer_loading` (adapter only), pluggable run/budget stores, opt-in Markdown sync (`#591`), observation masking, model escalation (`#598`), `<server>/*` allow-list, background shell in Cortex, claim checks (`#606`–`#627`), per-backend judge deadline (`#629`), sub-agent approvals (`#631`). `postToolVerify` removed (`#596`).
-- **Follow-ups:** no builder option or docs page for `markdownSync`; nothing sets `deferLoading` yet.
+- **Landed on `dev` (#646–#688):** Wave 1–4 security/durability/workspace-trust/Tool Surface (`#674`–`#676`), durable `ChatSession` continuation (`#677`, closes `#611`), `TrustGrant` Waves A–C (`#665`–`#669`) + compound shell trust UX (`#681`), productive shell classification (`#659`, `#661`), Turn-0 delegation surfacing (`#679`, `#685`), HIL R1–R4D (`#680`, `#682`–`#686`), QA R6–R11 (`#660`–`#688`).
+- **Catalyst Final 120-cell H3 gate (`#687`, ledger `#100`):** `NO-CHANGE` (`status: "rejected"`; accuracy `-1.8pp` within noise, mean tokens `-13.4%`, 180s timeouts `4→1`).
 
 ## 2026-12-22 — v0.23.0 tagged (`225952981`, through PR #512)
 
