@@ -52,7 +52,7 @@ import { looksLikeHarnessInternalText } from "./harness-internal-text.js";
 import { isCapabilityInquiry } from "../sense/give-up-answer.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
 import { isSafetyPolicyRefusal } from "./safety-refusal.js";
-import { allToolCallsFailedCheck, detectHonestToolGapReport } from "./honest-gap-report.js";
+import { allToolCallsFailedCheck, detectHonestToolGapReport, hasVerifiedStallEvidence } from "./honest-gap-report.js";
 import { placeholderOrFailureAbstentionCheck, uninspectedSpillCheck } from "./spill-grounding.js";
 import type { RunContract } from "../../contract/run-contract.js";
 import { unfulfilledActionContractReason } from "../../loop/action-required-check.js";
@@ -127,6 +127,10 @@ export interface VerificationContext {
    * fallback from synthesis.
    */
   readonly terminatedBy?: string;
+  /** Which terminal site ended the run (e.g. `"stall-deliverable"`). */
+  readonly terminalSite?: string;
+  /** True when every declared `artifact-produced` requirement is satisfied in the ledger. */
+  readonly deliverableEvidenceVerified?: boolean;
   /** Opt-in grounding config. Absent ⇒ numeric grounding does NOT run. */
   readonly grounding?: import("../../state/grounding-config.js").GroundingConfig;
   /**
@@ -423,16 +427,22 @@ export const defaultVerifier: Verifier = {
     // Skip these for non-terminal actions. They're expensive and only
     // meaningful when evaluating a candidate final answer.
     if (ctx.terminal && actionSuccessPassed && hasContent) {
-      // Check 3a: output-is-model-authored — reject harness_deliverable raw dumps.
+      // Check 3a: output-is-model-authored — reject harness_deliverable raw dumps
+      // and stall-terminated harness_synthesis when no verified deliverable evidence landed.
       const taskText = typeof ctx.task === "string" ? resolveCurrentTurn(ctx.task).text : "";
       const safetyRefusal = isSafetyPolicyRefusal(ctx.priorSteps, ctx.content);
-      if (ctx.terminatedBy === "harness_deliverable" && !safetyRefusal) {
+      const unverifiedStallSynthesis =
+        ctx.terminatedBy === "harness_synthesis" &&
+        ctx.terminalSite === "stall-deliverable" &&
+        !hasVerifiedStallEvidence(ctx.priorSteps, ctx.deliverableEvidenceVerified);
+      if ((ctx.terminatedBy === "harness_deliverable" || unverifiedStallSynthesis) && !safetyRefusal) {
         checks.push({
           name: "output-is-model-authored",
           passed: false,
           severity: "escalate",
-          reason:
-            "output was assembled by harness fallback (terminatedBy=harness_deliverable) — model never produced a synthesized final answer",
+          reason: unverifiedStallSynthesis
+            ? "output was salvaged by stall_deliverable (terminatedBy=harness_synthesis) with zero verified deliverable evidence"
+            : "output was assembled by harness fallback (terminatedBy=harness_deliverable) — model never produced a synthesized final answer",
         });
       }
       const allFailed = allToolCallsFailedCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);

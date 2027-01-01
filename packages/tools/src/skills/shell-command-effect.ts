@@ -55,6 +55,7 @@ import {
   type LocalBindings,
 } from "./shell-local-vars.js";
 import { classifyNetworkCommand } from "./shell-network-effect.js";
+import { classifyInlineReadScript } from "./shell-inline-script.js";
 
 /** What the caller grants the classifier. Every field is optional. */
 export interface ShellCommandEffectGrants {
@@ -68,6 +69,8 @@ export interface ShellCommandEffectGrants {
   readonly cortexOpEffects?: Readonly<Record<string, ToolEffect>>;
   /** Allow pure read-only network GET/HEAD (`curl`/`wget`) to classify as `"read"`. Default `true`; set `false` to classify as `"unknown"`. */
   readonly allowNetworkRead?: boolean;
+  /** Allow statically proven read-only inline scripts (`python3 -c`, `node -e`, `bun -e`) to classify as `"read"`. Default `true`; set `false` for strict read-only shells. */
+  readonly allowInlineScriptRead?: boolean;
 }
 
 /** The typed result of {@link classifyShellCommand}. */
@@ -703,6 +706,12 @@ function classifyWords(words: readonly string[], ctx: Ctx, pipedFromPrev = false
     result = effect === undefined
       ? verdict("unknown", "cortex-op-unknown", "rax operation has no declared effect", true)
       : verdict(effect, `cortex-op:${op}`, `rax cortex ${op} is declared ${effect}`);
+  } else if (
+    ctx.grants.allowInlineScriptRead !== false &&
+    (name === "python" || name === "python3" || name === "node" || name === "bun") &&
+    classifyInlineReadScript(name, args, ctx.roots, isTmpScratchPath)?.safe === true
+  ) {
+    result = verdict("read", `inline-script-read:${name}`, `${name} inline script is statically proven read-only`);
   } else if (PACKAGE_MANAGERS.has(name)) {
     const sub = args.find((a) => !a.startsWith("-"));
     result = sub !== undefined && PUBLISH_SUBCOMMANDS.has(sub)

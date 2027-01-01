@@ -22,6 +22,7 @@ import {
   terminalVerdictLogMessage,
   type Verifier,
 } from "../../kernel/capabilities/verify/verifier.js";
+import { hasVerifiedStallEvidence } from "../../kernel/capabilities/verify/honest-gap-report.js";
 import { identifierGroundingOfRun } from "../../kernel/capabilities/verify/claimed-identifiers.js";
 import { stampKernelVerdict } from "../../kernel/capabilities/verify/terminal-verdict-stamp.js";
 import { VERIFIER_REJECTION_PREFIX, VERIFIER_ESCALATION_PREFIX } from "../verifier-message-prefixes.js";
@@ -37,6 +38,7 @@ import {
   commitDeliverable,
 } from "./runner-helpers/deliverable.js";
 import {
+  deliverableEvidenceVerified,
   failedCheckReason,
   finalizeDeliverableDecision,
   rejectedCandidate,
@@ -133,6 +135,8 @@ export function runTerminalVerifierGate(args: {
       posture: effectiveInput.posture,
       deliveryScope: effectiveInput.deliveryScope,
       terminatedBy: state.meta.terminatedBy,
+      terminalSite: state.meta.terminalSite,
+      deliverableEvidenceVerified: deliverableEvidenceVerified(state.ledger),
       runContract: state.meta.runContract,
     });
 
@@ -223,7 +227,11 @@ export function runTerminalVerifierGate(args: {
             },
       );
 
-      const isHarnessDeliverable = state.meta.terminatedBy === "harness_deliverable";
+      const isHarnessDeliverable =
+        state.meta.terminatedBy === "harness_deliverable" ||
+        (state.meta.terminatedBy === "harness_synthesis" &&
+          state.meta.terminalSite === "stall-deliverable" &&
+          !hasVerifiedStallEvidence(state.steps, deliverableEvidenceVerified(state.ledger)));
       const onlyHarnessAuthorshipFailed =
         isHarnessDeliverable &&
         verdict.checks.every((c) => c.passed || c.name === "output-is-model-authored");

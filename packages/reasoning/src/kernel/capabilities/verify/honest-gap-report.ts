@@ -20,6 +20,8 @@
 //      tool observations/arguments.
 import { HARNESS_PSEUDO_TOOLS, META_TOOLS } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../../types/index.js";
+import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
+import { isPostureBlockedObservation } from "../../policy/run-posture.js";
 import { isToolGateRefusal } from "../../utils/observation-helpers.js";
 
 const PLUMBING_TOOLS: ReadonlySet<string> = new Set([
@@ -206,21 +208,28 @@ export function detectHonestToolGapReport(input: HonestToolGapInput): boolean {
 /**
  * Check whether an `end_turn` terminal answer ran after at least one executed
  * non-meta tool call failed and ZERO executed non-meta tool calls succeeded.
- * Returns a failing advisory check (`verified: false`, `severity: "warn"`) so
- * `verifier-verdict` never falsely emits `verified: true` on 0-ok tool runs,
- * while zero-tool direct answers (`failedTools === 0 && okTools === 0`) stay untouched.
+ * Returns a rejecting check (`verified: false`, `severity: "reject"`) so
+ * `verifier-verdict` never emits `status: "success"` / `verified: true` on
+ * 0-ok tool runs, while safety/policy refusals (`safetyRefusal === true`) and
+ * zero-tool direct answers (`failedTools === 0 && okTools === 0`) stay untouched.
  */
 export function allToolCallsFailedCheck(
   priorSteps: readonly ReasoningStep[],
   terminatedBy: string | undefined,
   safetyRefusal: boolean,
-): { readonly name: "all-tool-calls-failed"; readonly passed: false; readonly severity: "warn"; readonly reason: string } | undefined {
+): { readonly name: "all-tool-calls-failed"; readonly passed: false; readonly severity: "reject"; readonly reason: string } | undefined {
   if (terminatedBy !== "end_turn" || safetyRefusal) return undefined;
   let okTools = 0;
   let failedTools = 0;
   for (const step of priorSteps) {
-    if (step.type !== "observation" || isToolGateRefusal(step)) continue;
-    const obs = step.metadata?.observationResult as { toolName?: string; success?: boolean } | undefined;
+    if (
+      step.type !== "observation" ||
+      isToolGateRefusal(step) ||
+      step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG ||
+      isPostureBlockedObservation(step.content ?? "")
+    ) continue;
+    const obs = step.metadata?.observationResult as { toolName?: string; success?: boolean; notExecuted?: boolean } | undefined;
+    if (obs?.notExecuted === true) continue;
     const name = obs?.toolName;
     if (!name || META_TOOLS.has(name) || HARNESS_PSEUDO_TOOLS.has(name)) continue;
     if (obs.success === true) okTools += 1;
@@ -230,7 +239,43 @@ export function allToolCallsFailedCheck(
   return {
     name: "all-tool-calls-failed",
     passed: false,
-    severity: "warn",
+    severity: "reject",
     reason: `all ${failedTools} executed tool call(s) failed (0 succeeded) before end_turn`,
   };
+}
+
+/**
+ * True when a `stall-deliverable` -> `harness_synthesis` exit rests on
+ * verified evidence: either every declared artifact landed in the ledger, or
+ * at least one non-meta tool call succeeded AND a model thought was written
+ * after the last tool observation (not a pre-tool prose plan or 0-ok stall).
+ */
+export function hasVerifiedStallEvidence(
+  priorSteps: readonly ReasoningStep[],
+  artifactEvidenceVerified?: boolean,
+): boolean {
+  if (artifactEvidenceVerified === true) return true;
+  let lastObsIdx = -1;
+  let okNonMetaTools = 0;
+  for (let i = 0; i < priorSteps.length; i++) {
+    const step = priorSteps[i]!;
+    if (step.type !== "observation") continue;
+    lastObsIdx = i;
+    if (
+      isToolGateRefusal(step) ||
+      step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG ||
+      isPostureBlockedObservation(step.content ?? "")
+    ) continue;
+    const obs = step.metadata?.observationResult as { toolName?: string; success?: boolean; notExecuted?: boolean } | undefined;
+    if (obs?.notExecuted === true) continue;
+    const name = obs?.toolName;
+    if (!name || META_TOOLS.has(name) || HARNESS_PSEUDO_TOOLS.has(name)) continue;
+    if (obs.success === true) okNonMetaTools += 1;
+  }
+  if (okNonMetaTools === 0) return false;
+  for (let i = lastObsIdx + 1; i < priorSteps.length; i++) {
+    const step = priorSteps[i]!;
+    if (step.type === "thought" && step.content.trim().length > 0) return true;
+  }
+  return false;
 }

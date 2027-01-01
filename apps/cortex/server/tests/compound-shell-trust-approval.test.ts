@@ -1,6 +1,7 @@
 // Run: bun run repo test apps/cortex/server/tests/compound-shell-trust-approval.test.ts
 import { afterEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +47,7 @@ function makeMemoryDb(): Database {
 
 function makeWorkspaceDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "cortex-compound-trust-"));
+  execFileSync("git", ["init", "-q"], { cwd: dir });
   createdDirs.push(dir);
   return dir;
 }

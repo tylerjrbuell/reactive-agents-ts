@@ -15,13 +15,13 @@ import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js"
 import {
   countConsecutiveUnresolved,
   guardUnresolvedToolCall,
-  shouldWithholdTools,
   UNRESOLVED_STEP_META,
 } from "../../src/kernel/capabilities/reason/unresolved-tool-call.js"
 
-// F2 (2026-10-29-text-tool-call-root-cause.md): two consecutive tool-call-shaped
-// unresolved replies => the NEXT think call ships with NO tools; a third shaped
-// reply terminates honestly (terminatedBy "tool_call_unresolved"), never the JSON.
+// F2 + Stage 3b 2d: unresolved tool-call-shaped replies keep tool schemas intact
+// on the wire (zero `tools-withheld` schema stripping / KV-cache wipe); strike 1
+// reprompts with the hint, and strike 2 terminates honestly (`tool_call_unresolved`,
+// `status: "failed"`, empty output).
 
 const TOOL_SCHEMA = {
   name: "web-search",
@@ -104,45 +104,23 @@ describe("countUnresolvedSinceSuccess (seam)", () => {
 })
 
 describe("unresolved-tool-call strike guard (runner)", () => {
-  test("(a) request after two shaped replies has no tools; plain prose then answers", async () => {
+  test("(a) two shaped replies terminate cleanly on strike 2 without ever stripping tool schemas", async () => {
     const { toolCounts, result } = run([
       { text: SHAPED },
       { text: SHAPED },
       { text: "FINAL ANSWER: the answer is 42." },
     ])
     const r = await result
-    expect(toolCounts.length).toBeGreaterThanOrEqual(3)
-    expect(toolCounts[0]).toBeGreaterThan(0)
-    expect(toolCounts[1]).toBeGreaterThan(0)
-    expect(toolCounts[2]).toBe(0)
+    expect(toolCounts.length).toBe(2)
+    expect(toolCounts.every((n) => n > 0)).toBe(true)
+    expect(r.status).toBe("failed")
+    expect(r.output == null || r.output === "").toBe(true)
+    expect((r.metadata as Record<string, unknown>).rawTerminatedBy).toBe("tool_call_unresolved")
     expect(JSON.stringify(r.output)).not.toContain("not_a_real_tool")
   })
 
-  test("(a2) the withheld call's projected turn states the outstanding requirement as a fact, never a call directive", async () => {
-    const { toolCounts, wireTexts, result } = run([
-      { text: SHAPED },
-      { text: SHAPED },
-      { text: "FINAL ANSWER: the answer is 42." },
-    ])
-    await result
-    expect(toolCounts[2]).toBe(0)
-    const directive = "call the `web-search` tool"
-    // Turn 0 never mutates msg[0] with outstanding requirements; on Turn 1 (tools offered) the directive renders.
-    expect(wireTexts[0]).not.toContain("Outstanding requirements:")
-    expect(wireTexts[1]).toContain(directive)
-    // Withheld turn: zero schemas, so no "call X" text anywhere on the wire...
-    expect(wireTexts[2]).not.toContain(directive)
-    // ...but the requirement is still stated as not yet satisfied.
-    expect(wireTexts[2]).toContain("not yet satisfied")
-    expect(wireTexts[2]).toContain("tool:web-search")
-  })
-
-  test("(b) a real tool call resets the strike counter", async () => {
-    // shaped, real call, shaped, answer: never two CONSECUTIVE strikes, so the
-    // strike guard never withholds tools. (The exit gate's answer turn may:
-    // a low-delta plateau here gets one tool-free "write the answer" call,
-    // which is told apart by its guidance — never the strike instruction.)
-    const { toolCounts, wireTexts, result } = run([
+  test("(b) a real tool call resets the strike counter and keeps tool schemas intact", async () => {
+    const { toolCounts, result } = run([
       { text: SHAPED },
       { toolCall: { name: "web-search", args: { query: "x" } } },
       { text: SHAPED },
@@ -150,17 +128,14 @@ describe("unresolved-tool-call strike guard (runner)", () => {
     ])
     await result
     expect(toolCounts.length).toBeGreaterThanOrEqual(2)
-    expect(toolCounts.slice(0, 3).every((n) => n > 0)).toBe(true)
-    expect(wireTexts.some((w) => w.includes("tool-call text that could not be executed"))).toBe(false)
-    toolCounts.forEach((n, i) => {
-      if (n === 0) expect(wireTexts[i]).toContain("Tools are not available on this turn")
-    })
+    expect(toolCounts.every((n) => n > 0)).toBe(true)
   })
 
-  test("(c) persistent shape terminates honestly with the marker", async () => {
+  test("(c) persistent shape terminates honestly on strike 2 with tool_call_unresolved and intact tool schemas", async () => {
     const { toolCounts, result } = run([{ text: SHAPED }])
     const r = await result
-    expect(toolCounts[2]).toBe(0)
+    expect(toolCounts.length).toBe(2)
+    expect(toolCounts.every((n) => n > 0)).toBe(true)
     // Owner decision 2026-11-10: the harness never writes the answer. The run
     // fails with EMPTY output; the cause + what was attempted ride `error`.
     expect(r.output == null || r.output === "").toBe(true)
@@ -169,36 +144,6 @@ describe("unresolved-tool-call strike guard (runner)", () => {
     expect(r.error ?? "").toContain("What was attempted:")
     expect(r.error ?? "").not.toContain("not_a_real_tool")
     expect((r.metadata as Record<string, unknown>).rawTerminatedBy).toBe("tool_call_unresolved")
-  })
-
-  test("(e) N7: tools are withheld for ONE call; after the prose reply the next call offers tools again", async () => {
-    // 2026-11-06 N1-N3 verdict N7 (cogito rw-4 r0/r2 shape): the withhold read a
-    // count only a tool SUCCESS resets, so after the second strike-2 every later
-    // call stayed withheld and the run abstained.
-    const prose = { text: "I could not run the search yet; I will try the tool properly." }
-    const { toolCounts, result } = run([
-      { text: SHAPED },
-      { text: SHAPED },
-      prose,
-      { text: SHAPED },
-      prose,
-      { toolCall: { name: "web-search", args: { query: "x" } } },
-      { text: "FINAL ANSWER: the answer is 42." },
-    ])
-    await result
-    expect(toolCounts.length).toBeGreaterThanOrEqual(6)
-    expect(toolCounts[2]).toBe(0)
-    expect(toolCounts[3]).toBeGreaterThan(0)
-    expect(toolCounts[4]).toBe(0)
-    expect(toolCounts[5]).toBeGreaterThan(0)
-  })
-
-  test("(e2) N7 seam: a prose thought after the latest shaped reply ends the withhold", () => {
-    const shapedStep = () => makeStep("thought", SHAPED, UNRESOLVED_STEP_META)
-    const struck = makeKernelState({ steps: [shapedStep(), shapedStep()] })
-    expect(shouldWithholdTools(struck)).toBe(true)
-    const answered = makeKernelState({ steps: [shapedStep(), shapedStep(), makeStep("thought", "plain prose")] })
-    expect(shouldWithholdTools(answered)).toBe(false)
   })
 
   test("(d) a single shaped reply then a valid call keeps tools offered", async () => {
@@ -217,30 +162,28 @@ describe("Fix 2: strike accounting does not need strict consecutiveness (guard)"
     makeStep("observation", "failed", {
       observationResult: { success: false, toolName: "web-search", displayText: "x", category: "web-search", resultKind: "data", preserveOnCompaction: false, trustLevel: "trusted" },
     } as never)
-  // shaped, native call that FAILED, shaped: consecutive count is 1, total is 2.
+  // shaped, native call that FAILED, then next shaped call hits strike 2.
   const altSteps = () => [
     makeStep("thought", SHAPED, UNRESOLVED_STEP_META),
     makeStep("action", "web-search({})"),
     failedObs(),
-    makeStep("thought", SHAPED, UNRESOLVED_STEP_META),
   ]
   const stateWith = (steps: ReturnType<typeof altSteps>) =>
     transitionState(initialKernelState(makeKernelRunOptions({ strategy: "react" })), { steps })
   const turn = { newSteps: [], newTokens: 0, newInputTokens: 0, newOutputTokens: 0, newCost: 0 }
 
-  test("failed native call between shaped replies still withholds tools", () => {
-    expect(shouldWithholdTools(stateWith(altSteps()))).toBe(true)
-  })
-  test("third shaped reply terminates honestly even with a failed call between", async () => {
+  test("second shaped reply after a failed native call terminates honestly with tool_call_unresolved", async () => {
     const out = await Effect.runPromise(guardUnresolvedToolCall(stateWith(altSteps()), turn, SHAPED))
+    expect(out?.status).toBe("failed")
     expect(out?.meta.terminatedBy).toBe("tool_call_unresolved")
   })
-  test("a SUCCESSFUL call between shaped replies still resets", () => {
+  test("a SUCCESSFUL call between shaped replies still resets (strike 1 returns null)", async () => {
     const steps = altSteps()
     steps[2] = makeStep("observation", "ok", {
       observationResult: { success: true, toolName: "web-search", displayText: "x", category: "web-search", resultKind: "data", preserveOnCompaction: false, trustLevel: "trusted" },
     } as never)
-    expect(shouldWithholdTools(stateWith(steps))).toBe(false)
+    const out = await Effect.runPromise(guardUnresolvedToolCall(stateWith(steps), turn, SHAPED))
+    expect(out).toBeNull()
   })
 })
 
@@ -250,16 +193,18 @@ describe("gap 1: shaped first reply never takes the trivial-exit fast path", () 
     const r = await result
     // Fast path would end after ONE llm call with the JSON as output.
     expect(toolCounts.length).toBeGreaterThanOrEqual(2)
+    expect(toolCounts.every((n) => n > 0)).toBe(true)
     expect(JSON.stringify(r.output)).not.toContain("not_a_real_tool")
     expect((r.metadata as Record<string, unknown>).rawTerminatedBy).not.toBe("end_turn")
   })
 })
 
 describe("gap 2: loop detector / loop-resolution do not preempt the strike guard", () => {
-  test("no required tools: persistent shape terminates tool_call_unresolved, no JSON or hint leak", async () => {
+  test("no required tools: persistent shape terminates tool_call_unresolved on strike 2 with intact tool schemas", async () => {
     const { toolCounts, result } = run([{ text: SHAPED }], [])
     const r = await result
-    expect(toolCounts[2]).toBe(0) // tools withheld before honest termination
+    expect(toolCounts.length).toBe(2)
+    expect(toolCounts.every((n) => n > 0)).toBe(true)
     // A protocol failure, not an abstention: empty output, failed, cause on error.
     expect(r.output == null || r.output === "").toBe(true)
     expect(r.status).toBe("failed")
@@ -271,12 +216,7 @@ describe("gap 2: loop detector / loop-resolution do not preempt the strike guard
   })
 })
 
-// A text-parse model's only tool channel is the system prompt (tool reference +
-// the driver's call grammar). A withheld call must show neither, or the prompt
-// steers toward a call the turn cannot make. Driven at the think phase with a
-// struck state: on text-parse the runner has no tool-call resolver, so no
-// scripted reply strikes there; the state carries the strikes instead.
-describe("text-parse: a tools-withheld call carries no tool reference", () => {
+describe("text-parse: tool reference and call grammar stay intact on the wire (zero schema stripping)", () => {
   const thinkSystemPrompt = async (strikes: number): Promise<string> => {
     let system = ""
     const inner = TestLLMService([{ text: "plain prose" }])
@@ -301,14 +241,14 @@ describe("text-parse: a tools-withheld call carries no tool reference", () => {
     return system
   }
 
-  test("offered call lists the required tool; the withheld call names no tool and teaches no grammar", async () => {
+  test("both turn 0 and post-strike turns keep the tool reference and call grammar intact", async () => {
     const offered = await thinkSystemPrompt(0)
     expect(offered).toContain("Available Tools")
     expect(offered).toContain("web-search")
     expect(offered).toContain("How to Call a Tool")
-    const withheld = await thinkSystemPrompt(2)
-    expect(withheld).not.toContain("web-search")
-    expect(withheld).not.toContain("Available Tools")
-    expect(withheld).not.toContain("How to Call a Tool")
+    const postStrike = await thinkSystemPrompt(2)
+    expect(postStrike).toContain("web-search")
+    expect(postStrike).toContain("Available Tools")
+    expect(postStrike).toContain("How to Call a Tool")
   })
 })

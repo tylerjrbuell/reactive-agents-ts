@@ -18,7 +18,6 @@ import { decideExecutionLane, type LaneDecision } from "../utils/lane-controller
 import { getLastErrors } from "./runner-helpers/state-queries.js";
 import { transitionState, type KernelState } from "../../kernel/state/kernel-state.js";
 import { contributeGuidance } from "../state/guidance-channel.js";
-import { shouldWithholdTools } from "../capabilities/reason/unresolved-tool-call.js";
 import { maxIterationsOf } from "../state/max-iterations.js";
 
 /** Auto-save best observations when approaching the context-pressure gate. */
@@ -88,9 +87,7 @@ export function runIcsNudgeStep(args: {
     let state = args.state;
     const { currentInput, effectiveToolsUsed, profile, shouldAllowIcsNudge } = args;
 
-      // The next think call withholds tools (strike 2 of the unresolved-tool-call
-      // guard): a "call X" steer would contradict its plain-text instruction.
-      if (shouldAllowIcsNudge && !shouldWithholdTools(state)) {
+      if (shouldAllowIcsNudge) {
         const icsResult = yield* coordinateICS(state, {
           task: currentInput.task,
           requiredTools: currentInput.requiredTools ?? [],

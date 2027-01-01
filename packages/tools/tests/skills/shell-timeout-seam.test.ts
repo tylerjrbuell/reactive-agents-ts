@@ -311,7 +311,38 @@ describe("shell-execute — non-zero exit code honesty", () => {
     const PEEK_HINT =
       "Output was empty due to a parse/filter error; inspect the raw input shape first (e.g. pipe to `head -c 500`) before applying filters.";
     expect(shellExitOutcome(0, "ok", "", false, 5_000)).toEqual({});
-    expect(shellExitOutcome(0, "", "jq: error", false, 5_000)).toEqual({});
+    // exitCode === 0 with non-empty stdout stays ok even if upstream emitted stderr (e.g. curl | head SIGPIPE)
+    expect(shellExitOutcome(0, "line1\n", "curl: (23) Failed writing body", false, 5_000)).toEqual({});
+    // exitCode === 0 with benign non-fatal stderr stays ok
+    expect(shellExitOutcome(0, "", "notice: using cached index", false, 5_000)).toEqual({});
+    // exitCode === 0 with empty stdout + unambiguous upstream pipeline/parser failure returns success: false
+    expect(shellExitOutcome(0, "", "jq: error", false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    expect(shellExitOutcome(0, "", "jq: parse error: Invalid numeric literal", false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    expect(shellExitOutcome(0, "", "awk: syntax error at source line 1", false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    expect(shellExitOutcome(0, "", "sed: -e expression #1, char 2: unterminated", false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    for (const upstreamErr of [
+      "Traceback (most recent call last):\n  File \"<string>\", line 1",
+      "SyntaxError: Unexpected token",
+      "ReferenceError: foo is not defined",
+      "TypeError: Cannot read properties of undefined",
+      "curl: (7) Failed to connect to 127.0.0.1 port 9",
+      "sh: 1: nonexistent_bin: command not found",
+      "cat: missing.json: No such file or directory",
+    ]) {
+      expect(shellExitOutcome(0, "", upstreamErr, false, 5_000)).toEqual({ success: false });
+    }
     expect(shellExitOutcome(5, "", 'jq: error: Cannot index string with string "name"', false, 5_000)).toEqual({
       success: false,
       note: PEEK_HINT,
@@ -366,5 +397,43 @@ describe("shell-execute — non-zero exit code honesty", () => {
     expect(payload.note).toBe(
       "Output was empty due to a parse/filter error; inspect the raw input shape first (e.g. pipe to `head -c 500`) before applying filters.",
     );
+  });
+
+  test("Stage 3b: pipeline with jq: error + empty stdout reports success: false even when final stage exits 0, while printf | head stays success: true", async () => {
+    const brokenPipe = await Effect.runPromise(
+      runShell({ timeoutMs: 5_000 }, `echo '"not-an-object"' | jq '.name' | sort`).pipe(
+        Effect.provide(TestToolLayer),
+      ),
+    );
+    expect(brokenPipe.success).toBe(false);
+    const brokenPayload = brokenPipe.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      output: string;
+      stderr: string;
+    };
+    expect(brokenPayload.executed).toBe(true);
+    expect(brokenPayload.exitCode).toBe(0);
+    expect(brokenPayload.output.trim()).toBe("");
+    expect(brokenPayload.stderr).toMatch(/jq:\s*error/i);
+    expect(brokenPayload.success).toBe(false);
+
+    const headPipe = await Effect.runPromise(
+      runShell({ timeoutMs: 5_000 }, `printf "a\\nb\\n" | head -n 1`).pipe(
+        Effect.provide(TestToolLayer),
+      ),
+    );
+    expect(headPipe.success).toBe(true);
+    const headPayload = headPipe.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      output: string;
+    };
+    expect(headPayload.executed).toBe(true);
+    expect(headPayload.exitCode).toBe(0);
+    expect(headPayload.output).toBe("a\n");
+    expect(headPayload.success).toBeUndefined();
   });
 });

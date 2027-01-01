@@ -155,7 +155,44 @@ function latestSucceededIdentical(
 }
 
 const FAILED_RESEND_LIMIT = 2;
+const TRANSIENT_RETRY_LIMIT = 3;
 const ERROR_EXCERPT_MAX = 200;
+const TRANSIENT_RETRYABLE_RE =
+  /HTTP\/\d(?:\.\d)?\s+(?:429|502|503|504)\b|Retry-After:|"rate_limited"|Too Many Requests|Service Unavailable|\bECONNRESET\b|\bETIMEDOUT\b/i;
+
+function isTransientRetryableObservation(obs: ReasoningStep | undefined, state: KernelState): boolean {
+  if (obs?.type !== "observation") return false;
+  if (typeof obs.content === "string" && TRANSIENT_RETRYABLE_RE.test(obs.content)) return true;
+  const storedKey = obs.metadata?.storedKey;
+  if (typeof storedKey === "string") {
+    const stored = state.scratchpad?.get(storedKey);
+    if (typeof stored === "string" && stored.length > 0) {
+      const resolved = resolveScratchpadValue(stored);
+      if (TRANSIENT_RETRYABLE_RE.test(resolved)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Count consecutive trailing identical tool executions whose observation
+ * signaled a transient retryable HTTP/rate-limit/network status.
+ * Returns 0 when the latest identical execution was not transient.
+ */
+function trailingTransientIdenticalCount(tc: ToolCallSpec, state: KernelState): number {
+  const sig = callSignature(tc.name, tc.arguments);
+  const actions = ranActions(state.steps);
+  let count = 0;
+  for (let i = actions.length - 1; i >= 0; i--) {
+    const { step, index } = actions[i]!;
+    const stepTc = step.metadata?.toolCall as { name?: string; arguments?: unknown } | undefined;
+    if (!stepTc?.name || callSignature(stepTc.name, stepTc.arguments) !== sig) continue;
+    const obs = observationForAction(state.steps, index);
+    if (!isTransientRetryableObservation(obs, state)) break;
+    count++;
+  }
+  return count;
+}
 
 interface IdenticalHistory {
   readonly priorToolCalls: number;
@@ -287,6 +324,10 @@ export const duplicateGuard: Guard = (tc, state, input) => {
   if (prior === undefined) return { pass: true };
   if (mutatedSince(state, input, prior.index)) return { pass: true };
   if (tc.name === "manage-processes" && (tc.arguments as { action?: unknown } | undefined)?.action === "list") {
+    return { pass: true };
+  }
+  const transientCount = trailingTransientIdenticalCount(tc, state);
+  if (transientCount > 0 && transientCount <= TRANSIENT_RETRY_LIMIT) {
     return { pass: true };
   }
   return replayOutcome(tc, state, input, prior, "duplicate_guard");
@@ -457,6 +498,11 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   if (META_TOOL_NAMES.has(tc.name)) return { pass: true };
   if (isDelegationTool(tc.name)) return { pass: true };
   if (verificationRerun(tc, state)) return { pass: true };
+
+  const transientCount = trailingTransientIdenticalCount(tc, state);
+  if (transientCount > 0 && transientCount <= TRANSIENT_RETRY_LIMIT) {
+    return { pass: true };
+  }
 
   const history = inspectIdenticalHistory(tc, state);
   if (history.identicalFailed >= FAILED_RESEND_LIMIT) {

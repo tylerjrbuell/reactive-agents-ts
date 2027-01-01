@@ -55,10 +55,10 @@ function makeHumanDeniedStep(toolName: string, toolCallId: string, observation: 
   return makeStep("observation", observation, {
     toolUsed: toolName,
     toolCallId,
-    observationResult: {
-      ...makeObservationResult(toolName, false, observation),
+    observationResult: makeObservationResult(toolName, false, observation, {
+      notExecuted: true,
       failureKind: "refused",
-    },
+    }),
   });
 }
 

@@ -32,6 +32,7 @@ import {
   type AllowedRoot,
 } from "./path-policy.js";
 import { hasOutputRedirect, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
+import { extractInlineScriptFilePaths } from "./shell-inline-script.js";
 
 /** Programs that only read the paths they are given (no write option). */
 export const SHELL_READ_PROGRAMS: ReadonlySet<string> = new Set([
@@ -185,7 +186,7 @@ function collectGhApiEndpoints(command: string): Map<string, number> {
   return counts;
 }
 
-interface InlineExprSpec {
+type InlineExprSpec = {
   readonly exprShort: string;
   readonly exprLong: ReadonlySet<string>;
   readonly fileShort: string;
@@ -194,7 +195,7 @@ interface InlineExprSpec {
   readonly valLong: ReadonlySet<string>;
   readonly val2Long?: ReadonlySet<string>;
   readonly positional: boolean;
-}
+};
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const AWK_SPEC: InlineExprSpec = {
@@ -500,12 +501,52 @@ export function checkShellPaths(
   const scannedRewritten = sessionScratch
     ? rewriteSessionTmpInCommand(tilde.command, sandboxDir)
     : { command: tilde.command, rewrittenPaths: [] };
+  const realRoots = roots.map((r) => realpathNearestSync(r.path));
   if (scannedRewritten.rewrittenPaths.length > 0) {
-    const realRoots = roots.map((r) => realpathNearestSync(r.path));
     for (const rewrittenPath of scannedRewritten.rewrittenPaths) {
       const real = realpathNearestSync(rewrittenPath);
       if (!realRoots.some((r) => isWithinRoot(r, real))) {
         return deny(`Symlink escape: "${rewrittenPath}" resolves to ${real}, ${outside}. ${advice}`);
+      }
+    }
+  }
+  // Validate file paths referenced inside inline script calls (`python3 -c`, `node -e`, `bun -e`),
+  // including `..`, `~`, outside absolute paths, cross-session `/tmp`, and symlink escapes.
+  for (const seg of splitCommandSegments(scannedRewritten.command)) {
+    const words = shellWords(seg);
+    let idx = 0;
+    while (idx < words.length && CONTROL_WORDS.has(words[idx]!)) idx++;
+    const prog = words[idx]?.split("/").pop();
+    if (prog !== "python" && prog !== "python3" && prog !== "node" && prog !== "bun") continue;
+    for (const scriptPath of extractInlineScriptFilePaths(prog, words.slice(idx + 1))) {
+      if (!scriptPath || scriptPath === "/dev/stdin" || scriptPath === "/dev/null") continue;
+      if (scriptPath === "~" || scriptPath.startsWith("~/")) {
+        const expanded = resolve(home, scriptPath === "~" ? "." : scriptPath.slice(2));
+        if (isCredentialPath(expanded)) return deny(tokenRefusal(scriptPath));
+        const issue = confine(scriptPath, expanded, "home");
+        if (issue !== null) return deny(issue);
+        continue;
+      }
+      const resolved = isAbsolute(scriptPath) ? resolve(scriptPath) : resolve(sandboxDir, scriptPath);
+      if (isCredentialPath(resolved)) return deny(tokenRefusal(scriptPath));
+      if (isAbsolute(scriptPath) && !scriptPath.includes("..") && containingRoot(roots, resolved) === undefined) {
+        const rewritten = sessionScratch ? rewriteEphemeralTmpToSessionScratch(scriptPath, sandboxDir) : undefined;
+        if (rewritten !== undefined) {
+          const real = realpathNearestSync(rewritten);
+          if (!realRoots.some((r) => isWithinRoot(r, real))) {
+            return deny(`Symlink escape: "${scriptPath}" resolves to ${real}, ${outside}. ${advice}`);
+          }
+          continue;
+        }
+        const issue = confine(scriptPath, resolved, "absolute");
+        if (issue !== null) return deny(issue);
+        continue;
+      }
+      const issue = confine(scriptPath, resolved, isAbsolute(scriptPath) ? "absolute" : "relative");
+      if (issue !== null) return deny(issue);
+      const real = realpathNearestSync(resolved);
+      if (!realRoots.some((r) => isWithinRoot(r, real))) {
+        return deny(`Symlink escape: "${scriptPath}" resolves to ${real}, ${outside}. ${advice}`);
       }
     }
   }

@@ -16,21 +16,21 @@
  */
 
 /** A recognised heredoc: the command line plus the data it feeds on stdin. */
-export interface ParsedHeredoc {
+export type ParsedHeredoc = {
   /** The first line: the command that holds the `<<` operator. */
   readonly head: string;
   /** The lines between the operator line and the terminator. */
   readonly body: string;
   /** `true` when the delimiter is quoted (`<<'EOF'`): the body is never expanded. */
   readonly quoted: boolean;
-}
+};
 
 /** Character span of one quoted heredoc body (`<<'EOF'` or `<<"EOF"`). */
-export interface QuotedHeredocSpan {
+export type QuotedHeredocSpan = {
   readonly bodyStart: number;
   readonly bodyEnd: number;
   readonly body: string;
-}
+};
 
 const OPERATOR = /^<<(-?)[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|([A-Za-z_]\w*))/;
 
