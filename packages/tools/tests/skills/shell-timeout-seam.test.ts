@@ -308,10 +308,32 @@ describe("shell-execute — non-zero exit code honesty", () => {
   });
 
   test("shellExitOutcome covers all contract branches", () => {
+    const PEEK_HINT =
+      "Output was empty due to a parse/filter error; inspect the raw input shape first (e.g. pipe to `head -c 500`) before applying filters.";
     expect(shellExitOutcome(0, "ok", "", false, 5_000)).toEqual({});
-    expect(shellExitOutcome(5, "", "jq: error", false, 5_000)).toEqual({ success: false });
+    expect(shellExitOutcome(0, "", "jq: error", false, 5_000)).toEqual({});
+    expect(shellExitOutcome(5, "", 'jq: error: Cannot index string with string "name"', false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    expect(shellExitOutcome(1, "", "parse error: Invalid numeric literal", false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    expect(shellExitOutcome(2, "", "awk: syntax error at source line 1", false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    expect(shellExitOutcome(1, "", "sed: -e expression #1, char 2: unterminated", false, 5_000)).toEqual({
+      success: false,
+      note: PEEK_HINT,
+    });
+    // Non-empty stdout suppresses the empty-output parse hint
+    expect(shellExitOutcome(5, "partial", "jq: error: Cannot index string", false, 5_000)).toEqual({ success: false });
+    // Non-parse errors stay unaffected (no note)
     expect(shellExitOutcome(2, "partial", "", false, 5_000)).toEqual({ success: false });
     expect(shellExitOutcome(1, "", "fatal error", false, 5_000)).toEqual({ success: false });
+    expect(shellExitOutcome(127, "", "sh: 1: foo: not found", false, 5_000)).toEqual({ success: false });
     expect(shellExitOutcome(1, "", "", false, 5_000)).toEqual({});
     expect(shellExitOutcome(1, "diff line", "", false, 5_000)).toEqual({});
     expect(shellExitOutcome(1, "diff line", "warn", false, 5_000)).toEqual({});
@@ -320,5 +342,29 @@ describe("shell-execute — non-zero exit code honesty", () => {
     expect(timed.success).toBe(false);
     expect(timed.failureKind).toBe("timed-out");
     expect(timed.note).toContain("timed out after 1000ms");
+  });
+
+  test("stderr-only jq parse failure includes the 1-line raw-input peek hint end-to-end", async () => {
+    const res = await Effect.runPromise(
+      runShell({ timeoutMs: 5_000 }, `echo '"not-an-object"' | jq '.name'`).pipe(
+        Effect.provide(TestToolLayer),
+      ),
+    );
+    expect(res.success).toBe(false);
+    const payload = res.result as {
+      executed: boolean;
+      success?: boolean;
+      exitCode: number;
+      output: string;
+      stderr: string;
+      note?: string;
+    };
+    expect(payload.executed).toBe(true);
+    expect(payload.success).toBe(false);
+    expect(payload.output.trim()).toBe("");
+    expect(payload.stderr).toMatch(/Cannot index/i);
+    expect(payload.note).toBe(
+      "Output was empty due to a parse/filter error; inspect the raw input shape first (e.g. pipe to `head -c 500`) before applying filters.",
+    );
   });
 });
