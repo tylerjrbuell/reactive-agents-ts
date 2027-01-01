@@ -7,7 +7,7 @@ description: >-
 sidebar:
   order: 12
 topic: local-models
-updated: "0.24"
+updated: "0.23"
 related:
   - guides/local-models
   - features/local-model-performance
