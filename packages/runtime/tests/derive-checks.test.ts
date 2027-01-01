@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import type { TaskContract, ToolCallFailureKind } from "@reactive-agents/core";
+import type { InterventionReceipt, TaskContract, ToolCallFailureKind } from "@reactive-agents/core";
 import { ReactiveAgentBuilder } from "../src/builder.js";
 import { deriveTaskOutcome } from "../src/engine/finalize/derive-outcome.js";
 import type { AgentStreamEvent } from "../src/stream-types.js";
@@ -37,6 +37,7 @@ function makeCompletedResult(opts: {
     readonly failureKind?: ToolCallFailureKind;
   }>;
   readonly deliverables?: ReadonlyArray<{ readonly spec: string; readonly produced: boolean }> | null;
+  readonly interventions?: readonly InterventionReceipt[];
   readonly runLedger?: ReadonlyArray<Record<string, unknown>>;
   readonly extensions?: Readonly<Record<string, unknown>>;
   readonly cacheHit?: boolean;
@@ -61,7 +62,7 @@ function makeCompletedResult(opts: {
           answerSatisfied: true,
           success: opts.success ?? true,
           toolCalls: opts.toolCalls ?? [],
-          interventions: [],
+          interventions: opts.interventions ?? [],
           deliverables: opts.deliverables ?? null,
         },
       },
@@ -863,5 +864,170 @@ describe("derive-checks: uninspected spilled/truncated observation gate", () => 
     const outcome = deriveTaskOutcome(taskResult, { task: `Write ${outPath}`, now: NOW });
     expect(outcome.receipt.checkVerdict).toBe("verified");
     expect(outcome.receipt.verdict).toBe("tool-grounded");
+  });
+});
+
+describe("derive-checks: deterministic input-prefetch file-read grounding", () => {
+  const deterministicPrefetch: InterventionReceipt = {
+    actor: "input-prefetch",
+    authorityClass: "deterministic",
+    evidence: "prefetched README.md",
+    whatChanged: "file-read(README.md)",
+    iter: 0,
+  };
+
+  it("deterministic input-prefetch + ok non-empty file-read + 0 failed calls + verifierVerdict pass + 0 spills/missing deliverables -> verified + tool-grounded", () => {
+    const taskResult = makeCompletedResult({
+      toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) }],
+      interventions: [deterministicPrefetch],
+      verifierVerdict: "pass",
+      runLedger: [
+        { kind: "tool-invocation", seq: 1, iteration: 0, toolCallId: "prefetch-1", toolName: "file-read", args: { path: "README.md" } },
+        { kind: "tool-result", seq: 2, iteration: 0, toolCallId: "prefetch-1", toolName: "file-read", success: true, preview: "# Reactive Agents\n" },
+      ],
+    });
+
+    const outcome = deriveTaskOutcome(taskResult, { task: "Summarize README.md", now: NOW });
+    expect(outcome.receipt.checkVerdict).toBe("verified");
+    expect(outcome.receipt.checkResult?.strength).toBe("strong");
+    expect(outcome.receipt.checkResult?.failedAssertions).toEqual([]);
+    expect(outcome.receipt.verdict).toBe("tool-grounded");
+  });
+
+  it("non-prefetch verifierVerdict pass alone with ok file-read stays partially-grounded", () => {
+    const taskResult = makeCompletedResult({
+      toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) }],
+      verifierVerdict: "pass",
+      runLedger: [
+        { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "README.md" } },
+        { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: true, preview: "# Reactive Agents\n" },
+      ],
+    });
+
+    const outcome = deriveTaskOutcome(taskResult, { task: "Summarize README.md", now: NOW });
+    expect(outcome.receipt.checkVerdict).toBeUndefined();
+    expect(outcome.receipt.verdict).toBe("partially-grounded");
+  });
+
+  it("input-prefetch with missing or rejected verifierVerdict stays partially-grounded", () => {
+    const missingVerifier = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) }],
+        interventions: [deterministicPrefetch],
+      }),
+      { task: "Summarize README.md", now: NOW },
+    );
+    expect(missingVerifier.receipt.checkVerdict).toBeUndefined();
+    expect(missingVerifier.receipt.verdict).toBe("partially-grounded");
+
+    const rejectedVerifier = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) }],
+        interventions: [deterministicPrefetch],
+        verifierVerdict: "reject",
+      }),
+      { task: "Summarize README.md", now: NOW },
+    );
+    expect(rejectedVerifier.receipt.checkVerdict).toBeUndefined();
+    expect(rejectedVerifier.receipt.verdict).toBe("partially-grounded");
+  });
+
+  it("input-prefetch with non-deterministic authorityClass stays partially-grounded", () => {
+    const nonDeterministic: InterventionReceipt = {
+      actor: "input-prefetch",
+      authorityClass: "model-grade",
+      evidence: "prefetched README.md",
+      whatChanged: "file-read(README.md)",
+      iter: 0,
+    };
+
+    const outcome = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) }],
+        interventions: [nonDeterministic],
+        verifierVerdict: "pass",
+      }),
+      { task: "Summarize README.md", now: NOW },
+    );
+    expect(outcome.receipt.checkVerdict).toBeUndefined();
+    expect(outcome.receipt.verdict).toBe("partially-grounded");
+  });
+
+  it("input-prefetch with any failed tool call stays partially-grounded", () => {
+    const outcome = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [
+          { name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) },
+          { name: "file-read", ok: false, target: JSON.stringify([["path", "MISSING.md"]]) },
+        ],
+        interventions: [deterministicPrefetch],
+        verifierVerdict: "pass",
+      }),
+      { task: "Summarize README.md", now: NOW },
+    );
+    expect(outcome.receipt.checkVerdict).toBeUndefined();
+    expect(outcome.receipt.verdict).toBe("partially-grounded");
+  });
+
+  it("input-prefetch with empty or ledger-refused file-read result stays partially-grounded", () => {
+    const emptyCall = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [{ name: "file-read", ok: true, empty: true, target: JSON.stringify([["path", "README.md"]]) }],
+        interventions: [deterministicPrefetch],
+        verifierVerdict: "pass",
+      }),
+      { task: "Summarize README.md", now: NOW },
+    );
+    expect(emptyCall.receipt.checkVerdict).toBeUndefined();
+    expect(emptyCall.receipt.verdict).toBe("partially-grounded");
+
+    const ledgerRefused = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) }],
+        interventions: [deterministicPrefetch],
+        verifierVerdict: "pass",
+        runLedger: [
+          { kind: "tool-invocation", seq: 1, iteration: 0, toolCallId: "prefetch-1", toolName: "file-read", args: { path: "README.md" } },
+          { kind: "tool-result", seq: 2, iteration: 0, toolCallId: "prefetch-1", toolName: "file-read", success: true, refused: true, preview: "denied" },
+        ],
+      }),
+      { task: "Summarize README.md", now: NOW },
+    );
+    expect(ledgerRefused.receipt.checkVerdict).toBeUndefined();
+    expect(ledgerRefused.receipt.verdict).toBe("partially-grounded");
+  });
+
+  it("input-prefetch with uninspected spilled observation fails check and stays partially-grounded", () => {
+    const spillPath = ".rax/runs/run-200/obs/0.txt";
+    const outcome = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "HUGE.md"]]) }],
+        interventions: [deterministicPrefetch],
+        verifierVerdict: "pass",
+        runLedger: [
+          { kind: "tool-invocation", seq: 1, iteration: 0, toolCallId: "prefetch-1", toolName: "file-read", args: { path: "HUGE.md" } },
+          { kind: "tool-result", seq: 2, iteration: 0, toolCallId: "prefetch-1", toolName: "file-read", success: true, preview: `[SPILLED_TO_DISK:${spillPath}] truncated preview` },
+          { kind: "observation-spillover", seq: 3, iteration: 0, obsSeq: 0, toolName: "file-read", path: spillPath, bytes: 90000, chars: 90000, previewChars: 200 },
+        ],
+      }),
+      { task: "Summarize HUGE.md", now: NOW },
+    );
+    expect(outcome.receipt.checkVerdict).toBe("failed");
+    expect(outcome.receipt.checkResult?.failedAssertions).toContain("uninspected-spilled-observation");
+    expect(outcome.receipt.verdict).toBe("partially-grounded");
+  });
+
+  it("input-prefetch with missing deliverable stays unverified and partially-grounded", () => {
+    const outcome = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [{ name: "file-read", ok: true, target: JSON.stringify([["path", "README.md"]]) }],
+        interventions: [deterministicPrefetch],
+        deliverables: [{ spec: "produce summary.md", produced: false }],
+        verifierVerdict: "pass",
+      }),
+      { task: "Read README.md and write summary.md", now: NOW },
+    );
+    expect(outcome.receipt.checkVerdict).toBe("unverified");
+    expect(outcome.receipt.verdict).toBe("partially-grounded");
   });
 });

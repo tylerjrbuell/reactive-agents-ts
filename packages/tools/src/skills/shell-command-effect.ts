@@ -135,7 +135,7 @@ const CONTROL_KEYWORDS: ReadonlySet<string> = new Set(["if", "then", "else", "el
 const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(["done", "fi", "esac", "}"]);
 const DELIMITER_KEYWORDS: ReadonlySet<string> = new Set(["do", "then", "else", "fi", "done", "esac"]);
 const SPECIAL_PROGRAMS: ReadonlySet<string> = new Set([
-  "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command", "base64", "sleep",
+  "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command", "base64", "sleep", "exit", "return",
 ]);
 
 const SECRET_PATHS: readonly RegExp[] = [
@@ -309,6 +309,45 @@ function scanSegment(seg: string, ctx: Ctx): Scan {
       continue;
     }
     if (ch === "<" && seg[i + 1] === "<") {
+      if (seg[i + 2] === "<") {
+        let start = i;
+        while (start > 0 && /\d/.test(seg[start - 1]!)) start--;
+        if (start < i && start > 0 && !/[\s;&|(]/.test(seg[start - 1]!)) start = i;
+        let w = i + 3;
+        while (seg[w] === " " || seg[w] === "\t") w++;
+        let we = w;
+        let tq: "'" | '"' | null = null;
+        while (we < seg.length) {
+          const c = seg[we]!;
+          if (tq === "'") { if (c === "'") tq = null; we++; continue; }
+          if (c === "\\" && we + 1 < seg.length) { we += 2; continue; }
+          if (c === "`") {
+            flag("destructive", "command-substitution", "backtick command substitution is destructive");
+            const btEnd = seg.indexOf("`", we + 1);
+            we = btEnd === -1 ? seg.length : btEnd + 1;
+            continue;
+          }
+          if (c === "$" && seg[we + 1] === "(") {
+            const subEnd = findBalancedParenEnd(seg, we + 1);
+            if (subEnd === -1) { flag("destructive", "unbalanced-substitution", "unbalanced command substitution $(...)"); we = seg.length; break; }
+            if (ctx.depth >= MAX_NESTING_DEPTH) flag("destructive", "nesting-depth-exceeded", "command substitution nesting exceeds max depth 3");
+            else {
+              const innerRes = classifyShellCommandInternal(seg.slice(we + 2, subEnd).trim(), ctx.grants, ctx.depth + 1, true, ctx.bindings);
+              flag(innerRes.effect, innerRes.matchedRule ?? "command-substitution", innerRes.reason);
+            }
+            we = subEnd + 1;
+            continue;
+          }
+          if (tq === '"') { if (c === '"') tq = null; we++; continue; }
+          if (c === "'" || c === '"') { tq = c; we++; continue; }
+          if (/[\s<>&|;()]/.test(c)) break;
+          we++;
+        }
+        if (we === w) flag("unknown", "dangling-redirect", "a here-string has no target word");
+        for (let k = start; k < Math.min(we, chars.length); k++) chars[k] = " ";
+        i = we - 1;
+        continue;
+      }
       flag("unknown", "heredoc", "a here-document carries text the classifier does not parse");
       while (seg[i + 1] === "<") i++;
       continue;
@@ -631,6 +670,23 @@ function simpleReadVerdict(name: string, args: readonly string[], ctx: Ctx): Ver
     : verdict("read", "read-allowlist:rg", "rg searches files");
 }
 
+function exitBuiltinVerdict(name: "exit" | "return", args: readonly string[], ctx: Ctx): Verdict {
+  if (args.length === 0) {
+    return verdict("read", `read-allowlist:${name}`, `${name} ends the current shell or function`);
+  }
+  if (args.length === 1) {
+    const arg = args[0]!;
+    if (/^\d+$/.test(arg)) {
+      return verdict("read", `read-allowlist:${name}`, `${name} ${arg} exits with a literal status code`);
+    }
+    const m = /^\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)(?::-(\d+))?\})$/.exec(arg);
+    if (m !== null && ctx.bindings.bound.has((m[1] ?? m[2])!)) {
+      return verdict("read", `read-allowlist:${name}`, `${name} exits with a lexically bound status code`);
+    }
+  }
+  return verdict("unknown", `unlisted-program:${name}`, `${name} uses a non-literal or unbound status code`, true);
+}
+
 /** Wrapper programs (`xargs`, `timeout`, `env`, ...): the verdict of the command they run. */
 function wrapperVerdict(name: string, words: readonly string[], ctx: Ctx): Verdict {
   if (name === "command" && (words[1] === "-v" || words[1] === "-V")) return verdict("read", "read-allowlist:command", "command -v looks up a program");
@@ -694,6 +750,8 @@ function classifyWords(words: readonly string[], ctx: Ctx, pipedFromPrev = false
     result = files.length === 0 ? verdict("read", "read-allowlist:tee", "tee with no file only copies stdin") : writePaths(files, ctx, "tee");
   } else if (["sort", "uniq", "date", "rg", "base64", "sleep"].includes(name)) {
     result = simpleReadVerdict(name, args, ctx);
+  } else if (name === "exit" || name === "return") {
+    result = exitBuiltinVerdict(name, args, ctx);
   } else if (name === "curl" || name === "wget") {
     result = curlVerdict(name, args, ctx);
   } else if (name === "cd" || name === "pushd" || name === "popd") {

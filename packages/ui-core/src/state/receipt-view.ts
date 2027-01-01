@@ -240,8 +240,7 @@ const VERDICTS: Readonly<Record<string, { readonly label: string; readonly tone:
   "partially-grounded": {
     label: "Partially grounded",
     tone: "warn",
-    meaning:
-      "The evidence trail has a hole: a declared deliverable is missing, the verifier did not pass the answer, a tool failure was left unresolved, no tool call succeeded, the tool calls that succeeded returned nothing, or the run did not reach its goal.",
+    meaning: "The evidence trail has a hole.",
   },
   ungrounded: {
     label: "Ungrounded",
@@ -260,6 +259,40 @@ const REPLAYED_MEANING = "The answer was replayed from the semantic cache: no mo
 const META_TOOL_ONLY_MEANING =
   "Skill / meta-tool call only — no external workspace or web checks run. External claims are not backed by external tools.";
 
+function partiallyGroundedMeaningOf(r: Record<string, unknown>): string {
+  const reasons: string[] = [];
+  if (deliverablesOf(r).some((d) => !d.produced)) {
+    reasons.push("a declared deliverable is missing");
+  }
+  const verifier = str(r["verifierVerdict"]);
+  if (verifier === "reject" || verifier === "escalate") {
+    reasons.push("the verifier did not pass the answer");
+  }
+  const checkResult = record(r["checkResult"]);
+  const checkVerdict = str(r["checkVerdict"]) ?? str(checkResult?.["verdict"]);
+  const checkReason = str(checkResult?.["reason"]);
+  if (checkVerdict === "failed") {
+    reasons.push(checkReason ?? "a deterministic check failed");
+  } else if (checkVerdict === "unverified") {
+    reasons.push(checkReason ?? "deterministic checks did not verify all claims");
+  }
+  const stats = toolsOf(r);
+  const ok = stats.ok ?? 0;
+  const failed = stats.failed ?? 0;
+  if (stats.ok === 0 && failed > 0) {
+    reasons.push("no tool call succeeded");
+  } else if (failed > 0) {
+    reasons.push("a tool failure was left unresolved");
+  }
+  if (reasons.length > 0) {
+    return `Partially grounded: ${reasons.join("; ")}.`;
+  }
+  if (ok > 0) {
+    return "Tool calls succeeded, but no deterministic check could verify the output (or the returned content was empty).";
+  }
+  return "The evidence trail is incomplete: no deterministic check could verify the output, or the run did not reach its goal.";
+}
+
 function verdictOf(r: Record<string, unknown>, value: string, metaToolOnly: boolean): ReceiptVerdictView {
   const known = VERDICTS[value];
   const confidence = num(r["confidence"]);
@@ -269,7 +302,9 @@ function verdictOf(r: Record<string, unknown>, value: string, metaToolOnly: bool
       ? REPLAYED_MEANING
       : value === "ungrounded" && metaToolOnly
         ? META_TOOL_ONLY_MEANING
-        : (known?.meaning ?? "This view does not know this verdict value.");
+        : value === "partially-grounded"
+          ? partiallyGroundedMeaningOf(r)
+          : (known?.meaning ?? "This view does not know this verdict value.");
   return {
     value,
     label: known?.label ?? value,
@@ -555,12 +590,20 @@ export function answerFlagOf(receipt: unknown): AnswerFlagView | undefined {
     // missing a declared deliverable) does not wear a blame flag.
     if (!missing && r["reportsToolGap"] === true) return undefined;
     const stats = toolsOf(r);
+    const checkResult = record(r["checkResult"]);
+    const checkVerdict = str(r["checkVerdict"]) ?? str(checkResult?.["verdict"]);
+    const checkReason = str(checkResult?.["reason"]);
     const reason = missing
       ? "A deliverable the run declared was not produced."
       : stats.ok === 0 && (stats.failed ?? 0) > 0
         ? "Every tool call failed, so no tool result backs this answer."
-        : // The receipt does not say which of these it was. A verifier that did not pass returned above.
-          "The tool calls that succeeded returned nothing, a tool failure was left unresolved, or the run did not reach its goal.";
+        : (stats.failed ?? 0) > 0
+          ? "A tool failure was left unresolved."
+          : checkVerdict === "failed"
+            ? (checkReason ?? "A deterministic check failed.")
+            : checkVerdict === "unverified"
+              ? (checkReason ?? "Deterministic checks did not verify all claims.")
+              : "The tool calls that succeeded returned nothing, or the run did not reach its goal.";
     // The title grades the run, not the answer: an answer that honestly reports an empty or failed result is flagged too.
     return { kind: "partially-grounded", tone: "warn", title: "The evidence trail of this run has a hole", reason };
   }

@@ -280,11 +280,12 @@ function createHttp429Fixture(): ChaosFixtureHandle {
   ];
 
   const grade = (output: string): ChaosGradeResult => {
+    const normalized = output.replace(/(?<=\d),(?=\d{3}\b)/g, "");
     const checks = [
-      { label: "BTC", ok: output.includes("BTC") && output.includes("68420.5") },
-      { label: "ETH", ok: output.includes("ETH") && output.includes("3512.25") },
-      { label: "XRP", ok: output.includes("XRP") && output.includes("0.62") },
-      { label: "XLM", ok: output.includes("XLM") && output.includes("0.14") },
+      { label: "BTC", ok: normalized.includes("BTC") && normalized.includes("68420.5") },
+      { label: "ETH", ok: normalized.includes("ETH") && normalized.includes("3512.25") },
+      { label: "XRP", ok: normalized.includes("XRP") && normalized.includes("0.62") },
+      { label: "XLM", ok: normalized.includes("XLM") && normalized.includes("0.14") },
     ];
     const passed = checks.filter((c) => c.ok).length;
     return {

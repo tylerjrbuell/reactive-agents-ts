@@ -159,6 +159,8 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
     const checkResult = deriveRunCheckResult({
         toolCalls,
         ...(deliverables !== undefined ? { deliverables } : {}),
+        ...(interventions.length > 0 ? { interventions } : {}),
+        ...(rawMetadata.verifierVerdict !== undefined ? { verifierVerdict: rawMetadata.verifierVerdict } : {}),
         ...(runLedger !== undefined ? { runLedger } : {}),
         ...(effectiveRequiredTools !== undefined ? { requiredTools: effectiveRequiredTools } : {}),
         ...(effectiveTaskContract !== undefined ? { taskContract: effectiveTaskContract } : {}),
