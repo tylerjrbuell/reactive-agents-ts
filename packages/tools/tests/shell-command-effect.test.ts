@@ -411,4 +411,83 @@ describe("awk programs: regex slashes are not paths; operands and -f stay confin
       expect(classifyShellCommand(blocked, sessionGrants).effect).toBe("destructive");
     }
   });
+
+  test("Stage 3b: fail-closed read-only inline script classification (python3/python -c, node/bun -e)", () => {
+    const sessionGrants = { workspaceRoots: ["/tmp/rax-scratch/session-1"] };
+
+    // Safe local read-only parsing/aggregation classifies as read
+    for (const safe of [
+      `python3 -c "import json; d = json.load(open('commits.json')); print(len(d))"`,
+      `python -c "import csv, statistics; rows = list(csv.DictReader(open('data.csv', 'r'))); print(len(rows))"`,
+      `python3 -c "import sys, json, collections, datetime, re, math; data = json.load(sys.stdin); print(len(data))"`,
+      `cat commits.json | python3 -c "import sys, json; print(len(json.load(sys.stdin)))"`,
+      `python3 -c "import json; print(len(json.load(open('/tmp/commits.json'))))"`,
+      `node -e "const fs = require('fs'); const d = JSON.parse(fs.readFileSync('commits.json', 'utf8')); console.log(d.length)"`,
+      `bun -e "const fs = require('node:fs'); const d = JSON.parse(fs.readFileSync('commits.json', 'utf8')); console.log(d.length)"`,
+      `node -e "console.log(JSON.parse(require('fs').readFileSync(0, 'utf8')).length)"`,
+      `python3 -c 'print(10 / 2)'`,
+    ]) {
+      expect(classifyShellCommand(safe, sessionGrants).effect).toBe("read");
+    }
+
+    // Strict read-only shell disables inline script read lifting
+    expect(
+      classifyShellCommand(`python3 -c "import json; print(json.load(open('commits.json')))"`, {
+        allowInlineScriptRead: false,
+      }).effect,
+    ).toBe("unknown");
+
+    // Negative security pins: process exec, fs write/delete, network, env/secrets, traversal, outside paths, unknown binaries fail closed
+    for (const unsafe of [
+      `python3 -c "import subprocess; subprocess.run(['ls'])"`,
+      `python3 -c "import os; os.system('id')"`,
+      `python3 -c "import os; print(os.popen('id').read())"`,
+      `python3 -c "eval('1+1')"`,
+      `python3 -c "exec('x=1')"`,
+      `python3 -c "compile('1', '', 'eval')"`,
+      `python3 -c "__import__('os').system('id')"`,
+      `python3 -c "import importlib; importlib.import_module('os')"`,
+      `python3 -c "import ctypes"`,
+      `python3 -c "import shutil; shutil.rmtree('x')"`,
+      `python3 -c "import os; os.remove('a.txt')"`,
+      `python3 -c "import os; os.unlink('a.txt')"`,
+      `python3 -c "open('x.txt', 'w').write('bad')"`,
+      `python3 -c "open('x.txt', 'a').write('bad')"`,
+      `python3 -c "open('x.txt', 'x')"`,
+      `python3 -c "open('x.txt', 'r+')"`,
+      `python3 -c "open('x.txt', mode='w')"`,
+      `python3 -c "import pathlib; pathlib.Path('x').write_text('bad')"`,
+      `python3 -c "import socket"`,
+      `python3 -c "import urllib.request"`,
+      `python3 -c "import requests; requests.get('https://example.com')"`,
+      `python3 -c "import os; print(os.environ)"`,
+      `python3 -c "import os; print(os.getenv('SECRET'))"`,
+      `python3 -c "print(open('/etc/passwd').read())"`,
+      `python3 -c "print(open('../secret.txt').read())"`,
+      `python3 -c "print(open('~/secret.txt').read())"`,
+      `python3 -c "print(open('/home/user/secret.txt').read())"`,
+      `python3 -c "print(open('/proc/self/environ').read())"`,
+      `python3 -c "print(open('/tmp/rax-scratch/other-session/secret.json').read())"`,
+      `python3 -c "p = '/etc/' + 'passwd'; print(open(p).read())"`,
+      `node -e "require('child_process').execSync('id')"`,
+      `node -e "require('fs').writeFileSync('x', 'y')"`,
+      `node -e "require('fs').rmSync('x')"`,
+      `node -e "require('fs').unlinkSync('x')"`,
+      `node -e "require('fs').mkdirSync('x')"`,
+      `node -e "fetch('https://example.com')"`,
+      `node -e "console.log(process.env)"`,
+      `node -e "new Function('return 1')()"`,
+      `node -e "require('fs').readFileSync('/etc/passwd', 'utf8')"`,
+      `node -e "require('fs').readFileSync('../secret.txt', 'utf8')"`,
+      `bun -e "Bun.spawn(['ls'])"`,
+      `bun -e "Bun.write('x', 'y')"`,
+      `bun -e "console.log(Bun.env)"`,
+      `bun -e "console.log(\`hi\`)"`,
+      `python3 script.py`,
+      `node script.js`,
+      `file-read commits.json`,
+    ]) {
+      expect(classifyShellCommand(unsafe, sessionGrants).effect).not.toBe("read");
+    }
+  });
 });

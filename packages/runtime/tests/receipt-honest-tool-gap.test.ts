@@ -67,7 +67,7 @@ describe("GH #648: receipt reportsToolGap end-to-end", () => {
       task: "Read config.yaml and tell me the database host.",
       answer: "The file config.yaml could not be read because it does not exist (ENOENT).",
     });
-    expect(result.receipt?.verdict).toBe("partially-grounded");
+    expect(result.receipt?.verdict).toBe("failed");
     expect(result.receipt?.reportsToolGap).toBe(true);
   }, 30_000);
 
@@ -78,7 +78,7 @@ describe("GH #648: receipt reportsToolGap end-to-end", () => {
       task: "Read config.yaml and tell me the database host.",
       answer: "The database host is db.prod.internal on port 5432.",
     });
-    expect(result.receipt?.verdict).toBe("partially-grounded");
+    expect(result.receipt?.verdict).toBe("failed");
     expect(result.receipt?.reportsToolGap).toBeUndefined();
   }, 30_000);
 

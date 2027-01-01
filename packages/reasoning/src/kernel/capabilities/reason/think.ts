@@ -46,6 +46,7 @@ import type { LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
 import type { KernelState, KernelContext } from "../../../kernel/state/kernel-state.js";
 import { resolveEffectiveNumCtx, type ContextProfile } from "../../../context/context-profile.js";
+import { pinEnvironmentDate } from "../../../context/context-engine.js";
 import { transitionState, asKernelStateLike } from "../../../kernel/state/kernel-state.js";
 import { shouldInjectDriverInstructions } from "../decide/tool-gating.js";
 import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect, emitGuardFired } from "../../utils/diagnostics.js";
@@ -73,7 +74,7 @@ import { COMPACT_PINNED_MAX_CONTEXT_TOKENS, indexedTools, presentationOf, toSurf
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
 import { emitToolResultPairing, guidanceForProjectedThread } from "./tool-result-pairing.js";
 import { resolveThinkToolSurface } from "./resolve-think-surface.js";
-import { answerTurnSlips, emitToolsWithheld, extractWithheldDeliverable, guidanceForToolsWithheld, refuseWithheldToolCall, salvageWithheldDeliverable, shouldWithholdTools, withheldTurnCalledTool } from "./unresolved-tool-call.js";
+import { answerTurnSlips } from "./unresolved-tool-call.js";
 import { answerTurnPending, emitAnswerTurn, guidanceForAnswerTurn } from "./answer-turn.js";
 import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-schema.js";
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
@@ -201,21 +202,24 @@ export function handleThinking(
       stepCount: state.steps.length,
       suppressed: isPlanPosture(input),
     });
+    // Pin Environment Date once at run start so midnight rollover (23:59:59 -> 00:00:01)
+    // never causes systemPrompt prefix-hash-drift across iterations.
+    if (state.environmentContext?.Date === undefined) {
+      state = transitionState(state, {
+        environmentContext: pinEnvironmentDate(state.environmentContext),
+      });
+    }
     state = transitionState(state, {
       pendingGuidance: undefined,
       ...(envStep.signalLedger ? { signalLedger: envStep.signalLedger } : checklistStep.signalLedger ? { signalLedger: checklistStep.signalLedger } : {}),
     });
     // This turn's guidance: the pending record with the two think-resolved
     // kinds (environment notice, todo reminder) — rendered once, below, by
-    // the one guidance channel renderer.
-    // F2: after two unresolved tool-call-shaped replies, withhold tools for one
-    // call. Exit-gate answer turns keep tools, prompt context, and systemPrompt live.
-    const struck = shouldWithholdTools(state);
-    const answerTurn = !struck && answerTurnPending(state);
-    const withholdTools = struck;
+    // the one guidance channel renderer. Tool schemas stay intact on the wire
+    // across all turns (zero `tools-withheld` schema stripping).
+    const answerTurn = answerTurnPending(state);
     const preActOrientation =
       state.iteration === 0 &&
-      !withholdTools &&
       promptSchemas.length > 0 &&
       ((lazyServers?.length ?? 0) > 0 || hasDeferredTools === true)
         ? buildPreActOrientation({
@@ -232,7 +236,7 @@ export function handleThinking(
       checklistReminder,
       ...(preActOrientation ? { preActOrientation } : {}),
     };
-    const guidance = struck ? guidanceForToolsWithheld(turnGuidance) : answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : turnGuidance;
+    const guidance = answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : turnGuidance;
     let loopDetectedMessage: string | undefined;
     if (guidance.loopDetected && pipeline) {
       const defaultNudge = LOOP_DETECTED_DEFAULT;
@@ -290,10 +294,10 @@ export function handleThinking(
     const supportsPromptCaching = resolveModelCapability(input.providerName ?? "", input.modelId ?? "").supportsPromptCaching;
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools }, supportsPromptCaching);
+        context.toolCallingDriver.mode, h, input.remainingGoals, false, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools }, supportsPromptCaching);
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
-    const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: withholdTools ? undefined : toolSurface.allocation?.spent });
+    const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: toolSurface.allocation?.spent });
     const { request, trace, spilledRefs } = meterText === undefined ? unmetered : requestAt(state, profile, meterText);
     if (spilledRefs !== undefined && spilledRefs.size > 0) {
       const spRef = yield* currentScratchpadStore;
@@ -529,9 +533,7 @@ export function handleThinking(
     const driverSchemas = compactProfile
       ? gatedToolSchemas.map((s) => ({ ...s, description: compactToolDescription(s, compactMode) }))
       : gatedToolSchemas;
-    // A tools-withheld call teaches no call grammar and lists no tools: every
-    // tool-referencing prompt block below keys off the one withhold decision.
-    const driverInstructions = canInjectDriverInstructions && !withholdTools
+    const driverInstructions = canInjectDriverInstructions
       ? context.toolCallingDriver.buildPromptInstructions(driverSchemas)
       : "";
 
@@ -553,7 +555,7 @@ export function handleThinking(
     // emitted prompt is byte-identical to the old default.
     const auditRationaleOn =
       input.auditRationale === true || h.auditRationale;
-    const hasReachableTools = !withholdTools && gatedToolSchemas.length > 0;
+    const hasReachableTools = gatedToolSchemas.length > 0;
     const rationaleInstructions = hasReachableTools && auditRationaleOn
       ? [
           "## Decision Rationale (MANDATORY — every tool call)",
@@ -574,18 +576,18 @@ export function handleThinking(
     // knows a permitted tool exists without paying for its schema. Native FC
     // ships them as callable stubs instead (a listed line is uncallable there),
     // unless the required-tools gate narrowed the call set.
-    const indexListed = withholdTools ? [] : indexedTools(toolSurface.allocation, toolIndexUniverse(toolSurface, input));
+    const indexListed = indexedTools(toolSurface.allocation, toolIndexUniverse(toolSurface, input));
     const indexMax = profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries;
     const indexStubs = toolSurface.callable.length === toolSurface.visible.length
       ? indexStubTools(indexListed, context.toolCallingDriver.mode === "native-fc", indexMax)
       : [];
-    const toolIndexText = !withholdTools && indexStubs.length === 0 ? buildToolIndexText(indexListed, indexMax, h.toolDiscovery) : "";
+    const toolIndexText = indexStubs.length === 0 ? buildToolIndexText(indexListed, indexMax, h.toolDiscovery) : "";
 
     const parts = [systemPromptText];
     if (driverInstructions) parts.push(driverInstructions);
     if (rationaleInstructions) parts.push(rationaleInstructions);
     if (toolIndexText) parts.push(toolIndexText);
-    const checklistLine = checklistSystemLine(todoVisible && !withholdTools,input.checklistGuidance?.systemLine === true);
+    const checklistLine = checklistSystemLine(todoVisible, input.checklistGuidance?.systemLine === true);
     if (checklistLine) parts.push(checklistLine);
     // Hotfix 0.5-1 (2026-07-07): GuidanceContext was previously assembled
     // (and pendingGuidance cleared) but never passed to assembly — every
@@ -727,7 +729,6 @@ export function handleThinking(
     const wireToolSchemas = [...baseWireToolSchemas, ...indexStubs];
     const effectiveCtx = resolveEffectiveNumCtx(profile);
     if (
-      !withholdTools &&
       toolSurface.allocation !== undefined &&
       profile.tier !== "local" &&
       (profile.tier === "mid" || (effectiveCtx !== undefined && effectiveCtx <= COMPACT_PINNED_MAX_CONTEXT_TOKENS)) &&
@@ -742,14 +743,13 @@ export function handleThinking(
         metadata: { cause: "mid-tier-compact-pinned", tier: profile.tier, ...(effectiveCtx !== undefined ? { maxContextTokens: effectiveCtx } : {}) },
       });
     }
-    if (struck) yield* emitToolsWithheld(state);
     if (answerTurn) yield* emitAnswerTurn(state);
     // One wire builder (wire-parameter-schema.ts `toWireTool`), also the
     // allocator's cost unit: each tool renders at its allocated presentation
     // (tool-schema-allocator.ts). `compact` strips description prose at every
     // depth and keeps types, required, enums and value constraints.
     const toWireTool = (ts: ToolSchema) => toWireToolFor(ts, wireProfileFor(presentationOf(toolSurface.allocation, ts.name)));
-    const llmTools = withholdTools ? [] : wireToolSchemas.map(toWireTool);
+    const llmTools = wireToolSchemas.map(toWireTool);
 
     // The ledger is final for this pass once render stamps land above; later
     // stages return states that may not carry it, so every exit re-pins it.
@@ -764,7 +764,7 @@ export function handleThinking(
     // run's recovery budget: resample, compact (2d) or back off (think-call-recovery.ts).
     const projectedState = state;
     // Lean thinking (harness switch, default OFF): a tool-selection turn on a thinking model asks for thinking off.
-    const leanThinking = yield* decideLeanThinking({ state, context, enabled: h.leanThinking === true, toolsWithheld: withholdTools, domainToolsOnWire: llmTools.length });
+    const leanThinking = yield* decideLeanThinking({ state, context, enabled: h.leanThinking === true, toolsWithheld: false, domainToolsOnWire: llmTools.length });
     const taken = takeContextChanges(state, trace);
     state = taken.state;
     const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine }), standingFrame: standingFrameText(trace), guidanceText: sentGuidance, changes: taken.changes };
@@ -773,7 +773,7 @@ export function handleThinking(
     // around callThinkWithRecovery): "proactive" forces the first request
     // of a turn that must act; a prose turn while tool work is outstanding is
     // re-asked once with a required tool call (act-or-answer.ts).
-    const actOrAnswer = { h, toolsWithheld: withholdTools, pressureCritical, universe: toolSurface.universe, wireToolSchemas, gatedToolSchemas, toWireTool };
+    const actOrAnswer = { h, toolsWithheld: false, pressureCritical, universe: toolSurface.universe, wireToolSchemas, gatedToolSchemas, toWireTool };
     const firstCall = yield* callThinkActOrAnswer({
       prepare,
       reproject: (window) => toLLMMessages(requestAt(projectedState, { ...profile, explicitNumCtx: window }, meterText).request.messages),
@@ -802,45 +802,9 @@ export function handleThinking(
       accumulatedLogprobs: stream.accumulatedLogprobs,
       accumulatedToolCalls: stream.accumulatedToolCalls,
       accumulatedStopReason: stream.accumulatedStopReason,
-      toolsWithheld: withholdTools,
+      toolsWithheld: false,
     });
     if (response._tag === "handled") return keepLedger(response.state);
-    // A tool call on a tools-withheld turn never runs (unresolved-tool-call.ts).
-    // On an answer turn, salvage a substantive deliverable carried inside an
-    // explicit write/answer tool call and route it through the exit-gate oracle.
-    if (withheldTurnCalledTool(withholdTools, response.assistantTurn.meta, stream.accumulatedToolCalls)) {
-      const resolvedTextCalls =
-        response.assistantTurn.resolution?.result._tag === "tool_calls"
-          ? response.assistantTurn.resolution.result.calls
-          : [];
-      const withheldCalls = stream.accumulatedToolCalls.length > 0 ? stream.accumulatedToolCalls : resolvedTextCalls;
-      const salvaged = !struck ? extractWithheldDeliverable(withheldCalls) : undefined;
-      if (salvaged === undefined) {
-        return keepLedger(yield* refuseWithheldToolCall(response.state, response, response.thought, struck, withheldCalls.map((c) => c.name)));
-      }
-      const salvagedTurn = yield* salvageWithheldDeliverable(response.state, response, salvaged);
-      return yield* evaluateThinkTermination({
-        state: keepLedger(salvagedTurn.state),
-        context,
-        adapter,
-        toolSurface,
-        driverSchemas,
-        driverInstructions,
-        newSteps: salvagedTurn.newSteps,
-        newTokens: response.newTokens,
-        newInputTokens: response.newInputTokens,
-        newOutputTokens: response.newOutputTokens,
-        newCost: response.newCost,
-        thought: salvagedTurn.thought,
-        thinking: response.thinking,
-        thoughtResponse: salvagedTurn.thoughtResponse,
-        preparsedRationaleBlocks: response.preparsedRationaleBlocks,
-        assistantTurn: salvagedTurn.assistantTurn,
-        accumulatedContent: salvaged.text,
-        accumulatedToolCalls: [],
-        accumulatedStopReason: "end_turn",
-      });
-    }
 
     // Shared turn context for the dispatch + oracle stages.
     const turn: ThinkTurnParams = {

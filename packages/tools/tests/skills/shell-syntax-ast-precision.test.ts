@@ -4,9 +4,12 @@
 // 3. workspaceRoots/readSafeCommands threading + parseHeredoc + for-loop unwrapping in classifyShellCommand
 // 4. Classifier-mode approval gating vs. hard-blocks (including forbidden env keys/prefixes)
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
+import { join } from "node:path";
 
 import {
+  DEFAULT_ALLOWED_COMMANDS,
   DEFAULT_BLOCKED_RULES,
   findBlockedReason,
   findDisallowedCommand,
@@ -453,5 +456,89 @@ describe("7. Stage 2A — quoted inline expressions and heredoc local vars", () 
       `echo "$URL"`,
     ].join("\n");
     expect(check(outerLeak, classifier).denied).toBe(true);
+  });
+});
+
+describe("8. Stage 3b — unified SDK allowlist parser, bounded sleep, and inline-script path/symlink/TMPDIR guards", () => {
+  test("SDK allowlist parser accepts control-flow + local var assignments + bounded sleep, while refusing rm and sleep 90", () => {
+    const withCurl = [...DEFAULT_ALLOWED_COMMANDS, "curl"];
+    const retryLoop =
+      'while true; do http_code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/data); if [ "$http_code" = "200" ]; then break; fi; sleep 1; done';
+    expect(findDisallowedCommand(retryLoop, withCurl)).toBeNull();
+    expect(findDisallowedCommand("while true; do retry_after=2; sleep $retry_after; break; done")).toBeNull();
+    expect(findDisallowedCommand("sleep 1")).toBeNull();
+    expect(findDisallowedCommand("sleep 10")).toBeNull();
+    expect(check("sleep 1").denied).toBe(false);
+
+    // Destructive inner commands, ungranted inner $(...), and unbounded sleeps stay refused
+    expect(findDisallowedCommand("while true; do rm -rf /; done", withCurl)).toBe("rm");
+    expect(findDisallowedCommand("x=$(rm -rf /)", withCurl)).toBe("rm");
+    expect(findDisallowedCommand("http_code=$(curl -s http://127.0.0.1:8080/data)")).toBe("curl");
+    expect(findDisallowedCommand("sleep 90", withCurl)).toBe("sleep");
+    expect(findDisallowedCommand("sleep 11", withCurl)).toBe("sleep");
+    expect(findDisallowedCommand("delay=90; sleep $delay", withCurl)).toBe("sleep");
+    expect(findDisallowedCommand("sleep $DELAY", withCurl)).toBe("sleep");
+    expect(check("sleep 90").denied).toBe(true);
+    expect(check("sleep 15").denied).toBe(true);
+    expect(classifyShellCommand("sleep 90").effect).toBe("unknown");
+  });
+
+  test("inline script path guard blocks symlink escape, out-of-sandbox paths, and cross-session /tmp under non-default TMPDIR", () => {
+    const base = mkdtempSync(join(os.tmpdir(), "rax-stage3b-inline-"));
+    const customTmp = join(base, "custom-tmp");
+    const sessionA = join(customTmp, "rax-scratch", "session-a");
+    const sessionB = join(customTmp, "rax-scratch", "session-b");
+    const outside = join(base, "outside");
+    mkdirSync(sessionA, { recursive: true });
+    mkdirSync(sessionB, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(sessionA, "commits.json"), "[]");
+    writeFileSync(join(sessionB, "secret.json"), '{"secret":true}');
+    writeFileSync(join(outside, "secret.txt"), "top-secret");
+    symlinkSync(join(outside, "secret.txt"), join(sessionA, "escape-link"));
+
+    const prevTmpdir = process.env.TMPDIR;
+    process.env.TMPDIR = customTmp;
+    try {
+      // Safe local file inside sessionA passes both classifier and path guard
+      const safePy = `python3 -c "import json; print(len(json.load(open('commits.json'))))"`;
+      const safeNode = `node -e "const fs = require('fs'); console.log(JSON.parse(fs.readFileSync('commits.json', 'utf8')).length)"`;
+      expect(checkShellPaths(safePy, safePy, sessionA).ok).toBe(true);
+      expect(checkShellPaths(safeNode, safeNode, sessionA).ok).toBe(true);
+      expect(classifyShellCommand(safePy, { workspaceRoots: [sessionA] }).effect).toBe("read");
+      expect(classifyShellCommand(safeNode, { workspaceRoots: [sessionA] }).effect).toBe("read");
+
+      // Symlink escape inside sandbox is blocked by checkShellPaths
+      const symPy = `python3 -c "print(open('escape-link').read())"`;
+      const symNode = `node -e "console.log(require('fs').readFileSync('escape-link', 'utf8'))"`;
+      const symPyRes = checkShellPaths(symPy, symPy, sessionA);
+      const symNodeRes = checkShellPaths(symNode, symNode, sessionA);
+      expect(symPyRes.ok).toBe(false);
+      expect(symNodeRes.ok).toBe(false);
+      if (!symPyRes.ok) expect(symPyRes.error).toContain("Symlink escape");
+
+      // Cross-session /tmp under non-default TMPDIR stays isolated in both classifier and path guard
+      const crossSessionPath = join(sessionB, "secret.json");
+      const crossPy = `python3 -c "import json; print(json.load(open('${crossSessionPath}')))"`;
+      const crossNode = `node -e "console.log(require('fs').readFileSync('${crossSessionPath}', 'utf8'))"`;
+      expect(checkShellPaths(crossPy, crossPy, sessionA).ok).toBe(false);
+      expect(checkShellPaths(crossNode, crossNode, sessionA).ok).toBe(false);
+      expect(classifyShellCommand(crossPy, { workspaceRoots: [sessionA] }).effect).toBe("unknown");
+      expect(classifyShellCommand(crossNode, { workspaceRoots: [sessionA] }).effect).toBe("unknown");
+
+      // Out-of-sandbox absolute & traversal paths inside inline scripts are blocked by checkShellPaths
+      for (const bad of [
+        `python3 -c "print(open('/etc/passwd').read())"`,
+        `python3 -c "print(open('../session-b/secret.json').read())"`,
+        `node -e "console.log(require('fs').readFileSync('/etc/passwd', 'utf8'))"`,
+        `bun -e "console.log(require('fs').readFileSync('~/secret', 'utf8'))"`,
+      ]) {
+        expect(checkShellPaths(bad, bad, sessionA).ok).toBe(false);
+      }
+    } finally {
+      if (prevTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prevTmpdir;
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });

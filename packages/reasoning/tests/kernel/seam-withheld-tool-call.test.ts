@@ -72,17 +72,13 @@ describe("seam-withheld-tool-call: a tool call on a tools-withheld turn is refus
     expect(unresolvedStrikesOf(out)).toBe(0);
   });
 
-  it("strike withhold: the first call is refused (tools stay withheld), a second refusal terminates honestly", async () => {
+  it("post-strike turn: tool schemas stay intact on the wire (zero tools-withheld schema stripping)", async () => {
     const shaped = () => makeStep("thought", '{"name":"nope","parameters":{}}', UNRESOLVED_STEP_META);
     const struck = makeKernelState({ llmCalls: 2, steps: [shaped(), shaped()] });
     const first = await thinkOnce(struck);
-    expect(first.tools).toBe(0);
-    expect(first.out.status).not.toBe("acting");
-    expect(first.out.steps.at(-1)?.content).toBe(WITHHELD_CALL_REFUSAL);
-    expect(unresolvedStrikesOf(first.out)).toBe(3);
-    const second = await thinkOnce(first.out);
-    expect(second.tools).toBe(0);
-    expect(second.out.status).not.toBe("acting");
-    expect(second.out.meta.terminatedBy).toBe("tool_call_unresolved");
+    expect(first.tools).toBeGreaterThan(0);
+    expect(first.out.status).toBe("acting");
+    const added = refusedOnly(struck, first.out);
+    expect(added.some((s) => s.content === WITHHELD_CALL_REFUSAL)).toBe(false);
   });
 });

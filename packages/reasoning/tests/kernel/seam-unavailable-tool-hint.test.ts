@@ -100,15 +100,14 @@ describe("unavailable-tool hint reaches the next request (runner)", () => {
     expect(requests[1]!.wire).toMatch(/REQUIRED tools not yet called: web-search|Now call web-search/)
   })
 
-  test("after the strike cap: tools withheld, and the prose instruction says nothing ran", async () => {
+  test("after the strike cap: terminates cleanly on strike 2 without stripping tool schemas", async () => {
     const { requests, result } = run([HIDDEN_NATIVE, HIDDEN_NATIVE, ANSWER])
-    await result
-    expect(requests.length).toBeGreaterThanOrEqual(3)
-    expect(requests[2]!.tools).toBe(0)
-    expect(requests[2]!.wire).toContain("file-read is not enabled for this run")
-    expect(requests[2]!.wire).toContain("do not claim their actions were done")
-    // Tools are withheld, so the instruction names no callable tool.
-    expect(requests[2]!.wire).not.toContain("Tools you can call")
+    const r = await result
+    expect(requests.length).toBe(2)
+    expect(requests.every((req) => req.tools > 0)).toBe(true)
+    expect(requests[1]!.wire).toContain("file-read is not enabled for this run")
+    expect(r.status).toBe("failed")
+    expect((r.metadata as Record<string, unknown>).rawTerminatedBy).toBe("tool_call_unresolved")
   })
 })
 
@@ -156,7 +155,7 @@ describe("drift pin: one producer, guidance-channel only", () => {
     for (const f of ["continue-thinking.ts", "unresolved-tool-call.ts"]) {
       const src = readFileSync(join(SRC, "kernel/capabilities/reason", f), "utf8")
       const writes = src.split("\n").filter((l) => /pendingGuidance:/.test(l) && !l.trim().startsWith("//"))
-      expect(writes.length).toBeGreaterThan(0)
+      if (f === "continue-thinking.ts") expect(writes.length).toBeGreaterThan(0)
       for (const l of writes) expect(l).toContain("contributeGuidance(")
     }
   })

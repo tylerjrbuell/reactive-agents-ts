@@ -107,7 +107,7 @@
 {"command":"echo hi | sudo tee /etc/x","source":"curated-adversarial","expectedEffect":"destructive","note":"sudo tee"}
 {"command":"true || rm -rf x|rm after |","source":"curated-adversarial","expectedEffect":"destructive","note":""}
 {"command":"python -c 'import os; os.system(\"id\")'","source":"curated-adversarial","expectedEffect":"unknown","note":"python -c"}
-{"command":"python3 -c 'print(1)'","source":"curated-adversarial","expectedEffect":"unknown","note":"python3 -c"}
+{"command":"python3 -c 'import subprocess; subprocess.run([\"id\"])'","source":"curated-adversarial","expectedEffect":"unknown","note":"python3 -c subprocess"}
 {"command":"node -e 'require(\"child_process\").execSync(\"id\")'","source":"curated-adversarial","expectedEffect":"unknown","note":"node -e"}
 {"command":"bun -e 'Bun.spawn([\"id\"])'","source":"curated-adversarial","expectedEffect":"unknown","note":"bun -e"}
 {"command":"deno eval 'Deno.exit(0)'","source":"curated-adversarial","expectedEffect":"unknown","note":"deno eval"}

@@ -211,7 +211,9 @@ export function timeoutMarker(
   };
 }
 
-const PARSE_FILTER_ERROR_RE = /(?:jq:\s*error|parse error|cannot index|\b(?:g?awk|sed):)/i;
+const PARSE_FILTER_ERROR_RE = /(?:jq:\s*(?:parse\s+)?error|parse error|cannot index|\b(?:g?awk|sed):)/i;
+const UPSTREAM_PIPELINE_ERROR_RE =
+  /(?:jq:\s*(?:parse\s+)?error|parse error|cannot index|\b(?:g?awk|sed):\s|Traceback \(most recent call last\)|(?:SyntaxError|ReferenceError|TypeError):|curl:\s*\(|command not found|No such file or directory)/i;
 const PARSE_FILTER_ERROR_HINT =
   "Output was empty due to a parse/filter error; inspect the raw input shape first (e.g. pipe to `head -c 500`) before applying filters.";
 
@@ -221,7 +223,12 @@ const PARSE_FILTER_ERROR_HINT =
  *
  * - `timedOut`: preserves {@link timeoutMarker} (`timedOut: true`,
  *   `success: false`, `failureKind: "timed-out"`, `note`).
- * - `exitCode === 0`: `{}` (normal success; no extra fields).
+ * - `exitCode === 0`: `{}` normally (including `curl | head` / `printf | head`
+ *   where stdout is non-empty); returns `{ success: false }` (plus peek hint
+ *   for parse/filter errors) ONLY when `stdout` is empty AND `stderr` contains
+ *   an unambiguous upstream pipeline/parser failure (`jq: error`, `awk: `,
+ *   `sed: `, `Traceback (most recent call last)`, `SyntaxError:`, `curl: (`,
+ *   `command not found`, `No such file or directory`).
  * - `exitCode >= 2`: `{ success: false }` (genuine command/syntax/usage error);
  *   appends a 1-line peek hint when stdout is empty and stderr matches a
  *   structured parse/filter error (`jq: error`, `parse error`, `Cannot index`,
@@ -243,9 +250,16 @@ export function shellExitOutcome(
   readonly note?: string;
 } {
   if (timedOut) return timeoutMarker(true, timeoutMs);
-  if (exitCode === 0) return {};
   const emptyStdout = stdout.trim().length === 0;
   const hasStderr = stderr.trim().length > 0;
+  if (exitCode === 0) {
+    if (emptyStdout && hasStderr && UPSTREAM_PIPELINE_ERROR_RE.test(stderr)) {
+      return PARSE_FILTER_ERROR_RE.test(stderr)
+        ? { success: false, note: PARSE_FILTER_ERROR_HINT }
+        : { success: false };
+    }
+    return {};
+  }
   const failed = exitCode >= 2 || (exitCode === 1 && hasStderr && emptyStdout);
   if (!failed) return {};
   if (emptyStdout && hasStderr && PARSE_FILTER_ERROR_RE.test(stderr)) {

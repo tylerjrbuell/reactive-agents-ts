@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach } from "bun:test";
-import { Effect } from "effect";
-import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
-import { buildEnvironmentContext } from "../src/context/context-engine.js";
+import { Effect, Layer, Stream } from "effect";
+import { LLMService, TestLLMService, TestLLMServiceLayer, type LLMErrors, type StreamEvent } from "@reactive-agents/llm-provider";
+import { buildEnvironmentContext, withEnvContext } from "../src/context/context-engine.js";
 import { executeReActKernel } from "../src/kernel/loop/react-kernel.js";
+import { mockToolServiceLayer } from "../src/testing/tool-service-mock.js";
 
 describe("buildEnvironmentContext — env block (ported from deleted buildStaticContext wrapper, Phase 1b)", () => {
   const PRIOR = process.env.RA_ENV_TIME_PRECISION;
@@ -115,5 +116,61 @@ describe("buildEnvironmentContext — a custom field pins a built-in line", () =
       );
     expect((await run()).output).toBe("clock");
     expect((await run({ Date: DATE })).output).toBe("pinned");
+  });
+
+  it("pins Environment Date once at run start across midnight rollover (23:59:59 -> 00:00:01) with zero prefix drift", async () => {
+    const RealDate = globalThis.Date;
+    let currentMs = new RealDate(2026, 11, 31, 23, 59, 59).getTime();
+    class FakeDate extends RealDate {
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(currentMs);
+        else super(...(args as [number]));
+      }
+      static override now(): number {
+        return currentMs;
+      }
+    }
+    const systemPrompts: string[] = [];
+    const inner = TestLLMService([
+      { toolCall: { name: "ping", args: { q: "1" } } },
+      { text: "FINAL ANSWER: done" },
+    ]);
+    const llm = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...inner,
+        stream: (request) => {
+          systemPrompts.push(request.systemPrompt ?? "");
+          // Advance clock past midnight before iteration 1 executes.
+          currentMs = new RealDate(2027, 0, 1, 0, 0, 1).getTime();
+          return inner.stream(request) as Effect.Effect<Stream.Stream<StreamEvent, LLMErrors>, LLMErrors>;
+        },
+      }),
+    );
+    const tools = mockToolServiceLayer({
+      execute: () => Effect.succeed({ success: true, result: "pong" }),
+      getTool: (name: string) => Effect.succeed({ name, description: "ping", parameters: [{ name: "q", type: "string", required: true }] }),
+    });
+    globalThis.Date = FakeDate as DateConstructor;
+    try {
+      await Effect.runPromise(
+        executeReActKernel({
+          task: "Ping once and finish.",
+          maxIterations: 4,
+          availableToolSchemas: [{ name: "ping", description: "ping", parameters: [{ name: "q", type: "string", description: "q", required: true }] }],
+        }).pipe(Effect.provide(Layer.merge(llm, tools))),
+      );
+    } finally {
+      globalThis.Date = RealDate;
+    }
+    expect(systemPrompts.length).toBeGreaterThanOrEqual(2);
+    expect(systemPrompts[0]).toContain("Date: Thursday, December 31, 2026");
+    expect(systemPrompts[1]).toBe(systemPrompts[0]);
+    expect(systemPrompts[1]).not.toContain("January 1, 2027");
+  });
+
+  it("withEnvContext is idempotent when Environment Date header is already pinned", () => {
+    const pinned = withEnvContext("You are helpful.", { Date: DATE });
+    expect(withEnvContext(pinned, { Date: "Friday, January 1, 2027" })).toBe(pinned);
   });
 });

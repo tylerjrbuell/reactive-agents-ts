@@ -58,6 +58,29 @@ export const BUILT_IN_ENVIRONMENT_LABELS = ["Date", "Time", "Timezone", "Platfor
 
 const BUILT_IN_LABEL_SET: ReadonlySet<string> = new Set(BUILT_IN_ENVIRONMENT_LABELS);
 
+/** Format the standard `Date:` value (`Weekday, Month D, YYYY` in `en-US`). */
+export function formatEnvDate(now: Date = new Date()): string {
+  return now.toLocaleDateString("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
+/**
+ * Pin `Date` once on an environment-context record so multi-iteration runs
+ * crossing midnight (`23:59:59 -> 00:00:01`) keep a byte-identical system
+ * prompt prefix (zero `prefix-hash-drift`). Preserves any caller-supplied `Date`.
+ */
+export function pinEnvironmentDate(
+  environmentContext?: Readonly<Record<string, string>>,
+  now: Date = new Date(),
+): Readonly<Record<string, string>> {
+  if (environmentContext?.Date !== undefined) return environmentContext;
+  return { ...(environmentContext ?? {}), Date: formatEnvDate(now) };
+}
+
 /**
  * Build environment context — date, (optional) time, timezone, platform, and
  * custom fields. Always included so the agent knows the current temporal context
@@ -74,7 +97,7 @@ export function buildEnvironmentContext(
   let clock: Date | undefined;
   const now = (): Date => (clock ??= new Date());
   const lines: string[] = [
-    `Date: ${pinned("Date") ?? now().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}`,
+    `Date: ${pinned("Date") ?? formatEnvDate(now())}`,
   ];
   // Minute/second precision is opt-in: it breaks the cached system-prompt prefix.
   const timeShown = precision === "minute" || precision === "second";
@@ -117,8 +140,9 @@ export function withEnvContext(
   systemPrompt: string | undefined,
   environmentContext?: Readonly<Record<string, string>>,
 ): string {
-  const env = buildEnvironmentContext(environmentContext);
   const sp = systemPrompt?.trim();
+  if (sp && /^Environment:\nDate:/m.test(sp)) return systemPrompt!;
+  const env = buildEnvironmentContext(environmentContext);
   return sp ? `${env}\n\n${systemPrompt}` : env;
 }
 

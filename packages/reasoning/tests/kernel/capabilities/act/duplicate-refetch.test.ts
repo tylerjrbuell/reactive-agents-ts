@@ -266,3 +266,63 @@ describe("RC-3 — duplicate spawn-agents redirects to manage-agents continue", 
     expect(outcome.observation).not.toContain('action: "continue"');
   });
 });
+
+describe("Stage 3b 2a — transient retryable HTTP/rate-limit exemption from duplicate_guard", () => {
+  const curlCall = (id: string): ToolCallSpec => ({
+    id,
+    name: "shell-execute",
+    arguments: { command: "curl -i https://api.example.com/v1/items" },
+  });
+  const shellInput = {
+    ...input,
+    availableToolSchemas: [{ name: "shell-execute", description: "run shell command", parameters: [] }],
+  } as KernelInput;
+
+  const HTTP_429 = "HTTP/1.1 429 Too Many Requests\nRetry-After: 1\n{\"error\":\"rate_limited\"}";
+
+  it("allows up to 3 fresh retries after HTTP 429 + Retry-After (ok: true) and blocks on the 4th retry", () => {
+    // Initial attempt returned 429 with ok: true (e.g. curl -i exits 0).
+    let steps = ran(curlCall("r0"), HTTP_429);
+
+    // Retries 1, 2, 3 must pass both duplicateGuard and the full defaultGuards pipeline.
+    for (let retry = 1; retry <= 3; retry++) {
+      const next = curlCall(`r${retry}`);
+      expect(duplicateGuard(next, stateOf(steps), shellInput)).toEqual({ pass: true });
+      expect(checkToolCall(defaultGuards)(next, stateOf(steps), shellInput)).toEqual({ pass: true });
+      steps = [...steps, ...ran(next, HTTP_429)];
+    }
+
+    // Retry 4 (5th total identical call) must engage duplicate_guard so infinite loops still terminate.
+    const fourth = checkToolCall(defaultGuards)(curlCall("r4"), stateOf(steps), shellInput);
+    expect(fourth.pass).toBe(false);
+    if (fourth.pass) return;
+    expect(fourth.guard).toBe("duplicate_guard");
+    expect(fourth.replay).toBe(true);
+  });
+
+  it("exempts 502/503/504, Service Unavailable, ECONNRESET, and ETIMEDOUT up to 3 fresh retries", () => {
+    for (const payload of [
+      "HTTP/1.1 502 Bad Gateway",
+      "HTTP/2 503 Service Unavailable",
+      "HTTP/1.1 504 Gateway Timeout",
+      "Error: read ECONNRESET",
+      "Error: connect ETIMEDOUT 10.0.0.1:443",
+    ]) {
+      const steps = ran(curlCall("t0"), payload);
+      expect(checkToolCall(defaultGuards)(curlCall("t1"), stateOf(steps), shellInput)).toEqual({ pass: true });
+    }
+  });
+
+  it("re-engages duplicate_guard immediately once a retry succeeds with non-transient 200 OK", () => {
+    const steps = [
+      ...ran(curlCall("s0"), HTTP_429),
+      ...ran(curlCall("s1"), "HTTP/1.1 200 OK\n{\"items\":[1,2,3]}"),
+    ];
+    const outcome = checkToolCall(defaultGuards)(curlCall("s2"), stateOf(steps), shellInput);
+    expect(outcome.pass).toBe(false);
+    if (outcome.pass) return;
+    expect(outcome.guard).toBe("duplicate_guard");
+    expect(outcome.replay).toBe(true);
+    expect(outcome.observation).toContain("HTTP/1.1 200 OK");
+  });
+});

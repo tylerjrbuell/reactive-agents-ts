@@ -226,6 +226,27 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
     expect(hard.logs.some((e) => e._tag === "warning")).toBe(true);
   });
 
+  it("stall_deliverable -> harness_synthesis with zero verified evidence is rejected (status=failed, verified=false, accepted=false)", async () => {
+    const { defaultVerifier } = await import("../capabilities/verify/verifier.js");
+    const done = terminate(declaredState(), {
+      reason: "harness_synthesis",
+      deliverable: modelSynthesisDeliverable({
+        type: "thought",
+        content: "Here is my plan: I will inspect the repository files, check the logs, and verify the configuration before concluding.",
+        iteration: 1,
+      }),
+      extraMeta: { terminalSite: "stall-deliverable" },
+    });
+    const out = await gate(done, defaultVerifier);
+    expect(out.status).toBe("failed");
+    expect(out.meta.harnessAuthoredOutput).toBe(true);
+    expect(out.meta.deliverableDecision?.accepted).toBe(false);
+    expect(out.meta.deliverableDecision?.verifier?.verified).toBe(false);
+    expect(out.meta.deliverableDecision?.verifier?.failedChecks).toContain("output-is-model-authored");
+    expect(resolveCompletionStatus(out)).toBe("failed");
+    expect(deriveTerminalOutcome({ status: "failed", meta: out.meta, ledger: out.ledger }).success).toBe(false);
+  });
+
   it("provenance vocabulary: sentinel deliverable stamps `sentinel`", () => {
     const s = terminate(declaredState(), { reason: "harness_deliverable", deliverable: sentinelDeliverable("no_substantive_output") });
     expect(s.meta.deliverableProvenance).toBe("sentinel");

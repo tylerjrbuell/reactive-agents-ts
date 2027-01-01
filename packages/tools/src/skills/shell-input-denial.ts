@@ -11,7 +11,7 @@
  * (type-only import aside), so the definition module can use it at load time.
  */
 import { DEFAULT_ALLOWED_COMMANDS, OPT_IN_COMMANDS, optInCommandsNotGranted } from "./shell-command-catalog.js";
-import { isRedirectAmpersand, shellWords, splitCommandSegments, withoutNullRedirects } from "./shell-command-segments.js";
+import { findBalancedParenEnd, isRedirectAmpersand, shellWords, splitCommandSegments, withoutNullRedirects } from "./shell-command-segments.js";
 import { allowedRoots, type AllowedRoot } from "./path-policy.js";
 import { checkShellPaths } from "./shell-path-guard.js";
 import { checkShellSymlinks } from "./shell-symlink-guard.js";
@@ -19,10 +19,13 @@ import { findQuotedHeredocSpans, heredocBodyExpansion, parseHeredoc } from "./sh
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
 import {
   collectBoundVariables,
+  collectLocalBindings,
+  isBoundedSleepArgs,
   SHELL_CONTROL_CLOSERS,
   SHELL_CONTROL_PREFIXES,
   stripCaseArmPrefix,
   stripCaseHeader,
+  type LocalBindings,
 } from "./shell-local-vars.js";
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
@@ -209,17 +212,50 @@ function findForbiddenEnvKey(command: string): string | null {
 }
 
 /**
- * Find the first pipe/chain segment whose executable is not in the
- * allow-list. Returns the offender's basename, or `null` if every
- * segment is allowed. Empty input returns the sentinel `""` so callers
- * can distinguish "no command" from "all allowed".
- *
- * Used to build precise error messages — `find . | xargs wc` should
- * report `xargs` (the actual offender), not `find` (the first word).
+ * Mask top-level `$(...)` command-substitution spans in one segment with `_`
+ * (skipping single quotes) so `shellWords` keeps `VAR=$(cmd arg1 arg2)` as a
+ * single assignment word, while returning the extracted inner commands.
  */
-export function findDisallowedCommand(
+function maskCommandSubstitutions(segment: string): {
+  readonly masked: string;
+  readonly substitutions: readonly string[];
+} {
+  const substitutions: string[] = [];
+  let masked = "";
+  let q: "'" | '"' | null = null;
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i]!;
+    if (q === "'") {
+      if (ch === "'") q = null;
+      masked += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < segment.length) {
+      masked += ch + segment[++i]!;
+      continue;
+    }
+    if (ch === "$" && segment[i + 1] === "(") {
+      const end = findBalancedParenEnd(segment, i + 1);
+      if (end !== -1) {
+        substitutions.push(segment.slice(i + 2, end));
+        masked += "_";
+        i = end;
+        continue;
+      }
+    }
+    if (ch === "'" || ch === '"') {
+      q = q === ch ? null : ch;
+    }
+    masked += ch;
+  }
+  return { masked, substitutions };
+}
+
+function findDisallowedCommandWithBindings(
   command: string,
-  allowList: ReadonlyArray<string> = DEFAULT_ALLOWED_COMMANDS,
+  allowList: ReadonlyArray<string>,
+  bindings: LocalBindings,
+  depth: number,
 ): string | null {
   const trimmed = command.trim();
   if (!trimmed) return "";
@@ -251,9 +287,25 @@ export function findDisallowedCommand(
       }
     }
 
-    const words = shellWords(seg);
+    const { masked, substitutions } = maskCommandSubstitutions(seg);
+    const words = shellWords(masked);
     if (words.length === 0) continue;
-    if (words[0] === "for") continue;
+
+    const checkSubstitutions = (): string | null => {
+      if (depth >= 3) return null;
+      for (const inner of substitutions) {
+        if (!inner.trim()) continue;
+        const innerOffender = findDisallowedCommandWithBindings(inner, allowList, bindings, depth + 1);
+        if (innerOffender !== null && innerOffender !== "") return innerOffender;
+      }
+      return null;
+    };
+
+    if (words[0] === "for") {
+      const subOffender = checkSubstitutions();
+      if (subOffender !== null) return subOffender;
+      continue;
+    }
 
     let i = 0;
     while (i < words.length && SHELL_CONTROL_PREFIXES.has(words[i]!)) i++;
@@ -262,15 +314,59 @@ export function findDisallowedCommand(
     const firstWord = words[i]!;
     if (SHELL_CONTROL_CLOSERS.has(firstWord)) continue;
 
+    // Pure local variable assignments (`VAR=val`, `VAR=$(...)`, `local VAR=...`):
+    // validate any inner `$(...)` commands against the allow-list.
+    if (firstWord === "local") {
+      const subOffender = checkSubstitutions();
+      if (subOffender !== null) return subOffender;
+      hasCommand = true;
+      continue;
+    }
+    let assignIdx = i;
+    while (assignIdx < words.length) {
+      const w = words[assignIdx]!;
+      const eq = w.indexOf("=");
+      if (eq <= 0 || !IDENT_RE.test(w.slice(0, eq))) break;
+      assignIdx++;
+    }
+    if (assignIdx === words.length && assignIdx > i) {
+      const subOffender = checkSubstitutions();
+      if (subOffender !== null) return subOffender;
+      hasCommand = true;
+      continue;
+    }
+
     hasCommand = true;
     // Extract basename to prevent absolute-path bypass:
     // /usr/bin/wget → wget → not in defaults → blocked
     const name = firstWord.includes("/") ? firstWord.split("/").pop()! : firstWord;
     if ((name === "[" || name === "[[") && allowBracketTest) continue;
+    if (name === "sleep") {
+      if (allowList.includes("sleep") || isBoundedSleepArgs(words.slice(i + 1), bindings)) continue;
+      return "sleep";
+    }
     if (!allowList.includes(name)) return name;
   }
 
   return hasCommand ? null : "";
+}
+
+/**
+ * Find the first pipe/chain segment whose executable is not in the
+ * allow-list. Returns the offender's basename, or `null` if every
+ * segment is allowed. Empty input returns the sentinel `""` so callers
+ * can distinguish "no command" from "all allowed".
+ *
+ * Used to build precise error messages — `find . | xargs wc` should
+ * report `xargs` (the actual offender), not `find` (the first word).
+ */
+export function findDisallowedCommand(
+  command: string,
+  allowList: ReadonlyArray<string> = DEFAULT_ALLOWED_COMMANDS,
+): string | null {
+  const trimmed = command.trim();
+  if (!trimmed) return "";
+  return findDisallowedCommandWithBindings(trimmed, allowList, collectLocalBindings(trimmed), 0);
 }
 
 const EXPANSION_CONTROL_KEYWORDS = SHELL_CONTROL_PREFIXES;
@@ -698,7 +794,7 @@ export function checkShellInput(
 
   // ── 1b. Read-only shell: only a command proven `read` runs (fail-closed) ──
   if (policy.readOnlyShell === true) {
-    const effect = classifyShellCommand(command);
+    const effect = classifyShellCommand(command, { allowInlineScriptRead: false });
     if (effect.effect !== "read") {
       return refuse(
         "read-only-shell",

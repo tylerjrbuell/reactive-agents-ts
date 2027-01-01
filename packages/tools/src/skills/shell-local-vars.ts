@@ -278,3 +278,14 @@ export function isBoundSleepArgs(args: readonly string[], bindings: LocalBinding
   }
   return true;
 }
+
+/**
+ * True when `sleep` operands represent bounded read-only pacing: either a
+ * literal duration `<= MAX_READ_ONLY_SLEEP_SECONDS` (10s) or a single
+ * lexically-bound local variable whose statically visible literals are `<= 10s`.
+ */
+export function isBoundedSleepArgs(args: readonly string[], bindings: LocalBindings): boolean {
+  const secs = parseLiteralSleepSeconds(args);
+  if (secs !== null) return secs <= MAX_READ_ONLY_SLEEP_SECONDS;
+  return isBoundSleepArgs(args, bindings);
+}
