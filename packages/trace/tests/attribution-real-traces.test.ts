@@ -281,7 +281,7 @@ describe("trace invariant linter (Wave 8a)", () => {
     expect(r3.violations.some((v) => v.ruleId === "false-success-zero-ok-or-rejected" && v.severity === "error")).toBe(true);
   });
 
-  it("rule 8 (empty-args-repeat): emits warn at 1 empty-arg call and error at >=2 without double-counting start+end", () => {
+  it("rule 8 (empty-args-repeat): emits warn for 1 failing iteration (even parallel calls) and error for >=2 distinct failing iterations without double-counting start+end", () => {
     const once = lintTraceEvents([
       runStarted("ea-1", "qwen3:8b"),
       { ...base("ea-1", 2, 1), kind: "tool-call-start", toolName: "file-read", args: {} },
@@ -291,14 +291,32 @@ describe("trace invariant linter (Wave 8a)", () => {
     expect(onceHits).toHaveLength(1);
     expect(onceHits[0]?.severity).toBe("warn");
 
-    const twice = lintTraceEvents([
-      runStarted("ea-2", "qwen3:8b"),
-      { ...base("ea-2", 2, 1), kind: "tool-call-end", toolName: "file-read", args: {}, ok: false },
-      { ...base("ea-2", 3, 2), kind: "tool-call-end", toolName: "file-read", args: {}, ok: false },
+    // 4x parallel empty {} calls all on iter 0 followed by valid iter 1 -> warn (0 errors)
+    const parallelBatch = lintTraceEvents([
+      runStarted("ea-parallel", "mimo-v2.6"),
+      { ...base("ea-parallel", 2, 0), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
+      { ...base("ea-parallel", 3, 0), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
+      { ...base("ea-parallel", 4, 0), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
+      { ...base("ea-parallel", 5, 0), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
+      { ...base("ea-parallel", 6, 1), kind: "tool-call-end", toolName: "shell-execute", args: { command: "echo ok" }, ok: true, result: "ok" },
     ]);
-    const twiceHits = twice.violations.filter((v) => v.ruleId === "empty-args-repeat");
-    expect(twiceHits).toHaveLength(1);
-    expect(twiceHits[0]?.severity).toBe("error");
+    const parallelHits = parallelBatch.violations.filter((v) => v.ruleId === "empty-args-repeat");
+    expect(parallelHits).toHaveLength(1);
+    expect(parallelHits[0]?.severity).toBe("warn");
+    expect(parallelBatch.errorCount).toBe(0);
+    expect(parallelHits[0]?.detail).toContain("4 time(s) across 1 iteration(s)");
+
+    // Empty {} calls across both iter 0 and iter 1 -> error
+    const acrossIters = lintTraceEvents([
+      runStarted("ea-2", "qwen3:8b"),
+      { ...base("ea-2", 2, 0), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
+      { ...base("ea-2", 3, 1), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
+    ]);
+    const acrossHits = acrossIters.violations.filter((v) => v.ruleId === "empty-args-repeat");
+    expect(acrossHits).toHaveLength(1);
+    expect(acrossHits[0]?.severity).toBe("error");
+    expect(acrossIters.errorCount).toBe(1);
+    expect(acrossHits[0]?.detail).toContain("2 time(s) across 2 iteration(s)");
   });
 
   it("rule 9 (short-horizon-todo-thrash): flags >=2 todo calls on short horizon", () => {

@@ -27,6 +27,21 @@ describe("Chat Inspector Tool Surface resolver (#653)", () => {
     expect(res.counts.lazy).toBeGreaterThan(0);
     expect(res.rows.some((r) => r.name === "file-read" && r.status === "active" && r.source === "built-in")).toBe(true);
     expect(res.rows.some((r) => r.name === "http-get" && r.status === "lazy")).toBe(true);
+
+    const ro = resolveChatToolSurface(db, {
+      sessionId: "sess-prerun-ro",
+      agentConfig: { toolPosture: "read-only" },
+    });
+    expect(ro.posture).toBe("read-only");
+    for (const active of ["file-read", "list-directory", "grep"]) {
+      expect(ro.rows.some((r) => r.name === active && r.status === "active")).toBe(true);
+    }
+    for (const lazy of ["crypto-price", "http-get", "web-search"]) {
+      expect(ro.rows.some((r) => r.name === lazy && r.status === "lazy")).toBe(true);
+    }
+    for (const excluded of ["file-write", "file-edit"]) {
+      expect(ro.rows.some((r) => r.name === excluded && r.status === "excluded")).toBe(true);
+    }
     db.close();
   });
 

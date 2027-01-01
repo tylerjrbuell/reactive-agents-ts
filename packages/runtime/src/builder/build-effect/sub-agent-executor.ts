@@ -59,6 +59,7 @@ import { makeChildSpendProbe, failedChildSpend } from "./child-spend-probe.js";
 import { subAgentCorrelationId, subAgentMemoryId } from "./sub-agent-memory-id.js";
 import {
   inheritableParentTools,
+  inheritedChildFocusedTools,
   mcpAwarePolicyGate,
   parentAllowsMcpServer,
   parentAllowsMcpTool,
@@ -641,6 +642,7 @@ export const startSubAgentTask = (
       enableReasoning: true,
       enableTools: !childHasNoTools,
       allowedTools: childHasNoTools ? undefined : childAllowed,
+      focusedTools: childHasNoTools ? undefined : inheritedChildFocusedTools({ parentSurface: parentToolSurface, childAllowed, explicitTools: t.tools }),
       requiredTools: subRequiredTools,
       reasoningOptions: childReasoning,
       enableGuardrails: parentEnableGuardrails,

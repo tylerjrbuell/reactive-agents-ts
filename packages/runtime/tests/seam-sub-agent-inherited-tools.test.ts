@@ -12,12 +12,14 @@
 // fail (the child's call never reaches the parent tool / the built-in is filtered).
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
+import { EventBus, EventBusLive } from "@reactive-agents/core";
 import * as toolsMod from "@reactive-agents/tools";
-import type { ToolDefinition } from "@reactive-agents/tools";
+import { tool, type ToolDefinition } from "@reactive-agents/tools";
 import {
   inheritableParentTools,
   inheritedBuiltinNames,
   inheritedChildAllowedTools,
+  inheritedChildFocusedTools,
 } from "../src/builder/build-effect/sub-agent-inherited-tools.js";
 import {
   buildSubAgentTask,
@@ -26,6 +28,7 @@ import {
 } from "../src/builder/build-effect/sub-agent-executor.js";
 import type { ParentToolSurface } from "../src/builder/build-effect/sub-agent-inherited-tools.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
+import { ReactiveAgents } from "../src/index.js";
 
 const def = (name: string, source: ToolDefinition["source"] = "function"): ToolDefinition => ({
   name,
@@ -73,6 +76,54 @@ describe("inherited tool surface (pure)", () => {
     expect(inheritedChildAllowedTools({ scoped: undefined, mcpNames: ["m/a"], inherited: [] })).toBeUndefined();
     expect(inheritedChildAllowedTools({ scoped: undefined, mcpNames: ["m/a"], inherited: ["grep"] })).toEqual(["m/a", "grep"]);
     expect(inheritedChildAllowedTools({ scoped: ["m/b"], mcpNames: ["m/a", "m/b"], inherited: ["grep"] })).toEqual(["m/b", "grep"]);
+  });
+
+  it("focusedTools: inherits parent focusedTools intersected with childAllowed, respects explicit spawn tools", () => {
+    expect(
+      inheritedChildFocusedTools({ parentSurface: undefined, childAllowed: ["file-read"], explicitTools: undefined }),
+    ).toBeUndefined();
+    expect(
+      inheritedChildFocusedTools({ parentSurface: {}, childAllowed: ["file-read"], explicitTools: undefined }),
+    ).toBeUndefined();
+    expect(
+      inheritedChildFocusedTools({
+        parentSurface: { focusedTools: [] },
+        childAllowed: ["file-read"],
+        explicitTools: undefined,
+      }),
+    ).toBeUndefined();
+    // Explicit spawn `tools` list already narrowed the child; do not hide explicitly requested tools.
+    expect(
+      inheritedChildFocusedTools({
+        parentSurface: { focusedTools: ["file-read"] },
+        childAllowed: ["crypto-price", "http-get"],
+        explicitTools: ["crypto-price", "http-get"],
+      }),
+    ).toBeUndefined();
+    // Unrestricted childAllowed keeps deduplicated parent focusedTools.
+    expect(
+      inheritedChildFocusedTools({
+        parentSurface: { focusedTools: ["file-read", "grep", "file-read"] },
+        childAllowed: undefined,
+        explicitTools: undefined,
+      }),
+    ).toEqual(["file-read", "grep"]);
+    // Restricted childAllowed intersects with parent focusedTools.
+    expect(
+      inheritedChildFocusedTools({
+        parentSurface: { focusedTools: ["file-read", "grep", "shell-execute"] },
+        childAllowed: ["file-read", "list-directory"],
+        explicitTools: undefined,
+      }),
+    ).toEqual(["file-read"]);
+    // Empty intersection returns undefined.
+    expect(
+      inheritedChildFocusedTools({
+        parentSurface: { focusedTools: ["shell-execute"] },
+        childAllowed: ["file-read"],
+        explicitTools: undefined,
+      }),
+    ).toBeUndefined();
   });
 });
 
@@ -168,5 +219,134 @@ describe("buildSubAgentTask: a child spawned without tools inherits the parent's
       ),
     );
     expect(calls).toEqual([]);
+  }, 30000);
+
+  it("inherits parent focusedTools so Turn-0 visible tools stay <= 10 while deferred tools remain discoverable", async () => {
+    const CORTEX_WIDE_TOOLS = [
+      "crypto-price", "http-get", "file-read", "list-directory", "file-write",
+      "file-edit", "grep", "cortex", "shell-execute", "manage-processes", "web-search",
+    ];
+    const CORTEX_FOCUSED = ["file-read", "list-directory", "grep", "web-search", "shell-execute"];
+    const service: ParentToolService = {
+      listTools: () =>
+        Effect.succeed([
+          def("file-read", "builtin"), def("list-directory", "builtin"),
+          def("file-write", "builtin"), def("file-edit", "builtin"),
+          def("grep", "builtin"), def("web-search", "builtin"),
+          def("http-get", "builtin"), def("shell-execute", "builtin"),
+          def("crypto-price"), def("cortex"), def("manage-processes"),
+          def("spawn-agent"), def("final-answer"),
+        ]),
+      execute: (p: { toolName: string }) =>
+        Effect.succeed({ success: true, result: `${p.toolName}:ok`, toolName: p.toolName, executionTimeMs: 0 }),
+    };
+
+    const bus = await Effect.runPromise(EventBus.pipe(Effect.provide(EventBusLive)));
+    const surfaces: Array<{ readonly iteration: number; readonly visible: readonly string[]; readonly callable: readonly string[] }> = [];
+    await Effect.runPromise(
+      bus.on("ToolSurfaceResolvedEmitted", (ev) =>
+        Effect.sync(() => {
+          surfaces.push({ iteration: ev.iteration, visible: ev.visible, callable: ev.callable });
+        }),
+      ),
+    );
+
+    const scenario: TestTurn[] = [{ text: "FINAL ANSWER: done." }];
+    await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "Inspect the repository layout and report.", name: "focused-child" },
+        deps(service, scenario, { allowedTools: CORTEX_WIDE_TOOLS, focusedTools: CORTEX_FOCUSED }),
+        { sharedEventBus: bus },
+      ),
+    );
+
+    const turn0 = surfaces[0];
+    expect(turn0).toBeDefined();
+    expect(turn0!.visible.length).toBeLessThanOrEqual(10);
+    for (const focused of CORTEX_FOCUSED) {
+      expect(turn0!.visible).toContain(focused);
+    }
+    expect(turn0!.visible).not.toContain("crypto-price");
+    expect(turn0!.visible).not.toContain("cortex");
+    expect(turn0!.visible).not.toContain("manage-processes");
+    // Deferred allowed tools remain reachable via discover-tools.
+    expect(turn0!.callable).toContain("discover-tools");
+
+    // Explicit `tools` on spawn overrides parent focusedTools so requested tools stay visible on Turn 0.
+    surfaces.length = 0;
+    await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "Check crypto price.", name: "explicit-child", tools: ["crypto-price", "http-get"] },
+        deps(service, scenario, { allowedTools: CORTEX_WIDE_TOOLS, focusedTools: CORTEX_FOCUSED }),
+        { sharedEventBus: bus },
+      ),
+    );
+    const explicitTurn0 = surfaces[0];
+    expect(explicitTurn0).toBeDefined();
+    expect(explicitTurn0!.visible).toContain("crypto-price");
+    expect(explicitTurn0!.visible).toContain("http-get");
+  }, 30000);
+
+  it("end-to-end: ReactiveAgents parent with focusedTools threads trimmed Turn-0 surface to dynamically spawned child", async () => {
+    const customNames = ["alpha-tool", "beta-tool", "gamma-tool", "delta-tool", "epsilon-tool", "zeta-tool"];
+    const customTools = customNames.map((name) =>
+      tool(name, `Custom tool ${name}`, {
+        params: { q: { type: "string", required: true, description: "query" } },
+        handler: () => `${name}:ok`,
+      }),
+    );
+    const allowed = [
+      "file-read", "list-directory", "file-write", "file-edit", "grep", "web-search",
+      ...customNames,
+      "spawn-agent",
+    ];
+    const focused = ["file-read", "list-directory", "grep", "alpha-tool"];
+
+    const agent = await ReactiveAgents.create()
+      .withName("focused-parent")
+      .withProvider("test")
+      .withModel("test-model")
+      .withTestScenario([
+        { match: "SPAWN_FOCUSED_CHILD", toolCall: { name: "spawn-agent", args: { name: "worker", task: "CHILD_DO_WORK" } } },
+        { match: "CHILD_DO_WORK", text: "FINAL ANSWER: child finished." },
+        { text: "FINAL ANSWER: parent finished." },
+      ] as never)
+      .withTools({
+        tools: customTools,
+        allowedTools: allowed,
+        focusedTools: focused,
+      } as never)
+      .withDynamicSubAgents()
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withMaxIterations(4)
+      .build();
+
+    const surfacesByTask = new Map<string, Array<{ readonly visible: readonly string[]; readonly callable: readonly string[] }>>();
+    const unsub = await agent.subscribe((ev) => {
+      if (ev._tag === "ToolSurfaceResolvedEmitted") {
+        const list = surfacesByTask.get(ev.taskId) ?? [];
+        list.push({ visible: ev.visible, callable: ev.callable });
+        surfacesByTask.set(ev.taskId, list);
+      }
+    });
+
+    try {
+      await agent.run("SPAWN_FOCUSED_CHILD");
+    } finally {
+      unsub();
+      await agent.dispose();
+    }
+
+    // Two tasks ran: parent + spawned child.
+    expect(surfacesByTask.size).toBeGreaterThanOrEqual(2);
+    const taskSurfaces = [...surfacesByTask.values()];
+    const childTurn0 = taskSurfaces[1]?.[0];
+    expect(childTurn0).toBeDefined();
+    expect(childTurn0!.visible.length).toBeLessThanOrEqual(10);
+    expect(childTurn0!.visible).toContain("file-read");
+    expect(childTurn0!.visible).toContain("alpha-tool");
+    expect(childTurn0!.visible).not.toContain("zeta-tool");
+    expect(childTurn0!.visible).not.toContain("epsilon-tool");
+    expect(childTurn0!.callable).toContain("discover-tools");
   }, 30000);
 });

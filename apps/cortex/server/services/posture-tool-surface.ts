@@ -41,6 +41,18 @@ export const SHORT_HORIZON_FOCUSED_BUILTINS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Minimal Turn-0 upfront built-ins for short-horizon `read-only` posture.
+ * Paired with the read-only `shell-execute` (4 upfront domain tools), this keeps Turn 0
+ * strictly `<= 10` tools while deferring secondary read-only built-ins (`crypto-price`,
+ * `http-get`, `web-search`) behind `discover-tools` (still permitted in `mergedTools`).
+ */
+export const SHORT_HORIZON_READ_ONLY_FOCUSED_BUILTINS: ReadonlySet<string> = new Set([
+  "file-read",
+  "list-directory",
+  "grep",
+]);
+
+/**
  * Safe read-only optional built-ins permitted in `mergedTools` under Auto and Answer-for-me so
  * `discover-tools` can load them on demand, without pinning them in `focusedTools` on iteration 0.
  */
@@ -128,18 +140,27 @@ export const builtinOnSurface = (posture: ToolPosture, name: string): boolean =>
  * Whether a built-in catalog entry is pinned in `focusedTools` from iteration 0. Under the lean
  * core, short-horizon runs pin `SHORT_HORIZON_FOCUSED_BUILTINS` (4 domain tools with the shell)
  * so Turn 0 stays `<= 10` (standard) and `<= 11` (with sub-agents); long-horizon runs pin
- * `LEAN_CORE_BUILTINS`. `LAZY_DISCOVERABLE_BUILTINS` stay deferred until `discover-tools` loads them.
+ * `LEAN_CORE_BUILTINS`. Under `read-only`, short-horizon runs pin
+ * `SHORT_HORIZON_READ_ONLY_FOCUSED_BUILTINS` (`file-read`, `list-directory`, `grep` + read-only
+ * `shell-execute`), deferring secondary read built-ins (`crypto-price`, `http-get`, `web-search`)
+ * behind `discover-tools`; long-horizon `read-only` pins all read built-ins.
  */
 export const builtinFocusedUpFront = (
   posture: ToolPosture,
   name: string,
   opts?: { readonly longHorizon?: boolean },
-): boolean =>
-  surfacesToolsUpFront(posture) &&
-  (!usesLeanCore(posture) ||
-    (opts?.longHorizon === true
+): boolean => {
+  if (!surfacesToolsUpFront(posture)) return false;
+  if (usesLeanCore(posture)) {
+    return opts?.longHorizon === true
       ? LEAN_CORE_BUILTINS.has(name)
-      : SHORT_HORIZON_FOCUSED_BUILTINS.has(name)));
+      : SHORT_HORIZON_FOCUSED_BUILTINS.has(name);
+  }
+  if (posture === "read-only") {
+    return opts?.longHorizon === true || SHORT_HORIZON_READ_ONLY_FOCUSED_BUILTINS.has(name);
+  }
+  return true;
+};
 
 /** Whether the posture registers the host shell on its surface. */
 export const offersShell = (posture: ToolPosture): boolean => usesLeanCore(posture) || posture === "read-only";

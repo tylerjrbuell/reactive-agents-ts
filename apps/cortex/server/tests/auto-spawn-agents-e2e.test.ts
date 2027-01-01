@@ -361,19 +361,69 @@ describe("Cortex auto mode Turn-0 tool surface (short-horizon slimming & explici
     }
   }, 15000);
 
-  it("omits spawn-agent and spawn-agents under read-only posture while keeping cortex for read-only/offer ops", async () => {
-    const report = await runTurn0Surface({
+  it("short-horizon read-only Turn 0 ships <= 10 tools, defers secondary read built-ins, cortex, and load_mcp_server, and omits unused meta tools", async () => {
+    const withExtras = await runTurn0Surface({
       agentConfig: { toolPosture: "read-only", enableTools: true },
       attachCortexOps: true,
+      lazyMcpServer: { id: "srv-lazy-ro", name: "gauntlet-lazy-ro", toolName: "gauntlet-lazy-ro/read-doc" },
+      skillDirName: "gauntlet-ro-sample",
     });
 
-    expect(report.visible).not.toContain("spawn-agent");
-    expect(report.visible).not.toContain("spawn-agents");
-    expect(report.toolsShipped).not.toContain("spawn-agent");
-    expect(report.toolsShipped).not.toContain("spawn-agents");
+    for (const core of [
+      "file-read",
+      "list-directory",
+      "grep",
+      "shell-execute",
+      "recall",
+      "discover-tools",
+      "activate-skill",
+    ]) {
+      expect(withExtras.visible).toContain(core);
+      expect(withExtras.toolsShipped).toContain(core);
+    }
 
-    expect(report.visible).toContain("cortex");
-    expect(report.toolsShipped).toContain("cortex");
+    for (const excludedOrDeferred of [
+      "crypto-price",
+      "http-get",
+      "web-search",
+      "cortex",
+      "load_mcp_server",
+      "file-write",
+      "file-edit",
+      "spawn-agent",
+      "spawn-agents",
+    ]) {
+      expect(withExtras.visible).not.toContain(excludedOrDeferred);
+      expect(withExtras.toolsShipped).not.toContain(excludedOrDeferred);
+    }
+
+    expect(withExtras.visible.length).toBeLessThanOrEqual(10);
+    expect(withExtras.toolsShipped.length).toBeLessThanOrEqual(10);
+
+    // Without skills or lazy MCP servers, activate-skill and load_mcp_server are omitted.
+    const bare = await runTurn0Surface({
+      agentConfig: { toolPosture: "read-only", enableTools: true },
+      attachCortexOps: false,
+    });
+    expect(bare.visible).not.toContain("activate-skill");
+    expect(bare.toolsShipped).not.toContain("activate-skill");
+    expect(bare.visible).not.toContain("load_mcp_server");
+    expect(bare.toolsShipped).not.toContain("load_mcp_server");
+    expect(bare.visible).not.toContain("cortex");
+    expect(bare.visible.length).toBeLessThanOrEqual(10);
+    expect(bare.toolsShipped.length).toBeLessThanOrEqual(10);
+
+    // Long-horizon read-only still pins cortex and secondary read built-ins while refusing writes/subagents.
+    const longRo = await runTurn0Surface({
+      agentConfig: { toolPosture: "read-only", enableTools: true, horizonProfile: "long" },
+      attachCortexOps: true,
+    });
+    expect(longRo.visible).toContain("cortex");
+    expect(longRo.toolsShipped).toContain("cortex");
+    expect(longRo.visible).toContain("web-search");
+    expect(longRo.visible).not.toContain("spawn-agent");
+    expect(longRo.visible).not.toContain("spawn-agents");
+    expect(longRo.visible).not.toContain("file-write");
   }, 15000);
 
   it("omits spawn-agent and spawn-agents when dynamicSubAgents is explicitly disabled in auto mode", async () => {

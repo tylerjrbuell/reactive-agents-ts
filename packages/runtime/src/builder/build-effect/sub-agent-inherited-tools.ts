@@ -36,6 +36,8 @@ export interface ParentToolSurface {
   readonly builtins?: ToolsOptions["builtins"];
   /** Parent `.withAgentTool` names: delegation tools, never inherited. */
   readonly agentToolNames?: readonly string[];
+  /** Parent `.withTools({ focusedTools })`: short-horizon Turn-0 visible subset. */
+  readonly focusedTools?: readonly string[];
 }
 
 /** A tool the parent's ToolService lists. */
@@ -103,6 +105,35 @@ export const inheritedChildAllowedTools = (args: {
   if (args.inherited.length === 0) return args.scoped;
   const base = args.scoped !== undefined && args.scoped.length > 0 ? args.scoped : args.mcpNames;
   return [...new Set([...base, ...args.inherited])];
+};
+
+/**
+ * The child's short-horizon focused tool surface inherited from the parent.
+ *
+ * When the spawn call specifies an explicit `tools` list, the parent has
+ * already narrowed the child intentionally, so return `undefined` (never hide
+ * tools the parent explicitly asked this child to use). When the parent has no
+ * `focusedTools` (or an empty list), return `undefined` to preserve existing
+ * behavior. Otherwise intersect `parentSurface.focusedTools` with
+ * `childAllowed` (when set) and return the deduplicated non-empty list, or
+ * `undefined` if the intersection is empty. Pure.
+ */
+export const inheritedChildFocusedTools = (args: {
+  readonly parentSurface: ParentToolSurface | undefined;
+  readonly childAllowed: readonly string[] | undefined;
+  readonly explicitTools: readonly string[] | undefined;
+}): readonly string[] | undefined => {
+  if (args.explicitTools !== undefined) return undefined;
+  const parentFocused = args.parentSurface?.focusedTools;
+  if (parentFocused === undefined || parentFocused.length === 0) return undefined;
+  const filtered = [
+    ...new Set(
+      args.childAllowed !== undefined
+        ? parentFocused.filter((t) => matchesAllowedTool(t, args.childAllowed!))
+        : parentFocused,
+    ),
+  ];
+  return filtered.length > 0 ? filtered : undefined;
 };
 
 /**
