@@ -20,9 +20,9 @@ Get release highlights as an RSS feed: [`/rss.xml`](/rss.xml). Works in any feed
 
 A quick-scan guide to what has landed in each release. Start here when returning after time away: this page carries the current minor, and older releases are archived by minor version below. Each bullet links to the relevant documentation.
 
-## v0.24.0 (unreleased on `dev`, through #761) - Approval postures, Catalyst Harness, and One Log history
+## v0.24.0 - Approval postures, Catalyst Harness, and One Log history (January 2027)
 
-Full list: `CHANGELOG.md`. The latest tagged release, v0.23.0, is archived in the [v0.23 release notes](/guides/whats-new/v0-23/).
+Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0.23 release notes](/guides/whats-new/v0-23/).
 
 ### Upgrade notes
 
@@ -63,6 +63,7 @@ Full list: `CHANGELOG.md`. The latest tagged release, v0.23.0, is archived in th
 - **`rax diagnose lint` & Tier A replay corpus:** 14 zero-token trace invariant rules in [`rax diagnose`](/reference/cli/diagnose/), backed by the Tier A replay corpus (`#747`).
 - **Dated 8-family local-model empirical reliability matrix:** updated empirical local-model coverage in the [Model Reliability Matrix](/guides/model-reliability-matrix/) (`#761`).
 - **Shell governance & receipt grounding polish:** quote-aware command blocklist, symlink confinement, productive shell classification, and receipt grounding checks (`#717`, `#755`–`#760`).
+- **Live-trace P0 fixes (`#765`):** connected and loaded MCP server tools enter the active tool surface on Turn 0 and after `load_mcp_server` (re-hydrating when live `ToolService` attachments are missing); fuzzy lexical MCP auto-activation is removed so Cortex chat badges strictly reflect pinned or hydrated session servers; Cortex chat title generation uses direct `LLMService.complete()` with `thinking: false` and `maxTokens: 64`; meta/discovery-only calls no longer suppress `toolChoice: "required"` on thinking-runaway recovery retries; and `shell-execute` marks empty-stdout, stderr-only CLI usage failures in exit-`0` pipelines as failed.
 
 ---
 
