@@ -447,6 +447,28 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
       const metaOnly = isMetaOnlyPass(toolsThisStep, t.state.status === "acting" ? t.state.meta.pendingNativeToolCalls : undefined);
       const refusedOnly = isRefusedOnlyPass(toolsThisStep, refusedThisStep);
       const prevHoldStreak = t.state.meta.consecutiveRefusedStallHolds ?? 0;
+      const priorSteps = t.state.steps.slice(0, t.pass.stepsAtPassStart);
+      const passSteps = t.state.steps.slice(t.pass.stepsAtPassStart);
+      const priorObs = new Set(priorSteps.filter((s) => s.type === "observation").map((s) => s.content.trim()));
+      const healthyEvidenceTurn = passSteps.some((s) => {
+        if (s.type !== "observation") return false;
+        const obs = s.metadata?.observationResult as { success?: boolean; toolName?: string } | undefined;
+        return obs?.success === true && typeof obs.toolName === "string" && !isMetaOnlyPass([obs.toolName], undefined) && s.content.trim().length > 0 && !priorObs.has(s.content.trim());
+      });
+      const distinctArgRetry =
+        (t.state.meta.assessment?.health.failureArgVariety ?? 0) > 1 ||
+        passSteps.some((s) => {
+          if (s.type !== "action") return false;
+          const tc = s.metadata?.toolCall as { name?: string; arguments?: unknown } | undefined;
+          if (!tc?.name || isMetaOnlyPass([tc.name], undefined)) return false;
+          const prevFailObs = [...priorSteps].reverse().find((p) => {
+            const obs = p.metadata?.observationResult as { success?: boolean; toolName?: string } | undefined;
+            return p.type === "observation" && obs?.toolName === tc.name;
+          });
+          if ((prevFailObs?.metadata?.observationResult as { success?: boolean } | undefined)?.success !== false) return false;
+          const prevAct = [...priorSteps].reverse().find((p) => p.type === "action" && (p.metadata?.toolCall as { name?: string } | undefined)?.name === tc.name);
+          return prevAct !== undefined && JSON.stringify((prevAct.metadata?.toolCall as { arguments?: unknown } | undefined)?.arguments ?? {}) !== JSON.stringify(tc.arguments ?? {});
+        });
       t.consecutiveStalled = nextStalledCount(
         t.consecutiveStalled,
         artifactDelta,
@@ -455,6 +477,8 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         metaOnly,
         refusedOnly,
         prevHoldStreak,
+        healthyEvidenceTurn,
+        distinctArgRetry,
       );
       const nextHoldStreak = nextRefusedStallHoldStreak({
         prev: prevHoldStreak,
@@ -465,6 +489,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         refusedOnly,
         actingPending: t.state.status === "acting",
         executedToolsCount: toolsThisStep.length,
+        healthyEvidenceTurn,
       });
       if (nextHoldStreak !== prevHoldStreak) {
         t.state = transitionState(t.state, {

@@ -863,8 +863,9 @@ describe("strategy conformance over the registry", () => {
       const off = r.wires.filter((w) => w.provider !== "gemini" || w.outputBudget !== refBudget);
       cell(strategy, "C11", r.wires.length > 0 && off.length === 0, `wires=${r.wires.length} off=${JSON.stringify(off.slice(0, 2))} reference budget=${String(refBudget)} error=${r.error ?? "-"}`);
       // C11k: an explicit calibration skip applies no shipped calibration on any pass; auto (control) does.
-      const skip = await runFacet(strategy, { modelId: CALIBRATED_MODEL, calibrationMode: "skip" });
-      const auto = await runFacet(strategy, { modelId: CALIBRATED_MODEL, calibrationMode: "auto" });
+      const calProfile = { tier: "local" as const, toolResultMaxChars: 1200, maxTokens: 16_384 };
+      const skip = await runFacet(strategy, { modelId: CALIBRATED_MODEL, calibrationMode: "skip", contextProfile: calProfile });
+      const auto = await runFacet(strategy, { modelId: CALIBRATED_MODEL, calibrationMode: "auto", contextProfile: calProfile });
       cell(strategy, "C11k", skip.overrides.length === 0 && auto.overrides.includes("toolResultMaxChars"), `skip overrides=${JSON.stringify(skip.overrides)} auto overrides=${JSON.stringify(auto.overrides)}`);
     }, 30_000);
 

@@ -197,4 +197,25 @@ describe("P-2: spillover path + anti-fabrication notice", () => {
     });
     expect(footerPlain).not.toContain("JSON dataset");
   });
+
+  it("formatCompressedPreviewFooter emits neutral spill path (no coercive recall bait) when allItemsShown is true", () => {
+    const withPath = formatCompressedPreviewFooter({
+      storedKey: "_tool_result_6",
+      continuation: 'recall({"key": "_tool_result_6", "start": 800})',
+      recallExposed: true,
+      spilledPath: ".rax/runs/r1/obs/6.txt",
+      allItemsShown: true,
+    });
+    expect(withPath).toBe("\n[Full raw output saved to .rax/runs/r1/obs/6.txt.]");
+    expect(withPath).not.toContain("TRUNCATED PREVIEW");
+    expect(withPath).not.toContain("recall");
+
+    const noPath = formatCompressedPreviewFooter({
+      storedKey: "_tool_result_6",
+      continuation: 'recall({"key": "_tool_result_6", "start": 800})',
+      recallExposed: true,
+      allItemsShown: true,
+    });
+    expect(noPath).toBe("");
+  });
 });

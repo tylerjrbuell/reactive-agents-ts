@@ -294,7 +294,7 @@ describe("model escalation: stall / loop distress", () => {
 
   it("(d) a repeating run is stopped by the low-delta guard on the local model; with escalation the guard exit escalates first", async () => {
     const control = await run({}, repeated());
-    const withEsc = await run({ modelEscalation: ESCALATE }, [...repeated().slice(0, 3), { text: "FINAL ANSWER: broke the loop on the strong model." }]);
+    const withEsc = await run({ modelEscalation: ESCALATE }, [...repeated().slice(0, 4), { text: "FINAL ANSWER: broke the loop on the strong model." }]);
     // Control: the guard ends the run, and only the local model ever sees a request.
     expect(control.pass.state.status).toBe("failed");
     expect(control.pass.state.meta.terminatedBy).toBe("low_delta_guard");

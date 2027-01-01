@@ -209,11 +209,10 @@ export function handleThinking(
     // kinds (environment notice, todo reminder) — rendered once, below, by
     // the one guidance channel renderer.
     // F2: after two unresolved tool-call-shaped replies, withhold tools for one
-    // call; that call's guidance is the plain-text instruction, never a tool steer (N1).
-    // The exit gate's answer turn also withholds tools for its one call (answer-turn.ts).
+    // call. Exit-gate answer turns keep tools, prompt context, and systemPrompt live.
     const struck = shouldWithholdTools(state);
     const answerTurn = !struck && answerTurnPending(state);
-    const withholdTools = struck || answerTurn;
+    const withholdTools = struck;
     const preActOrientation =
       state.iteration === 0 &&
       !withholdTools &&
@@ -448,37 +447,20 @@ export function handleThinking(
       } catch { /* diagnostic only — never fail the run */ }
     }
 
-    // ── Inc 1: recall overflow gate (tier-aware context architecture) ─────────
-    // recall is only usable when a >4000-char tool result was truncated and its
-    // storedKey is surfaced in THIS iteration's window. Below the inline cap the
-    // full data is already inline and no key exists — advertising recall there
-    // lures weak models into BLIND recall with invented keys (trace 01KSV58K:
-    // recall("hn_posts") on a 3928-char inline result → {"found":false}). Gate on
-    // the TRUE post-window messages (conversationMessages), not the all-time
-    // scratchpad — a key that scrolls out of the window is unrecallable.
-    // Calibration may force-enable for models measured as recall-native.
-    //
-    // DEFAULT-ON (opt-out via RA_RECALL_GATE=0) — cleared the project default-on
-    // rule by the Phase-3 cross-tier ablation (ablation-warden, fixture-pinned
-    // N=3, report: wiki/Research/Harness-Reports/phase3-ablation-2026-05-30.md):
-    // gpt-4o-mini pass^k 2/5→5/5, composite +14.7pp, tokens −31.1%, recall-smells
-    // 5→0; cogito tokens −11.2%, +0.9pp, recall-smells 2→0; zero cross-tier
-    // divergence. The blind-recall lure (weak models calling recall() with invented
-    // keys on inline data — recall-as-file-write class) is eliminated.
-    // CAVEAT: MCP array/object data uses several recall-pointer marker formats; a
-    // cross-tier MCP-data ablation is a Phase-4 follow-up before declaring the gate
-    // universal — until then the HN-synthesis/inline-data proof is what justifies
-    // the default. Calibration may force-enable for models measured as recall-native.
-    // Stable tool list: recall stays listed; a call with nothing to read is
-    // refused at call time (tool-surface.ts readiness table) instead.
-    // Stable Turn-0 recall surface (HIL R2): whenever `recall` is on the
-    // tool surface, keep it stably on the wire from Turn 0 so toolSurfaceHash
-    // never mutates mid-run when the first truncated result arrives. Premature
-    // blind recall reads are refused at call time via callNotReadyReason.
+    // ── Recall overflow gate ──────────────────────────────────────────────────
+    // Hide recall on Turn 0 when spillover is file-backed and no prior recall
+    // call exists, unless explicitly opted in or calibrated `uses-recall`.
+    const fileBackedSpillover = spillTarget !== undefined || h.observationMasking?.spillover?.enabled === true;
+    const explicitRecallOptIn =
+      input.requiredTools?.includes("recall") === true ||
+      input.relevantTools?.includes("recall") === true ||
+      h.recallFromStart === true ||
+      state.toolsUsed.has("recall");
     const recallForceOn =
       input.calibration?.observationHandling === "uses-recall" ||
       h.stableToolList === true ||
-      filteredToolSchemas.some((ts) => ts.name === "recall");
+      explicitRecallOptIn ||
+      (!fileBackedSpillover && filteredToolSchemas.some((ts) => ts.name === "recall"));
     if (input.calibration?.observationHandling === "uses-recall" && state.iteration === 0) {
       yield* emitCalibrationEffect(state.taskId, state.iteration, {
         field: "observationHandling",

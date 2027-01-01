@@ -25,8 +25,8 @@ import { cutOffToolCallGuidance } from "./cut-off-tool-call.js";
 /** Retries a runaway gets before the run fails (shares maxOutputTokensRecoveryCount). */
 export const THINKING_RUNAWAY_RETRIES = 1;
 
-/** Max post-runaway truncation recoveries (attempt 1 = initial runaway retry, attempt 2 = one concise follow-up). */
-export const POST_RUNAWAY_MAX_RECOVERIES = 2;
+/** Max post-runaway truncation recoveries (at most 1 bounded recovery turn total). */
+export const POST_RUNAWAY_MAX_RECOVERIES = 1;
 
 /** Floor in tokens for a bounded thinking-runaway retry output budget. */
 export const THINKING_RUNAWAY_RETRY_BUDGET_FLOOR = 2048;
@@ -202,7 +202,7 @@ export function recoverPostRunawayTruncation(args: PostRunawayTruncationArgs) {
     const toolCallCount = toolNames.length;
     const recoveryCount = state.maxOutputTokensRecoveryCount ?? 0;
     const attempt = recoveryCount + 1;
-    const exhausted = attempt > POST_RUNAWAY_MAX_RECOVERIES;
+    const exhausted = toolCallCount > 0 ? attempt > POST_RUNAWAY_MAX_RECOVERIES + 1 : attempt > POST_RUNAWAY_MAX_RECOVERIES;
     yield* emitGuardFired({
       taskId: state.taskId,
       iteration: state.iteration,

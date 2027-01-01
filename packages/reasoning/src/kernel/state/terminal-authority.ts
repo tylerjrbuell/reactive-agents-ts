@@ -108,6 +108,7 @@ export function deriveTerminalAuthority(meta: {
     case "abstained": return "abstention";
     case "harness_deliverable":
     case "harness_synthesis": return meta.terminalSite ?? "harness-deliverable";
+    case "stall_deliverable": return "stall-deliverable";
     case "loop_graceful":
     case "loop_detected_with_veto": return "loop-resolution";
     case "low_delta_guard": return "guard:low_delta";

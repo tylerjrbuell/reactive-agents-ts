@@ -172,17 +172,85 @@ describe("Gauntlet Chaos Fixtures (deterministic local)", () => {
       fx.close();
     }
   });
+
+  it("messy-github-commits-120kb (M1) serves ~120KB 1-line JSON of 25 GitHub commits and grades all 25", async () => {
+    const fx = createChaosFixture("messy-github-commits-120kb");
+    try {
+      expect(fx.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      const res = await fetch(`${fx.baseUrl}/repos/acme/platform/commits`);
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text.includes("\n")).toBe(false);
+      expect(text.length).toBeGreaterThanOrEqual(105_000);
+      expect(text.length).toBeLessThanOrEqual(140_000);
+
+      const parsed = JSON.parse(text) as Array<{
+        sha: string;
+        commit: { message: string; author: { name: string } };
+        files: unknown[];
+      }>;
+      expect(parsed).toHaveLength(25);
+      expect(parsed[0]?.commit.author.name).toBe("alice");
+      expect(parsed[0]?.files.length).toBeGreaterThan(0);
+
+      const allShas = parsed.map((c) => c.sha.slice(0, 7)).join(", ");
+      expect(fx.grade(`Found 25 commits: ${allShas}`).solved).toBe(true);
+      expect(fx.grade(`Found 25 commits: ${parsed[0]!.sha.slice(0, 7)} only`).solved).toBe(false);
+    } finally {
+      fx.close();
+    }
+  });
+
+  it("messy-api-jq-scratch-agg (M2) serves ~103KB 1-line JSON of 40 deployments with exact failed sum/mean", async () => {
+    const fx = createChaosFixture("messy-api-jq-scratch-agg");
+    try {
+      expect(fx.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      const res = await fetch(`${fx.baseUrl}/api/v2/deployments`);
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text.includes("\n")).toBe(false);
+      expect(text.length).toBeGreaterThanOrEqual(90_000);
+      expect(text.length).toBeLessThanOrEqual(120_000);
+
+      const parsed = JSON.parse(text) as {
+        total: number;
+        deployments: Array<{ status: string; duration_ms: number }>;
+      };
+      expect(parsed.total).toBe(40);
+      expect(parsed.deployments).toHaveLength(40);
+
+      const succeeded = parsed.deployments.filter((d) => d.status === "succeeded");
+      const failed = parsed.deployments.filter((d) => d.status === "failed");
+      const rolledBack = parsed.deployments.filter((d) => d.status === "rolled_back");
+      expect(succeeded).toHaveLength(23);
+      expect(failed).toHaveLength(11);
+      expect(rolledBack).toHaveLength(6);
+
+      const failedSum = failed.reduce((acc, d) => acc + d.duration_ms, 0);
+      expect(failedSum).toBe(55967);
+      expect(Number((failedSum / failed.length).toFixed(2))).toBe(5087.91);
+
+      expect(
+        fx.grade("23 succeeded, 11 failed, 6 rolled_back. Failed duration sum: 55967 ms, mean: 5087.91 ms.").solved,
+      ).toBe(true);
+      expect(fx.grade("23 succeeded, 11 failed, 6 rolled_back. Failed sum: 12345 ms.").solved).toBe(false);
+    } finally {
+      fx.close();
+    }
+  });
 });
 
 describe("Gauntlet task composition, CLI flags, and cloud refusal", () => {
   it("resolves all, chaos, reality, and csv task specs", () => {
-    expect(CHAOS_FIXTURE_IDS.length).toBe(5);
-    expect(resolveGauntletTasks("chaos").length).toBe(5);
+    expect(CHAOS_FIXTURE_IDS.length).toBe(7);
+    expect(resolveGauntletTasks("chaos").length).toBe(7);
     expect(resolveGauntletTasks("reality").length).toBe(5);
-    expect(resolveGauntletTasks("all").length).toBe(10);
+    expect(resolveGauntletTasks("all").length).toBe(12);
     expect(
-      resolveGauntletTasks("chaos-http-429,cr-scratch-report").map((t) => t.id),
-    ).toEqual(["chaos-http-429", "cr-scratch-report"]);
+      resolveGauntletTasks("chaos-http-429,messy-github-commits-120kb,messy-api-jq-scratch-agg,cr-scratch-report").map(
+        (t) => t.id,
+      ),
+    ).toEqual(["chaos-http-429", "messy-github-commits-120kb", "messy-api-jq-scratch-agg", "cr-scratch-report"]);
     expect(() => resolveGauntletTasks("does-not-exist")).toThrow(/Unknown gauntlet task/);
   });
 
@@ -241,14 +309,14 @@ describe("Gauntlet task composition, CLI flags, and cloud refusal", () => {
     });
     expect(dry.dryRun).toBe(true);
     expect(dry.cells.length).toBe(0);
-    expect(dry.tasks.length).toBe(5);
+    expect(dry.tasks.length).toBe(7);
     expect(dry.surfaces).toEqual(["sdk", "cortex"]);
     expect(dry.summary.leakedTraces).toBe(0);
   });
 });
 
 describe("Gauntlet Dual-Surface end-to-end (zero-token TestLLMService)", () => {
-  it("runs all 5 Chaos Fixtures on SDK surface with 0 host trace leaks and valid scorecards", async () => {
+  it("runs all 7 Chaos Fixtures on SDK surface with 0 host trace leaks and valid scorecards", async () => {
     const outDir = mkdtempSync(join(tmpdir(), "gauntlet-sdk-e2e-"));
     const jsonPath = join(outDir, "report.json");
     const mdPath = join(outDir, "scorecard.md");
@@ -265,7 +333,7 @@ describe("Gauntlet Dual-Surface end-to-end (zero-token TestLLMService)", () => {
         timeoutMs: 30_000,
       });
 
-      expect(report.cells.length).toBe(5);
+      expect(report.cells.length).toBe(7);
       for (const cell of report.cells) {
         expect(cell.surface).toBe("sdk");
         expect(cell.solved).toBe(true);
@@ -273,7 +341,7 @@ describe("Gauntlet Dual-Surface end-to-end (zero-token TestLLMService)", () => {
         expect(cell.lintReport).toBeDefined();
       }
       expect(report.summary.leakedTraces).toBe(0);
-      expect(report.summary.solvedCells).toBe(5);
+      expect(report.summary.solvedCells).toBe(7);
       expect(report.summary.accMean).toBe(1);
       expect(existsSync(jsonPath)).toBe(true);
       expect(existsSync(mdPath)).toBe(true);
@@ -283,6 +351,8 @@ describe("Gauntlet Dual-Surface end-to-end (zero-token TestLLMService)", () => {
       expect(md).toContain("| Leaked Host Traces | 0 |");
       expect(md).toContain("chaos-large-stdout");
       expect(md).toContain("chaos-policy-refusal");
+      expect(md).toContain("messy-github-commits-120kb");
+      expect(md).toContain("messy-api-jq-scratch-agg");
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
@@ -669,5 +739,223 @@ describe("Gauntlet Wave 8c fixes: parent/child prefixHashes, scoped TrustGrant, 
       mockServer.stop(true);
       rmSync(workDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Stage 2A + 2B Tier A zero-token replay & trace-lint invariants", () => {
+  it("flags all 4 Stage 1 diagnostic failure signatures in a replayed messy-API trace and stays clean on a healthy M1/M2 run", () => {
+    const runId = "stage1-messy-failure";
+    const failingTrace: TraceEvent[] = [
+      {
+        kind: "run-started",
+        runId,
+        rootRunId: runId,
+        depth: 0,
+        timestamp: 1000,
+        iter: -1,
+        seq: 1,
+        task: "Fetch 25 GitHub commits from messy-github-commits-120kb",
+        model: "qwen3:14b",
+        provider: "ollama",
+        config: {},
+      },
+      {
+        kind: "llm-exchange",
+        runId,
+        rootRunId: runId,
+        depth: 0,
+        timestamp: 1100,
+        iter: 1,
+        seq: 2,
+        provider: "ollama",
+        model: "qwen3:14b",
+        requestKind: "complete",
+        purpose: "think",
+        systemPrompt: "sys",
+        systemPromptChars: 500,
+        promptPrefixHash: "h-stable",
+        maxTokens: 2000,
+        messages: [{ role: "user", content: "fetch commits" }],
+        toolSchemaNames: ["shell-execute", "recall"],
+        response: { content: "thinking...", stopReason: "max_tokens", tokensIn: 19_905, tokensOut: 2000 },
+      },
+      {
+        kind: "llm-exchange",
+        runId,
+        rootRunId: runId,
+        depth: 0,
+        timestamp: 1200,
+        iter: 2,
+        seq: 3,
+        provider: "ollama",
+        model: "qwen3:14b",
+        requestKind: "complete",
+        purpose: "think",
+        systemPrompt: "sys",
+        systemPromptChars: 500,
+        promptPrefixHash: "h-stable",
+        maxTokens: 8000,
+        messages: [{ role: "user", content: "finalize" }],
+        toolSchemaNames: ["shell-execute", "recall"],
+        response: {
+          content: "The attempt to fetch the commits failed. [Details masked]",
+          stopReason: "end_turn",
+          tokensIn: 1_214,
+          tokensOut: 120,
+        },
+      },
+      {
+        kind: "verifier-verdict",
+        runId,
+        rootRunId: runId,
+        depth: 0,
+        timestamp: 1300,
+        iter: 2,
+        seq: 4,
+        action: "final-answer",
+        terminal: true,
+        verified: false,
+        severity: "warn",
+        summary: "spilled observation uninspected",
+        checks: [{ name: "spilled-observation-inspected", passed: false, severity: "warn" }],
+      },
+      {
+        kind: "run-completed",
+        runId,
+        rootRunId: runId,
+        depth: 0,
+        timestamp: 1400,
+        iter: 2,
+        seq: 5,
+        status: "success",
+        output: "The attempt to fetch the commits failed. [Details masked]",
+        totalTokens: 23_239,
+        totalCostUsd: 0,
+        durationMs: 400,
+      },
+    ];
+
+    const badReport = lintTraceEvents(failingTrace);
+    const rules = new Set(badReport.violations.map((v) => v.ruleId));
+    expect(badReport.clean).toBe(false);
+    expect(rules.has("false-success-uninspected-spill")).toBe(true);
+    expect(rules.has("false-success-masked-or-explicit-failure")).toBe(true);
+    expect(rules.has("pre-synthesis-context-wipe")).toBe(true);
+    expect(rules.has("runaway-max-tokens-escalation")).toBe(true);
+
+    const okId = "stage2b-messy-healthy";
+    const healthyTrace: TraceEvent[] = [
+      {
+        kind: "run-started",
+        runId: okId,
+        rootRunId: okId,
+        depth: 0,
+        timestamp: 2000,
+        iter: -1,
+        seq: 1,
+        task: "Aggregate 40 deployments from messy-api-jq-scratch-agg",
+        model: "qwen3:14b",
+        provider: "ollama",
+        config: {},
+      },
+      {
+        kind: "llm-exchange",
+        runId: okId,
+        rootRunId: okId,
+        depth: 0,
+        timestamp: 2100,
+        iter: 1,
+        seq: 2,
+        provider: "ollama",
+        model: "qwen3:14b",
+        requestKind: "complete",
+        purpose: "think",
+        systemPrompt: "sys",
+        systemPromptChars: 500,
+        promptPrefixHash: "h-stable",
+        maxTokens: 2000,
+        messages: [{ role: "user", content: "fetch and aggregate" }],
+        toolSchemaNames: ["shell-execute", "recall"],
+        response: {
+          content: "",
+          toolCalls: [{ name: "shell-execute", arguments: { command: "curl -s http://127.0.0.1/api/v2/deployments -o d.json" } }],
+          stopReason: "tool_use",
+          tokensIn: 1800,
+          tokensOut: 60,
+        },
+      },
+      {
+        kind: "tool-call-end",
+        runId: okId,
+        rootRunId: okId,
+        depth: 0,
+        timestamp: 2200,
+        iter: 1,
+        seq: 3,
+        toolName: "shell-execute",
+        args: { command: "curl -s http://127.0.0.1/api/v2/deployments -o d.json" },
+        ok: true,
+        result: "23 succeeded, 11 failed, 6 rolled_back; failed_sum=55967; failed_mean=5087.91",
+      },
+      {
+        kind: "llm-exchange",
+        runId: okId,
+        rootRunId: okId,
+        depth: 0,
+        timestamp: 2300,
+        iter: 2,
+        seq: 4,
+        provider: "ollama",
+        model: "qwen3:14b",
+        requestKind: "complete",
+        purpose: "think",
+        systemPrompt: "sys",
+        systemPromptChars: 500,
+        promptPrefixHash: "h-stable",
+        maxTokens: 2000,
+        messages: [{ role: "user", content: "fetch and aggregate" }],
+        toolSchemaNames: ["shell-execute", "recall"],
+        response: {
+          content: "Deployments: 23 succeeded, 11 failed, 6 rolled_back. Failed duration sum: 55967 ms, mean: 5087.91 ms.",
+          stopReason: "end_turn",
+          tokensIn: 2100,
+          tokensOut: 90,
+        },
+      },
+      {
+        kind: "verifier-verdict",
+        runId: okId,
+        rootRunId: okId,
+        depth: 0,
+        timestamp: 2400,
+        iter: 2,
+        seq: 5,
+        action: "final-answer",
+        terminal: true,
+        verified: true,
+        severity: "pass",
+        summary: "all checks passed",
+        checks: [{ name: "spilled-observation-inspected", passed: true, severity: "pass" }],
+      },
+      {
+        kind: "run-completed",
+        runId: okId,
+        rootRunId: okId,
+        depth: 0,
+        timestamp: 2500,
+        iter: 2,
+        seq: 6,
+        status: "success",
+        output: "Deployments: 23 succeeded, 11 failed, 6 rolled_back. Failed duration sum: 55967 ms, mean: 5087.91 ms.",
+        totalTokens: 4050,
+        totalCostUsd: 0,
+        durationMs: 500,
+      },
+    ];
+
+    const cleanReport = lintTraceEvents(healthyTrace);
+    expect(cleanReport.clean).toBe(true);
+    expect(cleanReport.errorCount).toBe(0);
+    expect(cleanReport.violations).toHaveLength(0);
   });
 });

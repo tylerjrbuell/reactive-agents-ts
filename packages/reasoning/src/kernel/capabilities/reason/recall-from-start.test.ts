@@ -217,6 +217,16 @@ describe("WIRING: the tool list across turns", () => {
     expect(on.guards.filter((g) => g.guard === RECALL_FROM_START_GUARD)).toHaveLength(0);
   });
 
+  it("file-backed spillover with 0 prior recall calls hides recall on Turn 0 unless explicitly opted in", async () => {
+    const fileSpill = resolveHarnessConfig({
+      observationMasking: { enabled: true, spillover: { enabled: true } },
+    });
+    const gated = await turn(freshState(), passInput(fileSpill, null));
+    expect(gated.fc).not.toContain("recall");
+    const explicit = await turn(freshState(), { ...passInput(fileSpill, null), requiredTools: ["recall"] });
+    expect(explicit.fc).toContain("recall");
+  });
+
   it("EVENT: on records one activation on the turn recall is listed early, none after", async () => {
     const t0 = await turn(freshState(), passInput());
     expect(t0.guards.filter((g) => g.guard === RECALL_FROM_START_GUARD)).toEqual([

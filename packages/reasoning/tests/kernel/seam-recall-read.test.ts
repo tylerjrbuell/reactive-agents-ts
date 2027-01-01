@@ -423,7 +423,9 @@ describe("recall-spillover unification (Phase 2 trace pins)", () => {
       ),
     );
     expect(native.content).toContain("[list_items result — complete preview]");
-    expect(native.content).toContain("✓ Preview is complete (all 4 items shown — only call recall if extra raw fields are needed).");
+    expect(native.content).toContain("✓ Preview is complete (all 4 items shown).");
+    expect(native.content).not.toContain("only call recall");
+    expect(native.content).not.toContain("TRUNCATED PREVIEW");
     expect(native.content).not.toContain("preview only;");
 
     // Turn-0 schemaBudget overrun === 0 with real recallTool schema

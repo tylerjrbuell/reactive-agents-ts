@@ -8,12 +8,14 @@ import type {
 import { loadTrace } from "./replay.js"
 import { verdictRejected } from "./verdict-severity.js"
 
-/** Canonical identifier for one of the 10 Path C trace invariant lint rules. */
+/** Canonical identifier for one of the 14 deterministic Path C trace invariant lint rules. */
 export type TraceLintRuleId =
   | "turn0-surface-bloat" | "prefix-hash-drift" | "utility-thinking-runaway"
   | "silent-tool-extraction-stall" | "shell-error-marked-ok" | "premature-low-pressure-masking"
   | "false-success-zero-ok-or-rejected" | "empty-args-repeat" | "short-horizon-todo-thrash"
   | "uninspected-spill-verified"
+  | "false-success-uninspected-spill" | "false-success-masked-or-explicit-failure"
+  | "pre-synthesis-context-wipe" | "runaway-max-tokens-escalation"
 
 /** Severity level of a trace lint finding. */
 export type TraceLintSeverity = "error" | "warn"
@@ -81,6 +83,17 @@ const ARGS_REQUIRED_TOOLS: ReadonlySet<string> = new Set([
 ])
 const SPILL_HANDLE_RE = /\b(_tool_result_\d+|res_[0-9a-f]{8,})\b/g
 const SPILL_PATH_RE = /spilled\s+to\s+([^\s,)'"]+)/gi
+const SPILLED_INSPECT_CHECK_NAMES: ReadonlySet<string> = new Set([
+  "spilled-observation-inspected",
+  "uninspected-spilled-observation",
+])
+const MASKED_OR_EXPLICIT_FAILURE_PATTERNS: readonly { readonly label: string; readonly re: RegExp }[] = [
+  { label: "masked placeholder", re: /\[(?:details\s+|observation\s+|content\s+)?masked(?:\s+[^\]]{0,30})?\]/i },
+  { label: "explicit failed attempt", re: /\battempt(?:s)?\s+to\s+(?:fetch|retrieve|read|load|access|query|get|inspect|obtain)\b[^.\n]{0,80}\bfailed\b/i },
+  { label: "data not yet retrieved", re: /\bdata\s+not\s+yet\s+retrieved\b/i },
+  { label: "unretrieved data abstention", re: /\b(?:data|content|payload|response|file|output|result|commits?|records?)\s+(?:has\s+)?not\s+(?:yet\s+)?been\s+(?:retrieved|fetched|loaded|inspected|obtained|read)\b/i },
+  { label: "explicit fetch/retrieve failure", re: /\b(?:unable\s+to|could\s+not|failed\s+to)\s+(?:fetch|retrieve|load|access|obtain|inspect)\s+(?:the\s+)?(?:data|payload|response|commits?|records?|file|endpoint|url)\b/i },
+]
 
 type ModelLookup = (runId: string) => string
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -431,8 +444,175 @@ function lintUninspectedSpillVerified(events: readonly TraceEvent[], modelOf: Mo
   return out
 }
 
+function lintFalseSuccessUninspectedSpill(events: readonly TraceEvent[], modelOf: ModelLookup): TraceLintViolation[] {
+  const out: TraceLintViolation[] = []
+  for (const rc of events) {
+    if (rc.kind !== "run-completed" || rc.status !== "success") continue
+    const outcomeFailed =
+      (rc.outcome?.verifierVerdict?.failedChecks.some((c) => SPILLED_INSPECT_CHECK_NAMES.has(c.toLowerCase())) ?? false) ||
+      (rc.outcome?.outstanding?.some((c) => SPILLED_INSPECT_CHECK_NAMES.has(c.toLowerCase())) ?? false)
+    const verdicts = events
+      .filter((e): e is VerifierVerdictEvent => e.kind === "verifier-verdict" && e.runId === rc.runId)
+      .sort((a, b) => a.seq - b.seq || a.timestamp - b.timestamp)
+    let latestCheckPassed: boolean | undefined
+    let failedCheckName = "spilled-observation-inspected"
+    for (const v of verdicts) {
+      for (const c of v.checks) {
+        if (SPILLED_INSPECT_CHECK_NAMES.has(c.name.toLowerCase())) {
+          latestCheckPassed = c.passed
+          if (!c.passed) failedCheckName = c.name
+        }
+      }
+    }
+    if (outcomeFailed || latestCheckPassed === false) {
+      out.push(
+        viol(
+          "false-success-uninspected-spill",
+          "error",
+          rc,
+          modelOf,
+          `run-completed status:"success" despite failed ${failedCheckName} check`,
+        ),
+      )
+    }
+  }
+  return out
+}
+
+function lintFalseSuccessMaskedOrExplicitFailure(events: readonly TraceEvent[], modelOf: ModelLookup): TraceLintViolation[] {
+  const out: TraceLintViolation[] = []
+  for (const rc of events) {
+    if (rc.kind !== "run-completed" || rc.status !== "success") continue
+    let finalText = typeof rc.output === "string" && rc.output.trim().length > 0 ? rc.output : ""
+    if (finalText.length === 0) {
+      const mainExs = events
+        .filter((e): e is LLMExchangeEvent => e.kind === "llm-exchange" && e.runId === rc.runId && isMainEx(e) && e.seq <= rc.seq)
+        .sort((a, b) => a.seq - b.seq || a.timestamp - b.timestamp)
+      finalText = mainExs[mainExs.length - 1]?.response.content ?? ""
+    }
+    if (finalText.trim().length === 0) continue
+    const hit = MASKED_OR_EXPLICIT_FAILURE_PATTERNS.find((p) => p.re.test(finalText))
+    if (hit) {
+      out.push(
+        viol(
+          "false-success-masked-or-explicit-failure",
+          "error",
+          rc,
+          modelOf,
+          `run-completed status:"success" with ${hit.label} in final output`,
+        ),
+      )
+    }
+  }
+  return out
+}
+
+function hasRecordedCompactionBetween(
+  events: readonly TraceEvent[],
+  runId: string,
+  prevSeq: number,
+  last: LLMExchangeEvent,
+): boolean {
+  if (last.context?.changes?.some((ch) => ch.change === "compacted" || ch.change === "compressed" || ch.change === "dropped")) {
+    return true
+  }
+  return events.some((e) => {
+    if (e.runId !== runId || e.seq <= prevSeq || e.seq > last.seq) return false
+    if (e.kind === "curator-decision") return e.action === "compressed" || e.action === "dropped"
+    if (e.kind === "projection-rendered") return e.droppedRefs.length > 0 || (e.compressions !== undefined && e.compressions.length > 0)
+    if (e.kind === "state-patch-applied") return /compact|compress|prune|trim/i.test(e.patchKind)
+    if (e.kind === "intervention-dispatched") return /compact|compress/i.test(e.patchKind) || /compact|compress/i.test(e.decisionType)
+    if (e.kind === "guard-fired") return /compact|compress/i.test(e.guard)
+    if (e.kind === "llm-exchange") {
+      const p: string | undefined = e.purpose
+      return p !== undefined && /compact|compress|summar/i.test(p)
+    }
+    return false
+  })
+}
+
+function lintPreSynthesisContextWipe(events: readonly TraceEvent[], modelOf: ModelLookup): TraceLintViolation[] {
+  const out: TraceLintViolation[] = []
+  const byRun = new Map<string, LLMExchangeEvent[]>()
+  for (const e of events) {
+    if (e.kind !== "llm-exchange" || !isMainEx(e)) continue
+    const list = byRun.get(e.runId)
+    if (list) list.push(e)
+    else byRun.set(e.runId, [e])
+  }
+  for (const [runId, runExchanges] of byRun.entries()) {
+    if (runExchanges.length < 2) continue
+    const ordered = [...runExchanges].sort((a, b) => a.seq - b.seq || a.timestamp - b.timestamp)
+    const prev = ordered[ordered.length - 2]!
+    const last = ordered[ordered.length - 1]!
+    if (last.response.stopReason === "error") continue
+    if (last.response.toolCalls !== undefined && last.response.toolCalls.length > 0) continue
+    const prevTokens = prev.response.tokensIn ?? prev.response.usage?.inputTokens
+    const lastTokens = last.response.tokensIn ?? last.response.usage?.inputTokens
+    if (prevTokens === undefined || prevTokens <= 0 || lastTokens === undefined) continue
+    if (lastTokens >= prevTokens * 0.5) continue
+    if (hasRecordedCompactionBetween(events, runId, prev.seq, last)) continue
+    const dropPct = (((prevTokens - lastTokens) / prevTokens) * 100).toFixed(1)
+    out.push(
+      viol(
+        "pre-synthesis-context-wipe",
+        "error",
+        last,
+        modelOf,
+        `Prompt tokens dropped ${prevTokens}->${lastTokens} (-${dropPct}%) immediately before final answer without recorded compaction`,
+      ),
+    )
+  }
+  return out
+}
+
+function readMaxTokens(e: LLMExchangeEvent): number | undefined {
+  if (typeof e.maxTokens === "number" && e.maxTokens > 0) return e.maxTokens
+  const rec: Record<string, unknown> = isRec(e) ? e : {}
+  const alt = rec["maxOutputTokens"]
+  return typeof alt === "number" && alt > 0 ? alt : undefined
+}
+
+function lintRunawayMaxTokensEscalation(events: readonly TraceEvent[], modelOf: ModelLookup): TraceLintViolation[] {
+  const out: TraceLintViolation[] = []
+  const byRun = new Map<string, LLMExchangeEvent[]>()
+  for (const e of events) {
+    if (e.kind !== "llm-exchange" || !isMainEx(e)) continue
+    const list = byRun.get(e.runId)
+    if (list) list.push(e)
+    else byRun.set(e.runId, [e])
+  }
+  for (const runExchanges of byRun.values()) {
+    const ordered = [...runExchanges].sort((a, b) => a.seq - b.seq || a.timestamp - b.timestamp)
+    let priorZeroToolMaxStop: number | undefined
+    for (const e of ordered) {
+      const curMax = readMaxTokens(e)
+      if (priorZeroToolMaxStop !== undefined && curMax !== undefined && curMax >= priorZeroToolMaxStop * 3) {
+        const ratio = (curMax / priorZeroToolMaxStop).toFixed(1)
+        out.push(
+          viol(
+            "runaway-max-tokens-escalation",
+            "error",
+            e,
+            modelOf,
+            `maxTokens escalated ${priorZeroToolMaxStop}->${curMax} (${ratio}x) after a 0-tool max_tokens stop`,
+          ),
+        )
+      }
+      const isMaxStop = e.response.stopReason?.toLowerCase() === "max_tokens"
+      const zeroTools = e.response.toolCalls === undefined || e.response.toolCalls.length === 0
+      if (isMaxStop && zeroTools && curMax !== undefined) {
+        priorZeroToolMaxStop = priorZeroToolMaxStop === undefined ? curMax : Math.min(priorZeroToolMaxStop, curMax)
+      } else if (!isMaxStop) {
+        priorZeroToolMaxStop = undefined
+      }
+    }
+  }
+  return out
+}
+
 /**
- * Lint a trace event stream against all 10 deterministic Path C invariant rules.
+ * Lint a trace event stream against all 14 deterministic Path C invariant rules.
  * Pure and zero-token: never invokes an LLM or performs I/O.
  *
  * @param events Trace events for one run (or delegation tree).
@@ -457,6 +637,10 @@ export function lintTraceEvents(events: readonly TraceEvent[], options?: TraceLi
     ...lintEmptyArgsRepeat(events, modelOf),
     ...lintShortHorizonTodoThrash(events, modelOf),
     ...lintUninspectedSpillVerified(events, modelOf),
+    ...lintFalseSuccessUninspectedSpill(events, modelOf),
+    ...lintFalseSuccessMaskedOrExplicitFailure(events, modelOf),
+    ...lintPreSynthesisContextWipe(events, modelOf),
+    ...lintRunawayMaxTokensEscalation(events, modelOf),
   ]
   const errorCount = violations.filter((v) => v.severity === "error").length
   const warnCount = violations.length - errorCount
@@ -468,7 +652,7 @@ export function lintTraceEvents(events: readonly TraceEvent[], options?: TraceLi
 
 /**
  * Load a JSONL trace file from disk via {@link loadTrace} and lint its events
- * against all 10 deterministic Path C invariant rules.
+ * against all 14 deterministic Path C invariant rules.
  *
  * @param filePath Path to a `.jsonl` trace file.
  * @param options Optional metadata overrides and rule thresholds.

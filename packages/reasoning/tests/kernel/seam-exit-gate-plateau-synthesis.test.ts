@@ -156,11 +156,11 @@ describe("seam-exit-gate plateau: one synthesis turn before the handoff", () => 
     expect(llm.handoffCalls()).toBe(0);
   });
 
-  it("the deny-once is an ANSWER TURN: the record carries the LLM-call count its tool-free call runs at", async () => {
+  it("the deny-once is an ANSWER TURN: the record carries the LLM-call count and keeps tools live", async () => {
     const seen = { hint: "" };
     const { state } = await run(plateauKernel(answer, seen), [{ text: "SHOULD-NOT-BE-USED" }]);
     expect(gateRecords(state)[0]?.answerTurnAt).toBe(MAX - 1);
-    expect(seen.hint).toContain("Tools are not available on this turn");
+    expect(seen.hint).toContain("Write the final answer now using the tool results you already have");
   });
 
   // Owner decision 2026-11-10: the harness never writes the answer. A model

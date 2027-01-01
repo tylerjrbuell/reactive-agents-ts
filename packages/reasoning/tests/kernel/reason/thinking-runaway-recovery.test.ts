@@ -127,11 +127,11 @@ describe("thinking runaway at max_tokens", () => {
     expect(signals[0]!.metadata).toMatchObject({ attempt: 2, exhausted: true });
   });
 
-  it("CONTROL: a truncated answer (content present) still escalates at Stage 1", async () => {
+  it("0-tool prose truncation at max_tokens also avoids 4x escalation and uses 1 bounded recovery", async () => {
     const { result, signals } = await think(makeState(), "Here is the partial answer that got cut");
-    // Bounded escalation (N4, escalatedOutputBudget): 4 x the 7200 tokens that truncated.
-    expect(result.maxOutputTokensOverride).toBe(28_800);
-    expect(signals).toHaveLength(0);
+    expect(result.maxOutputTokensOverride).toBeUndefined();
+    expect(result.maxOutputTokensRecoveryCount).toBe(1);
+    expect(signals).toHaveLength(1);
   });
 });
 
@@ -353,67 +353,39 @@ describe("post-runaway cascade break (HIL R4D)", () => {
     expect(call1.result.maxOutputTokensRecoveryCount).toBe(1);
     expect(isThinkingRunawayRetry(call1.result)).toBe(true);
 
-    // Call 2: retry runs with thinking:false and bounded 2048 budget; hits max_tokens with prose
-    const call2 = await thinkScripted(call1.result, contentRunawayEvents);
-    expect(call2.requests[0]!.thinking).toBe(false);
-    expect(call2.requests[0]!.maxTokens).toBe(2048);
-    // Must NEVER escalate to 4x (28800 or 8192)
-    expect(call2.result.maxOutputTokensOverride).toBeUndefined();
-    expect(call2.result.status).not.toBe("failed");
-    expect(call2.result.maxOutputTokensRecoveryCount).toBe(2);
-    expect(call2.result.messages[call2.result.messages.length - 1]).toMatchObject({
-      role: "user",
-      content: POST_RUNAWAY_TRUNCATION_MESSAGE,
-    });
-    expect(isThinkingRunawayRetry(call2.result)).toBe(true);
-    expect(call2.guards).toHaveLength(1);
-    expect(call2.guards[0]).toMatchObject({
-      guard: "runaway_recovery",
-      outcome: "block",
-      reason: "post-runaway-no-escalate",
-      metadata: {
-        cause: "post-runaway-no-escalate",
-        contentChars: proseRunaway.length,
-        toolCallCount: 0,
-        outputTokens: 2048,
-        recoveryCount: 1,
-        exhausted: false,
-      },
-    });
-
-    // Call 3 (recovery succeeds): keeps thinking:false and 2048 budget
+    // Call 2 (recovery succeeds): keeps thinking:false and 2048 budget
     const recoveredEvents: StreamEvent[] = [
       { type: "text_delta", text: "FINAL ANSWER: done" },
       { type: "content_complete", content: "FINAL ANSWER: done", stopReason: "end_turn" },
       { type: "usage", usage: { inputTokens: 30, outputTokens: 12, totalTokens: 42, estimatedCost: 0 } },
     ];
-    const call3Ok = await thinkScripted(call2.result, recoveredEvents);
-    expect(call3Ok.requests[0]!.thinking).toBe(false);
-    expect(call3Ok.requests[0]!.maxTokens).toBe(2048);
-    expect(call3Ok.result.maxOutputTokensOverride).toBeUndefined();
-    expect(call3Ok.result.maxOutputTokensRecoveryCount).toBeUndefined();
+    const call2Ok = await thinkScripted(call1.result, recoveredEvents);
+    expect(call2Ok.requests[0]!.thinking).toBe(false);
+    expect(call2Ok.requests[0]!.maxTokens).toBe(2048);
+    expect(call2Ok.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call2Ok.result.maxOutputTokensRecoveryCount).toBeUndefined();
 
-    // Call 3 (exhaustion): truncates again -> fails honestly, still no escalation,
-    // and unconditionally stamps terminatedBy: "thinking_runaway" even without salvaged evidence.
-    const call3Fail = await thinkScripted(call2.result, contentRunawayEvents);
-    expect(call3Fail.requests[0]!.thinking).toBe(false);
-    expect(call3Fail.requests[0]!.maxTokens).toBe(2048);
-    expect(call3Fail.result.maxOutputTokensOverride).toBeUndefined();
-    expect(call3Fail.result.status).toBe("failed");
-    expect(call3Fail.result.error).toContain("thinking runaway");
-    expect(call3Fail.result.meta.terminatedBy).toBe("thinking_runaway");
-    expect(deriveTerminatedBy(call3Fail.result)).toEqual({
+    // Call 2 (exhaustion): retry runs with thinking:false and bounded 2048 budget;
+    // hitting max_tokens with 0-tool prose fails fast cleanly with terminatedBy: "thinking_runaway".
+    const call2Fail = await thinkScripted(call1.result, contentRunawayEvents);
+    expect(call2Fail.requests[0]!.thinking).toBe(false);
+    expect(call2Fail.requests[0]!.maxTokens).toBe(2048);
+    expect(call2Fail.result.maxOutputTokensOverride).toBeUndefined();
+    expect(call2Fail.result.status).toBe("failed");
+    expect(call2Fail.result.error).toContain("thinking runaway");
+    expect(call2Fail.result.meta.terminatedBy).toBe("thinking_runaway");
+    expect(deriveTerminatedBy(call2Fail.result)).toEqual({
       terminatedBy: "guard_stop",
       rawTerminatedBy: "thinking_runaway",
     });
-    expect(deriveTerminatedBy(call3Fail.result).terminatedBy).not.toBe("max_iterations");
+    expect(deriveTerminatedBy(call2Fail.result).terminatedBy).not.toBe("max_iterations");
 
     const terminalDecisions = await Effect.runPromise(
       Effect.gen(function* () {
         const captured = yield* Ref.make<AgentEvent[]>([]);
         const bus = yield* EventBus;
         yield* bus.subscribe((ev) => Ref.update(captured, (xs) => [...xs, ev]));
-        yield* emitTerminalDecision({ state: call3Fail.result, taskId: call3Fail.result.taskId });
+        yield* emitTerminalDecision({ state: call2Fail.result, taskId: call2Fail.result.taskId });
         return (yield* Ref.get(captured)).flatMap((e) =>
           e._tag === "GuardFiredEmitted" && e.guard === "terminal_decision" ? [e] : [],
         );
@@ -430,15 +402,17 @@ describe("post-runaway cascade break (HIL R4D)", () => {
         finalStatus: "failed",
       },
     });
-    expect(call3Fail.guards).toHaveLength(1);
-    expect(call3Fail.guards[0]).toMatchObject({
+    expect(call2Fail.guards).toHaveLength(1);
+    expect(call2Fail.guards[0]).toMatchObject({
       guard: "runaway_recovery",
       outcome: "block",
       reason: "post-runaway-no-escalate",
       metadata: {
         cause: "post-runaway-no-escalate",
+        contentChars: proseRunaway.length,
         toolCallCount: 0,
-        recoveryCount: 2,
+        outputTokens: 2048,
+        recoveryCount: 1,
         exhausted: true,
       },
     });
@@ -598,14 +572,10 @@ describe("RC-1 — iter-0 thinking runaway tool-first recovery", () => {
     expect(call1.result.pendingGuidance?.errorRecovery).toBe(TOOL_FIRST_TEXT);
 
     const call2 = await thinkOnce(call1.result, proseTruncatedEvents);
-    expect(call2.result.status).not.toBe("failed");
+    expect(call2.result.status).toBe("failed");
+    expect(call2.result.error).toContain("thinking runaway");
+    expect(call2.result.meta.terminatedBy).toBe("thinking_runaway");
     expect(call2.result.maxOutputTokensOverride).toBeUndefined();
-    expect(call2.result.pendingGuidance?.errorRecovery).toBe(TOOL_FIRST_TEXT);
-
-    const call3 = await thinkOnce(call2.result, proseTruncatedEvents);
-    expect(call3.result.status).toBe("failed");
-    expect(call3.result.error).toContain("thinking runaway");
-    expect(call3.result.maxOutputTokensOverride).toBeUndefined();
   });
 });
 

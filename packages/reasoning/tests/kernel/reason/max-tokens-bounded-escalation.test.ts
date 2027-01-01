@@ -133,24 +133,20 @@ async function thinkRecording(state: KernelState) {
   return { result, requests };
 }
 
-describe("N4 pin 1: a max_tokens stop grows the output budget by a bounded factor", () => {
-  it("the spike's follow-up call: 1200 -> 4800, not ~the whole context (32090)", async () => {
+describe("N4 pin 1: 0-tool prose max_tokens hits never escalate 4x; fail fast after 1 bounded recovery", () => {
+  it("0-tool prose truncation stays at bounded budget (no 4x escalation) and fails fast on repeat", async () => {
     const first = await thinkRecording(makeState());
     expect(first.requests[0]!.maxTokens).toBe(1200);
     expect(first.result.status).not.toBe("failed");
-    expect(first.result.maxOutputTokensOverride).toBe(1200 * MAX_TOKENS_ESCALATION_FACTOR);
+    expect(first.result.maxOutputTokensOverride).toBeUndefined();
+    expect(first.result.maxOutputTokensRecoveryCount).toBe(1);
 
     const followUp = await thinkRecording(first.result);
     expect(followUp.requests).toHaveLength(1);
-    expect(followUp.requests[0]!.maxTokens).toBe(4800);
-  });
-
-  it("a second truncation does not escalate again (Stage 2 keeps the bounded budget)", async () => {
-    const first = await thinkRecording(makeState());
-    const second = await thinkRecording(first.result);
-    const third = await thinkRecording(second.result);
-    expect(second.result.maxOutputTokensOverride).toBe(4800);
-    expect(third.requests[0]!.maxTokens).toBe(4800);
+    expect(followUp.requests[0]!.maxTokens).toBe(1200);
+    expect(followUp.result.maxOutputTokensOverride).toBeUndefined();
+    expect(followUp.result.status).toBe("failed");
+    expect(followUp.result.meta.terminatedBy).toBe("thinking_runaway");
   });
 
   it("escalatedOutputBudget: factor x the truncating cap, never above the ceiling, sane on unknown", () => {

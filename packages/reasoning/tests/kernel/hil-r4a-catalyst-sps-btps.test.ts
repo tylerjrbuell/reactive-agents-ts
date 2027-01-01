@@ -571,11 +571,12 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
     );
 
     const refusal = next.steps.find((s) => s.type === "observation" && s.content === WITHHELD_CALL_REFUSAL);
-    expect(refusal).toBeDefined();
-    expect(refusal?.metadata?.refusedCalls).toEqual(["file-read"]);
+    // Answer turn keeps tools live (no silent tools=0 withholding or refusal).
+    expect(refusal).toBeUndefined();
+    expect(next.status).not.toBe("failed");
   }, 15000);
 
-  it("Root Cause B: first answer-turn slip on an owed write still gets ONE plain-text re-ask on stall_deliverable while keeping refused-answer-turn in outstanding", async () => {
+  it("Root Cause B: strict once-only deny-once hands off cleanly on a second stall_deliverable proposal", async () => {
     const task = "Write report.md summarizing the metrics.";
     const input = makeKernelInput({
       task,
@@ -612,7 +613,7 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
 
     expect(answerTurnReaskDue(slippedState.steps)).toBe(true);
 
-    // stall_deliverable: proposeExit grants ONE plain-text re-ask (deny-once + answerTurnPending)
+    // Strict once-only deny-once: second stall_deliverable proposal terminates cleanly via handoff.
     const reask = await Effect.runPromise(
       proposeExit({
         state: slippedState,
@@ -627,27 +628,8 @@ describe("WS3-d: answer-turn-tool-call text-extracted names and first-slip re-as
         taskId: "ws3d-reask",
       }).pipe(Effect.provide(EventBusLive)),
     );
-    expect(reask.decision).toBe("deny-once");
-    expect(answerTurnPending(reask.state)).toBe(true);
-
-    // 3. Re-ask think call ships 0 tools and ANSWER_TURN_REASK_INSTRUCTION on the wire.
-    const wireSeen: string[] = [];
-    const inner = TestLLMService([{ text: "I could not finish the additional write because tools were withheld." }]);
-    const llm = Layer.succeed(
-      LLMService,
-      LLMService.of({
-        ...inner,
-        stream: (req) => {
-          wireSeen.push((req.systemPrompt ?? "") + JSON.stringify(req.messages) + `|tools=${req.tools?.length ?? 0}`);
-          return inner.stream(req) as Effect.Effect<Stream.Stream<StreamEvent, LLMErrors>, LLMErrors>;
-        },
-      }),
-    );
-    await Effect.runPromise(
-      provideTestEnvelope(handleThinking(reask.state, makeKernelContext({ input })).pipe(Effect.provide(Layer.mergeAll(llm, EventBusLive)))),
-    );
-    expect(wireSeen[0]).toContain(ANSWER_TURN_REASK_INSTRUCTION);
-    expect(wireSeen[0]).toContain("|tools=0");
+    expect(reask.decision).toBe("handoff");
+    expect(reask.state.status).toBe("failed");
   }, 15000);
 });
 

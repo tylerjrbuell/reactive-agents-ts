@@ -476,4 +476,244 @@ describe("trace invariant linter (Wave 8a)", () => {
       sampleRunIds: ["c-4"],
     });
   });
+
+  it("rule 11 (false-success-uninspected-spill): flags status:'success' when spilled-observation-inspected failed and stays clean on recovery or failure status", () => {
+    // 1. Verifier verdict check failed + run-completed success -> error
+    const rVerdict = lintTraceEvents([
+      runStarted("fs-spill-1", "qwen3:8b"),
+      {
+        ...base("fs-spill-1", 2, 1),
+        kind: "verifier-verdict",
+        action: "final-answer",
+        terminal: true,
+        verified: false,
+        severity: "warn",
+        summary: "spilled observation was not inspected",
+        checks: [{ name: "spilled-observation-inspected", passed: false, severity: "warn" }],
+      },
+      { ...base("fs-spill-1", 3, 1), kind: "run-completed", status: "success", totalTokens: 400, totalCostUsd: 0, durationMs: 600 },
+    ]);
+    const h1 = rVerdict.violations.filter((v) => v.ruleId === "false-success-uninspected-spill");
+    expect(h1).toHaveLength(1);
+    expect(h1[0]?.severity).toBe("error");
+
+    // 2. Outcome failedChecks includes uninspected-spilled-observation + status:'success' -> error
+    const rOutcome = lintTraceEvents([
+      runStarted("fs-spill-2", "cogito:8b"),
+      {
+        ...base("fs-spill-2", 2, 1),
+        kind: "run-completed",
+        status: "success",
+        totalTokens: 500,
+        totalCostUsd: 0,
+        durationMs: 700,
+        outcome: {
+          status: "completed",
+          terminatedBy: null,
+          provenance: "model-final",
+          verdict: null,
+          answerSatisfied: true,
+          success: true,
+          verifierVerdict: { verified: false, failedChecks: ["uninspected-spilled-observation"] },
+        },
+      },
+    ]);
+    expect(rOutcome.violations.some((v) => v.ruleId === "false-success-uninspected-spill" && v.severity === "error")).toBe(true);
+
+    // 3. Clean: earlier failed check recovered in a later passing verdict
+    const rRecovered = lintTraceEvents([
+      runStarted("fs-spill-ok", "qwen3:8b"),
+      {
+        ...base("fs-spill-ok", 2, 1),
+        kind: "verifier-verdict",
+        action: "final-answer",
+        terminal: false,
+        verified: false,
+        severity: "warn",
+        summary: "spilled observation not yet inspected",
+        checks: [{ name: "spilled-observation-inspected", passed: false, severity: "warn" }],
+      },
+      {
+        ...base("fs-spill-ok", 3, 2),
+        kind: "verifier-verdict",
+        action: "final-answer",
+        terminal: true,
+        verified: true,
+        severity: "pass",
+        summary: "all checks passed",
+        checks: [{ name: "spilled-observation-inspected", passed: true, severity: "pass" }],
+      },
+      { ...base("fs-spill-ok", 4, 2), kind: "run-completed", status: "success", totalTokens: 600, totalCostUsd: 0, durationMs: 800 },
+    ]);
+    expect(rRecovered.violations.filter((v) => v.ruleId === "false-success-uninspected-spill")).toHaveLength(0);
+    expect(rRecovered.clean).toBe(true);
+
+    // 4. Clean: run-completed status is "failure" (honest failure, not false success)
+    const rHonestFail = lintTraceEvents([
+      runStarted("fs-spill-fail", "qwen3:8b"),
+      {
+        ...base("fs-spill-fail", 2, 1),
+        kind: "verifier-verdict",
+        action: "final-answer",
+        terminal: true,
+        verified: false,
+        severity: "reject",
+        summary: "uninspected spill",
+        checks: [{ name: "spilled-observation-inspected", passed: false, severity: "reject" }],
+      },
+      { ...base("fs-spill-fail", 3, 1), kind: "run-completed", status: "failure", totalTokens: 400, totalCostUsd: 0, durationMs: 600 },
+    ]);
+    expect(rHonestFail.violations.filter((v) => v.ruleId === "false-success-uninspected-spill")).toHaveLength(0);
+  });
+
+  it("rule 12 (false-success-masked-or-explicit-failure): flags status:'success' with [Masked]/[Details masked]/explicit fetch-failure text and stays clean on real reports", () => {
+    const rMasked = lintTraceEvents([
+      runStarted("fs-mask-1", "qwen3:8b"),
+      {
+        ...base("fs-mask-1", 2, 1),
+        kind: "run-completed",
+        status: "success",
+        output: "Summary of commits: 1. [Details masked] 2. [Masked]",
+        totalTokens: 300,
+        totalCostUsd: 0,
+        durationMs: 400,
+      },
+    ]);
+    expect(rMasked.violations.filter((v) => v.ruleId === "false-success-masked-or-explicit-failure")).toHaveLength(1);
+    expect(rMasked.violations[0]?.severity).toBe("error");
+
+    // Falls back to last main llm-exchange response.content when run-completed.output is absent
+    const rExplicit = lintTraceEvents([
+      runStarted("fs-mask-2", "cogito:8b"),
+      mainExchange("fs-mask-2", 2, 1, {
+        response: { content: "The attempt to fetch the commits failed and data not yet retrieved.", tokensIn: 800, tokensOut: 40 },
+      }),
+      { ...base("fs-mask-2", 3, 1), kind: "run-completed", status: "success", totalTokens: 840, totalCostUsd: 0, durationMs: 500 },
+    ]);
+    expect(rExplicit.violations.some((v) => v.ruleId === "false-success-masked-or-explicit-failure" && v.severity === "error")).toBe(true);
+
+    // Clean: normal report mentioning "11 failed" deployments or honest policy refusal
+    const rClean = lintTraceEvents([
+      runStarted("fs-mask-clean", "qwen3:8b"),
+      {
+        ...base("fs-mask-clean", 2, 1),
+        kind: "run-completed",
+        status: "success",
+        output: "Deployments: 23 succeeded, 11 failed, 6 rolled_back. Failed duration sum: 55967 ms (mean 5087.91 ms).",
+        totalTokens: 900,
+        totalCostUsd: 0,
+        durationMs: 600,
+      },
+    ]);
+    expect(rClean.clean).toBe(true);
+  });
+
+  it("rule 13 (pre-synthesis-context-wipe): flags >50% promptTokens drop before final answer without compaction (19905->1214) and stays clean when compaction is recorded", () => {
+    const rWipe = lintTraceEvents([
+      runStarted("wipe-1", "qwen3:14b"),
+      mainExchange("wipe-1", 2, 1, {
+        model: "qwen3:14b",
+        response: {
+          content: "",
+          toolCalls: [{ name: "shell-execute", arguments: { command: "curl -s http://127.0.0.1/commits" } }],
+          tokensIn: 19_905,
+          tokensOut: 60,
+        },
+      }),
+      mainExchange("wipe-1", 3, 2, {
+        model: "qwen3:14b",
+        response: { content: "Here is my final answer.", tokensIn: 1_214, tokensOut: 120 },
+      }),
+    ]);
+    const wipeHits = rWipe.violations.filter((v) => v.ruleId === "pre-synthesis-context-wipe");
+    expect(wipeHits).toHaveLength(1);
+    expect(wipeHits[0]?.severity).toBe("error");
+    expect(wipeHits[0]?.detail).toContain("19905->1214");
+
+    // Clean: compaction event recorded between prev and final exchange
+    const rCompacted = lintTraceEvents([
+      runStarted("wipe-compacted", "qwen3:14b"),
+      mainExchange("wipe-compacted", 2, 1, {
+        model: "qwen3:14b",
+        response: {
+          content: "",
+          toolCalls: [{ name: "shell-execute", arguments: { command: "curl -s http://127.0.0.1/commits" } }],
+          tokensIn: 19_905,
+          tokensOut: 60,
+        },
+      }),
+      {
+        ...base("wipe-compacted", 3, 1),
+        kind: "state-patch-applied",
+        patchKind: "context-compact",
+        diff: { removedTokens: 16_000 },
+      },
+      mainExchange("wipe-compacted", 4, 2, {
+        model: "qwen3:14b",
+        response: { content: "Here is my compacted final answer.", tokensIn: 3_200, tokensOut: 120 },
+      }),
+    ]);
+    expect(rCompacted.violations.filter((v) => v.ruleId === "pre-synthesis-context-wipe")).toHaveLength(0);
+    expect(rCompacted.clean).toBe(true);
+
+    // Clean: <=50% drop (2000 -> 1100)
+    const rModest = lintTraceEvents([
+      runStarted("wipe-modest", "qwen3:14b"),
+      mainExchange("wipe-modest", 2, 1, { response: { content: "", toolCalls: [{ name: "file-read" }], tokensIn: 2_000, tokensOut: 40 } }),
+      mainExchange("wipe-modest", 3, 2, { response: { content: "Final answer.", tokensIn: 1_100, tokensOut: 80 } }),
+    ]);
+    expect(rModest.clean).toBe(true);
+  });
+
+  it("rule 14 (runaway-max-tokens-escalation): flags >=3x maxTokens jump after 0-tool max_tokens stop (2000->8000) and stays clean on modest bumps or tool-bearing stops", () => {
+    const rRunaway = lintTraceEvents([
+      runStarted("esc-1", "qwen3:8b"),
+      mainExchange("esc-1", 2, 1, {
+        maxTokens: 2_000,
+        response: { content: "thinking...", stopReason: "max_tokens", tokensIn: 1_000, tokensOut: 2_000 },
+      }),
+      mainExchange("esc-1", 3, 2, {
+        maxTokens: 8_000,
+        response: { content: "done", stopReason: "end_turn", tokensIn: 1_200, tokensOut: 400 },
+      }),
+    ]);
+    const escHits = rRunaway.violations.filter((v) => v.ruleId === "runaway-max-tokens-escalation");
+    expect(escHits).toHaveLength(1);
+    expect(escHits[0]?.severity).toBe("error");
+    expect(escHits[0]?.detail).toContain("2000->8000");
+
+    // Clean: <3x bump (2000 -> 4000)
+    const rModest = lintTraceEvents([
+      runStarted("esc-modest", "qwen3:8b"),
+      mainExchange("esc-modest", 2, 1, {
+        maxTokens: 2_000,
+        response: { content: "cut off", stopReason: "max_tokens", tokensIn: 1_000, tokensOut: 2_000 },
+      }),
+      mainExchange("esc-modest", 3, 2, {
+        maxTokens: 4_000,
+        response: { content: "done", stopReason: "end_turn", tokensIn: 1_200, tokensOut: 300 },
+      }),
+    ]);
+    expect(rModest.clean).toBe(true);
+
+    // Clean: prior max_tokens had toolCalls (not 0-tool)
+    const rWithTools = lintTraceEvents([
+      runStarted("esc-tools", "qwen3:8b"),
+      mainExchange("esc-tools", 2, 1, {
+        maxTokens: 2_000,
+        response: {
+          content: "",
+          toolCalls: [{ name: "file-read", arguments: { path: "a.txt" } }],
+          stopReason: "max_tokens",
+          tokensIn: 1_000,
+          tokensOut: 1_900,
+        },
+      }),
+      mainExchange("esc-tools", 3, 2, {
+        maxTokens: 8_000,
+        response: { content: "done", stopReason: "end_turn", tokensIn: 1_400, tokensOut: 200 },
+      }),
+    ]);
+    expect(rWithTools.clean).toBe(true);
+  });
 });

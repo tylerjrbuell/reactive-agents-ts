@@ -157,82 +157,46 @@ const propose = (state: KernelState, input: KernelInput, proposedBy: ExitPropose
 
 const refusals = (s: KernelState) => s.steps.filter((x) => x.type === "observation" && x.content === WITHHELD_CALL_REFUSAL).length;
 
-/** Gate → answer turn → the model's tool call on it (refused). */
-async function slipOnce(state: KernelState, input: KernelInput, turn: TestTurn = SLIP, guard: ExitProposer = "stall_deliverable") {
-  const gated = await propose(state, input, guard);
-  expect(gated.decision).toBe("deny-once");
-  expect(answerTurnPending(gated.state)).toBe(true);
-  const answered = await think(gated.state, turn, input);
-  expect(answered.seen.tools).toBe(0);
-  return answered.state;
-}
-
-/** Slip once, then the guard fires again: the re-ask (asserted), then the model's text reply on it. */
-async function reaskThenReply(state: KernelState, input: KernelInput, reply: string, turn: TestTurn = SLIP, guard: ExitProposer = "stall_deliverable") {
-  return reaskThenReplyFrom(await slipOnce(state, input, turn, guard), input, reply, guard);
-}
-
-/** From a once-slipped state: the guard fires again (re-ask asserted), then the model's text reply on it. */
-async function reaskThenReplyFrom(slipped: KernelState, input: KernelInput, reply: string, guard: ExitProposer = "stall_deliverable") {
-  expect(refusals(slipped)).toBe(1);
-  expect(answerTurnReaskDue(slipped.steps)).toBe(true);
-  const reask = await propose(slipped, input, guard);
-  expect(reask.decision).toBe("deny-once"); // before the fix: "handoff", run failed
-  expect(answerTurnPending(reask.state)).toBe(true);
-  const final = await think(reask.state, { text: reply }, input);
-  expect(final.seen.tools).toBe(0);
-  expect(final.seen.wire).toContain(ANSWER_TURN_REASK_INSTRUCTION);
-  return final.state;
-}
-
-describe("seam-answer-turn-reask: a tool call on the answer turn is re-asked once", () => {
-  it("(a) write landed, the refused call was a declared read: the re-asked text reply ends the run as the answer", async () => {
+describe("seam-answer-turn-reask: strict once-only deny-once and tools kept live on answer turn", () => {
+  it("first deny-once keeps tools live and a second soft exit proposal never double-denies (hands off cleanly)", async () => {
     const input = inputWith([UPDATE, LIST_READ]);
-    const final = await reaskThenReply(renamed(), input, ANSWER);
-    expect(final.status).toBe("done");
-    expect(String(final.output ?? "")).toContain("Crypto Market Trends Report");
+    const first = await propose(renamed(), input, "stall_deliverable");
+    expect(first.decision).toBe("deny-once");
+    expect(answerTurnPending(first.state)).toBe(true);
+    const turn = await think(first.state, SLIP, input);
+    expect(turn.seen.tools).toBeGreaterThan(0);
+    expect(refusals(turn.state)).toBe(0);
+
+    const second = await propose(turn.state, input, "stall_deliverable");
+    expect(second.decision).toBe("handoff");
+    expect(second.state.status).toBe("failed");
+    expect(String(second.state.output ?? "")).toBe("");
+    expect(second.state.error ?? "").toContain("Outstanding");
   }, 20000);
 
-  it("(q) a question, not a change request ('Find the release date'): the re-asked answer ends done", async () => {
-    const WRITE_TOOL: Schema = { name: "write-tool", description: "write notes", parameters: [{ name: "q", type: "string", description: "q", required: true }] };
-    const READ_TOOL: Schema = { ...WRITE_TOOL, name: "read-tool", description: "read the source" };
-    const input = inputWith([READ_TOOL, WRITE_TOOL], "Find the release date");
-    const start = landed([{ tool: READ_TOOL.name, args: { q: "a" }, result: "The release ships 2026-03-01 per the changelog." }]);
-    const writeSlip: TestTurn = { toolCalls: [{ name: WRITE_TOOL.name, args: { q: "one" } }] };
-    const slipped = await slipOnce(start, input, writeSlip);
-    const final = await reaskThenReplyFrom(slipped, input, "The release date is 2026-03-01, per the changelog the read-tool returned. Nothing else was needed for this question.");
-    expect(final.status).toBe("done");
-  }, 20000);
-
-  it("(b) control: a second slip falls back to the existing terminal decision (handoff, failed, nothing invented)", async () => {
+  it("first deny-once followed by a text reply completes cleanly", async () => {
     const input = inputWith([UPDATE, LIST_READ]);
-    const first = await slipOnce(renamed(), input);
-    const second = await slipOnce(first, input);
-    expect(refusals(second)).toBe(2);
-    expect(answerTurnReaskDue(second.steps)).toBe(false);
-    const end = await propose(second, input);
-    expect(end.decision).toBe("handoff");
-    expect(end.state.status).toBe("failed");
-    // The harness never writes the answer: no output, the error names what is outstanding.
-    expect(String(end.state.output ?? "")).toBe("");
-    expect(end.state.error ?? "").toContain("Outstanding");
+    const first = await propose(renamed(), input, "stall_deliverable");
+    expect(first.decision).toBe("deny-once");
+    const final = await think(first.state, { text: ANSWER }, input);
+    expect(final.seen.tools).toBeGreaterThan(0);
+    expect(final.state.status).toBe("done");
+    expect(String(final.state.output ?? "")).toContain("Crypto Market Trends Report");
   }, 20000);
 
-  it("(c) control: no material (nothing gathered, no draft): the slip is not re-asked, the guard's failure stands", async () => {
-    // A question: with nothing gathered, a rename request would be open work (tools kept, no answer turn).
+  it("(c) control: no material (nothing gathered, no draft): second proposal accepts cleanly", async () => {
     const input = inputWith([UPDATE, LIST_READ], "What is the Notion page 3f2a called?");
-    const first = await slipOnce(makeKernelState({ iteration: 2, llmCalls: 2 }), input);
-    const end = await propose(first, input);
+    const first = await propose(makeKernelState({ iteration: 2, llmCalls: 2 }), input);
+    expect(first.decision).toBe("deny-once");
+    const end = await propose(first.state, input);
     expect(end.decision).toBe("accept");
   }, 20000);
 
-  it("dispatcher_early_stop strictly honors once-only deny-once and never double-denies after an answer-turn slip", async () => {
+  it("dispatcher_early_stop strictly honors once-only deny-once and never double-denies", async () => {
     const input = inputWith([UPDATE, LIST_READ]);
-    const slipped = await slipOnce(renamed(), input, SLIP, "dispatcher_early_stop");
-    expect(refusals(slipped)).toBe(1);
-    expect(answerTurnReaskDue(slipped.steps)).toBe(true);
-    const second = await propose(slipped, input, "dispatcher_early_stop");
-    expect(second.decision).not.toBe("deny-once");
+    const first = await propose(renamed(), input, "dispatcher_early_stop");
+    expect(first.decision).toBe("deny-once");
+    const second = await propose(first.state, input, "dispatcher_early_stop");
     expect(second.decision).toBe("handoff");
   }, 20000);
 
@@ -244,9 +208,7 @@ describe("seam-answer-turn-reask: a tool call on the answer turn is re-asked onc
     const reply = makeStep("thought", "calling a tool");
     const refusal = makeStep("observation", WITHHELD_CALL_REFUSAL, { frameworkInstrumentation: GUARD_OBSERVATION_TAG });
     expect(answerTurnReaskDue([gate(3), reply, refusal])).toBe(true);
-    // A deny-once that was not an answer turn: no slip.
     expect(answerTurnReaskDue([gate(), reply, refusal])).toBe(false);
-    // The answer turn was answered; a later refusal (another withheld turn) is not its slip.
     expect(answerTurnReaskDue([gate(3), makeStep("thought", "the answer"), makeStep("action", "x"), reply, refusal])).toBe(false);
   });
 });

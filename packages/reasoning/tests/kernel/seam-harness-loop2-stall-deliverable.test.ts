@@ -96,7 +96,7 @@ const answerTurnGate = makeStep("harness_signal", "exit gate", {
 });
 
 describe("seam-harness-loop2-stall-deliverable", () => {
-  it("Pin #1: withheld answer turn salvages substantive file-write report without executing the tool", async () => {
+  it("Pin #1: answer turn keeps tools live so file-write proceeds to acting without silent drop", async () => {
     const state = makeKernelState({ llmCalls: 17, steps: [observation, answerTurnGate] });
     const { out, tools } = await thinkOnce(state, {
       text: "I've gathered live prices and trend research for all four assets. Here is the report.",
@@ -105,20 +105,14 @@ describe("seam-harness-loop2-stall-deliverable", () => {
         args: { "file-path": "report.md", content: SUBSTANTIVE_REPORT },
       },
     });
-    expect(tools).toBe(0);
-    expect(out.status).not.toBe("acting");
+    expect(tools).toBeGreaterThan(0);
+    expect(out.status).toBe("acting");
     const added = out.steps.slice(state.steps.length);
-    expect(added.some((s) => s.type === "action")).toBe(false);
     expect(added.some((s) => s.content === WITHHELD_CALL_REFUSAL)).toBe(false);
-    expect(out.meta.terminatedBy).not.toBe("stall_deliverable");
-    const thought = added.find((s) => s.type === "thought");
-    expect(thought).toBeDefined();
-    expect(deliverableTextOf(thought!)).toContain("# Crypto Market Trends Report");
-    expect(out.output ?? "").toContain("# Crypto Market Trends Report");
     expect(unresolvedStrikesOf(out)).toBe(0);
   });
 
-  it("Pin #2: withheld answer turn still refuses non-deliverable lookup tool calls (web-search)", async () => {
+  it("Pin #2: answer turn keeps tools live for lookup calls too (no tools=0 withholding)", async () => {
     const state = makeKernelState({ llmCalls: 17, steps: [observation, answerTurnGate] });
     const { out, tools } = await thinkOnce(state, {
       text: "",
@@ -127,14 +121,10 @@ describe("seam-harness-loop2-stall-deliverable", () => {
         args: { query: "Bitcoin price December 2026 ETF outflow streak support resistance analysis" },
       },
     });
-    expect(tools).toBe(0);
-    expect(out.status).not.toBe("acting");
+    expect(tools).toBeGreaterThan(0);
+    expect(out.status).toBe("acting");
     const added = out.steps.slice(state.steps.length);
-    expect(added.some((s) => s.type === "action")).toBe(false);
-    expect(added.at(-1)?.content).toBe(WITHHELD_CALL_REFUSAL);
-    const thought = added.find((s) => s.type === "thought");
-    expect(thought && deliverableTextOf(thought)).toBe("");
-    expect(out.output ?? "").toBe("");
+    expect(added.some((s) => s.content === WITHHELD_CALL_REFUSAL)).toBe(false);
     expect(unresolvedStrikesOf(out)).toBe(0);
   });
 

@@ -43,6 +43,16 @@ describe("runner site: applyCalibrationProfileOverrides", () => {
     expect(events).toEqual([]);
     expect(result).toBe(local);
   });
+
+  it("never shrinks toolResultMaxChars to 2000 on >=32k context models", async () => {
+    const mid32k = { ...CONTEXT_PROFILES.mid, maxTokens: 32_768, toolResultMaxChars: 6000 };
+    const { result: midRes } = await collect(applyCalibrationProfileOverrides(mid32k, "cogito:14b", "t"), PROFILE_OVERRIDES);
+    expect(midRes.toolResultMaxChars).toBe(6000);
+
+    const local32k = { ...CONTEXT_PROFILES.local, maxTokens: 32_768, toolResultMaxChars: 3000 };
+    const { result: localRes } = await collect(applyCalibrationProfileOverrides(local32k, "cogito:14b", "t"), PROFILE_OVERRIDES);
+    expect(localRes.toolResultMaxChars).toBe(3000);
+  });
 });
 
 describe("capability-resolved", () => {

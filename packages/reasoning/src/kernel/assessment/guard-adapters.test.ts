@@ -163,6 +163,11 @@ describe("nextStalledCount — harness-takeover", () => {
     for (let i = 0; i < 4; i++) count = nextStalledCount(count, /*artifactDelta*/ 0, true, idle);
     expect(count).toBe(4);
   });
+  it("healthy ok:true tool turn with new evidence resets stall to 0; distinct-arg retry holds count", () => {
+    const idle = make({ evidenceDelta: 0 });
+    expect(nextStalledCount(3, 0, false, idle, false, false, 0, true, false)).toBe(0);
+    expect(nextStalledCount(3, 0, false, idle, false, false, 0, false, true)).toBe(3);
+  });
 });
 
 // ── Plan 9 Phase 2a (audit F-E): meta churn never accrues the stall counter ──

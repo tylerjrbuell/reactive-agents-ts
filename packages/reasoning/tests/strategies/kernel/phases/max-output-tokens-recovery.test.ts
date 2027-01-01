@@ -103,92 +103,29 @@ function makeMaxTokensLLMLayer() {
 describe("max_output_tokens recovery — think phase", () => {
   const layer = makeMaxTokensLLMLayer();
 
-  // ── Stage 1 ──────────────────────────────────────────────────────────────
+  // ── 0-tool prose max_tokens bounded recovery (no 4x escalation) ──────────
 
-  it("Stage 1: sets a bounded maxOutputTokensOverride when max_tokens first encountered", async () => {
-    const state = makeState(); // no prior override
+  it("0-tool prose max_tokens: takes 1 bounded recovery turn without setting 4x maxOutputTokensOverride", async () => {
+    const state = makeState();
     const context = makeContext();
 
     const result = await Effect.runPromise(
       handleThinking(state, context).pipe(Effect.provide(layer)),
     );
 
-    // Should not be failed
     expect(result.status).not.toBe("failed");
-    // Bounded escalation (N4, escalatedOutputBudget): 4 x the truncating cap,
-    // the larger of the reported 50 output tokens and the mid tier's 2000 think budget.
-    expect(result.maxOutputTokensOverride).toBe(8000);
-    // Recovery count should still be undefined or 0 (Stage 1 doesn't bump it)
-    expect(result.maxOutputTokensRecoveryCount ?? 0).toBe(0);
-    // Iteration should NOT be incremented (recovery is not a reasoning step)
-    expect(result.iteration).toBe(state.iteration);
-  });
-
-  // ── Stage 2 ──────────────────────────────────────────────────────────────
-
-  it("Stage 2: injects recovery message when override is already set", async () => {
-    const state = makeState({
-      maxOutputTokensOverride: 64_000, // Stage 1 already fired
-      maxOutputTokensRecoveryCount: 0,
-    } as any);
-    const context = makeContext();
-
-    const result = await Effect.runPromise(
-      handleThinking(state, context).pipe(Effect.provide(layer)),
-    );
-
-    // Should not be failed
-    expect(result.status).not.toBe("failed");
-    // Recovery count should be incremented to 1
-    expect((result as any).maxOutputTokensRecoveryCount).toBe(1);
-    // A recovery message should be injected into messages
+    expect(result.maxOutputTokensOverride).toBeUndefined();
+    expect(result.maxOutputTokensRecoveryCount).toBe(1);
     const lastMsg = result.messages[result.messages.length - 1];
     expect(lastMsg).toBeDefined();
     expect(lastMsg.role).toBe("user");
-    expect((lastMsg as any).content).toContain("Output token limit hit");
-    expect((lastMsg as any).content).toContain("Resume directly");
-    // Iteration should NOT be incremented
+    expect((lastMsg as any).content).toContain("used the whole output budget");
     expect(result.iteration).toBe(state.iteration);
   });
 
-  it("Stage 2: increments recoveryCount on each attempt", async () => {
+  it("0-tool prose max_tokens: fails fast with terminatedBy='thinking_runaway' on repeat after 1 recovery", async () => {
     const state = makeState({
-      maxOutputTokensOverride: 64_000,
-      maxOutputTokensRecoveryCount: 1, // already had 1 attempt
-    } as any);
-    const context = makeContext();
-
-    const result = await Effect.runPromise(
-      handleThinking(state, context).pipe(Effect.provide(layer)),
-    );
-
-    expect(result.status).not.toBe("failed");
-    expect((result as any).maxOutputTokensRecoveryCount).toBe(2);
-    // Iteration should NOT be incremented
-    expect(result.iteration).toBe(state.iteration);
-  });
-
-  it("Stage 2: third attempt still injects recovery message (count goes to 3)", async () => {
-    const state = makeState({
-      maxOutputTokensOverride: 64_000,
-      maxOutputTokensRecoveryCount: 2, // 2 prior attempts
-    } as any);
-    const context = makeContext();
-
-    const result = await Effect.runPromise(
-      handleThinking(state, context).pipe(Effect.provide(layer)),
-    );
-
-    expect(result.status).not.toBe("failed");
-    expect((result as any).maxOutputTokensRecoveryCount).toBe(3);
-  });
-
-  // ── Exhausted ─────────────────────────────────────────────────────────────
-
-  it("Exhausted: returns status=failed after 3 Stage 2 attempts", async () => {
-    const state = makeState({
-      maxOutputTokensOverride: 64_000,
-      maxOutputTokensRecoveryCount: 3, // all 3 attempts used up
+      maxOutputTokensRecoveryCount: 1,
     } as any);
     const context = makeContext();
 
@@ -197,8 +134,9 @@ describe("max_output_tokens recovery — think phase", () => {
     );
 
     expect(result.status).toBe("failed");
-    expect(result.error).toBeDefined();
-    expect(result.error).toContain("max_output_tokens");
+    expect(result.error).toContain("thinking runaway");
+    expect(result.meta.terminatedBy).toBe("thinking_runaway");
+    expect(result.maxOutputTokensOverride).toBeUndefined();
   });
 
   // ── Normal flow unaffected ─────────────────────────────────────────────────
@@ -275,23 +213,5 @@ describe("max_output_tokens recovery — think phase", () => {
     // inflate billing for all remaining iterations.
     expect((result as any).maxOutputTokensOverride).toBeUndefined();
     expect((result as any).maxOutputTokensRecoveryCount).toBeUndefined();
-  });
-
-  // ── Recovery message verbatim check ──────────────────────────────────────
-
-  it("Stage 2: recovery message matches exact required text", async () => {
-    const state = makeState({
-      maxOutputTokensOverride: 64_000,
-      maxOutputTokensRecoveryCount: 0,
-    } as any);
-    const context = makeContext();
-
-    const result = await Effect.runPromise(
-      handleThinking(state, context).pipe(Effect.provide(layer)),
-    );
-
-    const lastMsg = result.messages[result.messages.length - 1];
-    const expectedText = "[Harness] Output token limit hit. Resume directly — no apology, no recap of what you were doing. Pick up mid-thought if that is where the cut happened. Break remaining work into smaller pieces.";
-    expect((lastMsg as any).content).toBe(expectedText);
   });
 });

@@ -53,7 +53,7 @@ import { isCapabilityInquiry } from "../sense/give-up-answer.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
 import { isSafetyPolicyRefusal } from "./safety-refusal.js";
 import { allToolCallsFailedCheck, detectHonestToolGapReport } from "./honest-gap-report.js";
-import { uninspectedSpillCheck } from "./spill-grounding.js";
+import { placeholderOrFailureAbstentionCheck, uninspectedSpillCheck } from "./spill-grounding.js";
 import type { RunContract } from "../../contract/run-contract.js";
 import { unfulfilledActionContractReason } from "../../loop/action-required-check.js";
 
@@ -338,6 +338,8 @@ const CHECK_NAME_EXPLANATIONS: Readonly<Record<string, string>> = {
   "evidence-grounded": "a number in the output didn't match the tool evidence",
   "output-not-fabricated-listed-entities": "some named items in the answer don't appear in the tool evidence",
   "all-tool-calls-failed": "every tool call attempted during this run failed",
+  "spilled-observation-inspected": "a truncated tool result omitting records was never inspected before answering",
+  "output-not-placeholder-or-failure": "the output contained a masked placeholder or unresolved retrieval-failure abstention",
 };
 
 export function humanizeVerifierFailure(checkName: string): string | undefined {
@@ -421,21 +423,7 @@ export const defaultVerifier: Verifier = {
     // Skip these for non-terminal actions. They're expensive and only
     // meaningful when evaluating a candidate final answer.
     if (ctx.terminal && actionSuccessPassed && hasContent) {
-      // Check 3a: output-is-model-authored
-      // Reject outputs assembled by the harness fallback path
-      // (terminatedBy="harness_deliverable"). The harness assembles raw
-      // tool-result artifacts when the model stalls without calling
-      // final-answer. Such outputs trivially "ground" because every byte
-      // came from observations, but they aren't synthesis — they're a
-      // signal of synthesis failure. The retry policy should fire on these.
-      //
-      // Empirical basis (2026-05-06): cogito:14b T5 trace produced a raw
-      // `[{...}]` JSON dump via harness_deliverable; pre-fix synthesis-grounded
-      // passed (verified=true, faithfulness=7%). Post-fix the verdict is
-      // verified=false here, retry path becomes reachable.
-      // Severity: `escalate`. The model failed to synthesize entirely;
-      // the right Loop Controller response is to switch strategy or hand
-      // off to a different mechanism, not to retry the same path. GH #121.
+      // Check 3a: output-is-model-authored — reject harness_deliverable raw dumps.
       const taskText = typeof ctx.task === "string" ? resolveCurrentTurn(ctx.task).text : "";
       const safetyRefusal = isSafetyPolicyRefusal(ctx.priorSteps, ctx.content);
       if (ctx.terminatedBy === "harness_deliverable" && !safetyRefusal) {
@@ -451,6 +439,8 @@ export const defaultVerifier: Verifier = {
       if (allFailed !== undefined) checks.push(allFailed);
       const uninspectedSpill = uninspectedSpillCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (uninspectedSpill !== undefined) checks.push(uninspectedSpill);
+      const placeholderOrFailure = placeholderOrFailureAbstentionCheck(ctx.content, ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
+      if (placeholderOrFailure !== undefined) checks.push(placeholderOrFailure);
 
       // required-tools-satisfied lives in runner.ts §8 (delegation-aware); verifier focuses on output quality.
 
