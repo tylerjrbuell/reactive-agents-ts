@@ -19,6 +19,7 @@ import {
 import { grepTool } from "../src/skills/grep.js";
 import { checkPathAccess } from "../src/skills/path-policy.js";
 import { checkShellPaths, isTmpScratchPath } from "../src/skills/shell-path-guard.js";
+import { shellExecuteHandler } from "../src/skills/shell-execution.js";
 
 let base: string;
 let realRoot: string;
@@ -205,5 +206,85 @@ describe("shell-path-guard tmpdir and rax-scratch parity", () => {
     );
     expect(err).toContain("Out-of-scope absolute path");
     expect(err).toContain('"report.md"');
+  }, 15000);
+});
+
+describe("session /tmp scratch parity across shell-execute, file-read, and file-write", () => {
+  const realTmp = realpathSync(tmpdir());
+
+  it("maps bare /tmp/<file> into the isolated session scratch root (/tmp/rax-scratch/<id> and /tmp/oacp-.../rax-scratch/<id>)", async () => {
+    const sessionId = `s2a-${Date.now()}`;
+    const sessionRoot = path.join(realTmp, "rax-scratch", sessionId);
+    const oacpSessionRoot = path.join(realTmp, `oacp-${sessionId}`, "rax-scratch", sessionId);
+    const otherSessionRoot = path.join(realTmp, "rax-scratch", `other-${sessionId}`);
+    await fs.mkdir(sessionRoot, { recursive: true });
+    await fs.mkdir(oacpSessionRoot, { recursive: true });
+    await fs.mkdir(otherSessionRoot, { recursive: true });
+    await fs.writeFile(path.join(otherSessionRoot, "secret.txt"), "other-session\n");
+    await fs.symlink(outsideDir, path.join(sessionRoot, "escape-link"));
+
+    try {
+      // 1. file-write("/tmp/commits.json") and file-read("/tmp/commits.json") operate inside sessionRoot.
+      const written = await withFileRoot(sessionRoot, () =>
+        Effect.runPromise(
+          fileWriteHandler({ path: "/tmp/commits.json", content: JSON.stringify([{ id: 1 }]) }),
+        ),
+      );
+      expect(written).toEqual({
+        written: true,
+        path: path.join(sessionRoot, "commits.json"),
+        resolvedPath: path.join(sessionRoot, "commits.json"),
+      });
+
+      const readBack = await withFileRoot(sessionRoot, () =>
+        Effect.runPromise(fileReadHandler({ path: "/tmp/commits.json", lineNumbers: false })),
+      );
+      expect(readBack).toBe('[{"id":1}]');
+
+      // 2. shell-execute rewrites /tmp/deployments.json and /tmp/commits.json to the SAME sessionRoot.
+      const shell = shellExecuteHandler({ cwd: sessionRoot, allowUnsafeCwd: true });
+      const shRes = (await Effect.runPromise(
+        shell({ command: `cat /tmp/commits.json > /tmp/deployments.json && cat /tmp/deployments.json` }),
+      )) as { executed: boolean; exitCode?: number; output?: string };
+      expect(shRes.executed).toBe(true);
+      expect(shRes.exitCode).toBe(0);
+      expect(shRes.output?.trim()).toBe('[{"id":1}]');
+      expect(existsSync(path.join(sessionRoot, "deployments.json"))).toBe(true);
+
+      // 3. oacp-<...>/rax-scratch/<id> root also gets transparent /tmp/<subdir>/<file> parity.
+      const oacpDecision = await checkPathAccess("/tmp/sub/report.json", "write", [
+        { path: oacpSessionRoot, access: "read-write" },
+      ]);
+      expect(oacpDecision.ok).toBe(true);
+      if (oacpDecision.ok) {
+        expect(oacpDecision.path).toBe(path.join(oacpSessionRoot, "sub", "report.json"));
+      }
+
+      // 4. Negative security tests: cross-session, oacp-other, symlink escape, /etc, and secrets stay strictly blocked.
+      const otherSessionFile = path.join(otherSessionRoot, "secret.txt");
+      expect(checkShellPaths(`cat ${otherSessionFile}`, `cat ${otherSessionFile}`, sessionRoot).ok).toBe(false);
+      expect(
+        checkShellPaths(
+          `cat /tmp/oacp-other/rax-scratch/s2/secret.txt`,
+          `cat /tmp/oacp-other/rax-scratch/s2/secret.txt`,
+          sessionRoot,
+        ).ok,
+      ).toBe(false);
+      expect(checkShellPaths("cat /tmp/escape-link/secret.txt", "cat /tmp/escape-link/secret.txt", sessionRoot).ok).toBe(false);
+      expect(checkShellPaths("cat /etc/passwd", "cat /etc/passwd", sessionRoot).ok).toBe(false);
+      expect(checkShellPaths("cat /tmp/.env", "cat /tmp/.env", sessionRoot).ok).toBe(false);
+
+      const otherRead = await checkPathAccess(otherSessionFile, "read", [{ path: sessionRoot, access: "read-write" }]);
+      expect(otherRead.ok).toBe(false);
+      const symRead = await checkPathAccess("/tmp/escape-link/secret.txt", "read", [
+        { path: sessionRoot, access: "read-write" },
+      ]);
+      expect(symRead.ok).toBe(false);
+      if (!symRead.ok) expect(symRead.reason).toBe("symlink-escape");
+    } finally {
+      await fs.rm(sessionRoot, { recursive: true, force: true }).catch(() => {});
+      await fs.rm(path.join(realTmp, `oacp-${sessionId}`), { recursive: true, force: true }).catch(() => {});
+      await fs.rm(otherSessionRoot, { recursive: true, force: true }).catch(() => {});
+    }
   }, 15000);
 });

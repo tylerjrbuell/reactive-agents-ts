@@ -23,7 +23,13 @@ export interface ShellOverlayParams {
    * change its entries between turns of one cached agent (the per-turn run token).
    */
   readonly terminalShellEnv?: Record<string, string> | undefined;
+  /** Effective workspace root (or session scratch root) for `classifyShellCommand` workspace-aware writes. */
+  readonly workspace?: string | undefined;
+  /** Additional permitted roots alongside `workspace`. */
+  readonly additionalRoots?: readonly { readonly path: string }[] | undefined;
 }
+
+const SESSION_SCRATCH_ROOT_RE = /(?:^|\/)rax-scratch\/[^/]+(?:\/|$)/;
 
 /**
  * The `terminal` value to apply over the data path's one, or `undefined` when no overlay is set.
@@ -35,9 +41,17 @@ export function shellOverlayOption(
   base: true | ShellExecuteConfig,
 ): ShellExecuteConfig | undefined {
   const readOnly = params.terminalShellReadOnly === true;
-  if (!readOnly && params.terminalShellEnv === undefined) return undefined;
+  const ws = params.workspace?.trim();
+  const scratchRoots = ws && SESSION_SCRATCH_ROOT_RE.test(ws) ? [ws] : [];
+  const hasScratchRoots = scratchRoots.length > 0;
+  if (!readOnly && params.terminalShellEnv === undefined && !hasScratchRoots) return undefined;
+  const baseCfg = base === true ? {} : base;
+  const mergedRoots = hasScratchRoots
+    ? [...new Set([...(baseCfg.workspaceRoots ?? []), ...scratchRoots])]
+    : baseCfg.workspaceRoots;
   const config: ShellExecuteConfig = {
-    ...(base === true ? {} : base),
+    ...baseCfg,
+    ...(mergedRoots && mergedRoots.length > 0 ? { workspaceRoots: mergedRoots } : {}),
     ...(params.terminalShellEnv !== undefined ? { env: params.terminalShellEnv } : {}),
   };
   return readOnly ? readOnlyShellConfig(config) : config;

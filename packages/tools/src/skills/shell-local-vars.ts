@@ -7,6 +7,7 @@
  * `shell-run-config.ts`, and `shell-sleep.ts`.
  */
 import { shellWords, splitCommandSegments } from "./shell-command-segments.js";
+import { findQuotedHeredocSpans } from "./shell-heredoc.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
 import { MAX_READ_ONLY_SLEEP_SECONDS, parseLiteralSleepSeconds } from "./shell-sleep.js";
 
@@ -145,9 +146,11 @@ export function isAssignmentRhs(seg: string, idx: number): boolean {
 /**
  * Collect lexically bound local variables and their statically visible literal
  * values from one shell command string (`for v in ...`, `while read v`,
- * `v=...`, `local v=...`, `export v=...`, `readonly v=...`).
+ * `v=...`, `local v=...`, `export v=...`, `readonly v=...`). When
+ * `includeHeredocBodies` is true (default), assignments inside terminated
+ * quoted heredoc bodies (`<<'EOF'`) are also collected.
  */
-export function collectLocalBindings(command: string): LocalBindings {
+export function collectLocalBindings(command: string, includeHeredocBodies = true): LocalBindings {
   const bound = new Set<string>();
   const literalValues = new Map<string, string[]>();
   const hasDynamic = new Set<string>();
@@ -168,64 +171,73 @@ export function collectLocalBindings(command: string): LocalBindings {
     }
   };
 
-  for (const rawSeg of splitCommandSegments(command)) {
-    let seg = rawSeg.trim();
-    if (!seg) continue;
-    const afterCase = stripCaseHeader(seg);
-    if (afterCase !== null) seg = afterCase;
-    const afterArm = stripCaseArmPrefix(seg);
-    if (afterArm !== null) seg = afterArm;
-    const words = shellWords(seg);
-    let i = 0;
-    while (i < words.length && SHELL_CONTROL_PREFIXES.has(words[i]!)) i++;
-    if (i >= words.length) continue;
+  const scan = (src: string): void => {
+    for (const rawSeg of splitCommandSegments(src)) {
+      let seg = rawSeg.trim();
+      if (!seg) continue;
+      const afterCase = stripCaseHeader(seg);
+      if (afterCase !== null) seg = afterCase;
+      const afterArm = stripCaseArmPrefix(seg);
+      if (afterArm !== null) seg = afterArm;
+      const words = shellWords(seg);
+      let i = 0;
+      while (i < words.length && SHELL_CONTROL_PREFIXES.has(words[i]!)) i++;
+      if (i >= words.length) continue;
 
-    if (words[i] === "for") {
-      const name = words[i + 1];
-      if (name !== undefined) add(name);
-      continue;
-    }
+      if (words[i] === "for") {
+        const name = words[i + 1];
+        if (name !== undefined) add(name);
+        continue;
+      }
 
-    if (words[i] === "local" || words[i] === "export" || words[i] === "readonly") {
-      for (const w of words.slice(i + 1)) {
-        if (w.startsWith("-")) continue;
+      if (words[i] === "local" || words[i] === "export" || words[i] === "readonly") {
+        for (const w of words.slice(i + 1)) {
+          if (w.startsWith("-")) continue;
+          const eq = w.indexOf("=");
+          if (eq === -1) add(w);
+          else add(w.slice(0, eq), w.slice(eq + 1));
+        }
+        continue;
+      }
+
+      while (i < words.length) {
+        const w = words[i]!;
         const eq = w.indexOf("=");
-        if (eq === -1) add(w);
-        else add(w.slice(0, eq), w.slice(eq + 1));
+        if (eq <= 0) break;
+        const key = w.slice(0, eq);
+        if (!IDENT_RE.test(key)) break;
+        add(key, w.slice(eq + 1));
+        i++;
       }
-      continue;
-    }
 
-    while (i < words.length) {
-      const w = words[i]!;
-      const eq = w.indexOf("=");
-      if (eq <= 0) break;
-      const key = w.slice(0, eq);
-      if (!IDENT_RE.test(key)) break;
-      add(key, w.slice(eq + 1));
-      i++;
-    }
-
-    if (words[i] === "read") {
-      for (let j = i + 1; j < words.length; j++) {
-        const w = words[j]!;
-        if (w === "--") {
-          for (const rest of words.slice(j + 1)) add(rest);
-          break;
-        }
-        if (w.startsWith("-") && w.length > 1) {
-          const flags = w.slice(1);
-          const last = flags[flags.length - 1]!;
-          if (flags.includes("a")) {
-            const arr = flags.slice(flags.indexOf("a") + 1) || words[++j];
-            if (arr !== undefined) add(arr);
-          } else if (READ_VALUE_FLAGS.has(last)) {
-            j++;
+      if (words[i] === "read") {
+        for (let j = i + 1; j < words.length; j++) {
+          const w = words[j]!;
+          if (w === "--") {
+            for (const rest of words.slice(j + 1)) add(rest);
+            break;
           }
-          continue;
+          if (w.startsWith("-") && w.length > 1) {
+            const flags = w.slice(1);
+            const last = flags[flags.length - 1]!;
+            if (flags.includes("a")) {
+              const arr = flags.slice(flags.indexOf("a") + 1) || words[++j];
+              if (arr !== undefined) add(arr);
+            } else if (READ_VALUE_FLAGS.has(last)) {
+              j++;
+            }
+            continue;
+          }
+          add(w);
         }
-        add(w);
       }
+    }
+  };
+
+  scan(command);
+  if (includeHeredocBodies) {
+    for (const span of findQuotedHeredocSpans(command)) {
+      scan(span.body);
     }
   }
   return { bound, literalValues, hasDynamic };
@@ -234,8 +246,8 @@ export function collectLocalBindings(command: string): LocalBindings {
 /**
  * Convenience wrapper returning only the set of lexically bound variable names.
  */
-export function collectBoundVariables(command: string): ReadonlySet<string> {
-  return collectLocalBindings(command).bound;
+export function collectBoundVariables(command: string, includeHeredocBodies = true): ReadonlySet<string> {
+  return collectLocalBindings(command, includeHeredocBodies).bound;
 }
 
 /**

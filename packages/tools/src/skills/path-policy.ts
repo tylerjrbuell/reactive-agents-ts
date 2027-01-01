@@ -30,6 +30,7 @@
 import { Effect } from "effect";
 import { getRunSlotSync, runSlot, type RunSlot } from "@reactive-agents/core/internal/run-scope";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { realpathSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
@@ -169,6 +170,77 @@ export type PathDecision =
       readonly root?: AllowedRoot;
     };
 
+/** All normalized temp root prefixes (`/tmp`, `/private/tmp`, `os.tmpdir()`, and its realpath). */
+export function tmpScratchRoots(): ReadonlyArray<string> {
+  const candidates = new Set<string>(["/tmp", "/private/tmp"]);
+  const osTmp = path.resolve(os.tmpdir());
+  candidates.add(osTmp);
+  try {
+    candidates.add(realpathSync(osTmp));
+  } catch {
+    // Keep resolved os.tmpdir() when realpath is unavailable.
+  }
+  return [...candidates];
+}
+
+const SESSION_SCRATCH_REL_RE = /^(?:oacp-[^/]+\/)?rax-scratch\/[^/]+$/;
+
+/**
+ * True when `rootPath` is an isolated per-session scratch root
+ * (`<tmpRoot>/rax-scratch/<id>` or `<tmpRoot>/oacp-<...>/rax-scratch/<id>`).
+ */
+export function isSessionScratchRoot(rootPath: string): boolean {
+  const norm = path.resolve(rootPath);
+  for (const root of tmpScratchRoots()) {
+    const prefix = root.endsWith("/") ? root : `${root}/`;
+    if (norm.startsWith(prefix) && SESSION_SCRATCH_REL_RE.test(norm.slice(prefix.length))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True when `rawPath` resolves under a reserved session/sandbox namespace
+ * (`rax-scratch/`, `oacp-*`, `rax-sandbox-*`) beneath a temp root.
+ */
+export function isReservedTmpNamespace(rawPath: string): boolean {
+  if (!rawPath.startsWith("/")) return false;
+  const norm = path.resolve(rawPath);
+  for (const root of tmpScratchRoots()) {
+    const prefix = root.endsWith("/") ? root : `${root}/`;
+    if (!norm.startsWith(prefix)) continue;
+    const firstSeg = norm.slice(prefix.length).split("/")[0] ?? "";
+    if (firstSeg === "rax-scratch" || firstSeg.startsWith("oacp-") || firstSeg.startsWith("rax-sandbox-")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Rewrite a bare ephemeral `/tmp/<file>` (or `/tmp/<subdir>/<file>`) path into
+ * `sessionRoot` when `sessionRoot` is a session scratch root. Returns
+ * `undefined` for non-temp paths, `..` escapes, reserved session namespaces
+ * (`rax-scratch/*`, `oacp-*`, `rax-sandbox-*`), or non-session roots.
+ */
+export function rewriteEphemeralTmpToSessionScratch(rawPath: string, sessionRoot: string): string | undefined {
+  if (!isSessionScratchRoot(sessionRoot)) return undefined;
+  if (!rawPath.startsWith("/") || /[$`]/.test(rawPath)) return undefined;
+  const norm = path.resolve(rawPath);
+  for (const root of tmpScratchRoots()) {
+    const prefix = root.endsWith("/") ? root : `${root}/`;
+    if (!norm.startsWith(prefix) || norm.length <= prefix.length) continue;
+    const rel = norm.slice(prefix.length);
+    const firstSeg = rel.split("/")[0] ?? "";
+    if (firstSeg === "rax-scratch" || firstSeg.startsWith("oacp-") || firstSeg.startsWith("rax-sandbox-")) {
+      return undefined;
+    }
+    return path.join(path.resolve(sessionRoot), rel);
+  }
+  return undefined;
+}
+
 /**
  * Resolve `raw` (relative to `roots[0]`, the primary root; `~` = home) and
  * decide whether `intent` is allowed there. Symlinks are resolved on both the
@@ -182,7 +254,8 @@ export async function checkPathAccess(
   const primary = roots[0]!.path;
   const home = expandHome(raw);
   const homeExpanded = home !== undefined;
-  const resolved = home ?? (path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(primary, raw));
+  const rewrittenTmp = !homeExpanded ? rewriteEphemeralTmpToSessionScratch(raw, primary) : undefined;
+  const resolved = home ?? rewrittenTmp ?? (path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(primary, raw));
 
   const lexical = containingRoot(roots, resolved);
   const realTarget = await realpathOfNearestAncestor(resolved);

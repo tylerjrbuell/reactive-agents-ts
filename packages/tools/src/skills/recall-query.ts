@@ -215,9 +215,74 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * Extract a record array from a JSON array, wrapper object
- * (`items`/`records`/`rows`/`data`/`entries` or largest array-of-objects),
- * or NDJSON payload.
+ * Unwrap an `http-get` response envelope (`{ status, statusText?, body }`)
+ * when `body` is a JSON array, plain object, or JSON-encoded string of one.
+ */
+export const unwrapHttpEnvelope = (parsed: unknown): unknown => {
+  if (!isPlainRecord(parsed)) return parsed;
+  if (typeof parsed.status === "number" && Object.prototype.hasOwnProperty.call(parsed, "body")) {
+    const body = parsed.body;
+    if (Array.isArray(body) || isPlainRecord(body)) return body;
+    if (typeof body === "string") {
+      const trimmed = body.trim();
+      if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+        try {
+          const inner = JSON.parse(trimmed) as unknown;
+          if (Array.isArray(inner) || isPlainRecord(inner)) return inner;
+        } catch {
+          // Keep original parsed value when body is not valid JSON.
+        }
+      }
+    }
+  }
+  return parsed;
+};
+
+/**
+ * Extract an array from a JSON payload for `recall({ key, arrayStart })`,
+ * unwrapping `http-get` `{ status, statusText, body }` envelopes and
+ * wrapper objects containing a record array (`items`/`records`/`rows`/`data`/`entries`
+ * or the largest array property).
+ */
+export const extractRecallArray = (
+  raw: string,
+): { readonly ok: true; readonly items: readonly unknown[] } | { readonly ok: false; readonly error: string } => {
+  let parsed: unknown;
+  try {
+    parsed = unwrapHttpEnvelope(JSON.parse(raw));
+  } catch {
+    return { ok: false, error: "Stored value is not valid JSON" };
+  }
+  if (Array.isArray(parsed)) return { ok: true, items: parsed };
+  const findInRecord = (obj: Record<string, unknown>): readonly unknown[] | undefined => {
+    for (const prop of PREFERRED_RECORD_ARRAY_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(obj, prop) && Array.isArray(obj[prop])) {
+        return obj[prop] as readonly unknown[];
+      }
+    }
+    let largest: readonly unknown[] | undefined;
+    for (const val of Object.values(obj)) {
+      if (Array.isArray(val) && val.length > 0 && (largest === undefined || val.length > largest.length)) {
+        largest = val;
+      }
+    }
+    return largest;
+  };
+  if (isPlainRecord(parsed)) {
+    const direct = findInRecord(parsed);
+    if (direct !== undefined) return { ok: true, items: direct };
+    if (isPlainRecord(parsed.result)) {
+      const nested = findInRecord(parsed.result);
+      if (nested !== undefined) return { ok: true, items: nested };
+    }
+  }
+  return { ok: false, error: "Stored value is not a JSON array" };
+};
+
+/**
+ * Extract a record array from a JSON array, `http-get` `{ status, body }`
+ * envelope, wrapper object (`items`/`records`/`rows`/`data`/`entries` or
+ * largest array-of-objects), or NDJSON payload.
  */
 export const extractStructuredRecords = (
   raw: string,
@@ -230,7 +295,7 @@ export const extractStructuredRecords = (
   }
 
   try {
-    const parsed = JSON.parse(trimmed) as unknown;
+    const parsed = unwrapHttpEnvelope(JSON.parse(trimmed));
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) {
         return { ok: true, records: [] };
@@ -240,24 +305,30 @@ export const extractStructuredRecords = (
       }
       return { ok: false, error: "Stored JSON array does not contain object records." };
     }
-    if (isPlainRecord(parsed)) {
+    const extractFromRecord = (obj: Record<string, unknown>): readonly Record<string, unknown>[] | undefined => {
       for (const prop of PREFERRED_RECORD_ARRAY_KEYS) {
-        if (!Object.prototype.hasOwnProperty.call(parsed, prop)) continue;
-        const candidate = parsed[prop];
+        if (!Object.prototype.hasOwnProperty.call(obj, prop)) continue;
+        const candidate = obj[prop];
         if (Array.isArray(candidate) && (candidate.length === 0 || candidate.every(isPlainRecord))) {
-          return { ok: true, records: candidate };
+          return candidate;
         }
       }
       let largest: readonly Record<string, unknown>[] | undefined;
-      for (const val of Object.values(parsed)) {
+      for (const val of Object.values(obj)) {
         if (Array.isArray(val) && val.length > 0 && val.every(isPlainRecord)) {
           if (largest === undefined || val.length > largest.length) {
             largest = val;
           }
         }
       }
-      if (largest !== undefined) {
-        return { ok: true, records: largest };
+      return largest;
+    };
+    if (isPlainRecord(parsed)) {
+      const direct = extractFromRecord(parsed);
+      if (direct !== undefined) return { ok: true, records: direct };
+      if (isPlainRecord(parsed.result)) {
+        const nested = extractFromRecord(parsed.result);
+        if (nested !== undefined) return { ok: true, records: nested };
       }
       return {
         ok: false,
@@ -514,38 +585,69 @@ export const executeRecallStructuredQuery = (
     return { found: true, key, mode: "query", error: parsedAgg.error };
   }
 
-  if (records.length > 0) {
-    const referencedFields: Array<{ readonly field: string; readonly source: "filter" | "aggregate" }> = [
-      ...parsedFilter.predicates.map((p) => ({ field: p.field, source: "filter" as const })),
-      ...parsedAgg.specs
-        .filter((s): s is RecallAggregateSpec & { readonly field: string } => s.field !== undefined)
-        .map((s) => ({ field: s.field, source: "aggregate" as const })),
-    ];
+  const resolveField = (field: string): string | undefined => {
+    if (records.some((r) => getNestedField(r, field).found)) return field;
+    if (field.startsWith("result.")) {
+      const stripped = field.slice("result.".length);
+      if (stripped.length > 0 && records.some((r) => getNestedField(r, stripped).found)) {
+        return stripped;
+      }
+    }
+    return undefined;
+  };
 
-    for (const ref of referencedFields) {
-      const exists = records.some((r) => getNestedField(r, ref.field).found);
-      if (!exists) {
+  let resolvedPredicates = parsedFilter.predicates;
+  let resolvedSpecs = parsedAgg.specs;
+
+  if (records.length > 0) {
+    const nextPreds: RecallFilterPredicate[] = [];
+    for (const p of parsedFilter.predicates) {
+      const resolved = resolveField(p.field);
+      if (resolved === undefined) {
         const availableKeys = collectAvailableKeys(records);
         return {
           found: true,
           key,
           mode: "query",
-          error: `Unknown ${ref.source} field ${JSON.stringify(ref.field)}. Available keys: ${availableKeys.join(", ")}`,
+          error: `Unknown filter field ${JSON.stringify(p.field)}. Available keys: ${availableKeys.join(", ")}`,
           availableKeys,
         };
       }
+      nextPreds.push(resolved === p.field ? p : { ...p, field: resolved });
     }
+    resolvedPredicates = nextPreds;
+
+    const nextSpecs: RecallAggregateSpec[] = [];
+    for (const s of parsedAgg.specs) {
+      if (s.field === undefined) {
+        nextSpecs.push(s);
+        continue;
+      }
+      const resolved = resolveField(s.field);
+      if (resolved === undefined) {
+        const availableKeys = collectAvailableKeys(records);
+        return {
+          found: true,
+          key,
+          mode: "query",
+          error: `Unknown aggregate field ${JSON.stringify(s.field)}. Available keys: ${availableKeys.join(", ")}`,
+          availableKeys,
+        };
+      }
+      nextSpecs.push(resolved === s.field ? s : { ...s, field: resolved, outputKey: `${s.kind}:${resolved}` });
+    }
+    resolvedSpecs = nextSpecs;
   }
 
   const matched =
-    parsedFilter.predicates.length === 0
+    resolvedPredicates.length === 0
       ? records
       : records.filter((rec) =>
-          parsedFilter.predicates.every((pred) => evaluatePredicate(rec, pred)),
+          resolvedPredicates.every((pred) => evaluatePredicate(rec, pred)),
         );
 
   const aggregates: Record<string, number | null> = {};
-  for (const spec of parsedAgg.specs) {
+  for (const spec of resolvedSpecs) {
     if (spec.kind === "count") {
       aggregates[spec.outputKey] = matched.length;
       continue;

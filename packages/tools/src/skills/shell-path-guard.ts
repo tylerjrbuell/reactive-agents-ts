@@ -17,12 +17,20 @@
  *
  * Pure: no I/O. Symlinks are not resolved here (the file tools do that).
  */
-import { realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
-import { isCliCredentialStorePath, isCortexTokenPath } from "./file-root.js";
-import { allowedRoots,containingRoot, rootsAdvice, userHome, type AllowedRoot } from "./path-policy.js";
+import { isCliCredentialStorePath, isCortexTokenPath, isWithinRoot, realpathNearestSync } from "./file-root.js";
+import {
+  allowedRoots,
+  containingRoot,
+  isReservedTmpNamespace,
+  isSessionScratchRoot,
+  rewriteEphemeralTmpToSessionScratch,
+  rootsAdvice,
+  tmpScratchRoots,
+  userHome,
+  type AllowedRoot,
+} from "./path-policy.js";
 import { hasOutputRedirect, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
 
 /** Programs that only read the paths they are given (no write option). */
@@ -38,18 +46,6 @@ const TMP_SECRET_PATTERNS: readonly RegExp[] = [
   /(^|\/)\.env(\.[\w.-]+)?$/,
   /(^|\/)(credentials|secrets?)\.(json|ya?ml|toml)$/,
 ];
-
-function tmpScratchRoots(): ReadonlyArray<string> {
-  const candidates = new Set<string>(["/tmp", "/private/tmp"]);
-  const osTmp = resolve(tmpdir());
-  candidates.add(osTmp);
-  try {
-    candidates.add(realpathSync(osTmp));
-  } catch {
-    // Keep resolved os.tmpdir() when realpath is unavailable.
-  }
-  return [...candidates];
-}
 
 function isUnderTmpRoot(normalized: string, roots: ReadonlyArray<string>): boolean {
   return roots.some((root) => {
@@ -187,87 +183,69 @@ function collectGhApiEndpoints(command: string): Map<string, number> {
   return counts;
 }
 
-/**
- * Collect leading-slash `sed` script/expression arguments (the arg after
- * `-e`/`--expression`, or the first non-flag positional script arg when no
- * `-e`/`-f` is given), counted per occurrence so actual file operands (e.g.
- * `sed -n '/pat/p' /etc/passwd`) and `-f` script files remain confined.
- */
-function collectSedScripts(command: string): Map<string, number> {
-  const counts = new Map<string, number>();
-  const record = (w: string | undefined): void => {
-    if (w !== undefined && w.startsWith("/") && !w.includes("..")) {
-      counts.set(w, (counts.get(w) ?? 0) + 1);
-    }
-  };
-  for (const seg of splitCommandSegments(command)) {
-    const words = shellWords(seg);
-    let idx = 0;
-    while (idx < words.length && ["if", "then", "else", "elif", "do", "while", "until", "!", "{"].includes(words[idx]!)) idx++;
-    if (words[idx]?.split("/").pop() !== "sed") continue;
-    let hasExplicitScript = false;
-    for (let i = idx + 1; i < words.length; i++) {
-      const w = words[i]!;
-      if (w === "--") {
-        if (!hasExplicitScript) record(words[i + 1]);
-        break;
-      }
-      if (w === "-e" || w === "--expression") {
-        hasExplicitScript = true;
-        record(words[++i]);
-        continue;
-      }
-      if (w.startsWith("--expression=")) {
-        hasExplicitScript = true;
-        continue;
-      }
-      if (w === "-f" || w === "--file") {
-        hasExplicitScript = true;
-        i++; // skip script file path (must stay confined)
-        continue;
-      }
-      if (w.startsWith("--file=")) {
-        hasExplicitScript = true;
-        continue;
-      }
-      if (w.startsWith("--")) continue;
-      if (w.startsWith("-") && w.length > 1) {
-        const flags = w.slice(1);
-        const eIdx = flags.indexOf("e");
-        const fIdx = flags.indexOf("f");
-        if (eIdx !== -1 && (fIdx === -1 || eIdx < fIdx)) {
-          hasExplicitScript = true;
-          if (eIdx === flags.length - 1) record(words[++i]);
-          continue;
-        }
-        if (fIdx !== -1) {
-          hasExplicitScript = true;
-          if (fIdx === flags.length - 1) i++;
-          continue;
-        }
-        continue;
-      }
-      if (!hasExplicitScript) record(w);
-      break;
-    }
-  }
-  return counts;
+interface InlineExprSpec {
+  readonly exprShort: string;
+  readonly exprLong: ReadonlySet<string>;
+  readonly fileShort: string;
+  readonly fileLong: ReadonlySet<string>;
+  readonly valShort: string;
+  readonly valLong: ReadonlySet<string>;
+  readonly val2Long?: ReadonlySet<string>;
+  readonly positional: boolean;
 }
 
-const AWK_PROGRAMS: ReadonlySet<string> = new Set(["awk", "gawk", "mawk", "nawk"]);
+const EMPTY_SET: ReadonlySet<string> = new Set();
+const AWK_SPEC: InlineExprSpec = {
+  exprShort: "e", exprLong: new Set(["--source"]), fileShort: "f", fileLong: new Set(["--file"]),
+  valShort: "Fv", valLong: new Set(["--field-separator", "--assign"]), positional: true,
+};
+const GREP_SPEC: InlineExprSpec = {
+  exprShort: "e", exprLong: new Set(["--regexp"]), fileShort: "f", fileLong: new Set(["--file"]),
+  valShort: "mABCdDgtT",
+  valLong: new Set(["--max-count", "--after-context", "--before-context", "--context", "--glob", "--type", "--type-not", "--include", "--exclude", "--exclude-dir", "--label", "--color"]),
+  positional: true,
+};
+const PYTHON_SPEC: InlineExprSpec = {
+  exprShort: "c", exprLong: EMPTY_SET, fileShort: "", fileLong: EMPTY_SET,
+  valShort: "mWQX", valLong: EMPTY_SET, positional: false,
+};
+const JS_SPEC: InlineExprSpec = {
+  exprShort: "ep", exprLong: new Set(["--eval", "--print"]), fileShort: "", fileLong: EMPTY_SET,
+  valShort: "r", valLong: new Set(["--require", "--preload", "--import"]), positional: false,
+};
+const INLINE_EXPR_SPECS: Readonly<Record<string, InlineExprSpec>> = {
+  jq: {
+    exprShort: "", exprLong: EMPTY_SET, fileShort: "f", fileLong: new Set(["--from-file"]),
+    valShort: "L", valLong: new Set(["--indent"]),
+    val2Long: new Set(["--arg", "--argjson", "--slurpfile", "--rawfile", "--argfile"]),
+    positional: true,
+  },
+  sed: {
+    exprShort: "e", exprLong: new Set(["--expression"]), fileShort: "f", fileLong: new Set(["--file"]),
+    valShort: "l", valLong: EMPTY_SET, positional: true,
+  },
+  awk: AWK_SPEC, gawk: AWK_SPEC, mawk: AWK_SPEC, nawk: AWK_SPEC,
+  grep: GREP_SPEC, egrep: GREP_SPEC, fgrep: GREP_SPEC, rg: GREP_SPEC,
+  python: PYTHON_SPEC, python3: PYTHON_SPEC,
+  node: JS_SPEC, bun: JS_SPEC,
+};
+
+const CONTROL_WORDS: ReadonlySet<string> = new Set([
+  "if", "then", "else", "elif", "do", "while", "until", "!", "{",
+]);
 
 /**
- * Collect leading-slash tokens inside `awk`/`gawk`/`mawk`/`nawk` program
- * strings (the arg after `-e`/`--source`, or the first non-flag positional
- * program arg when no `-f`/`--file`/`-e`/`--source` is given), counted per
- * occurrence so regexes like `'/"region": "emea"/{...}'` are not misread as
- * outside-root paths while file operands and `-f` script files stay confined.
+ * Collect leading-slash tokens inside inline filter/script expressions passed
+ * to `jq`, `sed`, `awk`, `grep`/`rg`, `python`/`python3`, `node`, and `bun`,
+ * counted per occurrence so arithmetic like `'add / length'` or regexes like
+ * `'/pat/p'` are not misread as host paths while real file operands and `-f`
+ * script files stay strictly confined.
  */
-function collectAwkScripts(command: string): Map<string, number> {
+function collectInlineExpressionTokens(command: string): Map<string, number> {
   const counts = new Map<string, number>();
-  const recordProgram = (prog: string | undefined): void => {
-    if (prog === undefined) return;
-    for (const raw of pathCandidateTokens(prog)) {
+  const recordExpr = (expr: string | undefined): void => {
+    if (expr === undefined) return;
+    for (const raw of pathCandidateTokens(expr)) {
       const tok = unwrapToken(raw);
       if (tok.startsWith("/") && !tok.includes("..")) {
         counts.set(tok, (counts.get(tok) ?? 0) + 1);
@@ -277,59 +255,55 @@ function collectAwkScripts(command: string): Map<string, number> {
   for (const seg of splitCommandSegments(command)) {
     const words = shellWords(seg);
     let idx = 0;
-    while (idx < words.length && ["if", "then", "else", "elif", "do", "while", "until", "!", "{"].includes(words[idx]!)) idx++;
+    while (idx < words.length && CONTROL_WORDS.has(words[idx]!)) idx++;
     const prog = words[idx]?.split("/").pop();
-    if (prog === undefined || !AWK_PROGRAMS.has(prog)) continue;
-    let hasExplicitScript = false;
+    const spec = prog !== undefined ? INLINE_EXPR_SPECS[prog] : undefined;
+    if (spec === undefined) continue;
+    let hasExplicit = false;
     for (let i = idx + 1; i < words.length; i++) {
       const w = words[i]!;
       if (w === "--") {
-        if (!hasExplicitScript) recordProgram(words[i + 1]);
+        if (spec.positional && !hasExplicit) recordExpr(words[i + 1]);
         break;
       }
-      if (w === "-e" || w === "--source") {
-        hasExplicitScript = true;
-        recordProgram(words[++i]);
+      if (w.startsWith("--")) {
+        const eq = w.indexOf("=");
+        const flag = eq === -1 ? w : w.slice(0, eq);
+        if (spec.exprLong.has(flag)) {
+          hasExplicit = true;
+          recordExpr(eq === -1 ? words[++i] : w.slice(eq + 1));
+        } else if (spec.fileLong.has(flag)) {
+          hasExplicit = true;
+          if (eq === -1) i++;
+        } else if (spec.val2Long?.has(flag)) {
+          i += eq === -1 ? 2 : 1;
+        } else if (spec.valLong.has(flag) && eq === -1) {
+          i++;
+        }
         continue;
       }
-      if (w.startsWith("--source=")) {
-        hasExplicitScript = true;
-        recordProgram(w.slice("--source=".length));
-        continue;
-      }
-      if (w === "-f" || w === "--file") {
-        hasExplicitScript = true;
-        i++; // skip script file path (must stay confined)
-        continue;
-      }
-      if (w.startsWith("--file=")) {
-        hasExplicitScript = true;
-        continue;
-      }
-      if (w === "-F" || w === "-v" || w === "--field-separator" || w === "--assign") {
-        i++; // skip separator or variable assignment value
-        continue;
-      }
-      if (w.startsWith("--")) continue;
       if (w.startsWith("-") && w.length > 1) {
         const flags = w.slice(1);
-        const eIdx = flags.indexOf("e");
-        const fIdx = flags.indexOf("f");
-        if (eIdx !== -1 && (fIdx === -1 || eIdx < fIdx)) {
-          hasExplicitScript = true;
-          recordProgram(eIdx === flags.length - 1 ? words[++i] : flags.slice(eIdx + 1));
-          continue;
+        for (let c = 0; c < flags.length; c++) {
+          const f = flags[c]!;
+          if (spec.exprShort.includes(f)) {
+            hasExplicit = true;
+            recordExpr(c === flags.length - 1 ? words[++i] : flags.slice(c + 1));
+            break;
+          }
+          if (spec.fileShort.includes(f)) {
+            hasExplicit = true;
+            if (c === flags.length - 1) i++;
+            break;
+          }
+          if (spec.valShort.includes(f)) {
+            if (c === flags.length - 1) i++;
+            break;
+          }
         }
-        if (fIdx !== -1) {
-          hasExplicitScript = true;
-          if (fIdx === flags.length - 1) i++;
-          continue;
-        }
-        const valIdx = [...flags].findIndex((c) => c === "F" || c === "v");
-        if (valIdx !== -1 && valIdx === flags.length - 1) i++;
         continue;
       }
-      if (!hasExplicitScript) recordProgram(w);
+      if (spec.positional && !hasExplicit) recordExpr(w);
       break;
     }
   }
@@ -337,21 +311,41 @@ function collectAwkScripts(command: string): Map<string, number> {
 }
 
 /**
+ * Rewrite bare ephemeral `/tmp/<rel>` (and `/private/tmp/<rel>`, `<osTmp>/<rel>`)
+ * tokens in `command` into `sessionRoot` when running inside an isolated session
+ * scratch root. Reserved namespaces (`rax-scratch/*`, `oacp-*`, `rax-sandbox-*`),
+ * secret paths, and `..` escapes are never rewritten and remain subject to
+ * strict confinement.
+ */
+function rewriteSessionTmpInCommand(
+  command: string,
+  sessionRoot: string,
+): { readonly command: string; readonly rewrittenPaths: readonly string[] } {
+  const roots = [...tmpScratchRoots()].sort((a, b) => b.length - a.length);
+  const escaped = roots.map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const re = new RegExp(`(^|[\\s<>&|;("'=:])((?:${escaped.join("|")})\\/[^\\s<>&|;()"']+)`, "g");
+  const rewrittenPaths: string[] = [];
+  const next = command.replace(re, (full, lead: string, rawPath: string) => {
+    if (!isTmpScratchPath(rawPath)) return full;
+    const rewritten = rewriteEphemeralTmpToSessionScratch(rawPath, sessionRoot);
+    if (rewritten === undefined) return full;
+    rewrittenPaths.push(rewritten);
+    return `${lead}${rewritten}`;
+  });
+  return { command: next, rewrittenPaths };
+}
+
+/**
  * Collect safe `/tmp/...` scratch tokens from output redirects (`> /tmp/x`),
  * `mkdir` positional targets, and scoped read-program (`SHELL_READ_PROGRAMS`)
- * positional operands — counted per occurrence so unrelated write options (e.g.
- * `sort --output=/tmp/x`, `sort -o/tmp/x`, `mv a /tmp/b`) and standalone reads
- * of unrelated `/tmp/...` files remain strictly confined.
- *
- * A `SHELL_READ_PROGRAMS` operand under `/tmp/` is exempted only when that path
- * (or an ancestor directory) was already written/created by a redirect or `mkdir`
- * earlier in the same command, or when its normalized path starts with `/tmp/rax-`.
+ * positional operands — counted per occurrence so unrelated write options and
+ * standalone reads of unrelated `/tmp/...` files remain strictly confined.
  */
-function collectTmpScratchTokens(command: string): Map<string, number> {
+function collectTmpScratchTokens(command: string, sessionScratch: boolean): Map<string, number> {
   const counts = new Map<string, number>();
   const createdPaths = new Set<string>();
   const bump = (tok: string | undefined, recordCreated = false): void => {
-    if (tok !== undefined && isTmpScratchPath(tok)) {
+    if (tok !== undefined && isTmpScratchPath(tok) && (!sessionScratch || !isReservedTmpNamespace(tok))) {
       counts.set(tok, (counts.get(tok) ?? 0) + 1);
       if (recordCreated) createdPaths.add(resolve(tok));
     }
@@ -359,9 +353,13 @@ function collectTmpScratchTokens(command: string): Map<string, number> {
   const isReadableTmpScratch = (tok: string): boolean => {
     if (!isTmpScratchPath(tok)) return false;
     const norm = resolve(tok);
-    for (const root of tmpScratchRoots()) {
-      const prefix = root.endsWith("/") ? root : `${root}/`;
-      if (norm.startsWith(`${prefix}rax-`)) return true;
+    if (!sessionScratch) {
+      for (const root of tmpScratchRoots()) {
+        const prefix = root.endsWith("/") ? root : `${root}/`;
+        if (norm.startsWith(`${prefix}rax-`)) return true;
+      }
+    } else if (isReservedTmpNamespace(tok)) {
+      return false;
     }
     if (createdPaths.has(norm)) return true;
     for (const dir of createdPaths) {
@@ -413,19 +411,27 @@ function collectTmpScratchTokens(command: string): Map<string, number> {
       i = we - 1;
     }
 
-    // 2. Positional `/tmp/...` operands for `mkdir` and scoped `SHELL_READ_PROGRAMS`.
+    // 2. Positional `/tmp/...` operands for `mkdir`, `echo`, `jq`, and scoped `SHELL_READ_PROGRAMS`.
     const words = shellWords(seg);
     let idx = 0;
-    while (idx < words.length && ["if", "then", "else", "elif", "do", "while", "until", "!", "{"].includes(words[idx]!)) idx++;
+    while (idx < words.length && CONTROL_WORDS.has(words[idx]!)) idx++;
     const prog = words[idx]?.split("/").pop();
-    if (prog !== "mkdir" && (prog === undefined || !SHELL_READ_PROGRAMS.has(prog))) continue;
+    if (prog !== "mkdir" && prog !== "echo" && prog !== "jq" && (prog === undefined || !SHELL_READ_PROGRAMS.has(prog))) continue;
     for (let i = idx + 1; i < words.length; i++) {
       const w = words[i]!;
-      if (w === "--") continue;
-      if (w.startsWith("-")) continue;
+      if (w === "--" || w.startsWith("-")) continue;
+      if (w === ">" || w === ">>" || w === ">|" || w === "&>" || w === "<" || /^\d+>>?$/.test(w)) {
+        i++;
+        continue;
+      }
       if (w.startsWith(">") || w.startsWith("<")) continue;
       if (prog === "mkdir") {
         bump(w, true);
+      } else if (prog === "echo") {
+        for (const cand of pathCandidateTokens(w)) {
+          const tok = unwrapToken(cand);
+          if (isReadableTmpScratch(tok)) bump(tok, false);
+        }
       } else if (isReadableTmpScratch(w)) {
         bump(w, false);
       }
@@ -485,11 +491,23 @@ export function checkShellPaths(
     const issue = confine(target.raw, target.path, "home");
     if (issue !== null) return deny(issue);
   }
-  const ghApiEndpoints = collectGhApiEndpoints(tilde.command);
-  const sedScripts = collectSedScripts(tilde.command);
-  const awkScripts = collectAwkScripts(tilde.command);
-  const tmpScratchTokens = collectTmpScratchTokens(tilde.command);
-  for (const raw of pathCandidateTokens(tilde.command)) {
+  const sessionScratch = isSessionScratchRoot(sandboxDir);
+  const scannedRewritten = sessionScratch
+    ? rewriteSessionTmpInCommand(tilde.command, sandboxDir)
+    : { command: tilde.command, rewrittenPaths: [] };
+  if (scannedRewritten.rewrittenPaths.length > 0) {
+    const realRoots = roots.map((r) => realpathNearestSync(r.path));
+    for (const rewrittenPath of scannedRewritten.rewrittenPaths) {
+      const real = realpathNearestSync(rewrittenPath);
+      if (!realRoots.some((r) => isWithinRoot(r, real))) {
+        return deny(`Symlink escape: "${rewrittenPath}" resolves to ${real}, ${outside}. ${advice}`);
+      }
+    }
+  }
+  const ghApiEndpoints = collectGhApiEndpoints(scannedRewritten.command);
+  const inlineExprTokens = collectInlineExpressionTokens(scannedRewritten.command);
+  const tmpScratchTokens = collectTmpScratchTokens(scannedRewritten.command, sessionScratch);
+  for (const raw of pathCandidateTokens(scannedRewritten.command)) {
     const token = unwrapToken(raw);
     if (!token || token === "/dev/null") continue;
     if (isCredentialPath(resolve(sandboxDir, token))) return deny(tokenRefusal(token));
@@ -499,14 +517,9 @@ export function checkShellPaths(
         ghApiEndpoints.set(token, remainingGh - 1);
         continue;
       }
-      const remainingSed = sedScripts.get(token) ?? 0;
-      if (remainingSed > 0) {
-        sedScripts.set(token, remainingSed - 1);
-        continue;
-      }
-      const remainingAwk = awkScripts.get(token) ?? 0;
-      if (remainingAwk > 0) {
-        awkScripts.set(token, remainingAwk - 1);
+      const remainingExpr = inlineExprTokens.get(token) ?? 0;
+      if (remainingExpr > 0) {
+        inlineExprTokens.set(token, remainingExpr - 1);
         continue;
       }
       const remainingTmp = tmpScratchTokens.get(token) ?? 0;
@@ -524,12 +537,12 @@ export function checkShellPaths(
   }
 
   if (readOnlyHits.length > 0) {
-    const programs = splitCommandSegments(tilde.command)
+    const programs = splitCommandSegments(scannedRewritten.command)
       .map((seg) => shellWords(seg)[0] ?? "")
       .filter((word) => word !== "")
       .map((word) => word.split("/").pop()!);
     const writer = programs.find((p) => !SHELL_READ_PROGRAMS.has(p));
-    if (writer !== undefined || hasOutputRedirect(tilde.command)) {
+    if (writer !== undefined || hasOutputRedirect(scannedRewritten.command)) {
       return deny(
         `Write not allowed: the command names ${readOnlyHits[0]}, and ` +
           `${writer !== undefined ? `"${writer}" may write to it` : "it has an output redirect"}. ` +
@@ -540,7 +553,9 @@ export function checkShellPaths(
   }
 
   // The command that runs: the original (its /dev/null redirects intact) with
-  // the same `~` words expanded. Blanking never touches a `~`, so this succeeds.
+  // the same `~` words expanded and session `/tmp/...` paths rewritten.
   const run = command === scanned ? tilde : expandTildes(command, home);
-  return run.ok ? { ok: true, command: run.command } : deny(`"${run.raw}" could not be expanded. ${advice}`);
+  if (!run.ok) return deny(`"${run.raw}" could not be expanded. ${advice}`);
+  const finalCommand = sessionScratch ? rewriteSessionTmpInCommand(run.command, sandboxDir).command : run.command;
+  return { ok: true, command: finalCommand };
 }

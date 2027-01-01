@@ -280,7 +280,7 @@ const STATUS_SORT: Readonly<Record<ChatToolSurfaceStatus, number>> = {
 export function resolveChatToolSurface(
   db: CortexDb,
   session: ChatSessionLike,
-  opts: { readonly runId?: string } = {},
+  opts: { readonly runId?: string; readonly prompt?: string } = {},
 ): ChatToolSurfaceResponse {
   const cfg = session.agentConfig;
   const posture = resolveSessionPosture(cfg);
@@ -357,7 +357,7 @@ export function resolveChatToolSurface(
         } else if (posture === "read-only" && entry.effect !== "read") {
           status = "excluded";
           reason = "Excluded in read-only posture.";
-        } else if (builtinFocusedUpFront(posture, entry.name, { longHorizon: isLongHorizonConfig(cfg) })) {
+        } else if (builtinFocusedUpFront(posture, entry.name, { longHorizon: isLongHorizonConfig(cfg), prompt: opts.prompt })) {
           status = "active";
           reason = "Pinned upfront on iteration 0.";
         } else if (LAZY_DISCOVERABLE_BUILTINS.has(entry.name)) {

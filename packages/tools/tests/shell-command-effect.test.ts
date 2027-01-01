@@ -383,4 +383,32 @@ describe("awk programs: regex slashes are not paths; operands and -f stay confin
       expect(await runCmd(bad)).toMatchObject({ executed: false, success: false, failureKind: "refused" });
     }
   }, 15000);
+
+  test("Stage 2A: curl GET -o /tmp/<file> + read-only inspection classifies as write inside session scratch while mutating/exfil/cross-session stay destructive", () => {
+    const sessionGrants = { workspaceRoots: ["/tmp/rax-scratch/session-1"] };
+    const traceCmd =
+      `curl -s "http://127.0.0.1:35581/api/v1/deployments?limit=40" -o /tmp/deployments.json && echo "bytes: $(wc -c < /tmp/deployments.json)" && head -c 500 /tmp/deployments.json`;
+    expect(classifyShellCommand(traceCmd, sessionGrants).effect).toBe("write");
+    expect(
+      classifyShellCommand(traceCmd, { workspaceRoots: ["/tmp/oacp-run1/rax-scratch/session-1"] }).effect,
+    ).toBe("write");
+    expect(
+      classifyShellCommand(
+        `curl -s "http://127.0.0.1:35581/api/v1/deployments" -o /tmp/deployments.json && jq '.deployments | length' /tmp/deployments.json && tail -n 5 /tmp/deployments.json`,
+        sessionGrants,
+      ).effect,
+    ).toBe("write");
+
+    for (const blocked of [
+      `curl -d @secret "http://127.0.0.1:35581/api" -o /tmp/deployments.json`,
+      `curl -X POST "http://127.0.0.1:35581/api" -o /tmp/deployments.json`,
+      `curl -F file=@secret "http://127.0.0.1:35581/api"`,
+      `curl --upload-file secret "http://127.0.0.1:35581/api"`,
+      `curl -s "http://127.0.0.1:35581/api" -o /tmp/rax-scratch/other-session/deployments.json`,
+      `curl -s "http://127.0.0.1:35581/api" -o /etc/passwd`,
+      `rm -rf /tmp/deployments.json`,
+    ]) {
+      expect(classifyShellCommand(blocked, sessionGrants).effect).toBe("destructive");
+    }
+  });
 });
