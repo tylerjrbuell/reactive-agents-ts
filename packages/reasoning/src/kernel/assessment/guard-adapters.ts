@@ -1,24 +1,5 @@
 // File: src/kernel/assessment/guard-adapters.ts
-//
-// E2 — the guard-side adapters that let scattered kernel/RI guards CONSUME the
-// RunAssessment (meta-loop Phase 5a, the D2 kill). Each guard used to hold a
-// private run-progress counter; audit 02 found 8 of them misfire on long runs
-// because none share a progress currency. These pure predicates read the ONE
-// cached RunAssessment (state.meta.assessment) so every guard defers to the same
-// perception node.
-//
-// DAG law: these READ the already-computed assessment — they never recompute it
-// (E1 owns assess()) and never mutate the ledger. They are the sanctioned
-// assessment READERS: keeping them in kernel/assessment/ means the check-run-
-// assessment.sh invariant ("no private run-progress counters outside
-// kernel/assessment/") has one clean home for guard-side consumption.
-//
-// LIFT-GATE DISCIPLINE: every predicate is OPT-IN behind the long-horizon
-// profile (`horizonActive`). With the profile OFF each returns the neutral value
-// (`false`) so the calling guard falls through to its byte-identical legacy path.
-// The improvement is blessed by the bench gate before it can become default.
-// Exception: `evidenceProgress` and the low_delta step are default on every path
-// (2026-12-01, forced-finish census); the env seam below now gates stall only.
+// Pure guard-side readers of the cached RunAssessment (state.meta.assessment).
 
 import { TERMINAL_META_TOOLS } from "@reactive-agents/core";
 import type { RunAssessment } from "./assess.js";
@@ -185,24 +166,12 @@ export function isRefusedOnlyPass(executed: readonly string[], refused: readonly
 }
 
 /**
- * Guard 3 (audit 02-#3, stall-deliverable staleness) counter step. Returns the
- * NEXT consecutive-stalled count. Legacy (profile off):
- * `artifactDelta > 0 ? 0 : prev + 1`. Migrated (profile on): new substantive
- * evidence (`evidenceProgress`) ALSO resets — a gathering iteration that
- * produced evidence but no file yet is not a stall, so the harness must not take
- * over completion mid-gather.
- *
- * Plan 9 Phase 2a (audit F-E, ALL paths, not lift-gated): a META-ONLY pass
- * (`metaOnly`, see {@link isMetaOnlyPass}) HOLDS the count — no increment, no
- * reset. Bookkeeping churn is neither progress nor a stall. A new artifact or
- * (profile on) new evidence still resets first. `metaOnly` false/omitted →
- * byte-identical to the expressions above.
- *
- * A REFUSED-ONLY act pass (`refusedOnly`, see {@link isRefusedOnlyPass}) takes
- * back the one count its think pass charged: that think pass queued the
- * non-meta calls before any guard saw them, so it counted (`prev + 1`), and
- * the iteration as a whole must hold, as a meta-only iteration does. Floor 0
- * (a think pass that reset charged nothing). Guard no-harm audit 2026-12-02.
+ * Guard 3 (stall-deliverable staleness) counter step. Returns the next
+ * consecutive-stalled count:
+ *   - New deliverable artifact, horizon evidence progress, or a healthy `ok: true`
+ *     tool turn with new evidence resets the counter to 0.
+ *   - Refused-only act pass takes back its think pass's charge (capped).
+ *   - Meta-only pass or distinct-command syntax retry after failure holds the count.
  */
 export function nextStalledCount(
   prev: number,
@@ -212,18 +181,20 @@ export function nextStalledCount(
   metaOnly = false,
   refusedOnly = false,
   refusedHoldStreak = 0,
+  healthyEvidenceTurn = false,
+  distinctArgRetry = false,
 ): number {
   const evidenceProgress = assessmentShowsEvidenceProgress(horizonActive, assessment);
-  if (artifactDelta > 0 || evidenceProgress) return 0;
+  if (artifactDelta > 0 || evidenceProgress || healthyEvidenceTurn) return 0;
   if (refusedOnly && refusedHoldStreak < MAX_CONSECUTIVE_REFUSED_STALL_HOLDS) return Math.max(0, prev - 1);
-  return metaOnly ? prev : prev + 1;
+  if (metaOnly || distinctArgRetry) return prev;
+  return prev + 1;
 }
 
 /**
  * Advance the consecutive refused-only stall-hold streak. Resets on new
  * artifacts/evidence or a non-exempt executed tool; holds across the think
- * sub-pass (`actingPending`) and meta-only passes so alternating
- * refused/meta passes cannot bypass {@link MAX_CONSECUTIVE_REFUSED_STALL_HOLDS}.
+ * sub-pass (`actingPending`) and meta-only passes.
  */
 export function nextRefusedStallHoldStreak(args: {
   readonly prev: number;
@@ -234,8 +205,15 @@ export function nextRefusedStallHoldStreak(args: {
   readonly refusedOnly: boolean;
   readonly actingPending: boolean;
   readonly executedToolsCount: number;
+  readonly healthyEvidenceTurn?: boolean;
 }): number {
-  if (args.artifactDelta > 0 || assessmentShowsEvidenceProgress(args.horizonActive, args.assessment)) return 0;
+  if (
+    args.artifactDelta > 0 ||
+    assessmentShowsEvidenceProgress(args.horizonActive, args.assessment) ||
+    args.healthyEvidenceTurn === true
+  ) {
+    return 0;
+  }
   if (args.refusedOnly) return args.prev + 1;
   if (args.actingPending || args.metaOnly) return args.prev;
   return args.executedToolsCount > 0 ? 0 : args.prev;

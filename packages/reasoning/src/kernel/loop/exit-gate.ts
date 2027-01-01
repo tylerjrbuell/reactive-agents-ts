@@ -23,7 +23,6 @@ import { authorityOf } from "../capabilities/decide/authority.js";
 import { deliverableTextOf } from "../capabilities/reason/assistant-turn.js";
 import { honestDeclineOf } from "../capabilities/reason/act-or-answer-adaptive.js";
 import { unresolvedThoughtSet } from "../capabilities/reflect/unresolved-steps.js";
-import { answerTurnReaskDue } from "../capabilities/reason/unresolved-tool-call.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
 import { tryAutoJoinBackgroundChildren } from "../utils/background-children.js";
 import { terminate, type TerminateOptions, type TerminateReason } from "./terminate.js";
@@ -259,7 +258,7 @@ function modelDenialsSinceLastToolCall(steps: readonly ReasoningStep[]): number 
   return denials;
 }
 
-/** Pure disposition rule for an exit proposal. */
+/** Pure disposition rule for an exit proposal. Enforces strict once-only `deny-once`. */
 export function disposeExit(args: {
   readonly proposedBy?: ExitProposer;
   readonly kind: ExitProposal["kind"];
@@ -279,18 +278,8 @@ export function disposeExit(args: {
   if (args.outstanding.length === 0) return "accept";
   if (args.unmeetableOnly === true) return args.hasMaterial ? "handoff" : "accept";
   if (args.proposedBy === "model") return args.modelDenialsSpent === true ? "handoff" : "deny";
-  const reaskAfterAttempts = args.answerTurnReaskDue === true && args.hasToolAttempts === true && args.answerOnly === true;
   const roomForOneMore = args.iteration < args.maxIterations - 1 && args.llmCalls < args.maxIterations;
   if (args.kind === "soft" && !args.deniedBefore && roomForOneMore) return "deny-once";
-  if (
-    args.kind === "soft" &&
-    args.proposedBy !== "dispatcher_early_stop" &&
-    reaskAfterAttempts &&
-    args.answerTurnGiven !== true &&
-    roomForOneMore
-  ) {
-    return "deny-once";
-  }
   return args.hasMaterial ? "handoff" : "accept";
 }
 
@@ -300,13 +289,13 @@ export function gateContent(record: ExitGateRecord): string {
     if (record.answerTurnAt !== undefined && record.okToolCalls === 0) {
       return (
         header +
-        "Tools are not available on this turn and no tool calls succeeded. Clearly explain what failed and could not be completed; do not invent results or promise a next step."
+        "No tool calls have succeeded yet. Either call a tool to gather the needed data or clearly explain what failed; do not invent results or promise a next step."
       );
     }
     return (
       header +
       (record.answerTurnAt !== undefined
-        ? "Tools are not available on this turn: write the answer now, using the tool results you already have. "
+        ? "Write the final answer now using the tool results you already have (tools remain available if a needed value is still missing). "
         : "Do these now, using the tool results you already have. ") +
       "Do not describe a next step or ask for permission."
     );
@@ -424,7 +413,6 @@ export function proposeExit(args: {
       );
     }
     const history = gateHistory(state.steps, args.maxIterations);
-    const reaskDue = answerTurnReaskDue(history);
     const answerOnly = classified.blocking.length === 0 && unavailableLines.length === 0;
     const modelBound = proposal.proposedBy === "model" && modelDenialsSinceLastToolCall(history) >= MODEL_DENIAL_CAP;
     const decision = disposeExit({
@@ -438,9 +426,6 @@ export function proposeExit(args: {
       maxIterations: args.maxIterations,
       answerOnly,
       unmeetableOnly,
-      answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined) && !reaskDue,
-      answerTurnReaskDue: reaskDue,
-      hasToolAttempts: state.steps.some((s) => s.type === "action"),
       modelDenialsSpent: modelBound,
     });
     const answerTurn = decision === "deny-once" && answerOnly;

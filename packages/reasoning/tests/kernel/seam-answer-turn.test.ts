@@ -83,23 +83,22 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
     expect(answerTurnPending(makeKernelState({ llmCalls: 9, steps: [toolWork] }))).toBe(false);
   });
 
-  it("(a) the answer turn's LLM request carries NO tool schemas; the turn before offers them", async () => {
+  it("(a) the answer turn keeps tools live and preserves byte-identical systemPrompt", async () => {
     const { messages, steps } = gatheredThread(2, 200);
     const denied = gateStep({ proposedBy: "low_delta_guard", gateDecision: "deny-once", reason: "low_delta_guard", outstanding: ["write the final answer from the gathered tool results (only raw tool output exists so far)"], answerTurnAt: 4 });
     const base = { messages, steps: [...steps, denied], pendingGuidance: { qualityGateHint: HINT } };
     const answerTurn = await thinkOnce(makeKernelState({ ...base, llmCalls: 4 }));
-    expect(answerTurn.tools).toBe(0);
+    expect(answerTurn.tools).toBeGreaterThan(0);
     // The gate's guidance reaches the model; no plain-text-strike instruction replaces it.
     expect(answerTurn.system + answerTurn.messages).toContain("write the final answer from the gathered tool results");
     expect(answerTurn.system + answerTurn.messages).not.toContain("tool-call text that could not be executed");
     const ordinary = await thinkOnce(makeKernelState({ ...base, llmCalls: 5 }));
     expect(ordinary.tools).toBeGreaterThan(0);
-    // Prefix stability: withholding tools on the answer turn must NOT strip tool-using
-    // persona doctrine or orientation from systemPrompt on native-fc runs.
+    // Prefix stability: systemPrompt stays byte-identical on answer turns.
     expect(answerTurn.system).toBe(ordinary.system);
   });
 
-  it("(c) the answer turn's prompt carries the task plus the compacted evidence and fits an 8k window", async () => {
+  it("(c) the answer turn's prompt carries tools, task, and compacted evidence within an 8k window", async () => {
     // 12 results × 2,800 chars ≈ 8.4k tokens raw: more than an 8k window holds,
     // while each individual result fits within local's 3,000-char preserve cap.
     const { messages, steps } = gatheredThread(12, 2800);
@@ -109,7 +108,7 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
       makeKernelState({ messages, steps: [...steps, denied], llmCalls: 12, pendingGuidance: { qualityGateHint: HINT } }),
       profile,
     );
-    expect(seen.tools).toBe(0);
+    expect(seen.tools).toBeGreaterThan(0);
     const wire = seen.system + seen.messages;
     expect(wire).toContain(TASK);
     expect(wire).toContain("VIEWS-1011"); // the most recent evidence survives compaction
@@ -152,7 +151,7 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
       okToolCalls: 0,
     });
     expect(zeroOk).toContain(
-      "Tools are not available on this turn and no tool calls succeeded. Clearly explain what failed and could not be completed; do not invent results or promise a next step.",
+      "No tool calls have succeeded yet. Either call a tool to gather the needed data or clearly explain what failed; do not invent results or promise a next step.",
     );
     expect(zeroOk).not.toContain("using the tool results you already have");
 
@@ -165,7 +164,7 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
       okToolCalls: 1,
     });
     expect(oneOk).toContain(
-      "Tools are not available on this turn: write the answer now, using the tool results you already have.",
+      "Write the final answer now using the tool results you already have (tools remain available if a needed value is still missing).",
     );
 
     const zeroOkProposal = await Effect.runPromise(
@@ -185,7 +184,7 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
     expect(zeroOkProposal.decision).toBe("deny-once");
     expect(zeroOkProposal.state.steps.at(-1)?.metadata?.exitGate?.okToolCalls).toBe(0);
     expect(zeroOkProposal.state.pendingGuidance?.qualityGateHint).toContain(
-      "Tools are not available on this turn and no tool calls succeeded.",
+      "No tool calls have succeeded yet.",
     );
   });
 });

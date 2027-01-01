@@ -31,6 +31,7 @@
  * Leaf module: type-only imports.
  */
 import type { ReasoningStep } from "../../types/index.js";
+import { MODEL_ESCALATION_ACTOR } from "../capabilities/reflect/loop-resume-epoch.js";
 import type { KernelInput, KernelState } from "./kernel-state.js";
 
 /**
@@ -66,7 +67,15 @@ export function isSpentCapReservation(step: ReasoningStep, maxIterations: number
  * `steps` by identity when there is none.
  */
 export function gateHistory(steps: readonly ReasoningStep[], maxIterations: number): readonly ReasoningStep[] {
-  return steps.some((s) => isSpentCapReservation(s, maxIterations))
-    ? steps.filter((s) => !isSpentCapReservation(s, maxIterations))
-    : steps;
+  let windowed = steps;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.type === "harness_signal" && s.metadata?.intervention?.actor === MODEL_ESCALATION_ACTOR) {
+      windowed = steps.slice(i + 1);
+      break;
+    }
+  }
+  return windowed.some((s) => isSpentCapReservation(s, maxIterations))
+    ? windowed.filter((s) => !isSpentCapReservation(s, maxIterations))
+    : windowed;
 }

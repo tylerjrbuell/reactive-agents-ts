@@ -35,13 +35,15 @@ export type GauntletSurfaceSelection = GauntletSurface | "both";
 /** Pre-configured local Ollama model tiers. */
 export type GauntletTier = "B" | "C";
 
-/** Identifiers of the 5 local deterministic Chaos Fixtures. */
+/** Identifiers of the 7 local deterministic Chaos Fixtures. */
 export type ChaosFixtureId =
   | "chaos-large-stdout"
   | "chaos-http-429"
   | "chaos-parallel-fetch"
   | "chaos-shell-repair"
-  | "chaos-policy-refusal";
+  | "chaos-policy-refusal"
+  | "messy-github-commits-120kb"
+  | "messy-api-jq-scratch-agg";
 
 /** Task identifier union across Chaos Fixtures and Catalyst Reality scenarios. */
 export type GauntletTaskId = ChaosFixtureId | ScenarioId;

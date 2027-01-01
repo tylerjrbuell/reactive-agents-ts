@@ -56,8 +56,9 @@ export function formatJsonDatasetHint(
 
 /**
  * Format the model-facing footer appended to a compressed tool-result preview.
- * Surfaces the spilled file path (when written to disk), forbids guessing or
- * fabricating unseen values, and advertises `recall(key, query)` before chunked reads.
+ * When `allItemsShown` is true, emits only a neutral spill-path note (no coercive
+ * truncation/recall bait). Otherwise surfaces the spilled file path, warns against
+ * guessing omitted values, and advertises `recall(key, query)` when exposed.
  */
 export function formatCompressedPreviewFooter(args: {
   readonly storedKey: string;
@@ -65,8 +66,12 @@ export function formatCompressedPreviewFooter(args: {
   readonly recallExposed: boolean;
   readonly spilledPath?: string;
   readonly rawContent?: string;
+  readonly allItemsShown?: boolean;
 }): string {
-  const { storedKey, continuation, recallExposed, spilledPath, rawContent } = args;
+  const { storedKey, continuation, recallExposed, spilledPath, rawContent, allItemsShown } = args;
+  if (allItemsShown === true) {
+    return spilledPath !== undefined ? `\n[Full raw output saved to ${spilledPath}.]` : "";
+  }
   const queryHint = `recall({"key": "${storedKey}", "query": "<term>"})`;
   const filePart = spilledPath !== undefined ? ` Spilled file: ${spilledPath}.` : "";
   const inspectPart = recallExposed
@@ -78,6 +83,8 @@ export function formatCompressedPreviewFooter(args: {
   const jsonSuffix = jsonHint !== undefined ? `\n${jsonHint}` : "";
   return `\n[TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "${storedKey}" (full result stored as "${storedKey}").${filePart}${inspectPart}]${jsonSuffix}`;
 }
+
+const COMPLETE_PREVIEW_RE = /✓ Preview is complete|All \d+ items:/i;
 
 /**
  * Clean up compressed tool output for native function-calling messages and
@@ -93,9 +100,11 @@ export function formatNativeCompressedPreview(args: {
   readonly rawContent?: string;
 }): string {
   const { toolName, continuation, storedKey, recallExposed, spilledPath, rawContent } = args;
-  const previewLabel = continuation === undefined ? "complete preview" : "compressed preview";
+  const allItemsShown = continuation === undefined || COMPLETE_PREVIEW_RE.test(args.content);
+  const previewLabel = allItemsShown ? "complete preview" : "compressed preview";
   let content = args.content
     .replace(/^\[STORED: [^\]]+\]\n?/m, `[${toolName} result — ${previewLabel}]\n`)
+    .replace(/\s*—\s*only call recall if extra raw fields are needed/gi, "")
     .replace(/— use recall\((?:\{"key"\s*:\s*)?"[^"]+"[^\n]*/g, "")
     .replace(/— call recall[^\n]*/g, "")
     .replace(/— full text is stored[^\n]*/g, "")
@@ -103,10 +112,12 @@ export function formatNativeCompressedPreview(args: {
     .replace(/— full object is stored[^\n]*/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  if (continuation !== undefined) {
+  if (!allItemsShown) {
     content = content.replace(/✓ Preview (?:covers|includes|is complete)[^\n]*/g, "").trim();
   }
-  if (continuation !== undefined && storedKey !== undefined) {
+  if (allItemsShown) {
+    if (spilledPath !== undefined) content += `\n[Full raw output saved to ${spilledPath}.]`;
+  } else if (continuation !== undefined && storedKey !== undefined) {
     content += formatCompressedPreviewFooter({ storedKey, continuation, recallExposed, spilledPath, rawContent });
   }
   return content;

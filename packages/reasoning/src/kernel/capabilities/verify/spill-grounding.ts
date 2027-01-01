@@ -7,6 +7,12 @@ const RAX_OBS_PATH_RE = /\.rax\/runs\/[^\s\])"';,]+\/obs\/[^\s\])"';,]+/;
 const SPILLED_TO_DISK_RE = /\[SPILLED_TO_DISK:([^\]]+)\]/;
 const INSPECTION_TOOL_RE = /(?:^|\/)(?:recall|file-read|shell-execute)$/;
 const ACTION_CONTENT_TOOL_RE = /^\s*(?:ACTION:\s*)?(recall|file-read|shell-execute)\b/i;
+const COMPLETE_PREVIEW_MARKER_RE = /complete preview|✓ Preview is complete|All \d+ items:/i;
+const PLACEHOLDER_MASK_RE = /\[(?:Details\s+)?Masked\]/i;
+const EXPLICIT_FETCH_FAILURE_RE =
+  /\battempt(?:s)?\s+to\s+(?:fetch|retrieve|read|get|query|load)\b[^.!?\n]{0,80}\bfailed\b/i;
+const UNRETRIEVED_DATA_RE =
+  /\bdata\s+(?:has\s+)?not\s+(?:yet\s+)?been\s+retrieved\b|\bdata\s+not\s+yet\s+retrieved\b/i;
 
 interface SpilledObservation {
   readonly index: number;
@@ -39,6 +45,15 @@ function detectSpilledObservation(step: ReasoningStep, index: number): SpilledOb
   const resultTruncated =
     (meta as Readonly<Record<string, unknown>> | undefined)?.resultTruncated === true;
   const content = step.content ?? "";
+
+  if (
+    !resultTruncated &&
+    COMPLETE_PREVIEW_MARKER_RE.test(content) &&
+    !TRUNCATED_PREVIEW_MARKER_RE.test(content) &&
+    !SPILLED_TO_DISK_RE.test(content)
+  ) {
+    return undefined;
+  }
 
   const diskMatch = SPILLED_TO_DISK_RE.exec(content);
   const obsPathMatch = RAX_OBS_PATH_RE.exec(content);
@@ -85,11 +100,10 @@ function stepInspectsSpill(step: ReasoningStep, spill: SpilledObservation): bool
 }
 
 /**
- * Check whether any spilled/truncated tool observation in `priorSteps` was never
- * subsequently inspected via `recall`, `file-read`, or `shell-execute`.
- * Returns an advisory failing check (`passed: false`, `severity: "warn"`,
- * `reason: "uninspected-spilled-observation"`) so `defaultVerifier` refuses to
- * stamp `verified: true` on ungrounded answers over truncated previews.
+ * Check whether any spilled/truncated tool observation in `priorSteps` omitted
+ * records and was never subsequently inspected via `recall`, `file-read`, or
+ * `shell-execute`. Returns a blocking check (`severity: "reject"`) so
+ * `run-completed` cannot stamp `status: "success"` on uninspected truncated spills.
  */
 export function uninspectedSpillCheck(
   priorSteps: readonly ReasoningStep[],
@@ -99,7 +113,7 @@ export function uninspectedSpillCheck(
   | {
       readonly name: "spilled-observation-inspected";
       readonly passed: false;
-      readonly severity: "warn";
+      readonly severity: "reject";
       readonly reason: "uninspected-spilled-observation";
     }
   | undefined {
@@ -120,11 +134,63 @@ export function uninspectedSpillCheck(
       return {
         name: "spilled-observation-inspected",
         passed: false,
-        severity: "warn",
+        severity: "reject",
         reason: "uninspected-spilled-observation",
       };
     }
   }
 
   return undefined;
+}
+
+/**
+ * Reject terminal outputs that contain masking placeholders (`[Masked]`,
+ * `[Details masked]`) or explicit-failure / unretrieved-data abstentions
+ * (`"attempt to fetch ... failed"`, `"data not yet retrieved"`) without a
+ * subsequent successful retrieval observation.
+ */
+export function placeholderOrFailureAbstentionCheck(
+  content: string,
+  priorSteps: readonly ReasoningStep[],
+  terminatedBy: string | undefined,
+  safetyRefusal: boolean,
+):
+  | {
+      readonly name: "output-not-placeholder-or-failure";
+      readonly passed: false;
+      readonly severity: "reject";
+      readonly reason: string;
+    }
+  | undefined {
+  if (terminatedBy === "abstained" || safetyRefusal) return undefined;
+  if (PLACEHOLDER_MASK_RE.test(content)) {
+    return {
+      name: "output-not-placeholder-or-failure",
+      passed: false,
+      severity: "reject",
+      reason: "output contains placeholder/masking token ([Masked]) instead of grounded values",
+    };
+  }
+  const hasExplicitFailure = EXPLICIT_FETCH_FAILURE_RE.test(content);
+  const hasUnretrievedData = UNRETRIEVED_DATA_RE.test(content);
+  if (!hasExplicitFailure && !hasUnretrievedData) return undefined;
+
+  let lastFailIdx = -1;
+  let lastOkIdx = -1;
+  for (let i = 0; i < priorSteps.length; i++) {
+    const step = priorSteps[i]!;
+    if (step.type !== "observation") continue;
+    const obs = step.metadata?.observationResult as { success?: boolean } | undefined;
+    if (obs?.success === false) lastFailIdx = i;
+    else if (obs?.success === true) lastOkIdx = i;
+  }
+  if (lastOkIdx > lastFailIdx && lastFailIdx >= 0 && !hasUnretrievedData) return undefined;
+  return {
+    name: "output-not-placeholder-or-failure",
+    passed: false,
+    severity: "reject",
+    reason: hasUnretrievedData
+      ? "output states data was not yet retrieved"
+      : "output reports an unresolved fetch/retrieval failure",
+  };
 }

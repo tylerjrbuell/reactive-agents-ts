@@ -292,12 +292,12 @@ describe("model escalation: stall / loop distress", () => {
   const same = (id: string): TestTurn => ({ toolCall: { id, name: "web-search", args: { query: "same" } } });
   const repeated = (): TestTurn[] => [same("a1"), same("a2"), same("a3"), same("a4"), same("a5"), same("a6"), same("a7"), same("a8")];
 
-  it("(d) a repeating run is stopped by the low-delta guard on the local model; with escalation the guard exit escalates first", async () => {
+  it("(d) a repeating run is stopped by the stall guard on the local model; with escalation the guard exit escalates first", async () => {
     const control = await run({}, repeated());
     const withEsc = await run({ modelEscalation: ESCALATE }, [...repeated().slice(0, 3), { text: "FINAL ANSWER: broke the loop on the strong model." }]);
     // Control: the guard ends the run, and only the local model ever sees a request.
     expect(control.pass.state.status).toBe("failed");
-    expect(control.pass.state.meta.terminatedBy).toBe("low_delta_guard");
+    expect(control.pass.state.meta.terminatedBy).toBe("stall_deliverable");
     expect(control.wire.every((m) => m === LOCAL)).toBe(true);
     expect(control.escalations).toEqual([]);
     // Escalation: a stall entry naming the pending guard exit, the run completes, later requests on the strong model.

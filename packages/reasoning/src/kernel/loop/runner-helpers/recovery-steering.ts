@@ -263,19 +263,26 @@ export function getToolFailureRecoveryFromSteps(
   opts: ToolFailureRecoveryOptions,
 ): ToolFailureRecovery {
   const successful = new Set<string>(Object.keys(opts.evidence.successfulCounts));
-  /** Most-recent executed-failure text per tool — drives the policy-denial classification. */
+  /** Most-recent executed-failure text & step index per tool. */
   const lastErrorByTool = new Map<string, string>();
+  const lastFailureIndexByTool = new Map<string, number>();
   const lastNotExecutedByTool = new Map<string, boolean>();
+  let lastNonMetaSuccessIndex = -1;
 
-  for (const step of steps) {
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!;
     // A guard's refusal is not the tool's error: the call never ran.
     if (step.type !== "observation" || step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) continue;
     const result = step.metadata?.observationResult as
       | { readonly success?: boolean; readonly toolName?: string; readonly displayText?: string }
       | undefined;
     const toolName = result?.toolName;
-    if (toolName && result.success === false) {
+    if (!toolName) continue;
+    if (result.success === true && !RUNNER_META_TOOLS.has(toolName) && !HARNESS_PSEUDO_TOOLS.has(toolName)) {
+      lastNonMetaSuccessIndex = i;
+    } else if (result.success === false) {
       lastErrorByTool.set(toolName, result.displayText || step.content || "");
+      lastFailureIndexByTool.set(toolName, i);
       lastNotExecutedByTool.set(toolName, step.metadata?.observationResult?.notExecuted === true);
     }
   }
@@ -292,10 +299,17 @@ export function getToolFailureRecoveryFromSteps(
   const candidatePool = [...new Set([...requiredStillNeeded, ...required, ...relevant, ...available])]
     .filter((name) => !RUNNER_META_TOOLS.has(name));
 
-  // Plan 9 item 9: "failed unresolved" is the run's evidence — executed attempts
-  // with no success anywhere in the run (a seeded earlier pass included), a
-  // guard-blocked call excluded — not this pass's observation steps.
-  const failedUnresolved = opts.evidence.permanentlyFailed.filter((name) => !RUNNER_META_TOOLS.has(name));
+  // Drop stale failures superseded by a later successful non-meta tool call
+  // (unless the failed tool is still required or persistently broken as a required tool).
+  const requiredStillNeededSetEarly = new Set(requiredStillNeeded);
+  const requiredSet = new Set(required);
+  const brokenNames = new Set(brokenTools(steps).map((b) => b.toolName));
+  const failedUnresolved = opts.evidence.permanentlyFailed.filter((name) => {
+    if (RUNNER_META_TOOLS.has(name)) return false;
+    if (requiredStillNeededSetEarly.has(name) || (requiredSet.has(name) && brokenNames.has(name))) return true;
+    const lastFailIdx = lastFailureIndexByTool.get(name) ?? -1;
+    return lastNonMetaSuccessIndex < 0 || lastFailIdx > lastNonMetaSuccessIndex;
+  });
   if (failedUnresolved.length === 0) {
     return {
       failedUnresolved: [],

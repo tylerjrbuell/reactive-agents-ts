@@ -123,8 +123,8 @@ function stalledWithAdvisoryOnlyState(): KernelState {
   });
 }
 
-describe("Item 173: harness:answer-turn-tool-call (loop_graceful after failed attempts)", () => {
-  it("re-asks once with tools withheld and plain-text instruction when answer turn slips after failed tool attempts", async () => {
+describe("Item 173: harness:answer-turn-tool-call (strict once-only deny-once, tools kept live)", () => {
+  it("keeps tools live on the single deny-once answer turn and never double-denies on a second soft proposal", async () => {
     const input = makeKernelInput({
       task: "Get current BTC and ETH prices and summarize them.",
       availableToolSchemas: [CRYPTO],
@@ -135,42 +135,12 @@ describe("Item 173: harness:answer-turn-tool-call (loop_graceful after failed at
     expect(firstGate.decision).toBe("deny-once");
     expect(answerTurnPending(firstGate.state)).toBe(true);
 
-    const slipped = await think(firstGate.state, { toolCalls: [{ name: CRYPTO.name, args: { coins: "bitcoin" } }] }, input);
-    expect(slipped.seen.tools).toBe(0);
-    expect(slipped.state.steps.some((s) => s.type === "observation" && s.content === WITHHELD_CALL_REFUSAL)).toBe(true);
-    expect(answerTurnReaskDue(slipped.state.steps)).toBe(true);
+    const turn = await think(firstGate.state, { toolCalls: [{ name: CRYPTO.name, args: { coins: "bitcoin" } }] }, input);
+    expect(turn.seen.tools).toBeGreaterThan(0);
+    expect(turn.state.steps.some((s) => s.type === "observation" && s.content === WITHHELD_CALL_REFUSAL)).toBe(false);
 
-    // Next loop_resolution stop: before fix this returned "accept" (loop_graceful failure) with no re-ask.
-    const reask = await propose(slipped.state, input, "loop_resolution", "loop_graceful", 10);
-    expect(reask.decision).toBe("deny-once");
-    expect(answerTurnPending(reask.state)).toBe(true);
-
-    const final = await think(
-      reask.state,
-      { text: "I could not retrieve live crypto prices because the crypto-price tool calls failed without required parameters." },
-      input,
-    );
-    expect(final.seen.tools).toBe(0);
-    expect(final.seen.wire).toContain(ANSWER_TURN_REASK_INSTRUCTION);
-    expect(final.state.status).toBe("done");
-  }, 20000);
-
-  it("falls back to accept (loop_graceful failure) if the re-ask turn also slips into a tool call", async () => {
-    const input = makeKernelInput({
-      task: "Get current BTC and ETH prices and summarize them.",
-      availableToolSchemas: [CRYPTO],
-      allToolSchemas: [CRYPTO],
-      harness: { budgetAnswerTurn: true },
-    });
-    const firstGate = await propose(failedAttemptsState(), input, "loop_resolution", "loop_graceful", 10);
-    const slipped1 = await think(firstGate.state, { toolCalls: [{ name: CRYPTO.name, args: { coins: "bitcoin" } }] }, input);
-    const reask = await propose(slipped1.state, input, "loop_resolution", "loop_graceful", 10);
-    expect(reask.decision).toBe("deny-once");
-
-    const slipped2 = await think(reask.state, { toolCalls: [{ name: CRYPTO.name, args: { coins: "ethereum" } }] }, input);
-    expect(answerTurnReaskDue(slipped2.state.steps)).toBe(false);
-
-    const end = await propose(slipped2.state, input, "loop_resolution", "loop_graceful", 10);
-    expect(end.decision).toBe("accept");
+    // Strict once-only deny-once: a second loop_resolution stop ends cleanly (never double-denies).
+    const secondGate = await propose(turn.state, input, "loop_resolution", "loop_graceful", 10);
+    expect(secondGate.decision).toBe("accept");
   }, 20000);
 });

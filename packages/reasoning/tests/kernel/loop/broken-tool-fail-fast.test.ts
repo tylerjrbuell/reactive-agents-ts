@@ -115,6 +115,15 @@ describe("recovery guidance never recommends retrying a tool the run routed arou
     expect(steer).not.toContain("unavailable");
     expect(steer).not.toContain("Retry web-search");
   });
+
+  it("drops stale Turn-1 non-required tool failure once later non-meta tool calls succeed", () => {
+    const steps: ReasoningStep[] = [failed("file-read"), ok("shell-execute"), ok("shell-execute")];
+    const recovery = getToolFailureRecoveryFromSteps(steps, {
+      availableToolNames: ["file-read", "shell-execute"],
+      evidence: evidenceOf(steps),
+    });
+    expect(recovery.failedUnresolved).toEqual([]);
+  });
 });
 
 // ─── Scripted run: the fail-fast bound ────────────────────────────────────────

@@ -42,6 +42,7 @@ import { makeObservationResult } from "../../src/kernel/utils/observation-helper
 import { artifactProduced } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import { handleDispatcherEarlyStop } from "../../src/kernel/loop/iterate-early-stop-seam.js";
 import { pendingBatchSettlement, settlePendingBatch } from "../../src/kernel/loop/pending-batch.js";
+import { emitTerminalDecision } from "../../src/kernel/loop/runner-helpers/terminal-decision.js";
 import type { KernelContext, KernelState, ThoughtKernel } from "../../src/kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../src/types/index.js";
 
@@ -359,5 +360,23 @@ describe("(p)/(w) boundaries", () => {
     expect(settleAt).toBeGreaterThan(0);
     expect(settleAt).toBeLessThan(body.indexOf("terminalFences("));
     expect(body.indexOf("terminalFences(settled)")).toBeGreaterThan(0);
+  });
+
+  it("emitTerminalDecision counts a dropped pending-batch think call so kernelIteration aligns with passKernelTurns", async () => {
+    const base = makeKernelState({ iteration: 3, status: "failed" });
+    const withDrop: KernelState = {
+      ...base,
+      llmCalls: 4,
+      meta: { ...base.meta, terminatedBy: "low_delta_guard", pendingNativeToolCalls: [{ id: "g4", name: "gather", arguments: { q: "a" } }] },
+    };
+    const { settled } = await settle(withDrop);
+    const decided = await Effect.runPromise(
+      emitTerminalDecision({ state: settled, taskId: "pending-batch-iter" }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(decided.meta.terminalDecision?.iteration).toBe(4);
+    const withoutDrop = await Effect.runPromise(
+      emitTerminalDecision({ state: { ...base, llmCalls: 4, meta: { ...base.meta, terminatedBy: "low_delta_guard" } }, taskId: "no-drop-iter" }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(withoutDrop.meta.terminalDecision?.iteration).toBe(3);
   });
 });

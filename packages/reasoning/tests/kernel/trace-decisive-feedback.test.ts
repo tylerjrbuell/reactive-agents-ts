@@ -183,10 +183,9 @@ async function stalledRun() {
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
-          TestLLMServiceLayer([
-            ...Array.from({ length: 5 }, () => ({ toolCall: { name: "gather", args: { q: "a" } } })),
-            { text: "FINAL ANSWER: unsynthesized guess." },
-          ]),
+          TestLLMServiceLayer(
+            Array.from({ length: 8 }, () => ({ text: "<think>" + "a ".repeat(1200) + "</think>", toolCall: { name: "gather", args: { q: "a" } } })),
+          ),
           succeedingToolLayer({ finding: "KEY FACT: the core metric rose 12% last quarter." }, GATHER.parameters),
           EventBusLive,
         ),
@@ -213,7 +212,7 @@ describe("items 2+4 on the stall shape (the model never answered)", () => {
     const [td] = guards(trace, "terminal_decision");
     const outcome = (result.metadata.extensions as Record<string, unknown>).terminalOutcome as { authority: string; status: string };
     expect(meta(td!).authority).toBe(outcome.authority);
-    expect(outcome.authority).toMatch(/^guard:/);
+    expect(outcome.authority).toMatch(/^(?:guard:|stall-deliverable)/);
     expect(outcome.status).toBe("failed");
 
     // kernel said failed and the result is failed: the labels agree, so no override diagnostic.

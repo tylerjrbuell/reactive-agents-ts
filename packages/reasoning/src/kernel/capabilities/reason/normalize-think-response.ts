@@ -20,7 +20,7 @@ import { extractThinking, isTruncatingStopReason, rescueFromThinking } from "../
 import { makeStep } from "../sense/step-utils.js";
 import { resolveToolSurface } from "./tool-surface.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
-import type { KernelState, KernelContext, KernelMessage } from "../../../kernel/state/kernel-state.js";
+import type { KernelState, KernelContext } from "../../../kernel/state/kernel-state.js";
 import { transitionState } from "../../../kernel/state/kernel-state.js";
 import { authorityOf } from "../decide/authority.js";
 import { surfaceAssumptions } from "./assumption-surfacing.js";
@@ -171,32 +171,13 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
     state = transitionState(state, { llmCalls: (state.llmCalls ?? 0) + 1 });
 
     // ── max_output_tokens recovery ───────────────────────────────────────────
-    // Stage 1: LLM hit its output token limit for the first time — escalate by
-    //          a bounded factor (escalatedOutputBudget) and re-run the same
-    //          request (no message injection).
-    // Stage 2: Override already set — inject a recovery user turn and continue.
-    //          Maximum 3 Stage 2 attempts before failing.
+    // 0-tool prose or thinking-only `max_tokens` hits never escalate 4x: at most
+    // one bounded recovery turn (thinking off, tool-forced when tools are active),
+    // then fail fast with `terminatedBy: "thinking_runaway"`. Only cut-off tool
+    // calls (`accumulatedToolCalls.length > 0`) may use bounded tool-call recovery.
     if (thoughtResponse.stopReason === "max_tokens") {
       const recoveryCount = state.maxOutputTokensRecoveryCount ?? 0;
-
-      // Thinking runaway (empty content, thinking only): never escalate the
-      // budget — one retry at the same budget, then an honest failure.
       const hasActiveTools = llmTools.length > 0 || gatedToolSchemas.length > 0;
-      if (isThinkingRunaway(accumulatedContent, accumulatedThinking, accumulatedToolCalls.length)) {
-        return {
-          _tag: "handled" as const,
-          state: yield* recoverThinkingRunaway(
-            state,
-            accumulatedThinking.length,
-            accumulatedUsage.outputTokens,
-            "max-tokens",
-            { hasActiveTools },
-          ),
-        };
-      }
-      // Post-runaway retry truncated at max_tokens (visible content or cut-off
-      // tool call): never escalate 4x — emit runaway_recovery block and take at
-      // most one bounded concise follow-up turn before failing honestly.
       if (isThinkingRunawayRetry(state)) {
         return {
           _tag: "handled" as const,
@@ -209,11 +190,22 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
           }),
         };
       }
+      if (
+        accumulatedToolCalls.length === 0 ||
+        isThinkingRunaway(accumulatedContent, accumulatedThinking, accumulatedToolCalls.length)
+      ) {
+        return {
+          _tag: "handled" as const,
+          state: yield* recoverThinkingRunaway(
+            state,
+            accumulatedThinking.length > 0 ? accumulatedThinking.length : accumulatedContent.length,
+            accumulatedUsage.outputTokens,
+            "max-tokens",
+            { hasActiveTools },
+          ),
+        };
+      }
       if (!state.maxOutputTokensOverride) {
-        // Stage 1: escalate token limit, re-run same request (no iteration bump).
-        // Bounded (N4): a factor of the cap that truncated — the larger of the
-        // reported output tokens and this profile's think budget — never a flat
-        // near-whole-context budget a looping model can fill.
         const thinkBudget = resolveOutputBudget({
           purpose: "think",
           tier: context.profile.tier,
@@ -223,11 +215,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
         return { _tag: "handled" as const, state: transitionState(state, {
           maxOutputTokensOverride: escalatedOutputBudget(truncatedAt),
         }) };
-      } else if (recoveryCount < 3 && accumulatedToolCalls.length > 0) {
-        // Stage 2, cut off inside a tool call: the partial call never runs and
-        // never enters the thread. A call cannot be resumed mid-arguments, so
-        // the guidance channel names the cut-off and asks for smaller calls
-        // (cut-off-tool-call.ts) instead of the prose "resume" message.
+      } else if (recoveryCount < 3) {
         const cutAt = Math.max(accumulatedUsage.outputTokens ?? 0, state.maxOutputTokensOverride ?? 0);
         return { _tag: "handled" as const, state: transitionState(state, {
           pendingGuidance: contributeGuidance(state.pendingGuidance, [{
@@ -236,18 +224,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
           }]),
           maxOutputTokensRecoveryCount: recoveryCount + 1,
         }) };
-      } else if (recoveryCount < 3) {
-        // Stage 2: inject recovery message, continue conversation (no iteration bump)
-        const recoveryMessage: KernelMessage = {
-          role: "user",
-          content: "[Harness] Output token limit hit. Resume directly — no apology, no recap of what you were doing. Pick up mid-thought if that is where the cut happened. Break remaining work into smaller pieces.",
-        };
-        return { _tag: "handled" as const, state: transitionState(state, {
-          messages: [...state.messages, recoveryMessage],
-          maxOutputTokensRecoveryCount: recoveryCount + 1,
-        }) };
       } else {
-        // Exhausted all recovery attempts — surface error
         return { _tag: "handled" as const, state: transitionState(state, {
           status: "failed",
           error: "max_output_tokens limit reached after recovery attempts",

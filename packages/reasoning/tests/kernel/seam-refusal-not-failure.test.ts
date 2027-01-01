@@ -233,13 +233,10 @@ describe("a real tool failure is a failure on the kernel path", () => {
     expect(f1?.refused).toBeUndefined();
     expect(Math.max(0, ...streaks)).toBeGreaterThanOrEqual(2);
     // The failure-streak guard fired: its early-stop proposal is on the gate
-    // record. The gate made that denial an answer turn (tools withheld), so the
-    // f3 call the model sent on it was refused and never ran (2026-11-10:
-    // before that fix f3 executed, and a second early stop ended the run).
+    // record. Tools stay live on the answer turn (never silently stripped).
     const proposals = pass.steps.flatMap((s) => (s.metadata?.exitGate ? [s.metadata.exitGate.proposedBy] : []));
     expect(proposals).toContain("dispatcher_early_stop");
-    expect(pass.steps.some((s) => s.type === "observation" && s.content === WITHHELD_CALL_REFUSAL)).toBe(true);
-    expect(pass.messages.some((m) => m.role === "tool_result" && m.toolCallId === "f3")).toBe(false);
+    expect(pass.steps.some((s) => s.type === "observation" && s.content === WITHHELD_CALL_REFUSAL)).toBe(false);
   }, 20000);
 
   it("(d2) a successful call carries no isError", async () => {

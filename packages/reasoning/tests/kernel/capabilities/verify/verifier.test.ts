@@ -817,11 +817,13 @@ describe("defaultVerifier — uninspected spilled observation honesty", () => {
       toolsUsed: new Set(["file-read"]),
     });
     expect(r.verified).toBe(false);
+    expect(r.softFail).toBe(false);
+    expect(r.severity).toBe("reject");
     const check = r.checks.find((c) => c.name === "spilled-observation-inspected");
     expect(check).toEqual({
       name: "spilled-observation-inspected",
       passed: false,
-      severity: "warn",
+      severity: "reject",
       reason: "uninspected-spilled-observation",
     });
   });
@@ -869,6 +871,48 @@ describe("defaultVerifier — uninspected spilled observation honesty", () => {
     });
     expect(r.verified).toBe(true);
     expect(r.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+  });
+
+  it("allows complete preview (all items shown) with storedKey without failing spilled-observation-inspected", () => {
+    const completeObs = makeObs(
+      "o1",
+      "shell-execute",
+      "[shell-execute result — complete preview]\nAll 5 items:\n[0] sha=abc\n  ✓ Preview is complete (all 5 items shown).",
+      { storedKey: "_tool_result_1" },
+    );
+    const r = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Summary of the 5 commits including sha=abc.",
+      actionSuccess: true,
+      task: "Summarize the 5 commits",
+      priorSteps: [completeObs],
+      terminal: true,
+      toolsUsed: new Set(["shell-execute"]),
+    });
+    expect(r.verified).toBe(true);
+    expect(r.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+  });
+
+  it("rejects final output containing [Masked], [Details masked], or unresolved fetch/data failure abstentions", () => {
+    for (const bad of [
+      "Commit summary:\n- [Masked]",
+      "Author details: [Details masked]",
+      "The attempt to fetch the repository commits failed.",
+      "The commit data not yet retrieved from GitHub.",
+    ]) {
+      const r = defaultVerifier.verify({
+        action: "final-answer",
+        content: bad,
+        actionSuccess: true,
+        task: "Summarize recent commits",
+        priorSteps: [makeObs("o1", "file-read", "permission denied", { observationResult: { toolName: "file-read", success: false } })],
+        terminal: true,
+        toolsUsed: new Set(["file-read"]),
+      });
+      expect(r.verified).toBe(false);
+      expect(r.severity).toBe("reject");
+      expect(r.checks.find((c) => c.name === "output-not-placeholder-or-failure")).toBeDefined();
+    }
   });
 
   it("preserves verified=true when a subsequent file-read or shell-execute inspected the spilled path", () => {
