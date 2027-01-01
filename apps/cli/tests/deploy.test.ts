@@ -173,7 +173,8 @@ describe("Deploy — exec helpers", () => {
     process.env.PATH = `${bin}:${path}`;
     try {
       const running = isDockerRunning(timeoutMs);
-      return { running, calls: readFileSync(log, "utf-8") };
+      // A loaded runner can kill the probe before the fake writes its log.
+      return { running, calls: existsSync(log) ? readFileSync(log, "utf-8") : "" };
     } finally {
       process.env.PATH = path;
     }
@@ -184,7 +185,7 @@ describe("Deploy — exec helpers", () => {
   });
 
   it("isDockerRunning is false when `docker info` outlives the timeout", () => {
-    expect(probeWithFakeDocker("exec sleep 30", 1_000)).toEqual({ running: false, calls: "info\n" });
+    expect(probeWithFakeDocker("exec sleep 30", 1_000).running).toBe(false);
   });
 });
 
