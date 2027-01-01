@@ -299,7 +299,7 @@ This checks Docker/Compose availability, prints compose status, and scans recent
 
 ### `rax diagnose`
 
-Forensic CLI for recorded JSONL traces: `list`, `replay`, `replay-run`, `grep`, `diff`, `debrief`, `signals`, `cause` and `attribute`. The full subcommand reference, including how `cause` and `attribute` classify a run, is on [rax diagnose](/reference/cli/diagnose/).
+Forensic CLI for recorded JSONL traces: `list`, `replay`, `replay-run`, `grep`, `diff`, `debrief`, `signals`, `cause`, `attribute`, and `lint`. `rax diagnose lint <trace-file-or-dir> [--json] [--strict]` runs 14 deterministic, zero-token trace invariant rules (exit `0` when error count is `0`, and warn count is `0` under `--strict`; `1` otherwise). The full subcommand reference, including `cause`, `attribute`, and all 14 `lint` rules, is on [rax diagnose](/reference/cli/diagnose/).
 
 ### `rax ps`
 

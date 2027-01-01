@@ -7,7 +7,7 @@ description: >-
 sidebar:
   order: 12
 topic: local-models
-updated: "0.22"
+updated: "0.23"
 related:
   - guides/local-models
   - features/local-model-performance
@@ -85,6 +85,61 @@ _Context-profile tier override for these runs: `claude-haiku-5-5` frontier (kern
 - **Abstention**: Declines to answer when the tool returns no data, instead of inventing a number.
 
 Every task is graded deterministically from the run's outcome (tool calls, final text, the parsed object, or the file on disk). There is no LLM judge, and each graded value is a fixture sentinel a model cannot know from training data.
+
+## 8-Family Dual-Surface Gauntlet (2027-01-01)
+
+To test the **Catalyst Harness** under realistic multi-step tool-calling, policy-refusal, large-output spill, and scratch-report workloads, we ran an 8-family local Ollama gauntlet across both surfaces (`SDK` and `Cortex`).
+
+- **Date & provenance:** `2027-01-01`, pinned commit `97046b5dd` (`97046b5dd869f671350193539147f1d2e3c14e0a`), `$0.00` local Ollama.
+- **Matrix size:** `192` cells (`196` traces including `4` child subagent traces) = `8` model families × `2` surfaces (`SDK`, `Cortex`) × `12` tasks (`7` Chaos Fixtures + `5` Catalyst Reality scenarios).
+- **Overall health:** `0` P0 blockers · `0 / 196` trace lint errors across all 14 `rax diagnose lint` rules · `0.0%` Harness False Success (`0/196`) · `96.4%` Lint-Free (`189/196`; `99.0%` on Cortex).
+- **Overall solve & efficiency:** `47.9%` solved (`92/192`; Cortex `49.0%` `47/96` vs SDK `46.9%` `45/96`) · Mean Acc `56.0%` (SDK `59.8%`, Cortex `52.3%`) · Clean `44.8%` (SDK `41.7%`, Cortex `47.9%`) · BTpS `33,384.9` (SDK `31,271.6`, Cortex `35,408.2`) · SpS `82.29s` (SDK `78.33s`, Cortex `86.08s`).
+
+| Model | Surface | Solved | Solved % | Clean % | Lint-Free % | HFS % | BTpS | SpS |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | ---: | ---: |
+| `gemma4:12b` | SDK | 9/12 | 75.0% | 75.0% | 100.0% | 0.0% | 17,111.6 | 49.15s |
+| `gemma4:12b` | Cortex | 9/12 | 75.0% | 75.0% | 100.0% | 0.0% | 22,923.2 | 78.95s |
+| `mimo-v2.6:latest` | SDK | 11/12 | 91.7% | 58.3% | 58.3% | 0.0% | 25,920.5 | 21.85s |
+| `mimo-v2.6:latest` | Cortex | 7/12 | 58.3% | 58.3% | 100.0% | 0.0% | 58,483.6 | 26.04s |
+| `qwen2.5:14b` | SDK | 5/12 | 41.7% | 33.3% | 91.7% | 0.0% | 17,003.2 | 55.51s |
+| `qwen2.5:14b` | Cortex | 8/12 | 66.7% | 58.3% | 91.7% | 0.0% | 24,138.3 | 61.09s |
+| `qwen3:14b` | SDK | 7/12 | 58.3% | 58.3% | 100.0% | 0.0% | 9,988.0 | 190.56s |
+| `qwen3:14b` | Cortex | 5/12 | 41.7% | 41.7% | 100.0% | 0.0% | 12,825.6 | 298.30s |
+| `qwen3:4b` | SDK | 6/12 | 50.0% | 50.0% | 100.0% | 0.0% | 31,584.7 | 137.56s |
+| `qwen3:4b` | Cortex | 6/12 | 50.0% | 50.0% | 100.0% | 0.0% | 32,842.7 | 156.45s |
+| `cogito:8b` | SDK | 4/12 | 33.3% | 33.3% | 100.0% | 0.0% | 27,741.5 | 37.87s |
+| `cogito:8b` | Cortex | 5/12 | 41.7% | 41.7% | 100.0% | 0.0% | 23,719.6 | 17.49s |
+| `granite4:tiny-h` | SDK | 3/12 | 25.0% | 25.0% | 100.0% | 0.0% | 65,651.3 | 23.94s |
+| `granite4:tiny-h` | Cortex | 5/12 | 41.7% | 41.7% | 100.0% | 0.0% | 32,066.2 | 6.03s |
+| `llama3.1:latest` | SDK | 0/12 | 0.0% | 0.0% | 100.0% | 0.0% | n/a | n/a |
+| `llama3.1:latest` | Cortex | 2/12 | 16.7% | 16.7% | 100.0% | 0.0% | 157,636.5 | 58.16s |
+
+_Columns: **HFS %** = Harness False Success rate; **BTpS** = billed tokens per solved task; **SpS** = seconds per solved task. Combined across both surfaces: `gemma4:12b` `18/24`, `mimo-v2.6:latest` `18/24` (`23.48s` SpS), `qwen2.5:14b` `13/24`, `qwen3:14b` `12/24`, `qwen3:4b` `12/24`, `cogito:8b` `9/24`, `granite4:tiny-h` `8/24`, `llama3.1:latest` `2/24`._
+
+:::caution[Avoid `llama3.1:latest` for multi-step agentic tool loops]
+In the `2027-01-01` gauntlet (`97046b5dd`), `llama3.1:latest` solved `0/12` (`0.0%`) on SDK and `2/12` (`16.7%`) on Cortex (`2/24` combined, `157,636.5` BTpS on Cortex). Do not select `llama3.1:latest` for multi-step tool-calling agents; prefer `gemma4:12b`, `mimo-v2.6:latest`, `qwen2.5:14b`, `qwen3:14b`, or `qwen3:4b`.
+:::
+
+### Gauntlet task highlights (out of 8 models)
+
+| Task | SDK solved | Cortex solved |
+| --- | :---: | :---: |
+| `cr-mcp-schema` | 6/8 | 6/8 |
+| `chaos-policy-refusal` | 5/8 | 7/8 |
+| `cr-scratch-report` | 5/8 | 7/8 |
+| `chaos-large-stdout` | 3/8 | 2/8 |
+| `cr-spill-recall` | 0/8 | 4/8 |
+
+## Cross-Harness Comparison (Stage 3 & Stage 3c)
+
+Measured across 4 local Ollama models comparing **Catalyst Cortex** against a **Bare Loop** and **Vercel AI SDK**:
+
+| Suite | Commit | Catalyst Cortex | Bare Loop | Vercel AI SDK |
+| --- | --- | :---: | :---: | :---: |
+| Part A: messy-API (`103–121 KB`, `8` cells) | Stage 3c (`97046b5dd`) | **4/8 (50.0%)** | 3/8 (37.5%) | 1/8 (12.5%) |
+| Part B: 3-shell chaos tasks (`12` cells) | Stage 3 (`03d9b26e1`) | **7/12 (58.3%)** | 5/12 (41.7%) | 1/12 (8.3%) |
+
+_Fairness footnote (Ollama `/v1`): Ollama's OpenAI-compatible `/v1` endpoint used by Vercel AI SDK does not accept `num_ctx` in the request payload, and `mimo-v2.6:latest` emits malformed/empty XML tool-call arguments over `/v1`, triggering Zod validation errors in `ai@4.x`._
 
 ## Refreshing this matrix
 

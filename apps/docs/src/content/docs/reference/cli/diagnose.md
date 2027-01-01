@@ -1,7 +1,7 @@
 ---
 title: rax diagnose
 type: reference
-description: Forensic CLI for recorded JSONL traces - list, replay, grep, diff, debrief, signals, cause and attribute subcommands.
+description: Forensic CLI for recorded JSONL traces - list, replay, grep, diff, debrief, signals, cause, attribute and lint subcommands.
 topic: cli
 related:
   - reference/cli
@@ -24,6 +24,7 @@ rax diagnose cause <runId|path> [--json]    # why the run ended as it did (deter
 rax diagnose cause --all [dir] [--real]     # tally causes across a directory of traces
 rax diagnose attribute <runId|path> [--json]  # is it the harness or the model? (verdict, reason, divergence turn)
 rax diagnose attribute --all [dir] [--real]   # tally attributions across a directory of traces
+rax diagnose lint <trace-file-or-dir> [--json] [--strict]  # run 14 zero-token trace invariant rules
 rax diagnose cause|attribute <runId|path> --segment=<n|all>  # pick a run when several share one runId
 ```
 
@@ -92,6 +93,29 @@ The model never called the tool it needed. The request told it to call `file-wri
 `environment` failures are outside both the harness and the model: a provider fault, an abort or timeout, your declared budget, or a tool that itself failed. A tool that refuses the content the model gave it is not an environment fault (see the three refusal reasons above; a write it accepted unrepaired is `harness:unrepaired-content`). Without a grader, `model:had-evidence-wrong-output` cannot fire (the trace alone cannot say an answer is wrong); such runs report `unattributed` or `not-failed`. Append a deterministic grade to your trace as an `eval-graded` event to get it. `--all` recurses a directory and prints counts by verdict and reason.
 
 Both modes also list the **mechanisms that acted** in each run, so you can check that a harness change you are testing actually ran: guards that did not pass (`guard:<guard>:<outcome>`), injected harness signals (`signal:<kind>@<origin>`), strategy switches (`strategy-switch:<from>-><to>`) and contract requirements by source (`requirement:<kind>@<source>`, with `declared-mid-run` for requirements added after compile). Single-run mode prints them on an `activity` line (`activity` array in `--json`); `--all` prints how many runs each key appeared in. Programmatic API: `attributeFailure(trace)`, `mechanismActivity(trace)` and `compareActivity(before, after)` from `@reactive-agents/trace`.
+
+**`lint`** checks a single JSONL trace file or a directory of traces against 14 deterministic, zero-token trace invariant rules (pure event-stream checks, no LLM calls). Pass `--json` for machine-readable output (single-trace report or cohort cluster summary) and `--strict` to treat warnings as failures. Exit codes: `0` when error count is `0` (and warn count is `0` under `--strict`), `1` otherwise.
+
+```bash
+rax diagnose lint <trace-file-or-dir> [--json] [--strict]
+```
+
+| Rule ID | Severity | What it checks |
+| --- | --- | --- |
+| `turn0-surface-bloat` | `error` | Turn-0 short-horizon run exposed more tools than allowed |
+| `prefix-hash-drift` | `error` | `promptPrefixHash` drifted mid-run or `systemPromptChars` missing |
+| `utility-thinking-runaway` | `error` | Utility call (`extract`/`verify`/etc.) exceeded thinking, token, or time cap |
+| `silent-tool-extraction-stall` | `error` | `extract` exchange fired while a tool call was still in flight |
+| `shell-error-marked-ok` | `error` | `shell-execute` marked `ok: true` despite timeout, denial, or error exit code |
+| `premature-low-pressure-masking` | `error` | Modest tool result compressed or dropped under low context pressure |
+| `false-success-zero-ok-or-rejected` | `error` | `run-completed` `success` despite verifier rejection or early stop with 0 ok tools |
+| `empty-args-repeat` | `warn` / `error` | Args-required tool called with `{}` (`error` when repeated across iterations) |
+| `short-horizon-todo-thrash` | `error` | `todo` called 2+ times on a short-horizon run |
+| `uninspected-spill-verified` | `warn` | Spilled tool output never inspected via `recall`/`file-read` before verified end |
+| `false-success-uninspected-spill` | `error` | `run-completed` `success` despite failed spilled-observation inspection check |
+| `false-success-masked-or-explicit-failure` | `error` | `run-completed` `success` with masked placeholder or explicit fetch failure text |
+| `pre-synthesis-context-wipe` | `error` | Prompt tokens dropped >50% before final answer with no recorded compaction |
+| `runaway-max-tokens-escalation` | `error` | `maxTokens` escalated 3x+ after a 0-tool `max_tokens` stop |
 
 **Several runs in one file.** A trace file can hold more than one run under the same runId (Cortex **Continue** reuses the runId). `cause` and `attribute` split the file at each `run-started` and report the last run, with a note such as `2 runs share this runId; this is run 2 of 2 (the last)`. `--segment=<n>` reports run `n` (1-based); `--segment=all` reports each run (`--json` then prints an array). In `--all` cohort mode each run counts once. Programmatic API: `runSegments`, `lastRunSegment`, `withRunSegment` and `runSegmentNote` from `@reactive-agents/trace`; `analyzeCause` and `attributeFailure` read the last run, and `CauseAnalysis.runSegment` gives its position.
 

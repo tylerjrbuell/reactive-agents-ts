@@ -4,9 +4,9 @@
 
 # Reactive Agents
 
-**Agents you can control, audit and improve.**
+**Build on a transparent harness that you can control and adapts to your use-case.**
 
-An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.
+An open-source TypeScript framework for building agents, powered by the **Catalyst Harness** alongside **Cortex**, **Autonomics**, and **Reflexes** (npm packages remain `reactive-agents` and `@reactive-agents/*`) — running reliably on local models and frontier APIs.
 
 [![CI](https://github.com/tylerjrbuell/reactive-agents-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/tylerjrbuell/reactive-agents-ts/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/reactive-agents?logo=npm&label=npm&color=CB3837)](https://www.npmjs.com/package/reactive-agents)
@@ -27,7 +27,7 @@ An open-source TypeScript framework for building agents, built on a controllable
 
 - **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing ([`packages/tools/src/healing`](packages/tools/src/healing)), output verification and a single exit gate ([`terminate.ts`](packages/reasoning/src/kernel/loop/terminate.ts)) do the adapting. Measured evidence: [Model Reliability Matrix](https://docs.reactiveagents.dev/guides/model-reliability-matrix/) · [Third-Party Benchmarks (BFCL v4)](https://docs.reactiveagents.dev/guides/third-party-benchmarks/) · [Demo](apps/examples/src/demos/local-vs-frontier.ts).
 - **A receipt for every run.** Each run returns a record of what it used and did (tools called, deliverables, what the harness changed, how it ended) with a verdict on its evidence trail. Ed25519 signing is off by default: add `.withReceiptSigning({ privateKeyJwk })` or set `RA_RECEIPT_KEY`. [Receipt schema](packages/core/src/types/receipt.ts).
-- **Failed runs explain themselves.** Every run writes a trace, and `rax diagnose cause <runId>` names why it failed. Each of the 12 lifecycle phases of a run ([`packages/runtime/src/engine`](packages/runtime/src/engine)) has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](https://docs.reactiveagents.dev/reference/cli/diagnose/) · [Snapshot & replay](https://docs.reactiveagents.dev/features/snapshot-replay/).
+- **Failed runs explain themselves.** Every run writes a trace: `rax diagnose cause <runId>` names why it failed, `rax diagnose attribute <runId>` separates harness vs. model fault, and `rax diagnose lint <trace-file-or-dir>` checks 14 zero-token trace invariant rules. Each of the 12 lifecycle phases of a run ([`packages/runtime/src/engine`](packages/runtime/src/engine)) has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](https://docs.reactiveagents.dev/reference/cli/diagnose/) · [Snapshot & replay](https://docs.reactiveagents.dev/features/snapshot-replay/).
 - **Runs can survive a crash.** Opt in with `.withDurableRuns()`: the run checkpoints each step and a fresh process resumes it. [Durable execution](https://docs.reactiveagents.dev/guides/durable-execution/) · [demo](apps/examples/src/demos/durable-resume.ts).
 - **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call ([builder](packages/runtime/src/builder.ts)). Reactive Intelligence, the harness layer that watches entropy and progress signals and intervenes, is on by default (experimental) and sends no data anywhere. [Observability](https://docs.reactiveagents.dev/features/observability/).
 - **A local studio, no hosted dashboard.** Cortex shows runs live, lets you inspect traces and build agents, all on your machine. [Cortex docs](https://docs.reactiveagents.dev/features/cortex/).
@@ -131,7 +131,7 @@ Reactive Agents focuses on reliability across model tiers, evidence for every ru
 
 ## Cortex Studio
 
-Build on a transparent harness that you can control and adapts to your use-case. **Cortex** is the local-first glass-box studio for Reactive Agents: live Chat + Inspector (context breakdown, entropy trajectory, C5 `RunAssessment`, `Receipt`, and `rax diagnose` traces), persistent **Autonomics & Reflexes** with zero-token stimulus gating, live user and parent→subagent steering with history-preserving subagent continuity, first-class background processes, unified `@reactive-agents/eval` suites, and an opt-in External Cortex MCP Server (`rax cortex --mcp`). Start it with `.withCortex()` or `rax run --cortex`; standalone: `bun add @reactive-agents/cortex`, then `rax cortex`.
+Build on a transparent harness that you can control and adapts to your use-case. **Cortex** is the local-first glass-box studio for Reactive Agents and the **Catalyst Harness**: live Chat + Inspector (context breakdown, entropy trajectory, C5 `RunAssessment`, `Receipt`, and `rax diagnose` traces), persistent **Autonomics & Reflexes** with zero-token stimulus gating, live user and parent→subagent steering with history-preserving subagent continuity, first-class background processes, unified `@reactive-agents/eval` suites, and an opt-in External Cortex MCP Server (`rax cortex --mcp`). Start it with `.withCortex()` or `rax run --cortex`; standalone: `bun add @reactive-agents/cortex`, then `rax cortex`.
 
 <div align="center">
   <img src="apps/docs/public/screens/cortex/chat-inspector-studio--crop.webp" alt="Cortex Chat view with the right-hand Inspector open alongside a tool-calling conversation. Cropped to show: The Chat thread side by side with the live Inspector panel." width="800" />
