@@ -29,13 +29,31 @@ import { posix } from "node:path";
 
 import type { ToolEffect } from "../read-only.js";
 import { RUNNER_PROGRAMS, segmentMatchesCommandRules } from "./shell-command-rules.js";
-import { isRedirectAmpersand, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
+import {
+  findBalancedParenEnd,
+  isRedirectAmpersand,
+  pathCandidateTokens,
+  shellWords,
+  splitCommandSegments,
+  splitLines,
+  splitTopLevelSegments,
+} from "./shell-command-segments.js";
+export { splitLines, splitTopLevelSegments } from "./shell-command-segments.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
 import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 import { awkDenial, sedDenial } from "./shell-program-guard.js";
 import { isTmpScratchPath } from "./shell-path-guard.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
 import { MAX_READ_ONLY_SLEEP_SECONDS, parseLiteralSleepSeconds } from "./shell-sleep.js";
+import {
+  collectLocalBindings,
+  isAssignmentRhs,
+  isBoundSleepArgs,
+  stripCaseArmPrefix,
+  stripCaseHeader,
+  type LocalBindings,
+} from "./shell-local-vars.js";
+import { classifyNetworkCommand } from "./shell-network-effect.js";
 
 /** What the caller grants the classifier. Every field is optional. */
 export interface ShellCommandEffectGrants {
@@ -76,7 +94,9 @@ interface Ctx {
   readonly roots: readonly string[];
   readonly depth: number;
   readonly inCommandSub: boolean;
+  readonly bindings: LocalBindings;
   cwdOutside: boolean;
+  caseDepth: number;
 }
 
 const MAX_NESTING_DEPTH = 3;
@@ -128,164 +148,6 @@ const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`;
 const isKnownProgram = (name: string): boolean =>
   DESTRUCTIVE_PROGRAMS.has(name) || READ_PROGRAMS.has(name) || WRITE_PROGRAMS.has(name) || RUNNER_PROGRAMS.has(name) ||
   SPECIAL_PROGRAMS.has(name) || SHELLS.has(name) || PACKAGE_MANAGERS.has(name);
-
-/** Split on newlines outside quotes. */
-export function splitLines(command: string): string[] {
-  const lines: string[] = [];
-  let current = "";
-  let q: "'" | '"' | null = null;
-  for (let i = 0; i < command.length; i++) {
-    const ch = command[i]!;
-    if (q !== null) {
-      if (ch === q) q = null;
-      else if (q === '"' && ch === "\\") current += command[i++]!;
-      current += ch;
-      continue;
-    }
-    if (ch === "\\") {
-      current += ch + (command[++i] ?? "");
-      continue;
-    }
-    if (ch === "'" || ch === '"') q = ch;
-    if (ch === "\n" || ch === "\r") {
-      lines.push(current);
-      current = "";
-      continue;
-    }
-    current += ch;
-  }
-  lines.push(current);
-  return lines;
-}
-
-/** Split one line into top-level segments, respecting quotes and balanced `$(...)`/`(...)` spans. */
-export function splitTopLevelSegments(line: string): Array<{ readonly text: string; readonly pipedFromPrev: boolean }> {
-  const segments: Array<{ readonly text: string; readonly pipedFromPrev: boolean }> = [];
-  let current = "";
-  let pipedFromPrev = false;
-  let q: "'" | '"' | null = null;
-  let parenDepth = 0;
-
-  const push = (nextPiped: boolean): void => {
-    const trimmed = current.trim();
-    if (trimmed !== "") segments.push({ text: trimmed, pipedFromPrev });
-    current = "";
-    pipedFromPrev = nextPiped;
-  };
-
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    const next = i + 1 < line.length ? line[i + 1]! : "";
-    if (q === "'") {
-      if (ch === "'") q = null;
-      current += ch;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < line.length) {
-      current += ch + line[++i]!;
-      continue;
-    }
-    if (ch === "$" && next === "(") {
-      parenDepth++;
-      current += "$(";
-      i++;
-      continue;
-    }
-    if (q === '"') {
-      if (ch === '"') q = null;
-      else if (ch === ")" && parenDepth > 0) parenDepth--;
-      current += ch;
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      q = ch;
-      current += ch;
-      continue;
-    }
-    if (ch === "(") {
-      parenDepth++;
-      current += ch;
-      continue;
-    }
-    if (ch === ")") {
-      if (parenDepth > 0) parenDepth--;
-      current += ch;
-      continue;
-    }
-    if (parenDepth === 0) {
-      if (ch === "|" && line[i - 1] === ">") {
-        current += ch;
-        continue;
-      }
-      if (ch === "|" && next === "&") {
-        push(true);
-        i++;
-        continue;
-      }
-      if (ch === "|" && next === "|") {
-        push(false);
-        i++;
-        continue;
-      }
-      if (ch === "|") {
-        push(true);
-        continue;
-      }
-      if (ch === ";") {
-        push(false);
-        continue;
-      }
-      if (ch === "&" && next === "&") {
-        push(false);
-        i++;
-        continue;
-      }
-    }
-    current += ch;
-  }
-  push(false);
-  return segments;
-}
-
-/** Find matching `)` for an opening `(` at `openIdx`, respecting quotes and nested parens. Returns `-1` if unbalanced. */
-function findBalancedParenEnd(seg: string, openIdx: number): number {
-  let depth = 1;
-  let q: "'" | '"' | null = null;
-  for (let i = openIdx + 1; i < seg.length; i++) {
-    const ch = seg[i]!;
-    if (q === "'") {
-      if (ch === "'") q = null;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < seg.length) {
-      i++;
-      continue;
-    }
-    if (ch === "$" && seg[i + 1] === "(") {
-      depth++;
-      i++;
-      continue;
-    }
-    if (q === '"') {
-      if (ch === '"') q = null;
-      else if (ch === ")") {
-        depth--;
-        if (depth === 0) return i;
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      q = ch;
-      continue;
-    }
-    if (ch === "(") depth++;
-    else if (ch === ")") {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
 
 /** True when a `$(...)` starting at `idx` in `seg` occupies position-0 command position. */
 function isSubstitutionPositionZero(seg: string, idx: number): boolean {
@@ -399,7 +261,7 @@ function scanSegment(seg: string, ctx: Ctx): Scan {
         flag("destructive", "dynamic-command-word", "command substitution in command position");
       } else {
         const inner = seg.slice(i + 2, end).trim();
-        const innerRes = classifyShellCommandInternal(inner, ctx.grants, ctx.depth + 1, true);
+        const innerRes = classifyShellCommandInternal(inner, ctx.grants, ctx.depth + 1, !isAssignmentRhs(seg, i), ctx.bindings);
         flag(innerRes.effect, innerRes.matchedRule ?? "command-substitution", innerRes.reason);
       }
       chars[i] = "_";
@@ -430,7 +292,7 @@ function scanSegment(seg: string, ctx: Ctx): Scan {
       } else {
         hadSubshell = true;
         const inner = seg.slice(i + 1, end).trim();
-        const innerRes = classifyShellCommandInternal(inner, ctx.grants, ctx.depth + 1, ctx.inCommandSub);
+        const innerRes = classifyShellCommandInternal(inner, ctx.grants, ctx.depth + 1, ctx.inCommandSub, ctx.bindings);
         flag(innerRes.effect, innerRes.matchedRule ?? "subshell-group", innerRes.reason);
       }
       for (let k = i; k <= end && k < chars.length; k++) chars[k] = " ";
@@ -705,25 +567,12 @@ function findVerdict(args: readonly string[]): Verdict {
     : verdict("read", "read-allowlist:find", "find only lists paths");
 }
 
-function curlVerdict(name: string, args: readonly string[], ctx: Ctx): Verdict {
-  const bad = args.some((a, i) => {
-    if (a.startsWith("@") || /=@/.test(a)) return true;
-    if (/^--(data|form|upload-file|output|remote-name|json|post|request|method|post-data|post-file|output-document|directory-prefix|config|netrc|cookie-jar|dump-header|trace|input-file)/.test(a)) {
-      const m = /^--(?:request|method)(?:=(.*))?$/.exec(a);
-      return m === null || !/^(get|head)$/i.test(m[1] ?? args[i + 1] ?? "");
-    }
-    if (a.startsWith("--") || !a.startsWith("-")) return false;
-    const x = a.indexOf("X");
-    if (x > 0) return !/^(get|head)$/i.test(a.slice(x + 1) || args[i + 1] || "");
-    return name === "curl" ? /^-[A-Za-z]*[dFToOKncD]/.test(a) : /^-[A-Za-z]*[OPrmi]/.test(a);
+function curlVerdict(name: "curl" | "wget", args: readonly string[], ctx: Ctx): Verdict {
+  return classifyNetworkCommand(name, args, {
+    inCommandSub: ctx.inCommandSub,
+    allowNetworkRead: ctx.grants.allowNetworkRead !== false,
+    writePaths: (paths, what) => writePaths(paths, ctx, what),
   });
-  if (bad) return verdict("destructive", `network-write:${name}`, `${name} sends data, reads a file, or writes a file`);
-  if (ctx.inCommandSub) {
-    return verdict("destructive", `command-substitution-network:${name}`, `${name} inside command substitution injects untrusted remote text`);
-  }
-  return ctx.grants.allowNetworkRead !== false
-    ? verdict("read", `network-read:${name}`, `${name} performs a read-only GET/HEAD request`)
-    : verdict("unknown", `network:${name}`, `${name} reaches the network`, true);
 }
 
 function simpleReadVerdict(name: string, args: readonly string[], ctx: Ctx): Verdict {
@@ -751,9 +600,13 @@ function simpleReadVerdict(name: string, args: readonly string[], ctx: Ctx): Ver
   }
   if (name === "sleep") {
     const secs = parseLiteralSleepSeconds(args);
-    return secs !== null && secs <= MAX_READ_ONLY_SLEEP_SECONDS
-      ? verdict("read", "read-allowlist:sleep", `sleep ${secs}s is a bounded read-only pause`)
-      : verdict("unknown", "sleep-unbounded", "sleep duration is non-literal or exceeds 10s");
+    if (secs !== null && secs <= MAX_READ_ONLY_SLEEP_SECONDS) {
+      return verdict("read", "read-allowlist:sleep", `sleep ${secs}s is a bounded read-only pause`);
+    }
+    if (isBoundSleepArgs(args, ctx.bindings)) {
+      return verdict("read", "read-allowlist:sleep-bound-var", "sleep uses a lexically bound local variable");
+    }
+    return verdict("unknown", "sleep-unbounded", "sleep duration is non-literal or exceeds 10s");
   }
   return long(/^--(pre|hostname-bin)/)
     ? verdict("destructive", "rg-pre", "rg --pre runs a program on each file")
@@ -854,7 +707,25 @@ function classifyWords(words: readonly string[], ctx: Ctx, pipedFromPrev = false
 }
 
 /** Classify one segment (no `&&`, `||`, `;`, `|` or `&`). `undefined` for a bare block-closing keyword. */
-function classifySegment(seg: string, ctx: Ctx, pipedFromPrev = false): Verdict | undefined {
+function classifySegment(rawSeg: string, ctx: Ctx, pipedFromPrev = false): Verdict | undefined {
+  let seg = rawSeg;
+  const afterCase = stripCaseHeader(seg);
+  if (afterCase !== null) {
+    ctx.caseDepth++;
+    if (afterCase === "") return undefined;
+    seg = afterCase;
+  }
+  if (ctx.caseDepth > 0) {
+    if (/^\s*esac(?:\s|$)/.test(seg)) {
+      ctx.caseDepth = Math.max(0, ctx.caseDepth - 1);
+      return undefined;
+    }
+    const afterArm = stripCaseArmPrefix(seg);
+    if (afterArm !== null) {
+      if (afterArm === "") return undefined;
+      seg = afterArm;
+    }
+  }
   const scan = scanSegment(seg, ctx);
   if (scan.hazard !== undefined && scan.hazard.effect === "destructive") return scan.hazard;
 
@@ -925,11 +796,13 @@ function classifyShellCommandInternal(
   grants: ShellCommandEffectGrants,
   depth: number,
   inCommandSub: boolean,
+  inheritedBindings?: LocalBindings,
 ): ShellCommandClassification {
   if (depth > MAX_NESTING_DEPTH) {
     return { effect: "destructive", reason: "command substitution or subshell nesting exceeds max depth 3", matchedRule: "nesting-depth-exceeded" };
   }
-  const ctx: Ctx = { grants, roots: (grants.workspaceRoots ?? []).map((r) => posix.normalize(r)), depth, inCommandSub, cwdOutside: false };
+  const bindings = inheritedBindings ?? collectLocalBindings(command);
+  const ctx: Ctx = { grants, roots: (grants.workspaceRoots ?? []).map((r) => posix.normalize(r)), depth, inCommandSub, bindings, cwdOutside: false, caseDepth: 0 };
   let worst: Verdict | undefined;
   const take = (v: Verdict | undefined, seg: string): void => {
     if (v !== undefined) worst = worse(worst, { ...v, segment: seg });

@@ -37,7 +37,13 @@ import { terminatedByOfIntent, type ModelAnswerIntent } from "./intent-terminate
 import { guardDisabled } from "../../../harness-config.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";
 import { tryAutoJoinBackgroundChildren } from "../../utils/background-children.js";
-import { detectZeroCallFabrication } from "./zero-call-fabrication.js";
+import {
+  detectZeroCallFabrication,
+  detectZeroCallToolIntentNarration,
+  ZERO_CALL_INTENT_GUARD_PREFIX,
+} from "./zero-call-fabrication.js";
+import { hasPolicyRefusedToolCall } from "../../loop/action-required-check.js";
+import { isPlanPosture } from "../../policy/run-posture.js";
 import { transitionState } from "../../state/kernel-state.js";
 import { appendGuidanceText } from "../../state/guidance-channel.js";
 import { makeStep } from "../sense/step-utils.js";
@@ -85,12 +91,12 @@ export function disposeModelExit(
     // task with concrete repo/commit/live-data claims or an unexecuted tool
     // snippet, reject ONCE with a corrective retry instructing it to call a tool.
     const ZERO_CALL_GUARD_PREFIX = "⚠️ zero-call fabrication guard:";
+    const availableNames = (input.availableToolSchemas ?? []).map((t) => t.name);
     if (
       origin.proposedBy === "model" &&
       state.toolsUsed.size === 0 &&
       !state.steps.some((s) => s.type === "harness_signal" && s.content.startsWith(ZERO_CALL_GUARD_PREFIX))
     ) {
-      const availableNames = (input.availableToolSchemas ?? []).map((t) => t.name);
       const fab = detectZeroCallFabrication(input.task, intent.output, availableNames);
       if (fab !== null) {
         const toolHint = fab.suggestedTools.join(", ");
@@ -103,6 +109,32 @@ export function disposeModelExit(
             steps: [
               ...state.steps,
               makeStep("harness_signal", `${ZERO_CALL_GUARD_PREFIX} ${fab.reason}`),
+            ],
+          }),
+        };
+      }
+    }
+    if (
+      origin.proposedBy === "model" &&
+      (origin.reason === "end_turn" || origin.reason === "llm_end_turn") &&
+      state.toolsUsed.size === 0 &&
+      !isPlanPosture(input) &&
+      !state.steps.some((s) => s.type === "action") &&
+      !hasPolicyRefusedToolCall(state.steps, state.ledger) &&
+      !state.steps.some((s) => s.type === "harness_signal" && s.content.startsWith(ZERO_CALL_INTENT_GUARD_PREFIX))
+    ) {
+      const intentNarration = detectZeroCallToolIntentNarration(intent.output, availableNames, { task: input.task });
+      if (intentNarration !== null) {
+        const toolHint = intentNarration.suggestedTools.join(", ");
+        const guidance = `You narrated intending to invoke a tool without calling it. ${intentNarration.reason} Do not narrate — invoke ${toolHint} directly now.`;
+        return {
+          decision: "deny",
+          state: transitionState(state, {
+            status: "thinking",
+            pendingGuidance: appendGuidanceText(state.pendingGuidance, "errorRecovery", guidance),
+            steps: [
+              ...state.steps,
+              makeStep("harness_signal", `${ZERO_CALL_INTENT_GUARD_PREFIX} ${intentNarration.reason}`),
             ],
           }),
         };

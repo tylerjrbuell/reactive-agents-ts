@@ -13,7 +13,11 @@ import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
 import { buildSystemPrompt } from "../../src/kernel/capabilities/attend/context-utils.js";
 import { buildPreActOrientation, formatDeferredBuiltinsLine } from "../../src/kernel/capabilities/attend/pre-act-orientation.js";
 import { buildPlanGenerationPrompt } from "../../src/strategies/planning/plan-prompts.js";
-import { detectZeroCallFabrication } from "../../src/kernel/capabilities/decide/zero-call-fabrication.js";
+import {
+  detectZeroCallFabrication,
+  detectZeroCallToolIntentNarration,
+  isZeroCallIntentRetryTurn,
+} from "../../src/kernel/capabilities/decide/zero-call-fabrication.js";
 import { disposeModelExit } from "../../src/kernel/capabilities/decide/model-exit-proposal.js";
 import { initialKernelState, noopHooks, type KernelContext, type KernelInput } from "../../src/kernel/state/kernel-state.js";
 import { RunEnvelope, buildRunEnvelope } from "../../src/kernel/envelope/run-envelope.js";
@@ -870,6 +874,197 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
         "Deferred built-in tools (call discover-tools): crypto-price, http-get",
       );
       expect(JSON.stringify(iter1Sink.messages)).not.toContain("Deferred built-in tools");
+    });
+  });
+
+  describe("8. Path C Wave 8e — Zero-tool intent-to-act narration gate", () => {
+    const NARRATION_ANCHOR =
+      "To fetch all four trend reports... I'll use shell-execute to make HTTP GET requests to each endpoint. Since these are sequential independent requests, I'll make...";
+
+    it("detects unexecuted intent-to-act narration for available domain tools and ignores plain-text answers and read-only/policy refusals", () => {
+      const hit = detectZeroCallToolIntentNarration(NARRATION_ANCHOR, ["shell-execute", "file-read"]);
+      expect(hit).not.toBeNull();
+      expect(hit?.mentionedTools).toEqual(["shell-execute"]);
+
+      expect(
+        detectZeroCallToolIntentNarration("I will call web-search to look up the latest docs.", ["web-search"]),
+      ).not.toBeNull();
+      expect(
+        detectZeroCallToolIntentNarration("Let me run file-read on package.json.", ["file-read"]),
+      ).not.toBeNull();
+      expect(
+        detectZeroCallToolIntentNarration("I'll fetch all four endpoints using `http-get`.", ["http-get"]),
+      ).not.toBeNull();
+
+      // Plain-text answers without unexecuted tool-call narration must NOT trigger
+      expect(
+        detectZeroCallToolIntentNarration("The capital of France is Paris.", ["shell-execute", "web-search"]),
+      ).toBeNull();
+      expect(
+        detectZeroCallToolIntentNarration("You can use shell-execute to run bash commands in this environment.", ["shell-execute"]),
+      ).toBeNull();
+      expect(
+        detectZeroCallToolIntentNarration("I'll find the answer for you: 42.", ["find", "shell-execute"]),
+      ).toBeNull();
+
+      // Policy / read-only abstentions must NOT trigger
+      expect(
+        detectZeroCallToolIntentNarration(
+          "I cannot use shell-execute because this workspace is in read-only mode.",
+          ["shell-execute"],
+        ),
+      ).toBeNull();
+      expect(
+        detectZeroCallToolIntentNarration(
+          "This action was denied by tool policy, so I won't call shell-execute.",
+          ["shell-execute"],
+        ),
+      ).toBeNull();
+      expect(
+        detectZeroCallToolIntentNarration(
+          "I am unable to run file-write in a read-only workspace.",
+          ["file-write"],
+        ),
+      ).toBeNull();
+
+      // Tool not on surface must NOT trigger
+      expect(
+        detectZeroCallToolIntentNarration("I'll use shell-execute to fetch it.", ["web-search"]),
+      ).toBeNull();
+    });
+
+    it("triggers at most 1 reactive retry with toolChoice: 'required' and unchanged promptPrefixHash, then terminates if narration repeats", async () => {
+      const captured: Array<{ systemPrompt?: string; messages?: unknown; toolChoice?: unknown }> = [];
+      const narrationStream: readonly StreamEvent[] = [
+        { type: "text_delta", text: NARRATION_ANCHOR },
+        { type: "content_complete", content: NARRATION_ANCHOR },
+        { type: "usage", usage: { inputTokens: 12, outputTokens: 20, totalTokens: 32, estimatedCost: 0 } },
+      ];
+      const llmLayer = Layer.succeed(LLMService, {
+        complete: () => Effect.succeed({ content: "ok", stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 }, model: "cogito:8b" }) as never,
+        stream: (req: { systemPrompt?: string; messages?: unknown; toolChoice?: unknown }) => {
+          captured.push({ systemPrompt: req.systemPrompt, messages: req.messages, toolChoice: req.toolChoice });
+          return Effect.succeed(Stream.fromIterable(narrationStream) as never);
+        },
+        completeStructured: () => Effect.succeed({ ok: true }) as never,
+        embed: () => Effect.succeed([]),
+        countTokens: () => Effect.succeed(0),
+        getModelConfig: () => Effect.succeed({} as never),
+        getStructuredOutputCapabilities: () => Effect.succeed({} as never),
+        capabilities: () => Effect.succeed({} as never),
+      } as never);
+
+      const input: KernelInput = {
+        task: "Fetch all four trend reports and summarize them.",
+        providerName: "ollama",
+        modelId: "cogito:8b",
+        availableToolSchemas: [tool("shell-execute", "Run a shell command")],
+        allToolSchemas: [tool("shell-execute", "Run a shell command")],
+        harness: resolveHarnessConfig(fromDisclosureMode("auto")),
+      };
+      const ctx: KernelContext = {
+        input,
+        profile: CONTEXT_PROFILES.local,
+        compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
+        toolService: Option.none(),
+        hooks: noopHooks,
+        toolCallingDriver: new NativeFCDriver(),
+        memoryService: Option.none(),
+      };
+      const state0 = {
+        ...initialKernelState({ taskId: "t-zero-intent", strategy: "reactive", kernelType: "react", maxIterations: 5 }),
+        iteration: 0,
+        messages: [{ role: "user" as const, content: input.task }],
+      };
+
+      // Turn 0: normal unforced request -> narration end_turn denied once
+      const afterTurn0 = await Effect.runPromise(handleThinking(state0, ctx).pipe(Effect.provide(llmLayer)));
+      expect(captured).toHaveLength(1);
+      expect(captured[0]!.toolChoice).toBeUndefined();
+      expect(afterTurn0.status).toBe("thinking");
+      expect(afterTurn0.pendingGuidance?.errorRecovery).toContain("shell-execute");
+      expect(isZeroCallIntentRetryTurn(afterTurn0)).toBe(true);
+
+      // Turn 1: single reactive retry -> toolChoice: "required" + byte-identical systemPrompt / promptPrefixHash
+      const afterTurn1 = await Effect.runPromise(handleThinking(afterTurn0, ctx).pipe(Effect.provide(llmLayer)));
+      expect(captured).toHaveLength(2);
+      expect(captured[1]!.toolChoice).toBe("required");
+      expect(captured[1]!.systemPrompt).toBe(captured[0]!.systemPrompt);
+      expect(hashPromptPrefix(captured[1]!.systemPrompt)).toBe(hashPromptPrefix(captured[0]!.systemPrompt));
+      expect(JSON.stringify(captured[1]!.messages)).toContain("shell-execute");
+
+      // Never fires more than once per run: second narration end_turn is not denied again
+      expect(afterTurn1.status).not.toBe("thinking");
+      expect(isZeroCallIntentRetryTurn(afterTurn1)).toBe(false);
+    });
+
+    it("never triggers on plain-text answer, policyRefused/read-only refusal, or plan posture", async () => {
+      const baseState = initialKernelState({
+        taskId: "t-zero-intent-guards",
+        strategy: "reactive",
+        kernelType: "react",
+        maxIterations: 5,
+      });
+      const baseInput: KernelInput = {
+        task: "Help me with this question.",
+        availableToolSchemas: [tool("shell-execute"), tool("file-write")],
+        allToolSchemas: [tool("shell-execute"), tool("file-write")],
+      };
+
+      const plainText = await Effect.runPromise(
+        disposeModelExit(baseState, baseInput, {
+          kind: "fast-path-completed",
+          output: "Paris is the capital of France and has a population of about 2.1 million.",
+        }),
+      );
+      expect(plainText.decision).not.toBe("deny");
+      expect(plainText.state.status).toBe("done");
+
+      const readOnlyRefusal = await Effect.runPromise(
+        disposeModelExit(baseState, baseInput, {
+          kind: "fast-path-completed",
+          output: "I cannot use file-write because the workspace is read-only.",
+        }),
+      );
+      expect(readOnlyRefusal.decision).not.toBe("deny");
+      expect(readOnlyRefusal.state.status).toBe("done");
+
+      const stateWithPolicyRefusal = {
+        ...baseState,
+        steps: [
+          {
+            id: "obs-refused" as never,
+            type: "observation" as const,
+            content: '[Tool "shell-execute" was denied by tool policy.]',
+            timestamp: new Date(),
+            metadata: {
+              observationResult: {
+                toolName: "shell-execute",
+                success: false,
+                notExecuted: true,
+                failureKind: "refused" as const,
+                displayText: "denied by tool policy",
+              },
+            },
+          },
+        ],
+      };
+      const afterPolicyRefusal = await Effect.runPromise(
+        disposeModelExit(stateWithPolicyRefusal, baseInput, {
+          kind: "fast-path-completed",
+          output: NARRATION_ANCHOR,
+        }),
+      );
+      expect(afterPolicyRefusal.decision).not.toBe("deny");
+
+      const planPosture = await Effect.runPromise(
+        disposeModelExit(
+          baseState,
+          { ...baseInput, posture: "plan" },
+          { kind: "fast-path-completed", output: NARRATION_ANCHOR },
+        ),
+      );
+      expect(planPosture.decision).not.toBe("deny");
     });
   });
 });

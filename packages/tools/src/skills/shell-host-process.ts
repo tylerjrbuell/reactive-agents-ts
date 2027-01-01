@@ -211,6 +211,10 @@ export function timeoutMarker(
   };
 }
 
+const PARSE_FILTER_ERROR_RE = /(?:jq:\s*error|parse error|cannot index|\b(?:g?awk|sed):)/i;
+const PARSE_FILTER_ERROR_HINT =
+  "Output was empty due to a parse/filter error; inspect the raw input shape first (e.g. pipe to `head -c 500`) before applying filters.";
+
 /**
  * Model-facing outcome marker for a completed shell run, spread into the
  * shell-execute result.
@@ -218,10 +222,13 @@ export function timeoutMarker(
  * - `timedOut`: preserves {@link timeoutMarker} (`timedOut: true`,
  *   `success: false`, `failureKind: "timed-out"`, `note`).
  * - `exitCode === 0`: `{}` (normal success; no extra fields).
- * - `exitCode >= 2`: `{ success: false }` (genuine command/syntax/usage error).
- * - `exitCode === 1`: `{ success: false }` when `stderr` is non-empty and
- *   `stdout` is empty; benign exit-1 commands (`grep`, `rg`, `diff`, `test`)
- *   with empty `stderr` stay `{}`.
+ * - `exitCode >= 2`: `{ success: false }` (genuine command/syntax/usage error);
+ *   appends a 1-line peek hint when stdout is empty and stderr matches a
+ *   structured parse/filter error (`jq: error`, `parse error`, `Cannot index`,
+ *   `awk:`, `sed:`).
+ * - `exitCode === 1`: `{ success: false }` (plus the same peek hint when
+ *   applicable) when `stderr` is non-empty and `stdout` is empty; benign exit-1
+ *   commands (`grep`, `rg`, `diff`, `test`) with empty `stderr` stay `{}`.
  */
 export function shellExitOutcome(
   exitCode: number,
@@ -237,11 +244,14 @@ export function shellExitOutcome(
 } {
   if (timedOut) return timeoutMarker(true, timeoutMs);
   if (exitCode === 0) return {};
-  if (exitCode >= 2) return { success: false };
-  if (exitCode === 1 && stderr.trim().length > 0 && stdout.trim().length === 0) {
-    return { success: false };
+  const emptyStdout = stdout.trim().length === 0;
+  const hasStderr = stderr.trim().length > 0;
+  const failed = exitCode >= 2 || (exitCode === 1 && hasStderr && emptyStdout);
+  if (!failed) return {};
+  if (emptyStdout && hasStderr && PARSE_FILTER_ERROR_RE.test(stderr)) {
+    return { success: false, note: PARSE_FILTER_ERROR_HINT };
   }
-  return {};
+  return { success: false };
 }
 
 /** The parts of a {@link HostShellRequest} that decide the child's environment. */

@@ -491,7 +491,7 @@ export function checkShellPaths(
   const tmpScratchTokens = collectTmpScratchTokens(tilde.command);
   for (const raw of pathCandidateTokens(tilde.command)) {
     const token = unwrapToken(raw);
-    if (!token) continue;
+    if (!token || token === "/dev/null") continue;
     if (isCredentialPath(resolve(sandboxDir, token))) return deny(tokenRefusal(token));
     if (isAbsolute(token) && !token.includes("..")) {
       const remainingGh = ghApiEndpoints.get(token) ?? 0;

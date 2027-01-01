@@ -340,3 +340,161 @@ export function hasOutputRedirect(command: string): boolean {
   }
   return false;
 }
+
+/** Split a shell command on newlines outside quotes. */
+export function splitLines(command: string): string[] {
+  const lines: string[] = [];
+  let current = "";
+  let q: "'" | '"' | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!;
+    if (q !== null) {
+      if (ch === q) q = null;
+      else if (q === '"' && ch === "\\") current += command[i++]!;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\") {
+      current += ch + (command[++i] ?? "");
+      continue;
+    }
+    if (ch === "'" || ch === '"') q = ch;
+    if (ch === "\n" || ch === "\r") {
+      lines.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  lines.push(current);
+  return lines;
+}
+
+/** Split one line into top-level segments, respecting quotes and balanced `$(...)`/`(...)` spans. */
+export function splitTopLevelSegments(line: string): Array<{ readonly text: string; readonly pipedFromPrev: boolean }> {
+  const segments: Array<{ readonly text: string; readonly pipedFromPrev: boolean }> = [];
+  let current = "";
+  let pipedFromPrev = false;
+  let q: "'" | '"' | null = null;
+  let parenDepth = 0;
+
+  const push = (nextPiped: boolean): void => {
+    const trimmed = current.trim();
+    if (trimmed !== "") segments.push({ text: trimmed, pipedFromPrev });
+    current = "";
+    pipedFromPrev = nextPiped;
+  };
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    const next = i + 1 < line.length ? line[i + 1]! : "";
+    if (q === "'") {
+      if (ch === "'") q = null;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < line.length) {
+      current += ch + line[++i]!;
+      continue;
+    }
+    if (ch === "$" && next === "(") {
+      parenDepth++;
+      current += "$(";
+      i++;
+      continue;
+    }
+    if (q === '"') {
+      if (ch === '"') q = null;
+      else if (ch === ")" && parenDepth > 0) parenDepth--;
+      current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      q = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth++;
+      current += ch;
+      continue;
+    }
+    if (ch === ")") {
+      if (parenDepth > 0) parenDepth--;
+      current += ch;
+      continue;
+    }
+    if (parenDepth === 0) {
+      if (ch === "|" && line[i - 1] === ">") {
+        current += ch;
+        continue;
+      }
+      if (ch === "|" && next === "&") {
+        push(true);
+        i++;
+        continue;
+      }
+      if (ch === "|" && next === "|") {
+        push(false);
+        i++;
+        continue;
+      }
+      if (ch === "|") {
+        push(true);
+        continue;
+      }
+      if (ch === ";") {
+        push(false);
+        continue;
+      }
+      if (ch === "&" && next === "&") {
+        push(false);
+        i++;
+        continue;
+      }
+    }
+    current += ch;
+  }
+  push(false);
+  return segments;
+}
+
+/** Find matching `)` for an opening `(` at `openIdx`, respecting quotes and nested parens. Returns `-1` if unbalanced. */
+export function findBalancedParenEnd(seg: string, openIdx: number): number {
+  let depth = 1;
+  let q: "'" | '"' | null = null;
+  for (let i = openIdx + 1; i < seg.length; i++) {
+    const ch = seg[i]!;
+    if (q === "'") {
+      if (ch === "'") q = null;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < seg.length) {
+      i++;
+      continue;
+    }
+    if (ch === "$" && seg[i + 1] === "(") {
+      depth++;
+      i++;
+      continue;
+    }
+    if (q === '"') {
+      if (ch === '"') q = null;
+      else if (ch === ")") {
+        depth--;
+        if (depth === 0) return i;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      q = ch;
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}

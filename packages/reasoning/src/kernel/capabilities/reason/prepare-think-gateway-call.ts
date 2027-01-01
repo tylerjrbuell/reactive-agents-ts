@@ -25,6 +25,7 @@ import { resolveHarnessConfig } from "../../../harness-config.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { hasEmittedAnyToolCall, isThinkingRunawayRetry, thinkingRunawayRetryBudget } from "./thinking-runaway.js";
 import { isEmptyArgsRecoveryTurn } from "../decide/tool-call-refusals.js";
+import { isZeroCallIntentRetryTurn } from "../decide/zero-call-fabrication.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
 import { buildContextAttribution, buildToolSchemaManifest, newLlmCallId, type ThinkAttribution } from "./context-attribution.js";
 import { applyStrictCallGate } from "./strict-call-gate.js";
@@ -374,10 +375,17 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
       wireTools.length > 0 &&
       context.toolCallingDriver.mode !== "text-parse" &&
       isEmptyArgsRecoveryTurn(state.steps);
+    const zeroCallIntentRetry =
+      state.iteration > 0 &&
+      wireTools.length > 0 &&
+      context.toolCallingDriver.mode !== "text-parse" &&
+      isZeroCallIntentRetryTurn(state);
     const effectiveToolChoice =
       params.toolChoice !== undefined
         ? params.toolChoice
-        : (runawayRetry && wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" && !hasEmittedAnyToolCall(state)) || emptyArgsRecovery
+        : (runawayRetry && wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" && !hasEmittedAnyToolCall(state)) ||
+          emptyArgsRecovery ||
+          zeroCallIntentRetry
           ? "required"
           : undefined;
     const llmStreamEffect = gatewayStream(llm, gatewayIntent, {

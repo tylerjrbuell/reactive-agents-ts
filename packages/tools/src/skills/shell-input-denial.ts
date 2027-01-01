@@ -17,6 +17,13 @@ import { checkShellPaths } from "./shell-path-guard.js";
 import { checkShellSymlinks } from "./shell-symlink-guard.js";
 import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 import { isAllowedShellEnvKey } from "./shell-run-config.js";
+import {
+  collectBoundVariables,
+  SHELL_CONTROL_CLOSERS,
+  SHELL_CONTROL_PREFIXES,
+  stripCaseArmPrefix,
+  stripCaseHeader,
+} from "./shell-local-vars.js";
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 
@@ -218,99 +225,62 @@ export function findDisallowedCommand(
   if (!trimmed) return "";
 
   const segments = splitCommandSegments(trimmed);
+  const allowBracketTest = allowList.includes("[") || allowList.includes("test");
 
   let hasCommand = false;
+  let caseDepth = 0;
   for (const segment of segments) {
-    const seg = segment.trim();
+    let seg = segment.trim();
     if (!seg) continue;
+
+    const afterCase = stripCaseHeader(seg);
+    if (afterCase !== null) {
+      caseDepth++;
+      if (!afterCase) continue;
+      seg = afterCase;
+    }
+    if (caseDepth > 0) {
+      if (/^esac(?:\s|$)/.test(seg)) {
+        caseDepth = Math.max(0, caseDepth - 1);
+        continue;
+      }
+      const afterArm = stripCaseArmPrefix(seg);
+      if (afterArm !== null) {
+        if (!afterArm) continue;
+        seg = afterArm;
+      }
+    }
+
+    const words = shellWords(seg);
+    if (words.length === 0) continue;
+    if (words[0] === "for") continue;
+
+    let i = 0;
+    while (i < words.length && SHELL_CONTROL_PREFIXES.has(words[i]!)) i++;
+    if (i >= words.length) continue;
+
+    const firstWord = words[i]!;
+    if (SHELL_CONTROL_CLOSERS.has(firstWord)) continue;
+
     hasCommand = true;
-    const firstWord = seg.split(/\s+/)[0]!;
     // Extract basename to prevent absolute-path bypass:
     // /usr/bin/wget → wget → not in defaults → blocked
     const name = firstWord.includes("/") ? firstWord.split("/").pop()! : firstWord;
+    if ((name === "[" || name === "[[") && allowBracketTest) continue;
     if (!allowList.includes(name)) return name;
   }
 
   return hasCommand ? null : "";
 }
 
-const EXPANSION_CONTROL_KEYWORDS: ReadonlySet<string> = new Set([
-  "if", "then", "else", "elif", "do", "while", "until", "!", "{",
-]);
+const EXPANSION_CONTROL_KEYWORDS = SHELL_CONTROL_PREFIXES;
 const EXPANSION_WRAPPERS: ReadonlySet<string> = new Set([
   "env", "command", "exec", "time", "nice", "nohup", "timeout", "xargs", "stdbuf", "setsid",
 ]);
 const EXPANSION_FORBIDDEN_CMDS: ReadonlySet<string> = new Set([
   "eval", "sh", "bash", "zsh", "dash", "ksh", "fish",
 ]);
-const READ_VALUE_FLAGS = new Set(["p", "t", "n", "N", "d", "u", "i"]);
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/**
- * Collect variable names explicitly bound in the same command:
- * `for <v> in ...`, `while ... read ... <v>`, and non-forbidden local
- * `<v>=...` / `local <v>=...` assignments.
- */
-function collectBoundVariables(command: string): ReadonlySet<string> {
-  const bound = new Set<string>();
-  const add = (name: string): void => {
-    if (IDENT_RE.test(name) && isAllowedShellEnvKey(name)) bound.add(name);
-  };
-  for (const seg of splitCommandSegments(command)) {
-    const words = shellWords(seg);
-    let i = 0;
-    while (i < words.length && EXPANSION_CONTROL_KEYWORDS.has(words[i]!)) i++;
-    if (i >= words.length) continue;
-
-    if (words[i] === "for") {
-      const name = words[i + 1];
-      if (name !== undefined) add(name);
-      continue;
-    }
-
-    if (words[i] === "local" || words[i] === "export" || words[i] === "readonly") {
-      for (const w of words.slice(i + 1)) {
-        if (w.startsWith("-")) continue;
-        const eq = w.indexOf("=");
-        add(eq === -1 ? w : w.slice(0, eq));
-      }
-      continue;
-    }
-
-    while (i < words.length) {
-      const w = words[i]!;
-      const eq = w.indexOf("=");
-      if (eq <= 0) break;
-      const key = w.slice(0, eq);
-      if (!IDENT_RE.test(key)) break;
-      add(key);
-      i++;
-    }
-
-    if (words[i] === "read") {
-      for (let j = i + 1; j < words.length; j++) {
-        const w = words[j]!;
-        if (w === "--") {
-          for (const rest of words.slice(j + 1)) add(rest);
-          break;
-        }
-        if (w.startsWith("-") && w.length > 1) {
-          const flags = w.slice(1);
-          const last = flags[flags.length - 1]!;
-          if (flags.includes("a")) {
-            const arr = flags.slice(flags.indexOf("a") + 1) || words[++j];
-            if (arr !== undefined) add(arr);
-          } else if (READ_VALUE_FLAGS.has(last)) {
-            j++;
-          }
-          continue;
-        }
-        add(w);
-      }
-    }
-  }
-  return bound;
-}
 
 /**
  * Validate a `${...}` parameter expansion starting at `braceIdx` (`{`).
