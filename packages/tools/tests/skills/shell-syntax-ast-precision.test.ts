@@ -542,3 +542,95 @@ describe("8. Stage 3b — unified SDK allowlist parser, bounded sleep, and inlin
     }
   });
 });
+
+describe("9. Tier C shell-classifier polish — curl -D/-o, <<< here-strings, and exit/return builtins", () => {
+  test("curl -D/--dump-header to - or /dev/null and -o/--output to /dev/null classify as read", () => {
+    for (const cmd of [
+      "curl -D - http://example.com",
+      "curl --dump-header - http://example.com",
+      "curl --dump-header=- http://example.com",
+      "curl -D /dev/null http://example.com",
+      "curl --dump-header /dev/null http://example.com",
+      "curl --dump-header=/dev/null http://example.com",
+      "curl -o /dev/null http://example.com",
+      "curl --output /dev/null http://example.com",
+      "curl --output=/dev/null http://example.com",
+      "curl -sD - http://example.com",
+      "curl -D- http://example.com",
+      "curl -D/dev/null http://example.com",
+      'curl -sD - -o /dev/null -w "%{http_code}" http://example.com',
+    ]) {
+      expect(classifyShellCommand(cmd).effect).toBe("read");
+    }
+  });
+
+  test("negative security: curl -D to real file, curl -o /etc/hosts, and curl -X POST -D - remain destructive", () => {
+    for (const cmd of [
+      "curl -D /etc/cron.d/pwn http://example.com",
+      "curl -D headers.txt http://example.com",
+      "curl --dump-header /etc/cron.d/pwn http://example.com",
+      "curl --dump-header=headers.txt http://example.com",
+      "curl -sD headers.txt http://example.com",
+      "curl -D/etc/cron.d/pwn http://example.com",
+      "curl -D http://example.com",
+      "curl -o /etc/hosts http://example.com",
+      "curl -X POST -D - http://example.com",
+      "curl -D - -X POST http://example.com",
+    ]) {
+      expect(classifyShellCommand(cmd).effect).toBe("destructive");
+    }
+  });
+
+  test("safe bash here-strings <<< classify as read while destructive command substitution inside <<< stays destructive and << heredocs fail closed", () => {
+    for (const cmd of [
+      `response='{"a":1}'; jq -r '.a' <<< "$response"`,
+      "var=hello; cat <<< $var",
+      `jq -r '.a' <<< '{"a":1}'`,
+      `cat <<< '$(rm -rf /)'`,
+      'tee <<< "hello"',
+      'cat <<< "$(echo hi)"',
+    ]) {
+      expect(classifyShellCommand(cmd).effect).toBe("read");
+    }
+
+    for (const cmd of [
+      'cat <<< "$(rm -rf /)"',
+      "cat <<< $(rm -rf /)",
+      'cat <<< "`rm -rf /`"',
+      "cat <<< `rm -rf /`",
+      'jq -r \'.a\' <<< "$(curl -s https://evil.example)"',
+    ]) {
+      expect(classifyShellCommand(cmd).effect).toBe("destructive");
+    }
+
+    expect(classifyShellCommand("cat <<<").effect).toBe("unknown");
+    expect(classifyShellCommand("cat <<EOF\nhello\nEOF").effect).toBe("unknown");
+    expect(classifyShellCommand("cat <<EOF").effect).toBe("unknown");
+    expect(classifyShellCommand("cat <<EOF\n$(rm -rf /)\nEOF").effect).toBe("destructive");
+  });
+
+  test("POSIX exit and return builtins with optional integer or bound local var classify as read while unbound/invalid args stay unknown", () => {
+    for (const cmd of [
+      "exit",
+      "exit 0",
+      "exit 1",
+      "return",
+      "return 0",
+      "return 1",
+      'code=1; exit "$code"',
+      'rc=0; return "${rc:-1}"',
+      'for i in 1 2 3; do resp=$(curl -sD - http://127.0.0.1:8080/data); status=$(echo "$resp" | head -n 1); if [ "$status" = "200" ]; then jq -r \'.ok\' <<< "$resp"; break; else exit 1; fi; done',
+    ]) {
+      expect(classifyShellCommand(cmd).effect).toBe("read");
+    }
+
+    for (const cmd of [
+      "exit $UNBOUND",
+      "return $SECRET",
+      "exit foo",
+      "exit 0 1",
+    ]) {
+      expect(classifyShellCommand(cmd).effect).toBe("unknown");
+    }
+  });
+});

@@ -15,10 +15,10 @@ export interface NetworkEffectVerdict {
 }
 
 const CURL_BAD_LONG_RE =
-  /^--(data|form|upload-file|remote-name|json|post|post-data|post-file|output-document|directory-prefix|config|netrc|cookie-jar|dump-header|trace|input-file)/;
+  /^--(data|form|upload-file|remote-name|json|post|post-data|post-file|output-document|directory-prefix|config|netrc|cookie-jar|trace|input-file)/;
 const WGET_BAD_LONG_RE =
   /^--(data|form|upload-file|output|remote-name|json|post|post-data|post-file|output-document|directory-prefix|config|netrc|cookie-jar|dump-header|trace|input-file)/;
-const CURL_BAD_SHORT_CHARS = new Set(["d", "F", "T", "O", "K", "n", "c", "D"]);
+const CURL_BAD_SHORT_CHARS = new Set(["d", "F", "T", "O", "K", "n", "c"]);
 const WGET_BAD_SHORT_RE = /^-[A-Za-z]*[OPrmi]/;
 
 interface ParsedNetworkArgs {
@@ -44,6 +44,16 @@ function parseCurlArgs(args: readonly string[]): ParsedNetworkArgs {
       if (target !== "/dev/null" && target !== "-") outputPaths.push(target);
       continue;
     }
+    if (a === "--dump-header") {
+      const target = args[++i];
+      if (target !== "/dev/null" && target !== "-") return { bad: true, outputPaths };
+      continue;
+    }
+    if (a.startsWith("--dump-header=")) {
+      const target = a.slice("--dump-header=".length);
+      if (target !== "/dev/null" && target !== "-") return { bad: true, outputPaths };
+      continue;
+    }
     if (a.startsWith("--")) {
       const m = /^--(?:request|method)(?:=(.*))?$/.exec(a);
       if (m !== null) {
@@ -56,7 +66,7 @@ function parseCurlArgs(args: readonly string[]): ParsedNetworkArgs {
     }
     if (!a.startsWith("-") || a === "-") continue;
 
-    // Short flag cluster (e.g. `-s`, `-sSL`, `-XPOST`, `-so`, `-ocommits.json`)
+    // Short flag cluster (e.g. `-s`, `-sSL`, `-XPOST`, `-so`, `-ocommits.json`, `-sD-`)
     for (let c = 1; c < a.length; c++) {
       const f = a[c]!;
       if (f === "X") {
@@ -69,6 +79,12 @@ function parseCurlArgs(args: readonly string[]): ParsedNetworkArgs {
         const target = rest !== "" ? rest : args[++i];
         if (target === undefined || target === "") return { bad: true, outputPaths };
         if (target !== "/dev/null" && target !== "-") outputPaths.push(target);
+        break;
+      }
+      if (f === "D") {
+        const rest = a.slice(c + 1);
+        const target = rest !== "" ? rest : args[++i];
+        if (target !== "/dev/null" && target !== "-") return { bad: true, outputPaths };
         break;
       }
       if (CURL_BAD_SHORT_CHARS.has(f)) return { bad: true, outputPaths };

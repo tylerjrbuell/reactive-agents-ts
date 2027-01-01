@@ -354,17 +354,132 @@ describe("receiptViewOf: run-level wording", () => {
     expect(withExternal.tools.metaTools).toBeUndefined();
   });
 
-  it("partially-grounded names every cause the grade can have", () => {
-    const { meaning } = present({ ...clean, verdict: "partially-grounded" }).verdict;
-    for (const cause of [
-      "a declared deliverable is missing",
-      "the verifier did not pass the answer",
-      "a tool failure was left unresolved",
-      "no tool call succeeded",
-      "the tool calls that succeeded returned nothing",
-      "the run did not reach its goal",
-    ]) {
-      expect(meaning).toContain(cause);
+  it("partially-grounded names only the exact predicate(s) that lowered the grade without contradicting receipt facts", () => {
+    // 1. Missing declared deliverable only
+    const missing = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolCallStats: { ok: 1, failed: 0 },
+      deliverables: [{ spec: "./out.md", produced: false }],
+    }).verdict.meaning;
+    expect(missing).toContain("a declared deliverable is missing");
+    expect(missing).not.toContain("the verifier did not pass");
+    expect(missing).not.toContain("no tool call succeeded");
+    expect(missing).not.toContain("a tool failure was left unresolved");
+
+    // 2. Rejected / escalated verifier only
+    for (const verifierVerdict of ["reject", "escalate"]) {
+      const m = present({
+        ...clean,
+        verdict: "partially-grounded",
+        verifierVerdict,
+        toolCallStats: { ok: 1, failed: 0 },
+      }).verdict.meaning;
+      expect(m).toContain("the verifier did not pass the answer");
+      expect(m).not.toContain("a declared deliverable is missing");
+      expect(m).not.toContain("no tool call succeeded");
+      expect(m).not.toContain("a tool failure was left unresolved");
+    }
+
+    // 3. Deterministic check failed (with and without explicit reason)
+    const checkFailDefault = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolCallStats: { ok: 1, failed: 0 },
+      checkVerdict: "failed",
+    }).verdict.meaning;
+    expect(checkFailDefault).toContain("a deterministic check failed");
+    expect(checkFailDefault).not.toContain("the verifier did not pass");
+    expect(checkFailDefault).not.toContain("no tool call succeeded");
+    expect(checkFailDefault).not.toContain("a tool failure was left unresolved");
+
+    const checkFailReason = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolCallStats: { ok: 1, failed: 0 },
+      checkResult: { verdict: "failed", reason: "checksum mismatch" },
+    }).verdict.meaning;
+    expect(checkFailReason).toContain("checksum mismatch");
+    expect(checkFailReason).not.toContain("the verifier did not pass");
+    expect(checkFailReason).not.toContain("a tool failure was left unresolved");
+
+    // 4. Deterministic check unverified (with and without explicit reason)
+    const checkUnverifiedDefault = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolCallStats: { ok: 1, failed: 0 },
+      checkVerdict: "unverified",
+    }).verdict.meaning;
+    expect(checkUnverifiedDefault).toContain("deterministic checks did not verify all claims");
+    expect(checkUnverifiedDefault).not.toContain("the verifier did not pass");
+    expect(checkUnverifiedDefault).not.toContain("no tool call succeeded");
+    expect(checkUnverifiedDefault).not.toContain("a tool failure was left unresolved");
+
+    const checkUnverifiedReason = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolCallStats: { ok: 1, failed: 0 },
+      checkResult: { verdict: "unverified", reason: "2 claims lack tool evidence" },
+    }).verdict.meaning;
+    expect(checkUnverifiedReason).toContain("2 claims lack tool evidence");
+    expect(checkUnverifiedReason).not.toContain("the verifier did not pass");
+
+    // 5. All tool calls failed
+    const allFailed = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolCallStats: { ok: 0, failed: 2 },
+    }).verdict.meaning;
+    expect(allFailed).toContain("no tool call succeeded");
+    expect(allFailed).not.toContain("the verifier did not pass");
+    expect(allFailed).not.toContain("a tool failure was left unresolved");
+    expect(allFailed).not.toContain("a declared deliverable is missing");
+
+    // 6. Partial tool failures (ok >= 1, failed >= 1)
+    const partialFail = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolCallStats: { ok: 2, failed: 1 },
+    }).verdict.meaning;
+    expect(partialFail).toContain("a tool failure was left unresolved");
+    expect(partialFail).not.toContain("the verifier did not pass");
+    expect(partialFail).not.toContain("no tool call succeeded");
+    expect(partialFail).not.toContain("a declared deliverable is missing");
+
+    // 7. Multiple predicates combine cleanly without unrelated clauses
+    const combined = present({
+      ...clean,
+      verdict: "partially-grounded",
+      verifierVerdict: "reject",
+      toolCallStats: { ok: 2, failed: 1 },
+      deliverables: [{ spec: "./report.md", produced: false }],
+    }).verdict.meaning;
+    expect(combined).toContain("a declared deliverable is missing");
+    expect(combined).toContain("the verifier did not pass the answer");
+    expect(combined).toContain("a tool failure was left unresolved");
+    expect(combined).not.toContain("no tool call succeeded");
+
+    // 8. Passing calls (ok >= 1, failed === 0) with passing or absent verifier and no explicit failure predicate
+    for (const verifierVerdict of ["pass", undefined]) {
+      const passingOnly = present({
+        ...clean,
+        verdict: "partially-grounded",
+        ...(verifierVerdict !== undefined ? { verifierVerdict } : {}),
+        toolCallStats: { ok: 1, failed: 0 },
+      }).verdict.meaning;
+      expect(passingOnly).toContain("Tool calls succeeded");
+      expect(passingOnly).not.toContain("the verifier did not pass");
+      expect(passingOnly).not.toContain("a declared deliverable is missing");
+      expect(passingOnly).not.toContain("no tool call succeeded");
+      expect(passingOnly).not.toContain("a tool failure was left unresolved");
+      expect(passingOnly).not.toMatch(/\b(true|correct|accurate|verified|proven)\b/i);
     }
   });
 });
@@ -386,14 +501,19 @@ describe("answerFlagOf", () => {
     expect(flag({ verdict: "partially-grounded" })?.tone).toBe("warn");
   });
 
-  it("names empty tool results as a cause when the only call succeeded and the verifier passed", () => {
+  it("names empty tool results as a cause when the only call succeeded and the verifier passed, without contradicting failed === 0", () => {
     const f = flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolsUsed: ["order-status"], toolCallStats: { ok: 1, failed: 0 } });
     expect(f?.kind).toBe("partially-grounded");
     expect(f?.reason).toContain("The tool calls that succeeded returned nothing");
-    expect(f?.reason).toContain("a tool failure was left unresolved");
+    expect(f?.reason).not.toContain("a tool failure was left unresolved");
     expect(f?.reason).toContain("the run did not reach its goal");
     // A verifier that did not pass has its own flag, so no failed check can be the cause here.
     expect(f?.reason).not.toMatch(/check|verifier/i);
+
+    const withFailure = flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolsUsed: ["order-status"], toolCallStats: { ok: 2, failed: 1 } });
+    expect(withFailure?.kind).toBe("partially-grounded");
+    expect(withFailure?.reason).toContain("tool failure was left unresolved");
+    expect(withFailure?.reason).not.toContain("Every tool call failed");
   });
 
   it("the partially-grounded title grades the run, so it holds for an invented answer and for an honest 'nothing came back'", () => {

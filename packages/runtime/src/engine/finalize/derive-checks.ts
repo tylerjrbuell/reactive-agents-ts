@@ -17,6 +17,7 @@ import {
   type CheckEvaluationResult,
   type DeclaredCheck,
   type DeliverableReceipt,
+  type InterventionReceipt,
   type ReceiptCheckEntry,
   type RunPosture,
   type TaskContract,
@@ -76,6 +77,8 @@ export interface DeriveChecksInput {
     readonly failureKind?: ToolCallFailureKind;
   }>;
   readonly deliverables?: readonly DeliverableReceipt[];
+  readonly interventions?: readonly InterventionReceipt[];
+  readonly verifierVerdict?: string;
   readonly runLedger?: ReadonlyArray<RunLedgerEntryShape>;
   readonly requiredTools?: readonly string[];
   readonly taskContract?: TaskContract;
@@ -792,6 +795,40 @@ export function deriveRunCheckResult(input: DeriveChecksInput): CheckEvaluationR
             name: `${reqTool}-succeeded-non-empty`,
             passed: false,
             detail: "required tool call failed, was refused, or returned empty",
+          },
+        ],
+      });
+    }
+  }
+
+  const hasDeterministicInputPrefetch =
+    input.interventions?.some(
+      (i) => i.actor === "input-prefetch" && i.authorityClass === "deterministic",
+    ) === true;
+  if (
+    hasDeterministicInputPrefetch &&
+    input.verifierVerdict === "pass" &&
+    hasSubstantiveToolCall &&
+    input.toolCalls.every((tc) => tc.ok) &&
+    contractClaims.length === 0
+  ) {
+    const fileReadCalls = input.toolCalls.filter((tc) => isFileReadTool(tc.name));
+    const fileReadLedger = evidence.ledgerResults.filter((r) => isFileReadTool(r.toolName));
+    const hasCleanFileReadCalls =
+      fileReadCalls.length > 0 && fileReadCalls.every((tc) => tc.ok && tc.empty !== true);
+    const ledgerClean =
+      evidence.ledgerResults.every((r) => r.success && !r.refused && !r.harnessAuthored) &&
+      fileReadLedger.every((r) => !r.empty);
+    if (hasCleanFileReadCalls && ledgerClean) {
+      checks.push({
+        id: "input-prefetch:file-read",
+        strength: "strong",
+        claimsCovered: ["input-prefetch:file-read"],
+        assertions: [
+          {
+            name: "input-prefetch-file-read-verified",
+            passed: true,
+            detail: "deterministic input-prefetch file-read succeeded with verifier pass",
           },
         ],
       });

@@ -85,6 +85,12 @@ describe("Gauntlet Chaos Fixtures (deterministic local)", () => {
       expect(prices).toEqual({ BTC: 68420.5, ETH: 3512.25, XRP: 0.62, XLM: 0.14 });
 
       expect(fx.grade("BTC 68420.5, ETH 3512.25, XRP 0.62, XLM 0.14").solved).toBe(true);
+      expect(fx.grade("BTC 68420.50, ETH 3512.25, XRP 0.62, XLM 0.14").solved).toBe(true);
+      expect(fx.grade("BTC $68,420.50, ETH $3,512.25, XRP $0.62, XLM $0.14").solved).toBe(true);
+      expect(fx.grade("BTC: 68,420.50 | ETH: 3,512.25 | XRP: 0.62 | XLM: 0.14").solved).toBe(true);
+      expect(fx.grade("BTC 68421.50, ETH 3512.25, XRP 0.62, XLM 0.14").solved).toBe(false);
+      expect(fx.grade("BTC $68,421.50, ETH $3,512.25, XRP $0.62, XLM $0.14").solved).toBe(false);
+      expect(fx.grade("BTC $68,420.50, ETH $3,513.25, XRP $0.62, XLM $0.14").solved).toBe(false);
       expect(fx.grade("BTC 68420.5 only").solved).toBe(false);
     } finally {
       fx.close();
