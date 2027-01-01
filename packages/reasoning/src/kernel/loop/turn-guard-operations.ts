@@ -23,6 +23,7 @@ import { proposeGuardExit, proposeHarnessExit } from "./exit-gate.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { transitionState } from "../state/kernel-state.js";
+import { GUARD_OBSERVATION_TAG } from "../state/kernel-constants.js";
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { openSignal } from "../state/signal-ledger.js";
 import { runStallDeliverableStep } from "./runner-helpers/stall-deliverable.js";
@@ -451,7 +452,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
       const passSteps = t.state.steps.slice(t.pass.stepsAtPassStart);
       const priorObs = new Set(priorSteps.filter((s) => s.type === "observation").map((s) => s.content.trim()));
       const healthyEvidenceTurn = passSteps.some((s) => {
-        if (s.type !== "observation") return false;
+        if (s.type !== "observation" || s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) return false;
         const obs = s.metadata?.observationResult as { success?: boolean; toolName?: string } | undefined;
         return obs?.success === true && typeof obs.toolName === "string" && !isMetaOnlyPass([obs.toolName], undefined) && s.content.trim().length > 0 && !priorObs.has(s.content.trim());
       });

@@ -51,16 +51,23 @@ export function emitTerminalDecision(args: {
       exhausted && !(typeof state.output === "string" && state.output.trim().length > 0)
         ? "failed"
         : kernelReconciledStatus(view);
+    const droppedPendingBatch = state.steps.some(
+      (s) => s.metadata?.intervention?.actor === "pending-batch",
+    );
+    const decisionIteration =
+      droppedPendingBatch && typeof state.llmCalls === "number" && Number.isFinite(state.llmCalls)
+        ? Math.max(state.iteration, Math.min(state.llmCalls, state.iteration + 1))
+        : state.iteration;
     yield* emitGuardFired({
       taskId,
-      iteration: state.iteration,
+      iteration: decisionIteration,
       guard: "terminal_decision",
       outcome: "terminate",
       reason: typeof view.meta.terminatedBy === "string" ? view.meta.terminatedBy : (state.status === "failed" ? "failed" : "done"),
       metadata: { ...terminalDecisionMetadata(view), status: legacyStatus, finalStatus },
     });
     return transitionState(state, {
-      meta: { ...state.meta, terminalDecision: { taskId, iteration: state.iteration, status: legacyStatus, authority: deriveTerminalAuthority(view.meta), finalStatus } },
+      meta: { ...state.meta, terminalDecision: { taskId, iteration: decisionIteration, status: legacyStatus, authority: deriveTerminalAuthority(view.meta), finalStatus } },
     });
   });
 }
