@@ -53,6 +53,13 @@ export function hasEmittedAnyToolCall(state: KernelState): boolean {
   return state.steps.some((s) => s.type === "action");
 }
 
+/** True when the run has at least one successful tool observation (`observationResult.success === true`). */
+export function hasSuccessfulToolCall(state: KernelState): boolean {
+  return state.steps.some(
+    (s) => s.type === "observation" && s.metadata?.observationResult?.success === true,
+  );
+}
+
 /** Optional context for {@link recoverThinkingRunaway}. */
 export interface RecoverThinkingRunawayOptions {
   /** True when the run has active tools offered on the surface (`tools.length > 0`). */
@@ -146,6 +153,7 @@ export function recoverThinkingRunaway(
           cause === "max-tokens"
             ? "thinking runaway: the model spent its output budget reasoning and produced no answer"
             : "thinking-only reply: the model returned reasoning with no answer and no tool call, again after a retry with thinking off",
+        meta: { ...state.meta, terminatedBy: "thinking_runaway" },
       });
       const salvaged = salvagedEvidenceSummary(state);
       return salvaged !== undefined
@@ -215,6 +223,7 @@ export function recoverPostRunawayTruncation(args: PostRunawayTruncationArgs) {
         status: "failed",
         error:
           "thinking runaway: post-runaway recovery truncated at output budget without completing a tool call or final answer",
+        meta: { ...state.meta, terminatedBy: "thinking_runaway" },
       });
       const salvaged = salvagedEvidenceSummary(state);
       return salvaged !== undefined

@@ -71,7 +71,8 @@ export type TerminateReason =
   // F2 (text-tool-call root cause): the model kept emitting tool-call-shaped
   // text that could not be resolved, even with tools withheld. Honest terminal
   // (never the raw JSON as the answer); narrows to `end_turn`.
-  | "tool_call_unresolved";
+  | "tool_call_unresolved"
+  | "thinking_runaway";
 
 /**
  * The two templated reason families (Phase 3 vocabulary closure). Producers:
@@ -167,6 +168,7 @@ const GUARD_STOP_REASONS: ReadonlySet<string> = new Set<TerminateReason>([
   "controller_early_stop_ungrounded",
   "dispatcher-early-stop",
   "tool_call_unresolved",
+  "thinking_runaway",
 ]);
 
 const GUARD_STOP_PREFIXES: readonly string[] = ["loop_detected:", "controller_early_stop:"];
