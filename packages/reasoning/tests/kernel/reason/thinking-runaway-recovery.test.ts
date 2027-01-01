@@ -26,10 +26,15 @@ import {
   THINKING_ONLY_MESSAGE,
   THINKING_RUNAWAY_MESSAGE,
   THINKING_RUNAWAY_RETRY_BUDGET_FLOOR,
+  hasSuccessfulToolCall,
   isThinkingRunaway,
   isThinkingRunawayRetry,
   thinkingRunawayRetryBudget,
 } from "../../../src/kernel/capabilities/reason/thinking-runaway.js";
+import { makeStep } from "../../../src/kernel/capabilities/sense/step-utils.js";
+import { hashPromptPrefix } from "../../../src/kernel/utils/prefix-hash.js";
+import { deriveTerminatedBy } from "../../../src/kernel/loop/terminate-reason.js";
+import { emitTerminalDecision } from "../../../src/kernel/loop/runner-helpers/terminal-decision.js";
 
 const LONG_THINKING = "Let me think about this. ".repeat(400);
 
@@ -114,6 +119,11 @@ describe("thinking runaway at max_tokens", () => {
     const { result, signals } = await think(makeState({ maxOutputTokensRecoveryCount: 1 }), "");
     expect(result.status).toBe("failed");
     expect(result.error).toContain("thinking runaway");
+    expect(result.meta.terminatedBy).toBe("thinking_runaway");
+    expect(deriveTerminatedBy(result)).toEqual({
+      terminatedBy: "guard_stop",
+      rawTerminatedBy: "thinking_runaway",
+    });
     expect(signals[0]!.metadata).toMatchObject({ attempt: 2, exhausted: true });
   });
 
@@ -383,13 +393,43 @@ describe("post-runaway cascade break (HIL R4D)", () => {
     expect(call3Ok.result.maxOutputTokensOverride).toBeUndefined();
     expect(call3Ok.result.maxOutputTokensRecoveryCount).toBeUndefined();
 
-    // Call 3 (exhaustion): truncates again -> fails honestly, still no escalation
+    // Call 3 (exhaustion): truncates again -> fails honestly, still no escalation,
+    // and unconditionally stamps terminatedBy: "thinking_runaway" even without salvaged evidence.
     const call3Fail = await thinkScripted(call2.result, contentRunawayEvents);
     expect(call3Fail.requests[0]!.thinking).toBe(false);
     expect(call3Fail.requests[0]!.maxTokens).toBe(2048);
     expect(call3Fail.result.maxOutputTokensOverride).toBeUndefined();
     expect(call3Fail.result.status).toBe("failed");
     expect(call3Fail.result.error).toContain("thinking runaway");
+    expect(call3Fail.result.meta.terminatedBy).toBe("thinking_runaway");
+    expect(deriveTerminatedBy(call3Fail.result)).toEqual({
+      terminatedBy: "guard_stop",
+      rawTerminatedBy: "thinking_runaway",
+    });
+    expect(deriveTerminatedBy(call3Fail.result).terminatedBy).not.toBe("max_iterations");
+
+    const terminalDecisions = await Effect.runPromise(
+      Effect.gen(function* () {
+        const captured = yield* Ref.make<AgentEvent[]>([]);
+        const bus = yield* EventBus;
+        yield* bus.subscribe((ev) => Ref.update(captured, (xs) => [...xs, ev]));
+        yield* emitTerminalDecision({ state: call3Fail.result, taskId: call3Fail.result.taskId });
+        return (yield* Ref.get(captured)).flatMap((e) =>
+          e._tag === "GuardFiredEmitted" && e.guard === "terminal_decision" ? [e] : [],
+        );
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(terminalDecisions).toHaveLength(1);
+    expect(terminalDecisions[0]).toMatchObject({
+      guard: "terminal_decision",
+      outcome: "terminate",
+      reason: "thinking_runaway",
+      metadata: {
+        terminatedBy: "thinking_runaway",
+        status: "failed",
+        finalStatus: "failed",
+      },
+    });
     expect(call3Fail.guards).toHaveLength(1);
     expect(call3Fail.guards[0]).toMatchObject({
       guard: "runaway_recovery",
@@ -644,13 +684,66 @@ describe("W6b-A — forced toolChoice on 0-tool thinking-runaway retry", () => {
     expect(req.toolChoice).toBe("required");
   });
 
-  it("omits toolChoice when a tool has already been used (toolsUsed.size > 0)", async () => {
+  it("sets toolChoice: 'required' after 1 failed tool call (0 OK) while preserving systemPrompt and promptPrefixHash", async () => {
+    const failedToolState = makeState({
+      messages: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],
+      maxOutputTokensRecoveryCount: 1,
+      toolsUsed: new Set(["shell-execute"]),
+      steps: [
+        makeStep("action", "shell-execute({\"command\":\"ls\"})"),
+        makeStep("observation", "command failed with exit code 1", {
+          observationResult: {
+            success: false,
+            toolName: "shell-execute",
+            displayText: "command failed with exit code 1",
+            category: "error",
+            resultKind: "error",
+            preserveOnCompaction: false,
+            trustLevel: "untrusted",
+          },
+        }),
+      ],
+    });
+    expect(hasSuccessfulToolCall(failedToolState)).toBe(false);
+
+    const baselineReq = await captureRequest({
+      state: makeState(),
+      driver: new NativeFCDriver(),
+    });
+    const retryReq = await captureRequest({
+      state: failedToolState,
+      driver: new NativeFCDriver(),
+    });
+    expect(retryReq.thinking).toBe(false);
+    expect(retryReq.toolChoice).toBe("required");
+    expect(retryReq.systemPrompt).toBe(baselineReq.systemPrompt);
+    expect(hashPromptPrefix(retryReq.systemPrompt)).toBe(hashPromptPrefix(baselineReq.systemPrompt));
+  });
+
+  it("omits toolChoice when >=1 OK tool call has succeeded (leaves synthesis untouched)", async () => {
+    const okToolState = makeState({
+      messages: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],
+      maxOutputTokensRecoveryCount: 1,
+      toolsUsed: new Set(["file-read"]),
+      steps: [
+        makeStep("action", "file-read({\"path\":\"pricing.txt\"})"),
+        makeStep("observation", "Basic: $10/mo", {
+          observationResult: {
+            success: true,
+            toolName: "file-read",
+            displayText: "Basic: $10/mo",
+            category: "file-read",
+            resultKind: "data",
+            preserveOnCompaction: false,
+            trustLevel: "untrusted",
+          },
+        }),
+      ],
+    });
+    expect(hasSuccessfulToolCall(okToolState)).toBe(true);
+
     const req = await captureRequest({
-      state: makeState({
-        messages: [{ role: "user", content: THINKING_RUNAWAY_MESSAGE }],
-        maxOutputTokensRecoveryCount: 1,
-        toolsUsed: new Set(["file-read"]),
-      }),
+      state: okToolState,
       driver: new NativeFCDriver(),
     });
     expect(req.thinking).toBe(false);

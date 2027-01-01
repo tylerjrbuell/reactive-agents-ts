@@ -18,7 +18,7 @@ import { Effect } from "effect";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintTraceEvents, parseTrace, type TraceEvent } from "@reactive-agents/trace";
+import { lintTraceEvents, parseTrace, toTraceEvent, type TraceEvent } from "@reactive-agents/trace";
 import { ToolExecutionError } from "@reactive-agents/tools";
 import { ReactiveAgents } from "../src/builder.js";
 import { deriveExecOutput } from "../src/engine/execute-output-derivation.js";
@@ -637,6 +637,126 @@ describe("seam: dispatcher_early_stop & verifier reject fail cleanly with popula
     expect(completed?.output).toBe("");
     expect(completed?.outcome?.verifierVerdict?.verified).toBe(false);
     expect(completed?.outcome?.verifierVerdict?.failedChecks).toContain("output-is-model-authored");
+  });
+
+  it("exhausted post-runaway-no-escalate failure emits run-completed with status 'failure' and terminatedBy 'thinking_runaway' (never 'max_iterations')", async () => {
+    const ctx = makeExecutionContext();
+    const task = makeTask({ id: "t-thinking-runaway", input: { question: "Inspect repo files" } });
+    const config = makeRuntimeConfig();
+    const rr: ExecutionContext["metadata"]["reasoningResult"] = {
+      status: "failed",
+      output: "",
+      error: "Thinking runaway exhausted without escalation",
+      metadata: {
+        cost: 0,
+        tokensUsed: 150,
+        stepsCount: 1,
+        terminatedBy: "guard_stop",
+        rawTerminatedBy: "thinking_runaway",
+        extensions: {
+          kernelIteration: 1,
+          terminalOutcome: {
+            status: "failed",
+            terminatedBy: "thinking_runaway",
+            provenance: "none",
+            verdict: null,
+            answerSatisfied: null,
+            success: false,
+            authority: "guard:thinking_runaway",
+            verifierVerdict: null,
+            toolCalls: [],
+          },
+        },
+      },
+    };
+    ctx.metadata.reasoningResult = rr;
+    ctx.metadata.lastResponse = "";
+
+    const { terminatedByRaw, executionSucceeded } = deriveExecutionSuccess({
+      ctx,
+      task,
+      config,
+      rr,
+      hasSubstantiveOutput: false,
+      outputForSuccess: "",
+      toolCallLog: [],
+    });
+    expect(terminatedByRaw).toBe("guard_stop");
+    expect(ctx.metadata.rawTerminatedBy).toBe("thinking_runaway");
+    expect(executionSucceeded).toBe(false);
+
+    const verificationOutcome = applyVerificationOutcome(
+      "",
+      executionSucceeded,
+      ctx.metadata as Record<string, unknown>,
+    );
+    const boundaryVerification = await Effect.runPromise(
+      verifyResultBoundary({
+        config,
+        taskId: String(task.id),
+        task: "Inspect repo files",
+        output: String(verificationOutcome.output ?? ""),
+        success: verificationOutcome.success,
+        steps: [],
+        toolsUsed: new Set(),
+        terminatedBy: "thinking_runaway",
+        iteration: 1,
+      }),
+    );
+    const result = assembleTaskResult({
+      task,
+      ctx,
+      rr,
+      verificationOutcome,
+      executionDurationMs: 50,
+      toolCallLog: [],
+      entropyLog: [],
+      terminatedByRaw,
+      debrief: undefined,
+      boundaryVerification,
+      traceLinkage: null,
+      ambientRunMeter: null,
+    });
+    const { published, eb } = makeBus();
+    await Effect.runPromise(
+      finalizeRun({
+        ctx,
+        task,
+        config,
+        eb,
+        result,
+        executionStartMs: Date.now() - 50,
+        entropyLog: [],
+        executionSucceeded,
+      }),
+    );
+
+    const completed = published.find(
+      (e): e is Extract<AgentEvent, { _tag: "AgentCompleted" }> => e._tag === "AgentCompleted",
+    );
+    expect(result.success).toBe(false);
+    expect(result.outcome).toBe("failed");
+    expect(completed).toBeDefined();
+    expect(completed!.success).toBe(false);
+    expect(completed!.terminationReason).toBe("thinking_runaway");
+    expect(completed!.terminationReason).not.toBe("max_iterations");
+    expect(completed!.runOutcome).toBe("failed");
+    expect(completed!.outcome?.status).toBe("failed");
+    expect(completed!.outcome?.terminatedBy).toBe("thinking_runaway");
+
+    const runCompleted = toTraceEvent(completed!, 1);
+    expect(runCompleted).not.toBeNull();
+    expect(runCompleted!.kind).toBe("run-completed");
+    if (runCompleted!.kind === "run-completed") {
+      expect(runCompleted!.status).toBe("failure");
+      expect(runCompleted!.terminatedBy).toBe("thinking_runaway");
+      expect(runCompleted!.terminatedBy).not.toBe("max_iterations");
+      expect(runCompleted!.outcome?.status).toBe("failed");
+      expect(runCompleted!.outcome?.terminatedBy).toBe("thinking_runaway");
+    }
+
+    const report = lintTraceEvents([runCompleted!]);
+    expect(report.errorCount).toBe(0);
   });
 });
 
