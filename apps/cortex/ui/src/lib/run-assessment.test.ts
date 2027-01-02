@@ -50,6 +50,24 @@ describe("run-assessment & SkillGuard UI helpers", () => {
     expect(assessmentBadgeView(sampleResult())).toEqual({ label: "Tool-grounded", tone: "ok" });
   });
 
+  it("reads Tool-backed only when the run's receipt shows a clean tool-backed run", () => {
+    const base = sampleResult();
+    const result = sampleResult({ assessment: { ...base.assessment, receiptVerdict: "partially-grounded" } });
+    const receipt = {
+      verdict: "partially-grounded",
+      method: "heuristic",
+      verifierVerdict: "pass",
+      terminatedBy: "end_turn",
+      toolCallStats: { ok: 1, failed: 0 },
+    };
+    expect(assessmentBadgeView(result)).toEqual({ label: "Partially grounded", tone: "warn" });
+    expect(assessmentBadgeView(result, receipt)).toEqual({ label: "Tool-backed", tone: "neutral" });
+    expect(assessmentBadgeView(result, { ...receipt, terminatedBy: "max_iterations" })).toEqual({
+      label: "Partially grounded",
+      tone: "warn",
+    });
+  });
+
   it("formats optional metrics with 'Not recorded' fallback", () => {
     expect(formatOptionalMetric(null)).toBe("Not recorded");
     expect(formatOptionalMetric(undefined)).toBe("Not recorded");

@@ -88,7 +88,10 @@ const DelegateInput = Schema.Struct({
 });
 
 const SendInput = Schema.Struct({
-  fromBotId: Schema.String.annotations({ description: "Sender Bot ID." }),
+  fromBotId: Schema.String.annotations({
+    description:
+      "Sender Bot ID. Optional in the cortex tool of a Bot's own Home Chat or autonomous run (defaults to that Bot); required elsewhere.",
+  }),
   toBotId: Schema.String.annotations({ description: "Recipient peer Bot ID." }),
   kind: Schema.Literal("question", "handoff", "status").annotations({
     description: "Message kind: question, handoff, or status.",
@@ -100,7 +103,10 @@ const SendInput = Schema.Struct({
 
 const ReplyInput = Schema.Struct({
   messageId: Schema.String.annotations({ description: "ID returned by peer.send for the message being answered." }),
-  fromBotId: Schema.String.annotations({ description: "Replying Bot ID; must be the original recipient." }),
+  fromBotId: Schema.String.annotations({
+    description:
+      "Replying Bot ID; must be the original recipient. Optional in the cortex tool of a Bot's own Home Chat or autonomous run (defaults to that Bot); required elsewhere.",
+  }),
   message: Schema.String.annotations({ description: "Reply text delivered to the sender." }),
 });
 
@@ -145,6 +151,7 @@ export function makeFleetPeerOps(options?: { readonly executeLeg?: FleetLegExecu
       summary: "Send an audited question, handoff or status message to a peer Bot and optionally wait for its reply.",
       effect: "write",
       allowInReadOnly: true,
+      callerBotField: "fromBotId",
       input: SendInput,
       output: UnknownRecordSchema,
       run: (deps, input) => sendPeerMessage(deps, input),
@@ -155,6 +162,7 @@ export function makeFleetPeerOps(options?: { readonly executeLeg?: FleetLegExecu
       summary: "Answer a peer message once, resolving the sender's durable wait and waking the sender Home Chat.",
       effect: "write",
       allowInReadOnly: true,
+      callerBotField: "fromBotId",
       input: ReplyInput,
       output: UnknownRecordSchema,
       run: (deps, input) => replyToPeerMessage(deps, input),
@@ -170,12 +178,24 @@ function botName(deps: CortexOpDeps, botId: string): string {
   return row?.name?.trim() ? row.name.trim() : botId;
 }
 
+/** A calling Bot speaks only for itself: refuse a sender id that is another Bot's. */
+function requireCallerIsSender(deps: CortexOpDeps, from: string): Effect.Effect<void, CortexOpError> {
+  if (deps.callerBotId === undefined || deps.callerBotId === from) return Effect.void;
+  return Effect.fail(
+    new CortexOpError({
+      message: `Bot "${deps.callerBotId}" cannot act as "${from}". Omit fromBotId to send as yourself.`,
+      code: "sender-mismatch",
+    }),
+  );
+}
+
 function sendPeerMessage(
   deps: CortexOpDeps,
   input: Schema.Schema.Type<typeof SendInput>,
 ): Effect.Effect<Record<string, unknown>, CortexOpError> {
   return Effect.gen(function* () {
     const from = yield* requireTrimmed(input.fromBotId, "fromBotId");
+    yield* requireCallerIsSender(deps, from);
     const to = yield* requireTrimmed(input.toBotId, "toBotId");
     const body = yield* requireTrimmed(input.message, "message");
     const kind: PeerMessageKind = input.kind;
@@ -262,6 +282,7 @@ function replyToPeerMessage(
   return Effect.gen(function* () {
     const messageId = yield* requireTrimmed(input.messageId, "messageId");
     const from = yield* requireTrimmed(input.fromBotId, "fromBotId");
+    yield* requireCallerIsSender(deps, from);
     const body = yield* requireTrimmed(input.message, "message");
     const outcome = yield* Effect.tryPromise({
       try: () => replyToPeerMessageOnce(deps.db, { messageId, fromBotId: from, body }),

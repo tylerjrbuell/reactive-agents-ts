@@ -42,6 +42,12 @@ export interface TrustReceiptWire {
   readonly modelId: string;
   readonly computedAt: number;
   readonly [key: string]: unknown;
+  /**
+   * Which evidence problems apply to a `partially-grounded` run (mirrors core
+   * `ReceiptEvidenceGap`). Absent on every other verdict and on receipts stored before the
+   * field existed; absent does not mean the run is clean.
+   */
+  readonly evidenceGaps?: ReadonlyArray<"unresolved-tool-failure" | "no-tool-content" | "goal-not-achieved">;
   /** Declared deliverables and whether each was produced. Present only when the run declared at least one. */
   readonly deliverables?: ReadonlyArray<{ readonly spec: string; readonly produced: boolean }>;
   /** Harness interventions on the run, in the order they fired. Present only when there was at least one. */

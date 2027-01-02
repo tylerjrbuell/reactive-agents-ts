@@ -67,6 +67,22 @@ describe("ReceiptChecksPanel", () => {
     expect(text(html)).toContain("summary-accuracy");
   });
 
+  test("a clean tool-backed run says which checks ran and how many calls failed", async () => {
+    const receipt = {
+      verdict: "partially-grounded",
+      method: "heuristic",
+      verifierVerdict: "pass",
+      terminatedBy: "end_turn",
+      toolCallStats: { ok: 1, failed: 2 },
+    };
+    const t = text(await renderComponent(panelFile, { receipt }));
+    expect(t).toContain(
+      "1 tool call succeeded and kernel checks passed; no deterministic file or command check was configured for this conversational turn. 2 tool calls failed.",
+    );
+    const gap = text(await renderComponent(panelFile, { receipt: { ...receipt, evidenceGaps: ["no-tool-content"] } }));
+    expect(gap).not.toContain("kernel checks passed");
+  });
+
   test("renders nothing when receipt has no checks or caveats", async () => {
     const html = await renderComponent(panelFile, {
       receipt: { verdict: "tool-grounded" },

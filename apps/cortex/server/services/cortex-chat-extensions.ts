@@ -19,6 +19,7 @@ import {
 } from "../ops/cortex-chat-tool.js";
 import type { CortexOpDeps } from "../ops/types.js";
 import type { CortexDb } from "../db/toolset-queries.js";
+import { findBotIdForHomeSession } from "./bot-home-chat.js";
 import type { CortexSkillsConfig } from "./cortex-agent-config.js";
 import { buildBotCommsProtocolLines, buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
@@ -245,19 +246,24 @@ export function composeChatControlExtensions(params: {
   if (cortexToolAttached && params.cortexOps) {
     const baseOps = params.cortexOps;
     const lazyMcp = params.lazyMcp;
-    const sessionCortexOps: CortexOpDeps = lazyMcp
-      ? {
-          ...baseOps,
-          getConnectedMcpServerNames: () =>
-            resolveConnectedMcpServerNames({
-              db: lazyMcp.db,
-              sessionId: params.sessionId,
-              state: lazyMcp.state,
-              configuredServerIds: configuredMcpIds,
-              liveStatus: lazyMcp.liveStatus,
-            }),
-        }
-      : baseOps;
+    // The Bot bound to this Home Chat, read from the Bot record (not session config).
+    const callerBotId = findBotIdForHomeSession(baseOps.db, params.sessionId);
+    const sessionCortexOps: CortexOpDeps = {
+      ...baseOps,
+      ...(callerBotId !== null ? { callerBotId } : {}),
+      ...(lazyMcp
+        ? {
+            getConnectedMcpServerNames: () =>
+              resolveConnectedMcpServerNames({
+                db: lazyMcp.db,
+                sessionId: params.sessionId,
+                state: lazyMcp.state,
+                configuredServerIds: configuredMcpIds,
+                liveStatus: lazyMcp.liveStatus,
+              }),
+          }
+        : {}),
+    };
     extraTools.push(
       makeCortexChatTool(sessionCortexOps, {
         posture: effectivePosture,

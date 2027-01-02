@@ -20,6 +20,8 @@
     type RunAssessmentResult,
   } from "$lib/run-assessment.js";
   import { trajectoryView, type EntropyTrajectory } from "$lib/run-view.js";
+  import { storedReceiptOf } from "$lib/answer-flag.js";
+  import { shouldFetchRunReceipt } from "$lib/run-receipt.js";
   import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
 
   interface Props {
@@ -32,6 +34,24 @@
   let result = $state<RunAssessmentResult | null>(null);
   let loading = $state(true);
   let promoting = $state(false);
+  let receipt = $state<Record<string, unknown> | null>(null);
+
+  $effect(() => {
+    // A receipt lands when the run ends, so a status change asks again.
+    const id = runId;
+    const reloadKey = `${status}:0`;
+    let stale = false;
+    receipt = null;
+    if (!shouldFetchRunReceipt(id, reloadKey)) return;
+    storedReceiptOf(id)
+      .then((r) => {
+        if (!stale) receipt = r;
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
 
   $effect(() => {
     const id = runId;
@@ -64,7 +84,7 @@
   }
 
   const verification = $derived(verificationBadgeView(result?.verificationStatus));
-  const verdict = $derived(assessmentBadgeView(result));
+  const verdict = $derived(assessmentBadgeView(result, receipt));
   const entropy = $derived(result?.entropySeries ?? []);
   const trend = $derived(trajectoryView(toEntropyTrajectory(result?.trajectoryShape)));
   const canPromote = $derived(status === "completed" || result?.assessment.outcome === "completed");

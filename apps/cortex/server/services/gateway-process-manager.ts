@@ -656,7 +656,7 @@ export class GatewayProcessManager {
       });
 
       // An orchestrator / peer Bot's autonomous run gets the posture-filtered `cortex` tool (fleet ops), like its Home Chat.
-      const fleetTool = buildGatewayFleetTool(this.cortexOps, config, posture.posture);
+      const fleetTool = buildGatewayFleetTool(this.cortexOps, agentId, config, posture.posture);
       // A cron fire is a one-shot `agent.run()`: it never starts the gateway loop, so it builds
       // without the gateway block (access control and queue belong to the channel host's agent).
       const { gateway: _gatewayLoopOnly, ...buildParams } = gatewayConfigToBuildParams({

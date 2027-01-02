@@ -333,18 +333,18 @@ describe("fleet ops live wiring", () => {
       expect(wantsFleetCortexTool(peerConfig)).toBe(true);
       expect(wantsFleetCortexTool({ role: "specialist" })).toBe(false);
       expect(wantsFleetCortexTool({})).toBe(false);
-      expect(buildGatewayFleetTool(fixture.deps, { role: "orchestrator" }, "auto")?.tool.definition.name).toBe("cortex");
-      expect(buildGatewayFleetTool(fixture.deps, peerConfig, "explicit")?.tool.definition.name).toBe("cortex");
-      expect(buildGatewayFleetTool(fixture.deps, {}, "auto")).toBeUndefined();
+      expect(buildGatewayFleetTool(fixture.deps, "alpha",{ role: "orchestrator" }, "auto")?.tool.definition.name).toBe("cortex");
+      expect(buildGatewayFleetTool(fixture.deps, "alpha",peerConfig, "explicit")?.tool.definition.name).toBe("cortex");
+      expect(buildGatewayFleetTool(fixture.deps, "alpha",{}, "auto")).toBeUndefined();
     });
 
     it("attaches nothing before Cortex op deps are attached", () => {
-      expect(buildGatewayFleetTool(undefined, { role: "orchestrator" }, "auto")).toBeUndefined();
+      expect(buildGatewayFleetTool(undefined, "alpha",{ role: "orchestrator" }, "auto")).toBeUndefined();
     });
 
     it("filters the tool by posture: read-only advertises read ops plus peer messaging and hides state-mutating writes", () => {
-      const auto = buildGatewayFleetTool(fixture.deps, { role: "orchestrator" }, "auto");
-      const readOnly = buildGatewayFleetTool(fixture.deps, { role: "orchestrator" }, "read-only");
+      const auto = buildGatewayFleetTool(fixture.deps, "alpha",{ role: "orchestrator" }, "auto");
+      const readOnly = buildGatewayFleetTool(fixture.deps, "alpha",{ role: "orchestrator" }, "read-only");
       const autoOps = auto?.tool.definition.parameters.find((p) => p.name === "op")?.enum ?? [];
       const readOnlyOps = readOnly?.tool.definition.parameters.find((p) => p.name === "op")?.enum ?? [];
       expect(autoOps).toContain("peer.send");
@@ -361,7 +361,7 @@ describe("fleet ops live wiring", () => {
     it("reaches the build params: extraTools, hasWorkerTools prompt and the tool allowlist; a plain Bot is unchanged", () => {
       const base = { agentId: "alpha", name: "alpha", mcpConfigs: [] as const };
       const orchestrator = { role: "orchestrator", provider: "anthropic", tools: ["web-search"] };
-      const fleetTool = buildGatewayFleetTool(fixture.deps, orchestrator, "explicit");
+      const fleetTool = buildGatewayFleetTool(fixture.deps, "alpha",orchestrator, "explicit");
       const withTool = gatewayConfigToBuildParams({ ...base, config: orchestrator, ...(fleetTool ? { fleetTool } : {}) });
       expect(withTool.extraTools?.map((t) => t.definition.name)).toEqual(["cortex"]);
       expect(withTool.tools).toEqual(["web-search", "cortex"]);

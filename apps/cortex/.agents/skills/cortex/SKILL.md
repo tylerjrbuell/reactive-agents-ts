@@ -62,8 +62,8 @@ Zero-token primitives: `matchers` (`logic`, conditions, `groups`), `config.corre
 - `team.get` — inspect bot role, pattern, peers. Req: `botId`.
 - `team.update` (write, offerable) — update role (`specialist`/`orchestrator`), `pattern` (`router`, `fanout-synthesis`, `maker-checker`), `maxParallelLegs`, `peers`. Req: `botId`.
 - `team.delegate` (write) — delegate task to peer bots (child posture never exceeds parent). Req: `botId`, `task`; opt: `pattern`, `maxParallelLegs` (1-8), `peerAssignments` (`peerBotId`, opt `objective`, `verb`, `maxCostUsd`, `maxTokens`, `maxIterations`, `toolPosture`).
-- `peer.send` (write) — message peer Home Chat. Req: `fromBotId`, `toBotId`, `kind` (`question`/`handoff`/`status`), `message`; opt: `awaitReply`, `timeoutMs`. Returns `messageId`.
-- `peer.reply` (write) — reply once to `messageId`. Req: `messageId`, `fromBotId`, `message`.
+- `peer.send` (write) — message peer Home Chat. Req: `toBotId`, `kind` (`question`/`handoff`/`status`), `message`, `fromBotId` (omit in your own Bot Home Chat or autonomous run); opt: `awaitReply`, `timeoutMs`. Returns `messageId`.
+- `peer.reply` (write) — reply once to `messageId`. Req: `messageId`, `message`, `fromBotId` (omit in your own Bot Home Chat or autonomous run).
 - `worker.list` — list workers. Req: `parentBotId`.
 - `worker.spawn` (write, offerable) — spawn worker. Req: `parentBotId`, `name`; opt: `slug`, `provider`, `model`, `toolPosture`, `budgetCapUsd`, `systemPrompt`, `wakeParentOnDone`.
 - `worker.message` (write) — message worker. Req: `parentBotId`, `workerId`, `message`.

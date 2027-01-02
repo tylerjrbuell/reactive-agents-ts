@@ -268,6 +268,67 @@ describe("computeTrustReceipt: plumbing tools excluded from returnedContent grou
 });
 
 // ── Honest tool-gap report passthrough (GH #648) ──
+describe("computeTrustReceipt: evidenceGaps", () => {
+  const read = { name: "file-read", ok: true, target: "a" } as const;
+  const failedRead = { name: "file-read", ok: false, target: "b" } as const;
+  const emptyRead = { name: "file-read", ok: true, target: "a", empty: true } as const;
+
+  test("names an unresolved tool failure on a run that never claimed the goal", () => {
+    const r = computeTrustReceipt({ ...base, goalAchieved: null, toolCalls: [read, failedRead] });
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.evidenceGaps).toEqual(["unresolved-tool-failure"]);
+  });
+
+  test("names no-tool-content when every successful call returned nothing", () => {
+    const r = computeTrustReceipt({ ...base, toolCalls: [emptyRead] });
+    expect(r.evidenceGaps).toEqual(["no-tool-content"]);
+  });
+
+  test("names goal-not-achieved", () => {
+    const r = computeTrustReceipt({ ...base, goalAchieved: false, toolCalls: [read] });
+    expect(r.evidenceGaps).toEqual(["goal-not-achieved"]);
+  });
+
+  test("lists every gap that applies, in a fixed order", () => {
+    const r = computeTrustReceipt({ ...base, goalAchieved: false, toolCalls: [emptyRead, failedRead] });
+    expect(r.evidenceGaps).toEqual(["unresolved-tool-failure", "no-tool-content", "goal-not-achieved"]);
+  });
+
+  test("a clean run with no deterministic check has no key", () => {
+    for (const goalAchieved of [true, null]) {
+      const r = computeTrustReceipt({ ...base, goalAchieved, toolCalls: [read] });
+      expect(r.verdict).toBe("partially-grounded");
+      expect("evidenceGaps" in r).toBe(false);
+    }
+  });
+
+  test("a failure later resolved on the same target leaves no key", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      goalAchieved: null,
+      toolCalls: [{ name: "file-read", ok: false, target: "a" }, read],
+    });
+    expect("evidenceGaps" in r).toBe(false);
+  });
+
+  test("a tool-grounded run has no key", () => {
+    const r = computeTrustReceipt({ ...base, checkVerdict: "verified", toolCalls: [read] });
+    expect(r.verdict).toBe("tool-grounded");
+    expect("evidenceGaps" in r).toBe(false);
+  });
+
+  test("abstained, failed and ungrounded verdicts have no key", () => {
+    const gappy = { ...base, goalAchieved: false, toolCalls: [emptyRead, failedRead] };
+    for (const r of [
+      computeTrustReceipt({ ...gappy, abstained: true }),
+      computeTrustReceipt({ ...gappy, success: false }),
+      computeTrustReceipt({ ...base, goalAchieved: false, toolCalls: [] }),
+    ]) {
+      expect("evidenceGaps" in r).toBe(false);
+    }
+  });
+});
+
 describe("computeTrustReceipt: reportsToolGap passthrough (GH #648)", () => {
   test("stamps reportsToolGap: true when provided and leaves verdict truthfully partially-grounded", () => {
     const r = computeTrustReceipt({

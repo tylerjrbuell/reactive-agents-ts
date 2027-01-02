@@ -2,6 +2,7 @@
  * Client & view-model helpers for C5 `RunAssessment` (`GET /api/runs/:runId/assessment`)
  * and Strategy / Tier Profile explainability on `/run/[runId]` & the unified Inspector.
  */
+import { receiptViewOf } from "@reactive-agents/ui-core";
 import { CORTEX_SERVER_URL } from "./constants.js";
 
 /** C5 RunAssessment payload returned by `GET /api/runs/:runId/assessment`. */
@@ -62,8 +63,14 @@ export function verificationBadgeView(status: RunVerificationStatus | undefined)
   return { label: "skipped", tone: "neutral" };
 }
 
-/** Badge tone for a C5 assessment verdict or outcome. */
-export function assessmentBadgeView(result: RunAssessmentResult | null): {
+/**
+ * Badge tone for a C5 assessment verdict or outcome. The assessment payload cannot tell a clean
+ * tool-backed run from one with an evidence gap, so pass the run's `receipt` when you have it.
+ */
+export function assessmentBadgeView(
+  result: RunAssessmentResult | null,
+  receipt?: Readonly<Record<string, unknown>> | null,
+): {
   readonly label: string;
   readonly tone: "ok" | "warn" | "bad" | "accent" | "neutral";
 } {
@@ -71,6 +78,12 @@ export function assessmentBadgeView(result: RunAssessmentResult | null): {
     return { label: "Not evaluated", tone: "neutral" };
   }
   const v = result.assessment.receiptVerdict;
+  if (v === "partially-grounded") {
+    const view = receiptViewOf(receipt);
+    if (view.state === "present" && view.verdict.value === v) {
+      return { label: view.verdict.label, tone: view.verdict.tone };
+    }
+  }
   if (v === "tool-grounded") return { label: "Tool-grounded", tone: "ok" };
   if (v === "partially-grounded") return { label: "Partially grounded", tone: "warn" };
   if (v === "ungrounded") return { label: "Ungrounded", tone: "warn" };

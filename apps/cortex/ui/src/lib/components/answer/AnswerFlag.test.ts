@@ -35,13 +35,21 @@ describe("AnswerFlag", () => {
   test("a partially grounded run names the hole", async () => {
     const html = await renderComponent(file, { runId: "r1", receipt: { ...base, verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 2 } } });
     expect(html).toContain('data-kind="partially-grounded"');
-    expect(text(html)).toContain("Every tool call failed");
+    expect(text(html)).toContain("every call failed");
+  });
+
+  test("a clean tool-backed run draws no warning box", async () => {
+    const html = await renderComponent(file, {
+      runId: "r1",
+      receipt: { ...base, verdict: "partially-grounded", toolsUsed: ["web-search"], toolCallStats: { ok: 2, failed: 0 }, verifierVerdict: "pass", terminatedBy: "end_turn" },
+    });
+    expect(html).not.toContain('data-testid="answer-flag"');
   });
 
   test("a run whose only tool call returned nothing: the flag grades the run and names that cause", async () => {
     const html = await renderComponent(file, {
       runId: "r1",
-      receipt: { ...base, verdict: "partially-grounded", toolsUsed: ["order-status"], toolCallStats: { ok: 1, failed: 0 }, verifierVerdict: "pass" },
+      receipt: { ...base, verdict: "partially-grounded", toolsUsed: ["order-status"], toolCallStats: { ok: 1, failed: 0 }, verifierVerdict: "pass", evidenceGaps: ["no-tool-content"] },
     });
     expect(html).toContain('data-kind="partially-grounded"');
     expect(text(html)).toContain("The evidence trail of this run has a hole. The tool calls that succeeded returned nothing");
