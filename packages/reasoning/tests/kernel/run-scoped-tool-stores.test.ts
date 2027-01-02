@@ -54,6 +54,7 @@ const input: KernelInput = {
   availableToolSchemas: SCHEMAS,
   metaTools: { recall: true },
   contextProfile: { tier: "local" },
+  resultCompression: { budget: 3000 },
 } as KernelInput;
 
 const opts = (taskId: string): KernelRunOptions => ({

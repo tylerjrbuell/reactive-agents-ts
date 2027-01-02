@@ -49,7 +49,7 @@ export function handleDispatcherEarlyStop(args: {
         // runs here). Give the run ONE grace turn to ground its answer in
         // evidence it already fetched but never read back (storedKey/recall),
         // rather than honoring the forced stop and shipping whatever the
-        // model wrote from a compressed preview. One-shot via
+        // model wrote from a saved-result notice. One-shot via
         // `evidenceGraceGiven`: a run genuinely out of budget still honors
         // the NEXT dispatcher-early-stop.
         if (!state.meta.evidenceGraceGiven) {

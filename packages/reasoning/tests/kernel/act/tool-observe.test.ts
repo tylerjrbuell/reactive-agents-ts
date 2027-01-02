@@ -1,6 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { Effect, Layer, Option, Ref } from "effect";
-import { LLMService, type CompletionRequest } from "@reactive-agents/llm-provider";
+import { Effect, Option, Ref } from "effect";
 import { HarnessPipeline, RegistrationHarness } from "@reactive-agents/core";
 import type {
   KernelStateLike,
@@ -41,8 +40,7 @@ function stubToolService(): Option.Option<ToolServiceInstance> {
   });
 }
 
-// Run an Effect whose only remaining requirement is LLMService — never reached
-// because extractFactsLLM is off, so no LLM service is provided.
+// The boundary makes no model call, so the Effect needs no LLM service.
 const runNoLLM = <A>(eff: Effect.Effect<A, never, never>): Promise<A> =>
   Effect.runPromise(eff);
 
@@ -74,7 +72,7 @@ describe("executeToolAndObserve", () => {
         stubToolService(),
         { toolName: "web-search", args: { query: "x" } },
         { iteration: 1, phase: "act", strategy: "react", state: syntheticState, callId: "c1" },
-        { pipeline, extractFactsLLM: false },
+        { pipeline },
       ),
     );
 
@@ -96,7 +94,7 @@ describe("executeToolAndObserve", () => {
         stubToolService(),
         { toolName: "boom", args: {} },
         { iteration: 2, phase: "act", strategy: "react", state: syntheticState, callId: "c2" },
-        { pipeline, extractFactsLLM: false },
+        { pipeline },
       ),
     );
 
@@ -111,7 +109,7 @@ describe("executeToolAndObserve", () => {
         stubToolService(),
         { toolName: "web-search", args: { query: "x" } },
         { iteration: 1, phase: "act", strategy: "react", state: syntheticState, callId: "c3" },
-        { extractFactsLLM: false },
+        {},
       ),
     );
     expect(result.obsStep.type).toBe("observation");
@@ -125,7 +123,7 @@ describe("executeToolAndObserve", () => {
         noneService,
         { toolName: "web-search", args: {} },
         { iteration: 1, phase: "act", strategy: "react", state: syntheticState, callId: "c4" },
-        { extractFactsLLM: false },
+        {},
       ),
     );
     expect(result.success).toBe(false);
@@ -158,7 +156,7 @@ describe("executeToolAndObserve — ledger sink announce", () => {
           stubToolService(),
           { toolName: "web-search", args: { query: "x" } },
           { iteration: 3, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "c5" },
-          { extractFactsLLM: false, ledgerSink: sink, eventBus: bus, taskId: "t-sink", agentId: "a-sink" },
+          { ledgerSink: sink, eventBus: bus, taskId: "t-sink", agentId: "a-sink" },
         );
         return yield* Ref.get(sink);
       }),
@@ -177,7 +175,7 @@ describe("executeToolAndObserve — ledger sink announce", () => {
         stubToolService(),
         { toolName: "web-search", args: { query: "x" } },
         { iteration: 1, phase: "act", strategy: "react", state: syntheticState, callId: "c6" },
-        { extractFactsLLM: false, eventBus: bus, taskId: "t-kernel" },
+        { eventBus: bus, taskId: "t-kernel" },
       ),
     );
     expect(events.length).toBe(0);
@@ -206,7 +204,7 @@ describe("executeToolAndObserve — early returns emit ToolCallStarted/Completed
         stubToolService(),
         { toolName: "web-search", args: { query: "x" } },
         { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "c-pol" },
-        { extractFactsLLM: false, emitToolCallEvents: true, eventBus: bus, taskId: "t1", allowedTools: ["file-read"] },
+        { emitToolCallEvents: true, eventBus: bus, taskId: "t1", allowedTools: ["file-read"] },
       ),
     );
     expect(res.success).toBe(false);
@@ -224,7 +222,6 @@ describe("executeToolAndObserve — early returns emit ToolCallStarted/Completed
         { toolName: "web-search", args: { query: "x" } },
         { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "c-bud" },
         {
-          extractFactsLLM: false,
           emitToolCallEvents: true,
           eventBus: bus,
           taskId: "t1",
@@ -246,7 +243,7 @@ describe("executeToolAndObserve — early returns emit ToolCallStarted/Completed
         Option.none(),
         { toolName: "web-search", args: { query: "x" } },
         { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "c-none" },
-        { extractFactsLLM: false, emitToolCallEvents: true, eventBus: bus, taskId: "t1" },
+        { emitToolCallEvents: true, eventBus: bus, taskId: "t1" },
       ),
     );
     expect(res.success).toBe(false);
@@ -254,89 +251,5 @@ describe("executeToolAndObserve — early returns emit ToolCallStarted/Completed
       { _tag: "ToolCallStarted", callId: "c-none", success: undefined, replaced: undefined },
       { _tag: "ToolCallCompleted", callId: "c-none", success: false, replaced: undefined },
     ]);
-  });
-});
-
-// W6b-B: tool-observe threads taskId, iteration (with ctx.iteration fallback),
-// and systemPrompt (with withEnvContext fallback) into extractObservationFacts.
-describe("executeToolAndObserve — extractObservationFacts context threading (W6b-B)", () => {
-  function largeResultToolService(): Option.Option<ToolServiceInstance> {
-    return Option.some({
-      execute: () => Effect.succeed({ success: true, result: "fact: 42; " + "x".repeat(1200) }),
-      getTool: () => Effect.succeed({ parameters: [] }),
-      listTools: () => Effect.succeed([]),
-    });
-  }
-
-  function capturingLLMLayer(captured: CompletionRequest[]): Layer.Layer<LLMService> {
-    const unused = (method: string) =>
-      Effect.die(new Error(`LLMService.${method} is not used in tool-observe tests`));
-    return Layer.succeed(LLMService, {
-      complete: (req) => {
-        captured.push(req);
-        return Effect.succeed({
-          content: "- fact: 42",
-          stopReason: "end_turn" as const,
-          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 },
-          model: "test",
-        });
-      },
-      stream: () => unused("stream"),
-      completeStructured: () => unused("completeStructured"),
-      embed: () => unused("embed"),
-      countTokens: () => Effect.succeed(0),
-      getModelConfig: () => unused("getModelConfig"),
-      getStructuredOutputCapabilities: () => unused("getStructuredOutputCapabilities"),
-      capabilities: () => unused("capabilities"),
-    });
-  }
-
-  it("forwards taskId, config.iteration, and config.systemPrompt to extractObservationFacts", async () => {
-    const captured: CompletionRequest[] = [];
-    const llmLayer = capturingLLMLayer(captured);
-
-    const res = await Effect.runPromise(
-      executeToolAndObserve(
-        largeResultToolService(),
-        { toolName: "web-search", args: { query: "fact" } },
-        { iteration: 2, phase: "act", strategy: "react", state: syntheticState, callId: "c-ext-1" },
-        {
-          extractFactsLLM: true,
-          compression: { budget: 100, previewItems: 5, autoStore: false, codePreviewLines: 10 },
-          taskId: "task-ext-1",
-          iteration: 4,
-          systemPrompt: "Kernel lastSystemPrompt prefix",
-        },
-      ).pipe(Effect.provide(llmLayer)),
-    );
-
-    expect(res.success).toBe(true);
-    expect(captured).toHaveLength(1);
-    expect(captured[0]?.systemPrompt).toBe("Kernel lastSystemPrompt prefix");
-    expect(captured[0]?.traceContext).toEqual({ taskId: "task-ext-1", iteration: 4 });
-  });
-
-  it("falls back to ctx.iteration and withEnvContext(undefined) when config.iteration and config.systemPrompt are omitted", async () => {
-    const captured: CompletionRequest[] = [];
-    const llmLayer = capturingLLMLayer(captured);
-
-    const res = await Effect.runPromise(
-      executeToolAndObserve(
-        largeResultToolService(),
-        { toolName: "web-search", args: { query: "fact" } },
-        { iteration: 5, phase: "act", strategy: "react", state: syntheticState, callId: "c-ext-2" },
-        {
-          extractFactsLLM: true,
-          compression: { budget: 100, previewItems: 5, autoStore: false, codePreviewLines: 10 },
-          taskId: "task-ext-2",
-        },
-      ).pipe(Effect.provide(llmLayer)),
-    );
-
-    expect(res.success).toBe(true);
-    expect(captured).toHaveLength(1);
-    expect(typeof captured[0]?.systemPrompt).toBe("string");
-    expect((captured[0]?.systemPrompt ?? "").length).toBeGreaterThan(0);
-    expect(captured[0]?.traceContext).toEqual({ taskId: "task-ext-2", iteration: 5 });
   });
 });

@@ -26,7 +26,6 @@ import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { looksLikeHarnessInternalText } from "../verify/harness-internal-text.js";
 import { deliverableTextOf, hasNoDeliverableText } from "./assistant-turn.js";
 import type { UnavailableTool } from "./unavailable-tool-hint.js";
-import { detectMangledSlashToolCalls } from "./mangled-tool-call.js";
 import {
   UNRESOLVED_TOOL_CALL_TAG,
   countUnresolvedSinceSuccess,
@@ -41,11 +40,12 @@ export { UNRESOLVED_TOOL_CALL_TAG };
 /**
  * True when `text` looks like a (failed or healable) tool call. Used to keep
  * shaped replies off the trivial-exit fast path so the resolver/strike guard
- * sees them (shared detector — no regex copy).
+ * sees them (shared detector — no regex copy). A mangled slash-tool call is the
+ * assistant-turn boundary's verdict (`disposition: "unresolved"`), never
+ * re-judged here, so the two cannot disagree.
  */
 export const isToolCallShaped = (text: string, tools: readonly { readonly name: string }[]): boolean =>
-  detectToolCallShape(text, tools.map((t) => t.name)).shaped ||
-  detectMangledSlashToolCalls(text, tools).length > 0;
+  detectToolCallShape(text, tools.map((t) => t.name)).shaped;
 
 /** Strikes at which the guard terminates honestly (`tool_call_unresolved`). */
 export const UNRESOLVED_STRIKE_LIMIT = 2;

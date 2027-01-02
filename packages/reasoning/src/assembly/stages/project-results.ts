@@ -15,15 +15,10 @@ import type { MessageContent } from "@reactive-agents/core";
  *   3. a parallel batch of calls collapses into ONE assistant turn whose results
  *      all follow in the next user turn.
  *
- * Append-once KV-cache-stable projection (HIL R2): every tool result is
- * formatted ONCE at append time using the turn-independent window-scaled budget
- * (`recencyBudgetChars`, or `toolResultPreserveBudget` when explicitly pinned
- * via `toolResultBudgetChars`). There is no `isLatest` recency-split, no
- * mid-history `refEscalation` rewrite, and no retroactive `keepWithinHeadroom`
- * second pass, so historical messages remain byte-identical across turns until
- * `compactHistoryStage` fires under context pressure, while bounded file-reads
- * up to 25% of inputBudget (<=32K chars) are never blindfolded. Full data stays
- * recoverable system-side via the ResultStore.
+ * A tool result is sized once, at act time, and rendered here as written. Past
+ * messages therefore stay byte-identical until `compactHistoryStage` fires
+ * under context pressure. Only a result act time never saw (a carried thread)
+ * can be cut here, against the same limit (`recencyBudgetChars`).
  *
  * Walks `log.events` in order (NOT byKind, which loses cross-kind ordering) so
  * turns are reconstructed faithfully.
@@ -38,7 +33,7 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
   return renderThread(c, writeByRef, recallCallable);
 };
 
-/** Single append-once render of the thread using the monotone tier budget. */
+/** Render the thread once, in event order. */
 function renderThread(
   c: AssemblyCtx,
   writeByRef: boolean,
@@ -131,23 +126,15 @@ function renderThread(
       const call = c.log.byKind("tool_called").find((x) => x.callId === e.callId);
       const toolName = call?.tool ?? stored.tool ?? "tool";
       const fullText = c.store.materialize(e.ref, "bullets");
-      const budget =
-        c.capability.toolResultBudgetPinned === true
-          ? c.capability.toolResultPreserveBudget
-          : c.capability.recencyBudgetChars;
-      // Bounded recall output is never re-spilled into preview+ref res_<hex>,
-      // which would clip or create an un-recallable spillover loop on paged reads.
-      let content: string;
-      let projection: "full" | "preview+ref";
-      if (fullText.length <= budget || toolName === "recall") {
-        content = fullText;
-        projection = "full";
-        full++;
-      } else {
-        content = c.store.preview(e.ref, budget, { writeByRef, recallCallable });
-        projection = "preview+ref";
-        summarized++;
-      }
+      const budget = c.capability.recencyBudgetChars;
+      // Text sized at act time goes out as written. A result with a recallable
+      // ref is then a notice: the model has not seen the whole value. Recall
+      // output is never cut, or a paged read could never move forward.
+      const cut = e.text === undefined && fullText.length > budget && toolName !== "recall";
+      const content = cut ? c.store.preview(e.ref, budget, { writeByRef, recallCallable }) : (e.text ?? fullText);
+      const projection = cut || (e.text !== undefined && stored.recallable) ? "preview+ref" : "full";
+      if (projection === "full") full++;
+      else summarized++;
       const rendered: MessageContent = e.parts
         ? [...(content.length > 0 ? [{ type: "text" as const, text: content }] : []), ...e.parts]
         : content;

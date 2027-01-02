@@ -108,7 +108,7 @@ interface ReactiveInput {
   readonly resumeState?: KernelState;
   /** Intelligent Context Synthesis — from .withReasoning({ synthesis: ... }) */
   readonly synthesisConfig?: import("../context/synthesis-types.js").SynthesisConfig;
-  /** LLM-based observation extraction: true=always, false=never, "auto"=local/mid tiers only */
+  /** Accepted, no effect since 0.25 (tool results are never summarised by a model). */
   readonly observationSummary?: boolean | "auto";
   /** Opt-in rationale auditing — per-tool-call rationale block for debrief. Default off. */
   readonly auditRationale?: boolean;

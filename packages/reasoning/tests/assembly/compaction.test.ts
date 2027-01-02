@@ -227,9 +227,10 @@ describe("project() — compaction trace is populated end-to-end", () => {
     for (let i = 0; i < 8; i++) {
       const callId = `c${i}`;
       const storedKey = mintScratchpadRef(i);
-      scratchpad.set(storedKey, JSON.stringify({ blob: "z".repeat(400) }));
+      const content = JSON.stringify({ blob: "z".repeat(400) });
+      scratchpad.set(storedKey, content);
       messages.push({ role: "assistant", content: "", toolCalls: [{ id: callId, name: "web-search", arguments: {} }] });
-      messages.push({ role: "tool_result", toolCallId: callId, toolName: "web-search", content: `[STORED:${storedKey}]`, storedKey });
+      messages.push({ role: "tool_result", toolCallId: callId, toolName: "web-search", content, storedKey });
       steps.push(makeStep(`s${i}`, "observation", { observationResult: makeObservationResult("web-search", true, "ok"), toolCallId: callId }));
     }
     const state = {

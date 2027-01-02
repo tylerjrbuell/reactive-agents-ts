@@ -135,9 +135,8 @@ describe("seam-harness-loop2-stall-deliverable", () => {
       dialect: "native-fc",
       tier: "local",
     });
-    // Each child result fits within toolResultPreserveBudget so all 4 render full consistently.
-    const fillerSize = Math.floor(cap.toolResultPreserveBudget * 0.7);
-    expect(fillerSize).toBeLessThan(cap.toolResultPreserveBudget);
+    // Each child result fits the per-result budget so all 4 render full consistently.
+    const fillerSize = Math.floor(cap.recencyBudgetChars * 0.7);
 
     const assets = ["BTC", "ETH", "XRP", "XLM"] as const;
     const store = new ResultStore();

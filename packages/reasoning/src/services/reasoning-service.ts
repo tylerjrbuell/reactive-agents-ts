@@ -146,7 +146,7 @@ export class ReasoningService extends Context.Tag("ReasoningService")<
        *  spread through to the strategy's `resumeState`. */
       readonly resumeState?: import("../kernel/state/kernel-state.js").KernelState;
       readonly synthesisConfig?: SynthesisConfig;
-      /** LLM-based observation extraction: true=always, false=never, "auto"=local/mid tiers only */
+      /** Accepted, no effect since 0.25 (tool results are never summarised by a model). */
       readonly observationSummary?: boolean | "auto";
       /** Opt-in rationale auditing — emit a per-tool-call rationale block for debrief logging. Default off (pure decode/token cost, no quality benefit per ablation). */
       readonly auditRationale?: boolean;

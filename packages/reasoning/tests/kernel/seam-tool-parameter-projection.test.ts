@@ -102,7 +102,7 @@ describe("tool parameter projection keeps every ToolParameter field", () => {
         capturingToolService(seen),
         { toolName: "save-doc", args: { content: JSON_VALUE, format: "json" } },
         { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "p1" },
-        { extractFactsLLM: false, heal: { schemas: [KERNEL_SCHEMA], fileToolNames: new Set(), cwd: "/sandbox" } },
+        { heal: { schemas: [KERNEL_SCHEMA], fileToolNames: new Set(), cwd: "/sandbox" } },
       ),
     );
     expect(seen[0]?.content).toBe(SERIALIZED);

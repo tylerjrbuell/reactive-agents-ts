@@ -79,7 +79,7 @@ export type StrategyFn = (input: {
   /** Initial messages to seed the kernel conversation thread (e.g. task as user message or structured session history). */
   readonly initialMessages?: readonly import("../kernel/state/kernel-message.js").KernelMessage[];
   readonly synthesisConfig?: import("../context/synthesis-types.js").SynthesisConfig;
-  /** LLM-based observation extraction: true=always, false=never, "auto"=local/mid tiers only */
+  /** Accepted, no effect since 0.25 (tool results are never summarised by a model). */
   readonly observationSummary?: boolean | "auto";
   /** Opt-in rationale auditing — per-tool-call rationale block for debrief. Default off. */
   readonly auditRationale?: boolean;

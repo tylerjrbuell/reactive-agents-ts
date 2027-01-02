@@ -60,7 +60,7 @@ export const synthesizePlanAnswer = (
     const { plan, goal, input, llm, eventBus, record, refinement } = deps;
     // ── SYNTHESIZE: Produce a clean final answer from step results ──
     // Synthesis is the final render — feed it the FULL tool result
-    // (fullResult) rather than the compressed preview (result) so it can
+    // (fullResult) rather than the bounded form (result) so it can
     // emit every item. Intermediate analysis/reflection prompts kept the
     // preview to protect local-tier context; synthesis needs the whole
     // payload, mirroring reactive's in-loop recall of the stored result.

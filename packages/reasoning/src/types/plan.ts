@@ -76,7 +76,7 @@ export interface PlanStep {
   result?: string;
   /**
    * Full sanitized (uncompressed) tool result for tool_call steps. `result`
-   * holds the compressed preview consumed by intermediate prompts; `fullResult`
+   * holds the bounded form consumed by intermediate prompts; `fullResult`
    * preserves the complete data so synthesis can render every item. Undefined
    * for analysis/composite steps (their `result` already IS full content).
    */
@@ -184,7 +184,7 @@ export const resolveStepReferences = (
           if (!step || step.result === undefined) return match;
           // :full transfers WHOLE content (e.g. file-write `content`). Prefer
           // step.fullResult — the uncompressed tool payload — over step.result,
-          // which for tool steps is the compressed preview. Hotfix 0.5-2
+          // which for tool steps is the bounded form. Hotfix 0.5-2
           // (2026-07-07): returning step.result here silently truncated the
           // exact case :full exists for (FM#3 sibling). Analysis steps have no
           // fullResult and their result IS full, so the ?? falls through cleanly.
@@ -196,7 +196,7 @@ export const resolveStepReferences = (
           if (match.includes(":summary}}"))
             return distillStepResult(step.result).slice(0, 500);
           // Discriminate by source-step kind: TOOL results are display-oriented
-          // compressed previews (banner + URLs) that break short downstream args
+          // text (banner + URLs) that break short downstream args
           // (FM#3 — Tavily 400s); ANALYSIS outputs are authored content a
           // downstream step consumes deliberately — pass those through whole.
           if (step.toolName === undefined) return step.result;

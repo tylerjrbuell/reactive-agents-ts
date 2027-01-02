@@ -338,10 +338,10 @@ describe("HIL R2 — 6-turn KV-cache prefix stability", () => {
     expect(serializeMsg(captured[2]!.messages[2]!)).toBe(serializeMsg(reportOnTurn1));
     expect(serializeMsg(captured[3]!.messages[2]!)).toBe(serializeMsg(reportOnTurn1));
 
-    // Oversized >32KB huge.ts renders ONCE as preview+ref on turn 2 and stays byte-identical on turn 3.
+    // Oversized >32KB huge.ts is a notice on turn 2 and stays byte-identical on turn 3.
     const hugeOnTurn2 = captured[2]!.messages[4]!;
     const hugeText = messageContentToString(hugeOnTurn2.content);
-    expect(hugeText).toContain("result_ref=");
+    expect(hugeText).toContain("too large to show here (preview only)");
     expect(hugeText).not.toContain("HUGE-TAIL-SENTINEL");
     expect(serializeMsg(captured[3]!.messages[4]!)).toBe(serializeMsg(hugeOnTurn2));
 

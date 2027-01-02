@@ -256,6 +256,7 @@ GIANT_BAR=1000
 # 2026-12-28 Catalyst 2 Wave B-1: execution-engine.ts 944->942 (2 dead imports removed), runner.ts 796->770 and kernel-state.ts 1249->1246 (deleted loop-guidance and heuristic-guard wiring).
 # 2026-12-29 chat history unify (wave 2c): reactive-agent.ts 1834->1832 (withHistoryBlock wiring deleted; chat history seeds as structured sessionMessages).
 # 2026-12-29 Path C wave 3a: runner.ts 770->768, iterate-pass.ts 235->230, kernel-state.ts 1246->1244 (six harness levers and auto strategy switch deleted).
+# 2027-01-02 exact tool results: kernel-state.ts 1244->1237, act.ts 991->986 (result previews, the key-facts rewrite and observation masking deleted).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1832"
   "runtime/src/chat/engine.ts:654"
@@ -269,11 +270,11 @@ SIZE_BASELINE=(
   "core/src/services/event-bus.ts:188"
   "runtime/src/runtime.ts:1094"
   "benchmarks/src/tasks/real-world.ts:1481"
-  "reasoning/src/kernel/state/kernel-state.ts:1244"
+  "reasoning/src/kernel/state/kernel-state.ts:1237"
   "llm-provider/src/providers/local.ts:1069"
   "runtime/src/builder/types.ts:1060"
   "llm-provider/src/types.ts:961"
-  "reasoning/src/kernel/capabilities/act/act.ts:991"
+  "reasoning/src/kernel/capabilities/act/act.ts:986"
   "reasoning/src/strategies/reflexion.ts:819"
   "tools/src/mcp/mcp-client.ts:1096"
   "reasoning/src/strategies/tree-of-thought.ts:849"

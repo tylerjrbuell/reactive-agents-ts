@@ -36,8 +36,8 @@ export function synthesisQualityRetry(
 
   // Build the evidence corpus from prior observations. Look up scratchpad
   // for COMPLETE content when an observation has a `storedKey` — without
-  // this the corpus only contains the compressed preview's first ~5 items
-  // and the grounding check falsely rejects claims about items 6-N.
+  // this the corpus only contains the saved-result notice's head
+  // and the grounding check falsely rejects claims about the rest.
   const corpus = ctx.steps
     .filter(
       (s) =>
@@ -57,7 +57,7 @@ export function synthesisQualityRetry(
 
   // Scaffold-leak echo is the only synthesis-quality failure this retry path
   // acts on: the model shipped framework internal scaffolding ([STORED:],
-  // _tool_result_N, "compressed preview") instead of synthesizing real
+  // _tool_result_N) instead of synthesizing real
   // content. (Prose claim-grounding was removed — it false-rejected legitimate
   // summaries at 64-73%.) No leak ⇒ no retry.
   const leak = detectScaffoldLeak(intent.output);

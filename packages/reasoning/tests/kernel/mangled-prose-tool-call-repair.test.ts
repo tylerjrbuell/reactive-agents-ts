@@ -89,17 +89,19 @@ describe("Path C Wave 3c: underscore-mangled prose/fenced-JSON pseudo-tool-call 
       { name: "a_b/c", description: "second", parameters: [] },
     ];
     expect(normalizeMangledSlashToolName("a_b_c", ambiguousSurface)).toBeUndefined();
-    expect(detectMangledSlashToolCalls(PROSE_FENCED_PAYLOAD, SURFACE)).toEqual([
+    expect(detectMangledSlashToolCalls(FENCED_CALL_JSON, SURFACE)).toEqual([
       { mangled: "tracker_tracker-create-issue", resolved: "tracker/tracker-create-issue" },
     ]);
+    // A tool named in prose next to a fenced payload is a mention, not a call.
+    expect(detectMangledSlashToolCalls(PROSE_FENCED_PAYLOAD, SURFACE)).toEqual([]);
     expect(mangledToolRepairHint([{ mangled: "tracker_tracker-create-issue", resolved: "tracker/tracker-create-issue" }])).toContain(
       "tracker/tracker-create-issue",
     );
   });
 
-  it("isToolCallShaped recognizes prose + fenced JSON referencing an underscore-mangled slash tool", () => {
-    expect(isToolCallShaped(PROSE_FENCED_PAYLOAD, SURFACE)).toBe(true);
+  it("isToolCallShaped recognizes a fenced JSON call, not prose that mentions the tool next to a JSON payload", () => {
     expect(isToolCallShaped(FENCED_CALL_JSON, SURFACE)).toBe(true);
+    expect(isToolCallShaped(PROSE_FENCED_PAYLOAD, SURFACE)).toBe(false);
   });
 
   it("isToolCallShaped does NOT trigger on ambiguous slash-tool collisions or plain prose without JSON/call syntax", () => {
@@ -114,16 +116,17 @@ describe("Path C Wave 3c: underscore-mangled prose/fenced-JSON pseudo-tool-call 
     expect(isToolCallShaped(plainProse, SURFACE)).toBe(false);
   });
 
-  it("resolveAssistantTurn classifies mangled prose + fenced JSON as unresolved-tool-call naming the exact slash tool", async () => {
+  it("resolveAssistantTurn classifies a mangled call written as text as unresolved-tool-call naming the exact slash tool", async () => {
     const resolver = createToolCallResolver({ mode: "native" });
+    const TEXT_CALL = 'I will create it now: {"tracker_tracker-create-issue": {"title": "Login crash"}}';
     const turn = await Effect.runPromise(
       resolveAssistantTurn({
         resolver,
         nativeCalls: [],
-        content: PROSE_FENCED_PAYLOAD,
+        content: TEXT_CALL,
         stopReason: "end_turn",
         surface: SURFACE,
-        thought: PROSE_FENCED_PAYLOAD,
+        thought: TEXT_CALL,
       }),
     );
 
@@ -157,7 +160,7 @@ describe("Path C Wave 3c: underscore-mangled prose/fenced-JSON pseudo-tool-call 
 
   it("end-to-end: prose/fenced-JSON tracker_tracker-create-issue triggers reactive repair hint naming tracker/tracker-create-issue", async () => {
     const { wireRequests, result } = runWithWireCapture([
-      { text: PROSE_FENCED_PAYLOAD },
+      { text: FENCED_CALL_JSON },
       { toolCall: { name: TRACKER_CREATE.name, args: { title: "Login crash", body: "Crash on login" } } },
       { text: "FINAL ANSWER: Created issue ISS-7 for the login crash." },
     ]);
@@ -170,6 +173,35 @@ describe("Path C Wave 3c: underscore-mangled prose/fenced-JSON pseudo-tool-call 
     // Turn 1 (after mangled prose) receives the reactive repair hint naming the exact slash tool.
     expect(wireRequests[1]).toContain("tracker/tracker-create-issue");
     expect(wireRequests[1]).toContain("tracker_tracker-create-issue");
+  });
+
+  // Recorded 2027-01 docs-worker shape (iteration 7): after native calls worked,
+  // a finished markdown answer mentioned wire names in backticks and in call
+  // form next to one ts fence, and was discarded as an unresolved tool call.
+  it("end-to-end: after a native call, a finished answer that mentions wire names ends the run as written", async () => {
+    const answer = [
+      "I explored the tracker and found the following.",
+      "",
+      "## How issues are created",
+      "",
+      "The server exposes `tracker_tracker-create-issue`, `tracker_tracker-list-issues(project)` and `get_issue(id)`.",
+      "",
+      "```ts",
+      'const agent = await Agents.create().withTools({ allowedTools: ["tracker/tracker-list-issues"] }).build();',
+      'const { answer } = await agent.run("task");',
+      "```",
+      "",
+      "Each issue has a title, a body and a state.",
+    ].join("\n");
+    const { wireRequests, result } = runWithWireCapture([
+      { toolCall: { name: TRACKER_CREATE.name, args: { title: "Login crash", body: "Crash on login" } } },
+      { text: answer },
+    ]);
+
+    const r = await result;
+    expect(r.status).toBe("completed");
+    expect(r.output).toBe(answer);
+    expect(wireRequests).toHaveLength(2);
   });
 
   it("adds 0 prompt tokens on native tool calls (no repair hint emitted)", async () => {

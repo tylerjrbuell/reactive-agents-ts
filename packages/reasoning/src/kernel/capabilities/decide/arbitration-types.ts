@@ -157,7 +157,7 @@ export interface ArbitrationContext {
   /**
    * Per-run scratchpad — full tool result content keyed by `_tool_result_N`.
    * The grounding check uses this to look up COMPLETE tool data when an
-   * observation step's content is a compressed preview. Without this, the
+   * observation step's content is a saved-result notice. Without this, the
    * grounding corpus only contains the preview's first ~5 items and falsely
    * rejects synthesized claims that reference items 6-N.
    */

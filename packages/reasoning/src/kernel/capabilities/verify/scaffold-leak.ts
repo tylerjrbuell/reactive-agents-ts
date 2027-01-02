@@ -1,7 +1,7 @@
 /**
  * scaffold-leak.ts — Always-on correctness guard. Detects when the model
  * emitted framework-internal scaffolding ([STORED:], _tool_result_N,
- * "compressed preview", schema dumps) AS its final answer instead of
+ * schema dumps) AS its final answer instead of
  * synthesizing real content. This is always wrong regardless of grounding,
  * and the patterns have ~zero false-positive rate. Extracted from the former
  * evidence-grounding `COMPRESSION_MARKER_PATTERNS`.
@@ -11,7 +11,6 @@
 
 const SCAFFOLD_LEAK_PATTERNS: readonly RegExp[] = [
   /\[recall result\b/i,
-  /\bcompressed preview\b/i,
   /^Type:\s*(Array|Object)\(/m,
   /^Schema:\s/m,
   /\b_tool_result_\d+\b/i,
@@ -30,7 +29,7 @@ export function detectScaffoldLeak(output: string): ScaffoldLeakResult {
   return {
     leaked,
     reason: leaked
-      ? "output contains framework scaffolding markers (e.g., [STORED:], _tool_result_N, compressed preview) — the model echoed internal scaffolding instead of synthesizing an answer"
+      ? "output contains framework scaffolding markers (e.g., [STORED:], _tool_result_N) — the model echoed internal scaffolding instead of synthesizing an answer"
       : "no scaffolding markers",
   };
 }

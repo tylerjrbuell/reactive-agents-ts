@@ -70,10 +70,7 @@ export function emitCuratorDecisions(args: {
         action: "kept",
         targetRef: lastKept.ref,
         rationale: {
-          why:
-            lastKept.headroom === true
-              ? `fit: ${lastKept.chars} chars over floor ${lastKept.budget ?? 0}, window ${args.capability.window} has room — kept full`
-              : `fit: ${lastKept.chars} chars <= budget ${lastKept.budget ?? args.capability.window} — kept full`,
+          why: `fit: ${lastKept.chars} chars <= budget ${lastKept.budget ?? args.capability.window} — kept full`,
           refs: [lastKept.ref],
         },
       });

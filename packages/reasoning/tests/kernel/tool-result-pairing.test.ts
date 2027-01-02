@@ -92,7 +92,8 @@ const input = (): KernelInput =>
     task: "What does AGENTS.md say?",
     availableToolSchemas: SCHEMAS,
     allToolSchemas: SCHEMAS,
-    contextProfile: { tier: "local", toolResultMaxChars: 600 },
+    contextProfile: { tier: "local" },
+    resultCompression: { budget: 600 },
   }) as KernelInput;
 
 const opts: KernelRunOptions = {

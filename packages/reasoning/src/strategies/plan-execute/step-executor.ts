@@ -57,7 +57,7 @@ export interface StepExecResult {
   success: boolean;
   /**
    * Full, sanitized (but UNcompressed) tool result for tool_call steps.
-   * `output` carries the compressed preview that feeds intermediate
+   * `output` carries the bounded form that feeds intermediate
    * analysis/reflection/refinement prompts (protects local-tier context from
    * raw 50KB MCP arrays — see compression note below). `fullResult` preserves
    * the complete data so the final SYNTHESIS step can render every item

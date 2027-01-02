@@ -52,6 +52,7 @@ import { emitGuardFired } from "../../utils/diagnostics.js";
 import { adapterCalibrationArg } from "../../utils/calibration-trace.js";
 import { makeStep } from "../sense/step-utils.js";
 import { executeToolAndObserve, evaluateToolPolicy } from "./tool-observe.js";
+import { resultSizingOf } from "./bound-tool-result.js";
 import { checkToolCall, activeGuards } from "./guard.js";
 import { assembleConversation } from "./conversation-assembly.js";
 
@@ -314,7 +315,7 @@ export function prefetchNamedInputs(
         { toolName: call.name, args: call.arguments },
         { iteration: state.iteration, phase: "act", strategy: state.strategy ?? "react", state: asKernelStateLike(state), callId: call.id, healed: false, schemas: [readSchema], kernelGated: true },
         {
-          compression: context.compression,
+          ...resultSizingOf(context),
           profile: context.profile,
           scratchpad: sharedScratchpad,
           ...(input.harnessPipeline !== undefined ? { pipeline: input.harnessPipeline } : {}),
@@ -348,7 +349,7 @@ export function prefetchNamedInputs(
     const { adapter } = selectAdapter({ supportsToolCalling: true }, context.profile.tier, input.modelId, adapterCalibrationArg(input));
     // The thread entry only: the guidance an act round adds is not used (no prose).
     const { messages } = assembleConversation({
-      state, context, adapter, allSteps: steps, normalizedPendingCalls: calls, newToolsUsed: toolsUsed, sharedScratchpad: scratchpad,
+      state, context, adapter, allSteps: steps, normalizedPendingCalls: calls, newToolsUsed: toolsUsed,
     });
     yield* emitGuardFired({
       taskId: state.taskId,

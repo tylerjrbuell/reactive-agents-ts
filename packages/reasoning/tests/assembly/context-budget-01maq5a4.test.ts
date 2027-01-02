@@ -149,10 +149,8 @@ describe("01MAQ5A4 iter 11->12 context budget regression", () => {
     // 1. Real active output budget wired (mid 2000 + thinking allowance 6000 = 8000)
     expect(assemblyInput.capability.outputBudget).toBe(ACTIVE_OUTPUT_BUDGET);
 
-    // 2. Recency budget tightened from 45,875 to a bounded fraction of inputBudget
-    const inputBudget = WINDOW - ACTIVE_OUTPUT_BUDGET;
-    expect(assemblyInput.capability.recencyBudgetChars).toBeLessThanOrEqual(32_000);
-    expect(assemblyInput.capability.recencyBudgetChars).toBeLessThanOrEqual(Math.floor(inputBudget * 0.25 * 4));
+    // 2. One result may take at most a quarter of the window (45,875 chars before)
+    expect(assemblyInput.capability.recencyBudgetChars).toBe(32_000);
 
     const out = project(assemblyInput);
 
@@ -166,7 +164,6 @@ describe("01MAQ5A4 iter 11->12 context budget regression", () => {
     const shellTrace = out.trace.messages.find((m) => m.role === "tool_result" && m.tool === "shell-execute");
     if (shellTrace !== undefined) {
       expect(shellTrace.projection).toBe("preview+ref");
-      expect(shellTrace.headroom).toBeUndefined();
     }
 
     // 4. Assembled prompt stays under window - outputBudget
@@ -209,6 +206,5 @@ describe("01MAQ5A4 iter 11->12 context budget regression", () => {
     );
     const shellTrace = out.trace.messages.find((m) => m.role === "tool_result" && m.tool === "shell-execute");
     expect(shellTrace?.projection).toBe("preview+ref");
-    expect(shellTrace?.headroom).toBeUndefined();
   });
 });

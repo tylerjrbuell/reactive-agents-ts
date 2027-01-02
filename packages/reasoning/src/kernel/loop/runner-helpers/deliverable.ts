@@ -160,7 +160,7 @@ function toValidatedObservation(toolName: string, content: string): ValidatedObs
 export function assembleDeliverable(state: KernelState): Deliverable {
   // 2026-08-15 root fix: a long model thought is not evidence it read the
   // full tool output — small models routinely write a plausible-sounding
-  // synthesis off a compressed preview alone. Bare thought text is never
+  // synthesis off a saved-result notice alone. Bare thought text is never
   // grounded against `state.scratchpad`, so trusting it whenever unconsumed
   // stored evidence still exists (and there's grounded content to fall back
   // to) reproduces the same fabrication this run fixed at every other

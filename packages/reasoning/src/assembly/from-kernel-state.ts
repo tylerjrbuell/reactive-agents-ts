@@ -102,8 +102,6 @@ export function fromKernelState(
    * once in the first user message.
    */
   currentTurnText?: string,
-  /** Whether the active provider/model supports prompt caching (from `resolveCapability`). */
-  supportsPromptCaching?: boolean,
 ): AssemblyInput {
   // ── 1. Seed ResultStore from scratchpad ──────────────────────────────────
   //
@@ -137,13 +135,15 @@ export function fromKernelState(
   // into the compaction path (which now honors it). Observation steps link back
   // to their originating tool call via `metadata.toolCallId`.
   const preserveByCallId = new Map<string, boolean>();
+  // Every call this run observed: act time sized its result, so the projection
+  // shows the message's own text and never cuts it again.
+  const sizedCallIds = new Set<string>();
   for (const step of state.steps) {
     if (step.type !== "observation") continue;
     const callId = step.metadata?.toolCallId;
-    const preserve = step.metadata?.observationResult?.preserveOnCompaction;
-    if (typeof callId === "string" && preserve === true) {
-      preserveByCallId.set(callId, true);
-    }
+    if (typeof callId !== "string") continue;
+    sizedCallIds.add(callId);
+    if (step.metadata?.observationResult?.preserveOnCompaction === true) preserveByCallId.set(callId, true);
   }
   // Calls an act-phase guard refused (its tagged observation); the tool gate's
   // refusals are also marked on the message (`refused`). A duplicate replay is
@@ -185,6 +185,8 @@ export function fromKernelState(
       callId: msg.toolCallId,
       ref,
       shape: "result",
+      // A stored result's message is its notice, which names where the rest is.
+      ...(msg.storedKey !== undefined || sizedCallIds.has(msg.toolCallId) ? { text: contentText(msg.content) } : {}),
       ...(preserveByCallId.get(msg.toolCallId) === true ? { preserve: true } : {}),
       ...(media.length > 0 ? { parts: media } : {}),
       ...(recovered ? { recovered: true as const } : {}),
@@ -326,8 +328,8 @@ export function fromKernelState(
 
   // ── 3. Resolve capability ────────────────────────────────────────────────
   // Match both the effective num_ctx and the active wire output reserve
-  // (prepare-think-gateway-call.ts) so projection and compaction never run with
-  // a blind spot between PROJECTION_OUTPUT_BUDGET and the real gateway budget.
+  // (prepare-think-gateway-call.ts) so compaction never runs with a blind spot
+  // between PROJECTION_OUTPUT_BUDGET and the real gateway budget.
   const tier: Tier = (profile.tier as Tier) ?? "mid";
   const economizeBand = downshiftBudgetBand(
     state.meta.horizonProfile === "long",
@@ -351,7 +353,6 @@ export function fromKernelState(
     outputBudget: guardOutputReserve(thinkIntent),
     dialect,
     tier,
-    ...(supportsPromptCaching !== undefined ? { supportsPromptCaching } : {}),
     ...(harness ? { harness } : {}),
   });
 

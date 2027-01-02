@@ -155,9 +155,8 @@ describe("shell-execute observation is the contract text", () => {
 
 // ── compression keeps the stderr section and the exit code ────────────────────
 //
-// RED-ON-CUT: in tool-execution.ts, apply `compressed.finish` before the
-// "[preview only; ...]" line instead of after it, or drop the
-// `compressShellObservation` branch in delegation-result.ts: every case fails.
+// RED-ON-CUT: in bound-tool-result.ts, return `notice` instead of
+// `oversizeStandIn(...)`: every case loses its exit code and fails.
 
 const LONG_OUT = Array.from({ length: 400 }, (_, i) => `out line ${i} ${"x".repeat(i % 90)}`).join("\n");
 const LONG_ERR = `first error\n${Array.from({ length: 1800 }, (_, i) => `err line ${i}`).join("\n")}\nlast error\n`;
@@ -220,11 +219,9 @@ describe("a compressed shell-execute observation still parses", () => {
           for (const s of c.outHas) expect(parsed.stdout).toContain(s);
           expect(parsed.note).toBe("note" in c ? c.note : undefined);
           // One way to the rest, in the stdout part, and the whole text stored.
-          expect(parsed.stdout).toContain("[shell-execute result — compressed preview]");
-          expect(parsed.stdout).toContain(`full result stored as "${got.storedKey}"`);
+          expect(parsed.stdout.includes("too large to show here (preview only)")).toBe(recall);
           expect(new RegExp(`recall\\((?:\\{"key"\\s*:\\s*)?"${got.storedKey}"`).test(parsed.stdout)).toBe(recall);
           expect(resolveScratchpadValue(scratchpad.get(got.storedKey!)!)).toBe(whole.content);
-          // Over budget, local and mid tiers swap the text for extracted facts.
           expect(got.content.length).toBeLessThanOrEqual(budget);
         });
       }
@@ -244,15 +241,17 @@ describe("a compressed shell-execute observation still parses", () => {
     expect(parsed.stderr).toContain("last error");
   });
 
-  it("long stdout alone with exit 0 keeps the ordinary preview (no tag)", async () => {
+  it("long stdout alone with exit 0 gets the ordinary notice (no tag)", async () => {
     const rows = JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ id: i, name: `row ${i}` })));
     const got = await Effect.runPromise(
       executeNativeToolCall(shellTools(shellResult(rows, "", 0)), { id: "c1", name: "shell-execute", arguments: {} }, "a", "s", {
         scratchpad: new Map(),
         compression: { budget: 800, previewItems: 3, autoStore: true, codeTransform: true },
+        exposedToolNames: new Set(["recall"]),
       }),
     );
-    expect(got.content).toContain("Type: Array(200)");
+    expect(got.content).toContain("[shell-execute result: ");
+    expect(got.content.split("\n")).toHaveLength(3);
     expect(parseByRule(got.content).exitCode).toBeUndefined();
   });
 });
@@ -371,7 +370,6 @@ describe("act path: the model-visible tool message after a passing bun test", ()
     });
   });
 
-  // The mid tier extracts facts from an observation over the budget; that text has no exit code.
   it("a long failing run keeps its stderr section and exit code", async () => {
     const { message, step } = await act(context(shellResult(LONG_OUT, LONG_ERR, 1)));
     for (const text of [message, step]) {
@@ -419,7 +417,7 @@ describe("a large observation spills under the ambient file root", () => {
   }, 15000);
 });
 
-// ── Wave 7b: default-off extractObservationFacts + shell failure honesty ──────
+// ── Wave 7b: no model rewrites a result + shell failure honesty ───────────────
 
 function capturingLLMLayer(captured: CompletionRequest[]): Layer.Layer<LLMService> {
   const unused = (method: string) =>
@@ -444,16 +442,16 @@ function capturingLLMLayer(captured: CompletionRequest[]): Layer.Layer<LLMServic
   });
 }
 
-describe("Wave 7b: extractObservationFacts is opt-in only across local/mid tiers", () => {
-  // 25 git-log commit lines totaling >2000 chars (and >16 KB when padded for spill).
+describe("Wave 7b: a large result makes no model call, whatever observationSummary says", () => {
+  // 25 git-log commit lines, about 18,000 chars: inside the 32k-window limit.
   const COMMIT_LOG = Array.from(
     { length: 25 },
     (_, i) => `a1b2c${String(i).padStart(2, "0")} 2026-12-31 feat(kernel): commit message number ${i + 1} with detail ${"x".repeat(640)}`,
   ).join("\n");
 
   for (const tier of ["local", "mid"] as const) {
-    for (const obsMode of [undefined, "auto"] as const) {
-      it(`${tier} tier with observationSummary=${String(obsMode)} makes 0 extract LLM calls on >2000-char shell output and preserves commit lines + spill ref`, async () => {
+    for (const obsMode of [undefined, "auto", true] as const) {
+      it(`${tier} tier with observationSummary=${String(obsMode)} makes 0 model calls and shows the commit log exact`, async () => {
         const tmpRoot = mkdtempSync(join(tmpdir(), "kernel-w7b-extract-"));
         const captured: CompletionRequest[] = [];
         try {
@@ -485,62 +483,13 @@ describe("Wave 7b: extractObservationFacts is opt-in only across local/mid tiers
 
           expect(captured).toHaveLength(0);
           const toolMsg = next.messages.find((m) => m.role === "tool_result" && m.toolCallId === "c-log");
-          expect(toolMsg).toBeDefined();
-          const content = typeof toolMsg!.content === "string" ? toolMsg!.content : JSON.stringify(toolMsg!.content);
-          expect(content).toContain("feat(kernel): commit message number 1");
-          expect(content).toMatch(new RegExp(`\\.rax/runs/${sessionId}/obs/_tool_result_\\d+\\.txt`));
-          expect(content).not.toContain("result — key facts");
+          expect(toolMsg?.content).toBe(COMMIT_LOG);
         } finally {
           rmSync(tmpRoot, { recursive: true, force: true });
         }
       }, 15000);
     }
   }
-
-  it("explicit observationSummary: true still invokes extractObservationFacts with W6b-B context threading", async () => {
-    const captured: CompletionRequest[] = [];
-    const profile = CONTEXT_PROFILES["local"];
-    const shortCommits = Array.from(
-      { length: 25 },
-      (_, i) => `a1b2c${String(i).padStart(2, "0")} 2026-12-31 feat(kernel): commit ${i + 1} ${"y".repeat(80)}`,
-    ).join("\n");
-    const ctx: KernelContext = {
-      input: {
-        ...makeKernelInput({
-          task: "List the last 25 commits.",
-          requiredTools: [],
-          requiredToolQuantities: {},
-          observationSummary: true,
-        }),
-        availableToolSchemas: [{ name: "shell-execute", description: "run a shell command", parameters: [] }],
-        harnessPipeline: new HarnessPipeline(new RegistrationHarness()._collected),
-      } as KernelContext["input"],
-      profile,
-      compression: { budget: 100, previewItems: 5, autoStore: false, codeTransform: true },
-      toolService: Option.some(shellTools(shellResult(shortCommits, "", 0))),
-      hooks: noopHooks,
-      toolCallingDriver: new TextParseDriver(),
-    };
-    const call: ToolCallSpec = { id: "c-optin", name: "shell-execute", arguments: { command: "git log -n 25" } };
-    const startState: KernelState = {
-      ...stateWith([call]),
-      iteration: 3,
-      meta: {
-        ...stateWith([call]).meta,
-        lastSystemPrompt: "Kernel opt-in system prompt",
-      },
-    };
-
-    const next = await Effect.runPromise(
-      handleActing(startState, ctx).pipe(Effect.provide(capturingLLMLayer(captured))),
-    );
-
-    expect(captured).toHaveLength(1);
-    expect(captured[0]?.systemPrompt).toBe("Kernel opt-in system prompt");
-    expect(captured[0]?.traceContext).toEqual({ taskId: "shell-stderr", iteration: 3 });
-    const obsStep = next.steps.find((s) => s.type === "observation" && s.metadata?.toolCallId === "c-optin");
-    expect(obsStep?.content).toContain("[shell-execute result — key facts]");
-  });
 });
 
 describe("Wave 7b: non-zero shell-execute result with success: false surfaces honestly", () => {

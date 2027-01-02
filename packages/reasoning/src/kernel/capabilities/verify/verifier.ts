@@ -691,7 +691,7 @@ export const defaultVerifier: Verifier = {
       });
 
       // Check 4b: scaffold-leak (ALWAYS-ON). Output echoing framework internals
-      // ([STORED:], _tool_result_N, compressed preview) is never a valid answer.
+      // ([STORED:], _tool_result_N) is never a valid answer.
       // Severity: reject — always wrong, ~zero false-positive.
       const scaffoldLeak = detectScaffoldLeak(ctx.content);
       checks.push({

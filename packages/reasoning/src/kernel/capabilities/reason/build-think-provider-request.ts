@@ -74,10 +74,6 @@ export function buildThinkProviderRequest(
    * volatileTailStage as the tail's last line. Absent ⇒ byte-identical request.
    */
   resourceMeter?: string,
-  /** Run id + base directory for `observationMasking.spillover`; absent ⇒ previews carry no path. */
-  spillover?: { readonly runId: string; readonly baseDir: string },
-  /** Whether the active provider/model supports prompt caching (from `resolveCapability`). */
-  supportsPromptCaching?: boolean,
 ): Projection {
   const sanitize = (list: readonly ToolSchema[]) =>
     list.map((ts) => ({ ...ts, name: sanitizeToolName(ts.name) }));
@@ -92,8 +88,7 @@ export function buildThinkProviderRequest(
     ...(withheldFromSchemas !== undefined ? { withheldFromSchemas } : {}),
     ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}),
   };
-  const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText, supportsPromptCaching);
-  const metered = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;
-  const input = spillover !== undefined ? { ...metered, spillover } : metered;
+  const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText);
+  const input = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;
   return project(toolsWithheld ? { ...input, toolsWithheld: true } : input);
 }

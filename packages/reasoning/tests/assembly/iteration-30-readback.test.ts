@@ -8,6 +8,7 @@ import {
   isRecallableRef,
   mintScratchpadRef,
 } from "../../src/assembly/ref-grammar.js";
+import { oversizeNotice } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 import { recallKeyVisibleInWindow } from "../../src/kernel/capabilities/reason/think-guards.js";
 
 // ── Sweep acceptance #3: iteration-30 read-back ───────────────────────────────
@@ -18,8 +19,8 @@ import { recallKeyVisibleInWindow } from "../../src/kernel/capabilities/reason/t
 
 const FACT_REF = mintScratchpadRef(3); // "_tool_result_3"
 const SENTINEL = "SENTINEL-FACT-42-open-PRs";
-// A large payload so the projector compresses it to preview+ref (the path that
-// emits a recall pointer), and one that carries the sentinel fact.
+// A large payload, so the thread holds a notice with a recall pointer, and one
+// that carries the sentinel fact.
 const BIG_FACT = {
   sentinel: SENTINEL,
   rows: Array.from({ length: 400 }, (_, i) => ({ id: i, note: `detail row ${i} lorem ipsum` })),
@@ -47,7 +48,7 @@ function make30IterState(): KernelState {
       role: "tool_result",
       toolCallId: callId,
       toolName: "web-search",
-      content: `[STORED:${storedKey}]`,
+      content: oversizeNotice({ text: JSON.stringify(value), toolName: "web-search", key: storedKey, tools: new Set(["recall"]) })!,
       storedKey,
     });
   }
@@ -75,8 +76,6 @@ function make30IterState(): KernelState {
 
 const persona = { system: "You are a long-horizon research agent." };
 const tools = { schemas: [{ name: "recall" }] as readonly unknown[] };
-// An 8K window: the ~16K-char iter-3 fact does not fit beside the thread, so the
-// projector cuts it to preview+ref (with room it renders whole, result-headroom.ts).
 const profile = { ...CONTEXT_PROFILES.mid, maxTokens: 8192 };
 
 describe("iteration-30 read-back — iter-3 fact resolvable at iter 30 via the ONE grammar", () => {
@@ -101,8 +100,7 @@ describe("iteration-30 read-back — iter-3 fact resolvable at iter 30 via the O
     const input = fromKernelState(make30IterState(), profile, persona, tools);
     const { request } = project(input);
 
-    // The projector rendered the iter-3 result as a preview+ref carrying a
-    // recall pointer to FACT_REF (the big result overflows → preview+ref path).
+    // The iter-3 result still goes out as its notice, with the recall pointer.
     const carriers = request.messages.filter(
       (m) => typeof m.content === "string" && m.content.includes(`recall({"key": "${FACT_REF}"`),
     );

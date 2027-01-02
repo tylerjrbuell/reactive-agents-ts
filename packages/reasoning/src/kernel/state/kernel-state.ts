@@ -823,14 +823,7 @@ export interface KernelInput {
    * Seeded on KernelState by runner.ts (like environmentContext).
    */
   readonly skillsContext?: SkillsContext;
-  /**
-   * When enabled, runs a lightweight LLM extraction pass on large tool results
-   * to distill key facts before compression. The extracted summary is prepended
-   * to the compressed preview so the model sees both distilled data and recall hints.
-   * - `true`: always extract for results that exceed the compression budget
-   * - `false`: never extract (heuristic compression only)
-   * - `"auto"`: extract only for local/mid tiers when results exceed budget
-   */
+  /** Accepted, no effect since 0.25: a large tool result is saved exact, never summarised by a model. */
   readonly observationSummary?: boolean | "auto";
   /**
    * The model identifier (e.g. "gemma4:e4b", "gpt-4o") for this kernel run.

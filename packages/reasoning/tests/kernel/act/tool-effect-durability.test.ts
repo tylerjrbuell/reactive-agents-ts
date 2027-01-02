@@ -120,7 +120,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
           callId: "call_a",
           effectId: mintToolEffectId("task-42", 7, 0),
         },
-        { extractFactsLLM: false },
+        {},
       ).pipe(inRun({ controller: recordingController(log) }));
 
       const result = await Effect.runPromise(program);
@@ -158,7 +158,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
             { toolName: "boom", args: { k: "v" }, callId: "call_2", effectId: mintToolEffectId("task-42", 7, 4) },
           ],
           { iteration: 7, phase: "act", strategy: "react", state: syntheticState },
-          { extractFactsLLM: false },
+          {},
           2,
         ).pipe(inRun({ controller: recordingController(log) })),
       );
@@ -183,7 +183,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
           stubToolServiceWithLog(executionLog),
           { toolName: "web-search", args: { query: "x" } },
           { iteration: 1, phase: "act", strategy: "react", state: syntheticState, callId: "c1" },
-          { extractFactsLLM: false },
+          {},
         ),
       );
       expect(result.success).toBe(true);
@@ -219,7 +219,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
           callId: "call_live",
           effectId: "fx-task-42-3-0",
         },
-        { extractFactsLLM: false },
+        {},
       ).pipe(
         inRun({ controller: recordingController(log), recovered: seeded }),
       );
@@ -259,7 +259,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
           callId: "call_live",
           effectId: "fx-task-42-3-0",
         },
-        { extractFactsLLM: false },
+        {},
       ).pipe(
         inRun({ controller: recordingController(log), recovered: seeded }),
       );
@@ -287,7 +287,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
           callId: "call_live",
           effectId: "fx-task-42-3-0",
         },
-        { extractFactsLLM: false },
+        {},
       ).pipe(
         inRun({ controller: recordingController(log), recovered: seeded }),
       );
@@ -304,7 +304,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
           stubToolServiceWithLog(executionLog),
           { toolName: "delete-records", args: { confirm: true } },
           { iteration: 3, phase: "act", strategy: "react", state: syntheticState, callId },
-          { extractFactsLLM: false },
+          {},
         );
       const program = Effect.gen(function* () {
         yield* call("first");
@@ -330,7 +330,7 @@ describe("durable tool-effect recording (GH #262, act phase)", () => {
           callId: "call_ok",
           effectId: "fx-task-42-1-0",
         },
-        { extractFactsLLM: false },
+        {},
       ).pipe(inRun({ controller: failingController() }));
       const result = await Effect.runPromise(program) as { success?: boolean; content?: string };
       expect(executionLog).toEqual(["exec:file-write"]);

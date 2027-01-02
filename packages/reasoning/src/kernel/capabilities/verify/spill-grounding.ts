@@ -9,7 +9,7 @@ declare module "../../state/kernel-state.js" {
 
 const SPILL_HANDLE_RE = /\b(_tool_result_\d+|res_[0-9a-f]{8,})\b/;
 const TRUNCATED_PREVIEW_MARKER_RE =
-  /truncated preview|compressed preview|preview only|chars elided|\[STORED:/i;
+  /truncated preview|preview only|chars elided|\[STORED:/i;
 const RAX_OBS_PATH_RE = /\.rax\/runs\/[^\s\])"';,]+\/obs\/[^\s\])"';,]+/;
 const SPILLED_TO_DISK_RE = /\[SPILLED_TO_DISK:([^\]]+)\]/;
 const INSPECTION_TOOL_RE = /(?:^|\/)(?:recall|file-read|shell-execute)$/;

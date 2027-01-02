@@ -2,7 +2,7 @@
  * terminal-verdict-stamp.ts — the kernel's terminal verdict, stamped so the
  * runtime result boundary can reuse it instead of re-verifying with a lossy
  * evidence corpus (the boundary does not see the scratchpad, so stored tool
- * results are only compressed previews there).
+ * results are only saved-result notices there).
  *
  * The kernel records the stamp on its `deliverableDecision.kernelVerdict` at the
  * terminal verifier gate; `kernelTerminalMetadata` relays it as

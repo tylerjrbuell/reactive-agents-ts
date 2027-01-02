@@ -96,7 +96,7 @@ describe("ToolCallStarted carries post-heal args", () => {
         toolService(),
         { toolName: "web-search", args: { query: "effect ts" } },
         { iteration: 2, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "pe-1" },
-        { extractFactsLLM: false, emitToolCallEvents: true, eventBus: recordingBus(published) as never, taskId: "args-task" },
+        { emitToolCallEvents: true, eventBus: recordingBus(published) as never, taskId: "args-task" },
       ),
     );
     const started = published.filter((e) => e._tag === "ToolCallStarted");

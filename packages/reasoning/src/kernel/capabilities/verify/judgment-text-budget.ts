@@ -8,10 +8,9 @@
  * `evaluateUnconsumedEvidenceGrounding` in `runner-helpers/deliverable.ts`)
  * hand kernel-observed text to the judgment backend:
  *
- *   1. Observation `content` can be `compressToolResult`'s over-budget output
- *      (`kernel/capabilities/attend/tool-formatting.ts`), which embeds a
- *      `[STORED: <key> | <tool>] ...` header and a trailing
- *      `use recall("<key>", ...)` instruction — a real capability claim only
+ *   1. Observation `content` can be a saved-result notice
+ *      (`kernel/capabilities/attend/tool-formatting.ts`), whose
+ *      `Read it with file-read(...) or recall(...)` line is a capability claim only
  *      true for the agent's OWN reasoning loop (which has a scratchpad and a
  *      `recall` tool). The judgment backend has neither; passing that text
  *      through verbatim is a false capability claim. This is the exact
@@ -46,7 +45,7 @@ export function stripKernelOnlyCapabilityClaims(content: string): string {
     .filter((line) => {
       const trimmed = line.trim();
       if (/^\[STORED:.*\]$/.test(trimmed)) return false;
-      if (trimmed.includes("recall(")) return false;
+      if (trimmed.includes("recall(") || trimmed.startsWith("Read it with ")) return false;
       return true;
     })
     .join("\n")

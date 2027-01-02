@@ -2,7 +2,7 @@
 /**
  * A `recall(key, full: true)` read is the model asking for stored evidence in
  * full. Cortex trace 01M7TERZAVP2RS489WEBJ3HY7H (2048-token window): the read
- * came back as a 324-char "[recall result — compressed preview]" (the recall
+ * came back as a 324-char preview of the recall result (the recall
  * JSON compressed like any tool result and re-stored as a new
  * `_tool_result_N`), the duplicate guard replayed that preview, and the model
  * spent 36 recall calls and the run's budget never seeing the content.

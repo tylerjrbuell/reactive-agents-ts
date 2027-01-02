@@ -1,15 +1,13 @@
 // Run: bun test packages/reasoning/tests/assembly/tool-result-headroom.test.ts --timeout 15000
 //
-// A tool result is cut to a preview only under context pressure.
+// A tool result is cut only when it is over the window's per-result budget.
 //
 // Trace 01M94N20KBZXPEPF9SWPAXRF0A (qwen, tier local, window 32768): every
 // older file-read result was cut to a 1200-char preview ("overflow: 2352 chars
 // > budget 1200 (window 32768, local)") while the largest prompt of the run was
 // 18451 tokens, 56% of the window. The model re-read files line by line through
-// code-execute and file-edit failed on text it never saw whole. The per-tier
-// cap (`toolResultPreserveBudget`) is now a floor used only when the projected
-// prompt would not fit the window minus the output reserve; while there is
-// room, older results stay whole, newest first.
+// code-execute and file-edit failed on text it never saw whole. The budget now
+// follows the window alone, and older results stay as they were first shown.
 //
 // The same trace showed the second half of the dead end: the preview told the
 // model `recall("_tool_result_N", start: 0, …)` (a re-read of what it had
@@ -115,12 +113,6 @@ describe("tool result budget is append-once window-scaled (no retroactive headro
       1200, 1200, 1200,
     ]);
   });
-
-  it("never sets retroactive headroom flag on projected results", () => {
-    const { ctx } = render({ window: 32768, systemChars: 40_000 });
-    const toolTraces = ctx.trace.messages.filter((m) => m.role === "tool_result");
-    expect(toolTraces.every((m) => m.headroom === undefined)).toBe(true);
-  });
 });
 
 describe("a cut string result names the call that returns the rest", () => {
@@ -147,12 +139,11 @@ describe("a cut string result names the call that returns the rest", () => {
   });
 });
 
-// The native function-calling path: the call-time preview act writes into the
-// conversation. It stripped every recall hint and the stored key, so a cut
-// file showed as a short head with no way to the rest (harness spike over 4534
-// traces: recall in 4 of 130 cut windows; 7 of 9 tool-substitution runs began
-// at such a cut).
-describe("native-FC call-time preview names the call that returns the rest", () => {
+// The native function-calling path: what act writes into the conversation. It
+// once stripped every recall hint and the stored key, so a cut file showed as a
+// short head with no way to the rest (harness spike over 4534 traces: recall in
+// 4 of 130 cut windows; 7 of 9 tool-substitution runs began at such a cut).
+describe("the native-FC notice names the call that returns the rest", () => {
   const FILE = Array.from({ length: 200 }, (_, i) => `export const line${i} = compute(${i});`).join("\n");
   const fileReadService = {
     execute: () => Effect.succeed({ success: true, result: FILE }),
@@ -176,22 +167,17 @@ describe("native-FC call-time preview names the call that returns the rest", () 
     ).then((r) => ({ r, scratchpad }));
   };
 
-  it("recall in the toolbox: the cut preview carries the stored key and the next-line recall call", async () => {
+  it("recall in the toolbox: the notice carries a recall call for the stored key, which holds the exact file", async () => {
     const { r, scratchpad } = await run(["file-read", "recall"]);
     expect(r.storedKey).toBe("_tool_result_1");
     expect(scratchpad.get("_tool_result_1")).toBe(FILE);
-    const m = /recall\(\{"key":"_tool_result_1","lineStart":(\d+),"lineCount":40\}\)/.exec(r.content);
-    expect(m).not.toBeNull();
-    // The next line is the first one the preview did not show.
-    const next = Number(m![1]);
-    const lines = FILE.split("\n");
-    expect(r.content).toContain(lines[next - 1]!);
-    expect(r.content).not.toContain(lines[next]!);
+    expect(r.content).toContain('recall({"key": "_tool_result_1", "full": true})');
+    expect(r.content).toContain("It starts: export const line0 = compute(0);");
   });
 
-  it("recall not in the toolbox: the stored key is named, no recall instruction", async () => {
+  it("recall not in the toolbox: the saved file is named, no recall instruction", async () => {
     const { r } = await run(["file-read"]);
-    expect(r.content).toContain('"_tool_result_1"');
+    expect(r.content).toContain('file-read({"path":".rax/runs/session/obs/_tool_result_1.txt"})');
     expect(r.content).not.toContain("recall(");
   });
 });

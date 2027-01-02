@@ -39,7 +39,7 @@ import type { RunLedger } from "../../kernel/ledger/run-ledger.js";
 import { makeStep, type KernelPause } from "../../kernel/capabilities/sense/step-utils.js";
 import type { StrategyServices } from "../../kernel/utils/service-utils.js";
 import { stepToEntries } from "../../kernel/ledger/step-projection.js";
-import { noOutputStepText, sanitizeToolOutput, stripDeadStorageHints } from "./plan-text.js";
+import { noOutputStepText, sanitizeToolOutput } from "./plan-text.js";
 
 /** Non-global check for any remaining `{{from_step:…}}` token after substitution. */
 const UNRESOLVED_REF_RE = new RegExp(anyFromStepRe().source);
@@ -211,11 +211,10 @@ export function dispatchToolCallStep(
         callId,
       },
       {
-        ...(params.resultCompression
-          ? { compression: params.resultCompression }
-          : { compression: { budget: 2000, previewItems: 8 } }),
+        // A step's short form, for prompts that join many steps and have no tools.
+        // No scratchpad, so a longer result is cut in the middle; `fullResult` keeps it whole.
+        compression: params.resultCompression ?? { budget: 2000 },
         preprocess: (raw) => sanitizeToolOutput(toolName, raw, resolvedArgs),
-        stripDeadStorageHints,
         heal: {
           schemas: params.availableToolSchemas ?? [],
           fileToolNames: FILE_TOOL_NAMES,

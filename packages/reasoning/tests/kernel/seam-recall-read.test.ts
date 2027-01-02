@@ -2,8 +2,7 @@
 //
 // Cortex trace 01M7TERZAVP2RS489WEBJ3HY7H (gemini, 2048-token fallback window):
 // `recall({ key: "_tool_result_1", full: true })` came back as a 324-char
-// "[recall result — compressed preview]": the recall JSON was compressed like
-// any tool result (R1's window-share budget was 2048 chars) and re-stored as a
+// preview: the recall JSON was cut like any tool result (R1's window-share budget was 2048 chars) and re-stored as a
 // new `_tool_result_N`. The duplicate guard then replayed that preview, and the
 // model issued 36 recall calls without ever seeing the content.
 //
@@ -21,7 +20,7 @@
 //
 // RED-ON-CUT (measured 2026-11-19): drop the `recallRead` branch in
 // `executeNativeToolCall` (tool-execution.ts): the 2048-window run cases go red
-// (the read comes back as a compressed preview with a stored key), and so does
+// (the read comes back as a notice with a stored key), and so does
 // the `start`-reaches-the-handler case (3 red). Drop the `mode` check in
 // `readSource` (recall-read.ts): the sectioned-record pure case goes red.
 import { describe, expect, it } from "bun:test";
@@ -48,7 +47,6 @@ import { EventLog } from "../../src/assembly/event-log.js";
 import { ResultStore } from "../../src/assembly/result-store.js";
 import { project } from "../../src/assembly/project.js";
 import { resolveCapability } from "../../src/assembly/capability.js";
-import { compressToolResult } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 import { executeNativeToolCall } from "../../src/kernel/capabilities/act/tool-execution.js";
 import { allocateToolSchemas } from "../../src/kernel/capabilities/reason/tool-schema-allocator.js";
 import { schemaCostFor } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
@@ -102,7 +100,7 @@ describe("shapeRecallRead (pure)", () => {
     expect(out).toContain(`(4000 chars fit in remaining context; capped at ${expectedCap} to preserve headroom)`);
     expect(out).toContain(`recall({"key": "k", "start": ${expectedCap}, "maxChars": ${expectedCap}})`);
     expect(out.endsWith(DOC.slice(0, expectedCap))).toBe(true);
-    expect(out).not.toContain("compressed preview");
+    expect(out).not.toContain("too large to show here");
   });
 
   it("nothing fits: still a minimum section, with the true fit stated", () => {
@@ -210,7 +208,7 @@ describe("a 2048-token window run: recall(full: true) never comes back as a comp
     const recalls = recallObservations(await runScript([FULL_READ, FULL_READ]));
     expect(recalls.length).toBe(2);
     const first = recalls[0]!.content ?? "";
-    expect(first).not.toContain("compressed preview");
+    expect(first).not.toContain("too large to show here");
     expect(first).toContain(`[recall "_tool_result_1": ${DOC.length} chars; showing chars 0-`);
     expect(first).toContain(`recall({"key": "_tool_result_1", "start": `);
     expect(first).toContain("L00000: agents-report-filler-x");
@@ -218,7 +216,7 @@ describe("a 2048-token window run: recall(full: true) never comes back as a comp
 
     // The identical repeat: replayed with the duplicate note, not re-compressed or re-stored.
     const repeat = recalls[1]!.content ?? "";
-    expect(repeat).not.toContain("compressed preview");
+    expect(repeat).not.toContain("too large to show here");
     expect(repeat).toContain("Already fetched");
     expect(repeat).toContain(`[recall "_tool_result_1": ${DOC.length} chars; showing chars 0-`);
     expect(recalls[1]!.metadata?.storedKey).toBeUndefined();
@@ -249,7 +247,7 @@ describe("a 2048-token window run: recall(full: true) never comes back as a comp
     // The model sees the kernel's window-bounded section from that offset, not the handler's 200 chars.
     expect(recalls.length).toBe(1);
     const section = recalls[0]!.content ?? "";
-    expect(section).not.toContain("compressed preview");
+    expect(section).not.toContain("too large to show here");
     expect(section).toContain(`showing chars 20010-`);
     expect(section).toContain(DOC.slice(20_010, 20_010 + MIN_RECALL_SECTION_CHARS));
     expect(section).toContain(`recall({"key": "_tool_result_1", "start": `);
@@ -272,7 +270,7 @@ describe("recall-spillover unification (Phase 2 trace pins)", () => {
     const projection = project({
       log,
       store,
-      capability: resolveCapability("local", 4096, { toolResultBudgetChars: 600 }),
+      capability: resolveCapability({ window: 2048, outputBudget: 512, dialect: "native-fc", tier: "local" }),
       persona: { system: "You are helpful." },
       tools: { schemas: [{ name: "web-search" }, { name: "recall" }] },
     });
@@ -315,7 +313,7 @@ describe("recall-spillover unification (Phase 2 trace pins)", () => {
     const projection = project({
       log,
       store,
-      capability: resolveCapability("local", 8192, { toolResultBudgetChars: 1200 }),
+      capability: resolveCapability({ window: 8192, outputBudget: 1024, dialect: "native-fc", tier: "local" }),
       persona: { system: "You are helpful." },
       tools: { schemas: [{ name: "recall" }] },
     });
@@ -396,41 +394,7 @@ describe("recall-spillover unification (Phase 2 trace pins)", () => {
     expect(searchHint).toEqual({ key: "_tool_result_1", query: "<keywords>" });
   });
 
-  it("6. preserves complete-preview trailer without redundant recall bait, keeps Turn-0 schemaBudget overrun===0", async () => {
-    const items = Array.from({ length: 4 }, (_, i) => ({
-      id: i + 1,
-      title: `Item ${i + 1}`,
-      score: 100 - i,
-      extra_noise: "n".repeat(250),
-    }));
-    const raw = JSON.stringify(items);
-    const compressed = compressToolResult(raw, "list_items", 800, 3);
-    expect(compressed.continuation).toBeUndefined();
-    expect(compressed.content).toContain("✓ Preview is complete (all 4 items shown — only call recall if extra raw fields are needed).");
-    expect(compressed.content).not.toContain("full data is stored");
-
-    const mockService: ToolServiceInstance = {
-      execute: () => Effect.succeed({ success: true, result: raw }),
-      getTool: () => Effect.succeed({ parameters: [] }),
-      listTools: () => Effect.succeed([]),
-    };
-    const scratchpad = new Map<string, string>();
-    const native = await Effect.runPromise(
-      executeNativeToolCall(
-        mockService,
-        { id: "c1", name: "list_items", arguments: {} },
-        "agent",
-        "session",
-        { compression: { budget: 800, previewItems: 3 }, scratchpad, exposedToolNames: new Set(["list_items", "recall"]) },
-      ),
-    );
-    expect(native.content).toContain("[list_items result — complete preview]");
-    expect(native.content).toContain("✓ Preview is complete (all 4 items shown).");
-    expect(native.content).not.toContain("only call recall");
-    expect(native.content).not.toContain("TRUNCATED PREVIEW");
-    expect(native.content).not.toContain("preview only;");
-
-    // Turn-0 schemaBudget overrun === 0 with real recallTool schema
+  it("6. keeps Turn-0 schemaBudget overrun===0 with the real recall schema", () => {
     const allocation = allocateToolSchemas({
       mode: "auto",
       tools: SCHEMAS,
@@ -507,6 +471,6 @@ describe("recall-spillover unification (Phase 2 trace pins)", () => {
       ),
     );
     expect(nativeRecall.content).toContain(entry4700);
-    expect(nativeRecall.content).not.toContain("compressed preview");
+    expect(nativeRecall.content).not.toContain("too large to show here");
   });
 });

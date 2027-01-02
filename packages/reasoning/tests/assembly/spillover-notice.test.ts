@@ -1,24 +1,19 @@
-// TDD test for P-2: Spilled tool-result previews prominently show the readable
-// spilled file path and an explicit anti-fabrication truncation notice pointing
-// to recall(key, query=...) or the spilled file path.
+// An oversize tool result is saved exact and replaced by a three-line notice
+// that names only readers the model has. Result-store previews (a result whose
+// text was never sized) warn against guessing and point to recall.
 import { describe, expect, it, afterEach } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { withFileRoot } from "@reactive-agents/tools";
 import {
   renderRecallHint,
   SURFACED_RECALL_REF,
   surfacedRecallRefs,
 } from "../../src/assembly/ref-grammar.js";
-import { spillObservation } from "../../src/assembly/observation-spill.js";
 import { ResultStore } from "../../src/assembly/result-store.js";
-import { project, type AssemblyInput } from "../../src/assembly/project.js";
-import { EventLog } from "../../src/assembly/event-log.js";
-import { resolveCapability } from "../../src/assembly/capability.js";
-import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { executeNativeToolCall } from "../../src/kernel/capabilities/act/tool-execution.js";
-import { formatCompressedPreviewFooter } from "../../src/kernel/capabilities/act/compressed-preview-footer.js";
 import type { ToolServiceInstance } from "../../src/kernel/state/kernel-state.js";
 
 const dirs: string[] = [];
@@ -31,71 +26,137 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-describe("P-2: spillover path + anti-fabrication notice", () => {
+const KEY = "_tool_result_1";
+const PATH = `.rax/runs/run-p2/obs/${KEY}.txt`;
+
+/** One native call of `name` returning `result`, with a file root of its own. */
+async function call(args: {
+  readonly result: unknown;
+  readonly tools: readonly string[];
+  readonly budget?: number;
+  readonly name?: string;
+  readonly input?: Record<string, unknown>;
+  readonly scratchpad?: Map<string, string>;
+}) {
+  const base = tmp();
+  const scratchpad = args.scratchpad ?? new Map<string, string>();
+  const toolService: ToolServiceInstance = {
+    execute: () => Effect.succeed({ success: true, result: args.result }),
+    getTool: () => Effect.fail({ _tag: "ToolNotFoundError" }),
+    listTools: () => Effect.succeed([]),
+  };
+  const out = await withFileRoot(base, () =>
+    Effect.runPromise(
+      executeNativeToolCall(toolService, { id: "c1", name: args.name ?? "search", arguments: args.input ?? {} }, "agent-1", "run-p2", {
+        compression: { budget: args.budget ?? 800, previewItems: 3, autoStore: true },
+        scratchpad,
+        exposedToolNames: new Set(args.tools),
+      }),
+    ),
+  );
+  return { out, base, scratchpad };
+}
+
+/** A search page: 18 listings with long opaque ids and base64 cursors, pretty-printed. */
+const LISTINGS = JSON.stringify(
+  {
+    pageCursor: Buffer.from("cursor ".repeat(60)).toString("base64"),
+    results: Array.from({ length: 18 }, (_, i) => ({
+      id: Buffer.from(`listing-${i} `.repeat(12)).toString("base64"),
+      title: `Oak desk number ${i}`,
+      description: `A sturdy desk, lightly used. ${"Ships in two days. ".repeat(55)}`,
+      cursor: Buffer.from(`after-${i} `.repeat(10)).toString("base64"),
+    })),
+  },
+  null,
+  2,
+);
+
+describe("the oversize notice", () => {
+  it("is three lines: size and path, the readers, a clean head; the file holds the exact text", async () => {
+    expect(LISTINGS.length).toBeGreaterThan(20_000);
+    const { out, base, scratchpad } = await call({ result: LISTINGS, tools: ["search", "file-read", "recall"] });
+    const lines = out.content.split("\n");
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe(
+      `[search result: ${Buffer.byteLength(LISTINGS)} bytes, too large to show here (preview only). Saved in full as ${PATH}.]`,
+    );
+    expect(lines[1]).toBe(`Read it with file-read({"path":"${PATH}"}) or ${renderRecallHint(KEY)}.`);
+    expect(lines[2]).toContain("Oak desk number 0");
+    expect(lines[2]!.length).toBeLessThan(600);
+    // No cursor or id fills the head.
+    expect(lines[2]).not.toMatch(/[A-Za-z0-9+/=]{33,}/);
+    expect(readFileSync(join(base, PATH), "utf8")).toBe(LISTINGS);
+    expect(scratchpad.has(KEY)).toBe(true);
+    expect(surfacedRecallRefs(out.content)).toContain(KEY);
+  });
+
+  it("bounds the head by characters: minified JSON is one line", async () => {
+    const { out } = await call({ result: JSON.stringify(JSON.parse(LISTINGS)), tools: ["recall"] });
+    expect(out.content.split("\n")).toHaveLength(3);
+    expect(out.content.length).toBeLessThan(1000);
+  });
+
+  it("names only a reader the model has", async () => {
+    const noFileReader = await call({ result: LISTINGS, tools: ["search", "recall"] });
+    expect(noFileReader.out.content).toContain(`Read it with ${renderRecallHint(KEY)}.`);
+    expect(noFileReader.out.content).not.toContain("file-read");
+    const noRecall = await call({ result: LISTINGS, tools: ["search", "file-read"] });
+    expect(noRecall.out.content).toContain(`Read it with file-read({"path":"${PATH}"}).`);
+    expect(noRecall.out.content).not.toContain("recall(");
+    const neither = await call({ result: LISTINGS, tools: ["search"] });
+    expect(neither.out.content).not.toContain("Read it with");
+    expect(neither.out.content.length).toBeLessThanOrEqual(900);
+  });
+
+  it("a result of exactly the budget arrives unchanged and nothing is saved", async () => {
+    const text = JSON.stringify({ content: [{ type: "text", text: "y".repeat(700) }] });
+    const { out, base, scratchpad } = await call({ result: text, tools: ["recall"], budget: text.length });
+    expect(out.content).toBe(text);
+    expect(out.storedKey).toBeUndefined();
+    expect(scratchpad.size).toBe(0);
+    expect(existsSync(join(base, ".rax"))).toBe(false);
+  });
+
+  it("reading the saved file back shows text and the next line, never another notice", async () => {
+    const body = Array.from({ length: 200 }, (_, i) => `row ${i + 1}`).join("\n");
+    const { out, base, scratchpad } = await call({
+      name: "file-read",
+      input: { path: PATH },
+      result: body,
+      tools: ["file-read", "recall"],
+      scratchpad: new Map([[KEY, body]]),
+    });
+    expect(out.content.startsWith("row 1\nrow 2\n")).toBe(true);
+    const next = /Continue at line (\d+) \(offset \1\)/.exec(out.content);
+    expect(out.content).toContain(`row ${Number(next?.[1]) - 1}\n`);
+    expect(out.content).not.toContain(`row ${next?.[1]}\n`);
+    expect([...scratchpad.keys()]).toEqual([KEY]);
+    expect(existsSync(join(base, ".rax"))).toBe(false);
+  });
+
+  it("a shell command over the saved file keeps its stderr and exit code, and is not told a line offset", async () => {
+    const { out, scratchpad } = await call({
+      name: "shell-execute",
+      input: { command: `cat ${PATH}` },
+      result: { success: true, output: "row\n".repeat(600), stderr: "warning: slow disk", exitCode: 1 },
+      tools: ["shell-execute", "recall"],
+    });
+    expect(out.content).toContain("warning: slow disk");
+    expect(out.content).toMatch(/exit code:? 1/i);
+    expect(out.content).not.toContain("Continue at line");
+    expect(out.content).not.toContain("too large to show here");
+    expect(scratchpad.size).toBe(0);
+  });
+});
+
+describe("recall pointers", () => {
   it("ref-grammar supports query mode and satisfies SURFACED_RECALL_REF round-trip", () => {
     const hint = renderRecallHint("_tool_result_1", "query");
     expect(hint).toContain('"key": "_tool_result_1"');
     expect(hint).toContain('"query":');
     expect(SURFACED_RECALL_REF.test(hint)).toBe(true);
     expect(surfacedRecallRefs(hint)).toContain("_tool_result_1");
-  });
-
-  it("spillObservation shows the exact spilled file path, anti-fabrication warning, and recall(key, query)", () => {
-    const base = tmp();
-    const raw = Array.from({ length: 400 }, (_, i) => `row-${i}: sku=SKU-${String(i).padStart(4, "0")} qty=${i}`).join("\n");
-    const out = spillObservation({
-      raw,
-      toolName: "file-read",
-      obsSeq: 2,
-      header: "[observation masked: file-read returned 12000 chars; ref _tool_result_2]",
-      previewChars: 200,
-      target: { runId: "run-p2", baseDir: base },
-      recallKey: "_tool_result_2",
-      recallCallable: true,
-    });
-
-    expect(out.spill?.path).toBe(".rax/runs/run-p2/obs/2.txt");
-    expect(out.content).toContain(".rax/runs/run-p2/obs/2.txt");
-    expect(out.content).toMatch(/do not guess|fabricate/i);
-    expect(out.content).toContain('recall({"key": "_tool_result_2", "query":');
-  });
-
-  it("observationMaskingStage threads recall key into spillObservation when recall is offered", () => {
-    const base = tmp();
-    const store = new ResultStore();
-    const cap = resolveCapability({ window: 200000, outputBudget: 4000, dialect: "native-fc", tier: "mid" });
-    const events = [
-      { kind: "goal" as const, text: "Find SKU-0731" },
-      ...Array.from({ length: 4 }, (_, i) => {
-        const ref = `_tool_result_${i}`;
-        store.putWithRef(ref, "file-read", `row-${i} ${"x".repeat(4500)}`);
-        return [
-          { kind: "tool_called" as const, tool: "file-read", callId: `c${i}`, args: { path: `f${i}.json` } },
-          { kind: "tool_result" as const, callId: `c${i}`, ref, shape: "string" as const },
-        ];
-      }).flat(),
-    ];
-    const input: AssemblyInput = {
-      log: new EventLog(events),
-      capability: cap,
-      store,
-      persona: { system: "P" },
-      tools: { schemas: [{ name: "recall", description: "recall", parameters: [] }] },
-      harness: resolveHarnessConfig({
-        observationMasking: { enabled: true, cadence: "immediate", spillover: { enabled: true } },
-      }),
-      spillover: { runId: "run-mask", baseDir: base },
-    };
-
-    const projected = project(input);
-    const firstResult = projected.request.messages.find(
-      (m) => m.role === "tool_result" && typeof m.content === "string",
-    );
-    expect(firstResult).toBeDefined();
-    const text = firstResult!.content as string;
-    expect(text).toContain(".rax/runs/run-mask/obs/0.txt");
-    expect(text).toMatch(/do not guess|fabricate/i);
-    expect(text).toContain('recall({"key": "_tool_result_0", "query":');
   });
 
   it("ResultStore.preview warns against guessing/fabricating and points to recall(key, query)", () => {
@@ -107,115 +168,5 @@ describe("P-2: spillover path + anti-fabrication notice", () => {
     expect(preview).toMatch(/do not guess|fabricate/i);
     expect(preview).not.toContain("Summarize from the sections shown above");
     expect(preview).toContain('recall({"key": "_tool_result_1", "query":');
-  });
-
-  it("executeNativeToolCall compressed preview warns against fabrication and advertises recall(key, query)", async () => {
-    const rows = Array.from({ length: 200 }, (_, i) => ({
-      id: i + 1,
-      sku: `SKU-${String(i + 1).padStart(4, "0")}`,
-      region: i % 2 === 0 ? "emea" : "amer",
-      qty: i * 3,
-    }));
-    const rawJson = JSON.stringify(rows);
-    const scratchpad = new Map<string, string>();
-    const toolService: ToolServiceInstance = {
-      execute: () => Effect.succeed({ success: true, result: rawJson }),
-      getTool: () => Effect.fail({ _tag: "ToolNotFoundError" }),
-      listTools: () => Effect.succeed([]),
-    };
-
-    const res = await Effect.runPromise(
-      executeNativeToolCall(
-        toolService,
-        { id: "c1", name: "file-read", arguments: { path: "catalog.json" } },
-        "agent-1",
-        "run-p2-exec",
-        {
-          compression: { budget: 800, previewItems: 3, autoStore: true },
-          scratchpad,
-          exposedToolNames: new Set(["file-read", "file-write", "recall"]),
-        },
-      ),
-    );
-
-    expect(res.storedKey).toBe("_tool_result_1");
-    expect(res.content).toMatch(/do not guess|fabricate/i);
-    expect(res.content).toContain('recall({"key": "_tool_result_1", "query":');
-    expect(res.content).toContain('TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_1"');
-    expect(res.content).toContain("JSON dataset (200 records; keys: id, sku, region, qty).");
-    expect(res.content).toContain('recall({"key": "_tool_result_1", "filter": "field=value", "aggregate": "sum:field"})');
-  });
-
-  it("spillObservation emits TRUNCATED PREVIEW banner and 1-line JSON dataset hint for >=3 record objects", () => {
-    const base = tmp();
-    const payload = JSON.stringify({
-      records: Array.from({ length: 12 }, (_, i) => ({
-        sku: `SKU-${i}`,
-        region: "emea",
-        qty: i + 1,
-        price: 9.99,
-      })),
-    });
-    const out = spillObservation({
-      raw: payload,
-      toolName: "file-read",
-      obsSeq: 3,
-      header: "[observation masked: file-read returned 1200 chars; ref _tool_result_3]",
-      previewChars: 120,
-      target: { runId: "run-json-spill", baseDir: base },
-      recallKey: "_tool_result_3",
-      recallCallable: true,
-    });
-
-    expect(out.content).toContain(
-      'TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_3"',
-    );
-    expect(out.content).toContain("JSON dataset (12 records; keys: sku, region, qty, price).");
-    expect(out.content).toContain(
-      'recall({"key": "_tool_result_3", "filter": "field=value", "aggregate": "sum:field"})',
-    );
-  });
-
-  it("formatCompressedPreviewFooter omits JSON dataset hint for non-JSON or <3 object arrays", () => {
-    const smallJson = JSON.stringify([{ a: 1 }, { a: 2 }]);
-    const footerSmall = formatCompressedPreviewFooter({
-      storedKey: "_tool_result_4",
-      continuation: 'recall({"key": "_tool_result_4", "start": 800})',
-      recallExposed: true,
-      rawContent: smallJson,
-    });
-    expect(footerSmall).toContain(
-      'TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_4"',
-    );
-    expect(footerSmall).not.toContain("JSON dataset");
-
-    const footerPlain = formatCompressedPreviewFooter({
-      storedKey: "_tool_result_5",
-      continuation: 'recall({"key": "_tool_result_5", "start": 800})',
-      recallExposed: true,
-      rawContent: "plain text line 1\nplain text line 2\n",
-    });
-    expect(footerPlain).not.toContain("JSON dataset");
-  });
-
-  it("formatCompressedPreviewFooter emits neutral spill path (no coercive recall bait) when allItemsShown is true", () => {
-    const withPath = formatCompressedPreviewFooter({
-      storedKey: "_tool_result_6",
-      continuation: 'recall({"key": "_tool_result_6", "start": 800})',
-      recallExposed: true,
-      spilledPath: ".rax/runs/r1/obs/6.txt",
-      allItemsShown: true,
-    });
-    expect(withPath).toBe("\n[Full raw output saved to .rax/runs/r1/obs/6.txt.]");
-    expect(withPath).not.toContain("TRUNCATED PREVIEW");
-    expect(withPath).not.toContain("recall");
-
-    const noPath = formatCompressedPreviewFooter({
-      storedKey: "_tool_result_6",
-      continuation: 'recall({"key": "_tool_result_6", "start": 800})',
-      recallExposed: true,
-      allItemsShown: true,
-    });
-    expect(noPath).toBe("");
   });
 });

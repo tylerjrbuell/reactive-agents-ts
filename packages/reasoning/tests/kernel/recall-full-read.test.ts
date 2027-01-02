@@ -3,9 +3,9 @@
 // R1 (owner trace 01M7SZPWPNY8, gemini-flash, umami task): a large result was
 // compacted to `_tool_result_1`; the model called `recall(_tool_result_1,
 // full: true)` and the recall OUTPUT went through the ordinary per-result
-// compression, so it came back as "[recall result — compressed preview]" and was
-// re-stored as `_tool_result_3`. The data never returned. A recall read now gets
-// a budget bounded by the context window (`toolResultBudget`).
+// sizing, so it came back as a preview and was re-stored as `_tool_result_3`.
+// The data never returned. A recall read is never turned into a notice, and the
+// one limit for every other result follows the window (`toolResultBudget`).
 import { describe, expect, it } from "bun:test";
 import { Effect, Layer } from "effect";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
@@ -16,7 +16,8 @@ import { resolveExecutableToolCapabilities } from "../../src/kernel/capabilities
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
-import { toolResultBudget } from "../../src/kernel/capabilities/attend/tool-formatting.js";
+import { toolResultBudget } from "../../src/assembly/capability.js";
+import { resolveHarnessConfig } from "../../src/harness-config.js";
 import type { KernelInput, KernelRunOptions } from "../../src/kernel/state/kernel-state.js";
 
 const SCHEMAS = [
@@ -63,6 +64,7 @@ const input: KernelInput = {
   availableToolSchemas: SCHEMAS,
   metaTools: { recall: true },
   contextProfile: { tier: "frontier" },
+  resultCompression: { budget: 20_000 },
   // In the owner trace the compaction stub surfaced the recall keys; no
   // compaction runs in this short script, so offer recall outright.
   calibration: { observationHandling: "uses-recall" },
@@ -77,12 +79,16 @@ const opts: KernelRunOptions = {
 };
 
 describe("R1 — a recall read returns stored evidence in full", () => {
-  it("toolResultBudget widens only recall, bounded by the context window", () => {
-    expect(toolResultBudget("get_metrics", 600, 128_000)).toBe(600);
-    expect(toolResultBudget("recall", 600, 128_000)).toBe(128_000);
-    expect(toolResultBudget("recall", 600, 2048)).toBe(2048);
-    expect(toolResultBudget("recall", 4000, 2048)).toBe(4000);
-    expect(toolResultBudget("recall", 600)).toBe(32_768);
+  it("toolResultBudget: a quarter of the window, at least 24,000 chars from 32K up, unless the user set one", () => {
+    expect([2048, 8192, 16_384].map((w) => toolResultBudget(w))).toEqual([2048, 8192, 16_384]);
+    for (const window of [32_768, 128_000, 1_000_000]) {
+      expect(toolResultBudget(window)).toBeGreaterThanOrEqual(24_000);
+      expect(toolResultBudget(window)).toBeLessThanOrEqual(32_000);
+    }
+    expect(toolResultBudget(undefined)).toBe(toolResultBudget(32_768));
+    const harness = resolveHarnessConfig({ toolResultBudgetChars: 700 });
+    expect(toolResultBudget(128_000, undefined, harness)).toBe(700);
+    expect(toolResultBudget(128_000, 600, harness)).toBe(600);
   });
 
   it("compacted result → recall(full: true) puts the complete content in the model's thread", async () => {
@@ -109,7 +115,7 @@ describe("R1 — a recall read returns stored evidence in full", () => {
     );
     expect(recallObs.length).toBe(2);
     for (const obs of recallObs) {
-      expect(obs.content ?? "").not.toContain("compressed preview");
+      expect(obs.content ?? "").not.toContain("too large to show here");
       // Not re-stored as a new stored-result key.
       expect(obs.metadata?.storedKey).toBeUndefined();
     }

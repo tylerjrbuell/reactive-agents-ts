@@ -1,19 +1,13 @@
 /**
  * kernel/utils/tool-formatting.ts — Tool schema formatting, tool-relevance
- * filtering, tool-result compression (preview + scratchpad storage), and
- * novelty-ratio computation.
+ * filtering, the notice for an oversize tool result, and novelty-ratio
+ * computation.
  *
  * Extracted from tool-utils.ts. All functions are pure (no Effect dependencies).
  */
 
 import type { ShellCommandPolicy, ToolParameter } from "@reactive-agents/tools";
-import { HEADER_OVERHEAD, guidanceCap, isGuidanceKey, renderRecordEnvelopePreview } from "./envelope-preview.js";
-import { orderObjectPreviewEntries } from "./object-preview.js";
-import {
-  LEGACY_OBSERVATION_CAP_CHARS,
-  unwrapStructuredEnvelope,
-  type ObservationFidelitySignal,
-} from "./structured-envelope.js";
+import { renderRecallHint } from "../../../assembly/ref-grammar.js";
 
 // ── Tool Schema Formatting ────────────────────────────────────────────────────
 
@@ -393,40 +387,15 @@ export function rankToolsByRelevance(
 export interface CompressResult {
   content: string;
   stored?: { key: string; value: string };
-  /**
-   * The `recall` call that returns what the preview left out, derived from the
-   * stored value's shape (next line, next array item, or the whole entry).
-   * Present only when the preview is partial. The native function-calling path
-   * strips the verbose hints from `content` and keeps this one line, so a cut
-   * result always names a way to the rest (trace 01M94N20KBZXPEPF9SWPAXRF0A).
-   */
-  continuation?: string;
-  /**
-   * Set when sections must stay last (a shell result's stderr and exit code):
-   * the caller passes the text it would show, its own lines included, and shows
-   * the return value instead.
-   */
-  finish?: (shown: string) => string;
-  /**
-   * Set when observation fidelity preserved or unwrapped an observation
-   * (`bounded-read-passthrough`, `envelope-unwrapped`, or `tier-budget-preserved`).
-   */
-  fidelity?: ObservationFidelitySignal;
 }
 
-/**
- * Simple head+tail truncation for when structured compression is not available.
- */
+/** Simple head+tail truncation, for text with no stored copy to point to. */
 export function truncateForDisplay(result: string, maxChars: number): string {
   if (result.length <= maxChars) return result;
   const half = Math.floor(maxChars / 2);
   const omitted = result.length - maxChars;
   return `${result.slice(0, half)}\n[...${omitted} chars omitted...]\n${result.slice(-half)}`;
 }
-
-/** A strict-JSON `recall` read of stored entry `key` with `params` (gate-matched). */
-const recallCall = (key: string, params: Record<string, unknown>): string =>
-  `recall(${JSON.stringify({ key, ...params })})`;
 
 const TOOL_RESULT_KEY_RE = /^_tool_result_(\d+)$/;
 
@@ -454,28 +423,53 @@ export function nextToolResultKey(scratchpad?: ReadonlyMap<string, string>): str
   return `_tool_result_${max + 1}`;
 }
 
-/** Rough chars-per-token ratio used to turn a token window into a char budget. */
-const CHARS_PER_TOKEN = 4;
-/** Share of the context window one `recall` read may fill. */
-const RECALL_WINDOW_SHARE = 0.25;
-/** Window assumed when the profile carries none (matches the tier profiles' 32K floor). */
-const DEFAULT_WINDOW_TOKENS = 32_768;
+/** Chars of the result a notice shows, and the longest word it prints. A longer word is an id, a cursor or encoded data. */
+const NOTICE_HEAD_CHARS = 500;
+const NOTICE_WORD_CHARS = 32;
 
-/**
- * The compression budget for one tool result. A `recall` read is the model
- * asking for stored evidence back: compressing it with the ordinary per-result
- * budget re-stored it as a new `_tool_result_N` preview, so compacted data never
- * returned (owner trace 01M7SZPWPNY8: `recall(_tool_result_1, full: true)` came
- * back as "[recall result — compressed preview]"). It gets a budget bounded by
- * the context window instead (a quarter of it); every other tool keeps `budget`.
- */
-export function toolResultBudget(toolName: string, budget: number, windowTokens?: number): number {
-  if (toolName !== "recall") return budget;
-  const window = windowTokens !== undefined && windowTokens > 0 ? windowTokens : DEFAULT_WINDOW_TOKENS;
-  return Math.max(budget, Math.floor(window * CHARS_PER_TOKEN * RECALL_WINDOW_SHARE));
+/** The start of `text` on one line, long words replaced by `…`. */
+function noticeHead(text: string): string {
+  const words = text
+    .slice(0, NOTICE_HEAD_CHARS * 8)
+    .replaceAll(",", ", ")
+    .replaceAll("\n", " ")
+    .replaceAll("\t", " ")
+    .split(" ")
+    .filter((w) => w.length > 0)
+    .map((w) => (w.length > NOTICE_WORD_CHARS ? "…" : w));
+  return words.join(" ").slice(0, NOTICE_HEAD_CHARS);
 }
 
-/** Replace blind truncation with structured preview + optional scratchpad storage.
+/**
+ * The three lines that stand in for a result too large for the conversation:
+ * its size and where it is saved, the call that reads it, and how it starts.
+ * Names only readers in `tools`; `undefined` when none of them can read it.
+ */
+export function oversizeNotice(args: {
+  readonly text: string;
+  readonly toolName: string;
+  readonly key: string;
+  /** Path of the saved file, set only when the file exists. */
+  readonly path?: string;
+  readonly tools: ReadonlySet<string>;
+}): string | undefined {
+  const { text, toolName, key, path, tools } = args;
+  const readers = [
+    ...(path !== undefined && tools.has("file-read") ? [`file-read(${JSON.stringify({ path })})`] : []),
+    ...(tools.has("recall") ? [renderRecallHint(key)] : []),
+  ];
+  if (readers.length === 0) return undefined;
+  return [
+    `[${toolName} result: ${Buffer.byteLength(text, "utf8")} bytes, too large to show here (preview only). Saved in full as ${path ?? key}.]`,
+    `Read it with ${readers.join(" or ")}.`,
+    `It starts: ${noticeHead(text)}`,
+  ].join("\n");
+}
+
+/**
+ * A result within `budget` comes back unchanged. A larger one comes back as an
+ * {@link oversizeNotice} that names `recall`, with the exact text in `stored`
+ * for the caller to keep under that key.
  *
  * Wave 6.2 decision (recorded, not deferred): NO per-call content scan rides
  * this choke point. Injection/PII detectors live in `@reactive-agents/
@@ -491,409 +485,17 @@ export function compressToolResult(
   result: string,
   toolName: string,
   budget: number,
-  previewItems: number,
+  /** No effect since 0.25: a result is shown whole or not at all. */
+  _previewItems?: number,
   /** The run's scratchpad; the stored-result key is minted from it (see `nextToolResultKey`). */
   scratchpad?: ReadonlyMap<string, string>,
 ): CompressResult {
-  // discover-tools exemption (2026-08-19 — root-caused via a live trace, see
-  // wiki/Planning/Implementation-Plans/2026-08-19-lightweight-tool-index-progressive-disclosure.md
-  // §6e root cause 2). discover-tools' "honest exhaustion" branch
-  // (discover-tools.ts) deliberately dumps the COMPLETE tool catalog so the
-  // model has ground truth instead of assuming a hidden tool exists — that
-  // is the entire point of the design, stated in its own 2026-08-06 fix
-  // comment. The generic preview-compressor below truncated that dump right
-  // back down to `previewItems` lines (frontier tier: 3) + a "...N more
-  // lines" marker, silently defeating the guarantee: confirmed live, a model
-  // whose target tool was in the truncated tail never saw it, never called
-  // recall() to retrieve the rest, and answered "I don't have access" with
-  // the correct tool sitting uncompressed two lines further down in
-  // storage. discover-tools' own output is already terse (one line per
-  // tool, formatToolLine) — it is the wrong shape for a "preview + recall"
-  // treatment designed for noisy CLI/JSON payloads, not a curated listing
-  // meant to be read whole.
-  if (toolName === "discover-tools") return { content: result };
-
-  const unwrapped = unwrapStructuredEnvelope(
-    result,
-    toolName,
-    budget,
-    previewItems,
-    () => nextToolResultKey(scratchpad),
-    previewPlainText,
-  );
-  if (unwrapped !== undefined) return unwrapped;
-
-  if (result.length <= budget) {
-    if (result.length > LEGACY_OBSERVATION_CAP_CHARS && budget > LEGACY_OBSERVATION_CAP_CHARS) {
-      return {
-        content: result,
-        fidelity: {
-          cause: "tier-budget-preserved",
-          reason: `preserved ${result.length}-char observation within widened tier budget (${budget} chars)`,
-        },
-      };
-    }
-    return { content: result };
-  }
-
+  // discover-tools lists exact tool names, one per line, and is meant to be
+  // read whole: with the tail cut off, a model never found its tool.
+  if (toolName === "discover-tools" || result.length <= budget) return { content: result };
   const key = nextToolResultKey(scratchpad);
-
-  // Try JSON first
-  try {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(result);
-    } catch {
-      // NDJSON fallback — `gh ... --jq '.[] | {...}'` and similar CLI filters
-      // emit one JSON value per line rather than a single top-level array.
-      // Recognize it as equivalent to an array so listing tasks ("last N
-      // commits") get the same full-render/recall-hint treatment a real
-      // array gets, instead of falling through to the blind plain-text line
-      // preview below, which has no concept of "N items, M shown" (root
-      // cause of a live run losing 21 of 25 requested commits, 2026-07-30).
-      const lines = result.split("\n").map((l) => l.trim()).filter((l) => l.length > 0);
-      if (lines.length < 2) throw new SyntaxError("not JSON and not NDJSON");
-      parsed = lines.map((l) => JSON.parse(l));
-    }
-
-    // CLI-tool-result envelope unwrap — gh-cli wraps its payload as `{command,
-    // stdout, stderr, exitCode, ...}`; docker-execute and code-execute wrap
-    // theirs as `{executed, output, exitCode, ...}` (no `stdout` field — verified
-    // against docker-execution.ts / code-execution.ts, which never emit `stdout`;
-    // this branch previously checked `stdout` only, so it silently never fired
-    // for either tool). Compressing the OUTER envelope treats the actual data a
-    // task asked for as one opaque string field (sliced to 80 chars by the
-    // generic object-branch below); the array/object detectors never see it.
-    // Recurse on the payload alone — dropping the wrapper's fixed overhead
-    // (command text, stderr, escaping) from the budget check also means many
-    // payloads that fit once unwrapped get shown in full with no STORED/recall
-    // dance at all.
-    {
-      const record = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : undefined;
-      const payloadField =
-        record && typeof record.stdout === "string" ? "stdout" :
-        record && typeof record.output === "string" ? "output" :
-        undefined;
-      if (
-        record &&
-        payloadField &&
-        ("command" in record || "exitCode" in record)
-      ) {
-        const payload = record[payloadField] as string;
-        const command = typeof record.command === "string" ? record.command : undefined;
-        const exitCode = typeof record.exitCode === "number" ? record.exitCode : undefined;
-        const inner = compressToolResult(payload, toolName, budget, previewItems, scratchpad);
-        const prefix =
-          `[${toolName}${command ? `: ${command}` : ""}` +
-          `${exitCode !== undefined ? ` (exit ${exitCode})` : ""}]\n`;
-        return {
-          content: prefix + inner.content,
-          stored: inner.stored,
-          ...(inner.continuation !== undefined ? { continuation: inner.continuation } : {}),
-          ...(inner.fidelity !== undefined ? { fidelity: inner.fidelity } : {}),
-        };
-      }
-    }
-
-    if (Array.isArray(parsed)) {
-      const looksLikeGitHubCommitArray = (value: unknown): value is Array<Record<string, unknown>> => {
-        if (!Array.isArray(value) || value.length === 0) return false;
-        const first = value[0];
-        if (!first || typeof first !== "object") return false;
-        const commit = (first as Record<string, unknown>).commit;
-        if (!commit || typeof commit !== "object") return false;
-        const author = (commit as Record<string, unknown>).author;
-        const message = (commit as Record<string, unknown>).message;
-        const date =
-          author && typeof author === "object"
-            ? (author as Record<string, unknown>).date
-            : undefined;
-        return typeof message === "string" && typeof date === "string";
-      };
-
-      if (looksLikeGitHubCommitArray(parsed)) {
-        const renderCommit = (item: Record<string, unknown>, i: number): string => {
-          const commit = item.commit as Record<string, unknown>;
-          const authorObj = commit.author as Record<string, unknown>;
-          const rawMessage = String(commit.message ?? "");
-          const message = rawMessage
-            .split("\n")[0]
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 140);
-          const author = String(authorObj.name ?? "").trim();
-          const date = String(authorObj.date ?? "").trim();
-          const shaShort = String(item.sha ?? "").slice(0, 7);
-          return `  [${i}] sha=${shaShort} | message=${message} | author=${author} | date=${date}`;
-        };
-
-        // Try-fit: if every commit fits at title-detail level within budget,
-        // show all of them. Listing tasks ("last N commits") fabricate the
-        // hidden tail when only `previewItems` are visible — the model has
-        // a real recall path but rarely uses it. Showing the full list when
-        // it fits is the structural fix.
-        const allItems = parsed.map((it, i) => renderCommit(it, i)).join("\n");
-        const showAll = allItems.length + HEADER_OVERHEAD <= budget;
-
-        if (showAll) {
-          const content =
-            `[STORED: ${key} | ${toolName}]\n` +
-            `Type: Array(${parsed.length}) | Schema: commit.message, commit.author.name, commit.author.date, sha (7-char short)\n` +
-            `All ${parsed.length} commits:\n` +
-            allItems +
-            `\n  ✓ Preview is complete (all ${parsed.length} commits shown — only call recall if extra raw fields are needed).`;
-          return { content, stored: { key, value: result } };
-        }
-
-        const items = parsed
-          .slice(0, previewItems)
-          .map((it, i) => renderCommit(it as Record<string, unknown>, i))
-          .join("\n");
-        const shownCount = Math.min(previewItems, parsed.length);
-        const remaining = parsed.length - shownCount;
-        const moreStr = `\n  ...${remaining} more`;
-        const coverageHint =
-          `\n  — full data is stored. Use ${recallCall(key, { arrayStart: shownCount, arrayCount: remaining })} for remaining commits.`;
-        const content =
-          `[STORED: ${key} | ${toolName}]\n` +
-          `Type: Array(${parsed.length}) | Schema: commit.message, commit.author.name, commit.author.date, sha (7-char short)\n` +
-          `Preview (first ${shownCount} of ${parsed.length}):\n` +
-          items +
-          moreStr +
-          coverageHint;
-
-        return {
-          content,
-          stored: { key, value: result },
-          continuation: recallCall(key, { arrayStart: shownCount, arrayCount: remaining }),
-        };
-      }
-
-      // Schema: inspect first item keys, flatten one level of nesting
-      const first = parsed[0] as Record<string, unknown> | undefined;
-      const schema = first
-        ? Object.entries(first)
-            .flatMap(([k, v]) =>
-              v !== null && typeof v === "object" && !Array.isArray(v)
-                ? Object.keys(v as object).map((sub) => `${k}.${sub}`)
-                : [k],
-            )
-            .slice(0, 8)
-            .join(", ")
-        : "unknown";
-
-      const renderRecord = (item: Record<string, unknown>, i: number): string => {
-        // Render up to 6 fields. Lifted from 4 — schema header advertises 6+
-        // typical fields but the model only saw the first 4 (e.g. HN posts:
-        // id/title/score/by — missing descendants/url). Filter tasks ("top N
-        // by COMMENTS") fail because the criterion field is invisible.
-        // Numeric fields (scores, counts, ids) are short so the budget impact
-        // is modest; try-fit still falls back to previewItems when total grows.
-        const pairs = Object.entries(item)
-          .slice(0, 6)
-          .map(([k, v]) => {
-            const val =
-              v !== null && typeof v === "object"
-                ? Object.values(v as object)
-                    .filter((x) => typeof x === "string")
-                    .map(String)[0] ?? "{...}"
-                : // URL-like fields get tighter truncation — 30 chars is enough
-                // to identify the domain; full URL adds 50 chars per row with
-                // little selection-criterion value.
-                /^https?:\/\//.test(String(v))
-                ? String(v).slice(0, 30) + (String(v).length > 30 ? "..." : "")
-                : String(v).slice(0, 60);
-            return `${k}=${val}`;
-          })
-          .join("  ");
-        return `  [${i}] ${pairs}`;
-      };
-
-      // Try-fit: full coverage at row-summary detail wins over a partial
-      // preview when it fits the budget. Listing tasks ("top N", "all X")
-      // fabricate hidden rows when only `previewItems` are visible — the
-      // model has a recall path but rarely uses it. Showing the full list
-      // when it fits eliminates the fabrication surface entirely.
-      const allItems = (parsed as Array<Record<string, unknown>>)
-        .map((it, i) => renderRecord(it, i))
-        .join("\n");
-      const showAll = allItems.length + HEADER_OVERHEAD <= budget;
-
-      if (showAll) {
-        const content =
-          `[STORED: ${key} | ${toolName}]\n` +
-          `Type: Array(${parsed.length}) | Schema: ${schema}\n` +
-          `All ${parsed.length} items:\n` +
-          allItems +
-          `\n  ✓ Preview is complete (all ${parsed.length} items shown — only call recall if extra raw fields are needed).`;
-        return { content, stored: { key, value: result } };
-      }
-
-      const items = (parsed as Array<Record<string, unknown>>)
-        .slice(0, previewItems)
-        .map((it, i) => renderRecord(it, i))
-        .join("\n");
-      const shownCount = Math.min(previewItems, parsed.length);
-      const remaining = parsed.length - shownCount;
-      const moreStr = `\n  ...${remaining} more`;
-      const coverageHint = remaining <= 2
-        ? `\n  ✓ Preview covers nearly all items — you can use this data directly.`
-        : `\n  — full data is stored. Use segmented recall if needed: ${recallCall(key, { arrayStart: shownCount, arrayCount: remaining })} or ${recallCall(key, { start: 0, maxChars: 1200 })}.`;
-      const content =
-        `[STORED: ${key} | ${toolName}]\n` +
-        `Type: Array(${parsed.length}) | Schema: ${schema}\n` +
-        `Preview (first ${shownCount} of ${parsed.length}):\n` +
-        items +
-        moreStr +
-        coverageHint;
-
-      return {
-        content,
-        stored: { key, value: result },
-        continuation: recallCall(key, { arrayStart: shownCount, arrayCount: remaining }),
-      };
-    }
-
-    // JSON object
-    if (typeof parsed === "object" && parsed !== null) {
-      // An envelope around a list of records (find, web-search, gh api search,
-      // HTTP APIs) previews the records, not `Array(n)` — see envelope-preview.ts.
-      const envelopePreview = renderRecordEnvelopePreview(parsed, key, toolName, budget, previewItems);
-      if (envelopePreview !== undefined) {
-        const isComplete = envelopePreview.includes("✓ Preview is complete");
-        return {
-          content: envelopePreview,
-          stored: { key, value: result },
-          ...(isComplete ? {} : { continuation: recallCall(key, { full: true }) }),
-        };
-      }
-
-      // Budget-scaled key count + per-value slice length — previously a fixed
-      // 8 keys x 80 chars regardless of `budget`, so a fetched http-get page
-      // (one giant `body` string) rendered byte-identical output at every
-      // model tier (600-char local tier vs 4000-char frontier tier measured
-      // live 2026-09-03, see wiki/Research/Harness-Reports). `budget` is the
-      // one knob a caller has to widen an object preview; it must move the
-      // output.
-      const totalKeys = Object.keys(parsed as object).length;
-      const available = Math.max(0, budget - HEADER_OVERHEAD);
-      // When keys would be hidden: noise keys (`*_url`, `node_id`, ...) dropped,
-      // salient keys first — see object-preview.ts.
-      const { entries: ordered, omitted } = orderObjectPreviewEntries(
-        parsed as Record<string, unknown>,
-        Math.max(4, Math.floor(available / 40)),
-      );
-      const maxKeysShown = Math.max(4, Math.min(ordered.length, Math.floor(available / 40)));
-      const valueSliceLen = Math.max(40, Math.min(200, Math.floor(available / Math.max(maxKeysShown, 1)) - 6));
-
-      const entries = ordered
-        .slice(0, maxKeysShown)
-        .map(([k, v]) => {
-          const val =
-            v === null
-              ? "null"
-              : Array.isArray(v)
-                ? `Array(${v.length})`
-                : typeof v === "object"
-                  ? `{${Object.keys(v as object).slice(0, 3).join(", ")}}`
-                  : String(v).slice(0, isGuidanceKey(k) ? guidanceCap(available) : valueSliceLen);
-          return `  ${k}: ${val}`;
-        })
-        .join("\n");
-      const content =
-        `[STORED: ${key} | ${toolName}]\n` +
-        `Type: Object(${totalKeys} keys)\n` +
-        entries +
-        (omitted > 0 ? `\n  (${omitted} url/id fields omitted)` : "") +
-        `\n  — full object is stored. Use ${recallCall(key, { start: 0, maxChars: 1200 })}, ${recallCall(key, { query: "keyword" })}, or | transform: for focused extraction.`;
-
-      return { content, stored: { key, value: result }, continuation: recallCall(key, { full: true }) };
-    }
-  } catch {
-    // Not JSON — plain text preview
-  }
-
-  return { ...previewPlainText(result, toolName, key, previewItems), stored: { key, value: result } };
-}
-
-/**
- * The line preview of plain text stored under `key`: skips leading box-drawing
- * banners (common in CLIs) and shows at most `previewItems` lines, fewer when
- * they would pass `maxChars` (one line always shows).
- */
-export function previewPlainText(
-  text: string,
-  toolName: string,
-  key: string,
-  previewItems: number,
-  maxChars = Number.POSITIVE_INFINITY,
-): { readonly content: string; readonly continuation: string } {
-  const lines = text.split("\n");
-  const { previewStart, previewText, shownLineCount, bannerLinesSkipped } = buildPlainTextToolPreview(
-    lines,
-    previewItems,
-    maxChars,
-  );
-  const remaining = lines.length - previewStart - shownLineCount;
-  const bannerNote =
-    bannerLinesSkipped > 0
-      ? `(${bannerLinesSkipped} decorative/banner line(s) omitted from preview — substantive text is in storage)\n`
-      : "";
-  const moreStr = remaining > 0 ? `\n  ...${remaining} more lines` : "";
-  const content =
-    `[STORED: ${key} | ${toolName}]\n` +
-    bannerNote +
-    previewText +
-    moreStr +
-    `\n  — full text is stored. For terminal/CLI output use ${recallCall(key, { full: true })} first; ` +
-    `or segmented ${recallCall(key, { lineStart: previewStart + shownLineCount, lineCount: 40 })} or ${recallCall(key, { start: 0, maxChars: 1200 })}.`;
-
-  // The next unseen line; a preview that skipped no line count (one long line) reads the whole entry.
-  const continuation =
-    remaining > 0
-      ? recallCall(key, { lineStart: previewStart + shownLineCount, lineCount: 40 })
-      : recallCall(key, { full: true });
-  return { content, continuation };
-}
-
-/** Box-drawing and block characters used in CLI banners / tables */
-const BANNER_CHAR_RE = /[\u2500-\u257F\u2550-\u256C]/g;
-
-function isMostlyBannerLine(line: string): boolean {
-  const trimmed = line.trim();
-  if (trimmed.length === 0) return true;
-  const nonSpace = trimmed.replace(/\s/g, "");
-  if (nonSpace.length === 0) return true;
-  const boxMatches = trimmed.match(BANNER_CHAR_RE)?.length ?? 0;
-  if (boxMatches / nonSpace.length >= 0.35) return true;
-  if (/^[-=─━_|/\\*\s]{4,}$/.test(trimmed)) return true;
-  return false;
-}
-
-/**
- * Pick a preview window for large plain-text tool output so previews skip
- * leading ASCII art / box-drawing banners without dropping substantive content.
- */
-function buildPlainTextToolPreview(
-  lines: readonly string[],
-  previewItems: number,
-  maxChars: number,
-): { previewStart: number; previewText: string; shownLineCount: number; bannerLinesSkipped: number } {
-  let previewStart = 0;
-  while (previewStart < lines.length && isMostlyBannerLine(lines[previewStart]!)) {
-    previewStart++;
-  }
-  const shown: string[] = [];
-  let used = 0;
-  for (const l of lines.slice(previewStart, previewStart + previewItems)) {
-    const line = l.length > 300 ? `${l.slice(0, 300)}…` : l;
-    used += line.length + 1;
-    if (shown.length > 0 && used > maxChars) break;
-    shown.push(line);
-  }
-  return { previewStart, previewText: shown.join("\n"), shownLineCount: shown.length, bannerLinesSkipped: previewStart };
+  const notice = oversizeNotice({ text: result, toolName, key, tools: new Set(["recall"]) });
+  return { content: notice ?? result, stored: { key, value: result } };
 }
 
 /**
