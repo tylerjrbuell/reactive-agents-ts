@@ -41,7 +41,6 @@ export interface TierProfileSummary {
   readonly toolDisclosureMode: string;
   readonly toolSchemaBudget: number;
   readonly maxIterations: number;
-  readonly toolResultMaxChars: number;
 }
 
 const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
@@ -264,6 +263,6 @@ export function summarizeTierProfile(tier: ModelTier | null): TierProfileSummary
     toolDisclosureMode: resolved.contextEconomy.toolDisclosureMode,
     toolSchemaBudget: resolved.contextEconomy.toolSchemaBudget,
     maxIterations: resolved.contextEconomy.maxIterations,
-    toolResultMaxChars: resolved.contextEconomy.toolResultMaxChars,
+    // No `toolResultMaxChars`: since 0.25 the model's context window sizes a tool result, not the tier.
   };
 }

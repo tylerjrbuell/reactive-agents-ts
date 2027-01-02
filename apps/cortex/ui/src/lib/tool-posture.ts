@@ -275,10 +275,11 @@ export function toolPostureBadgeText(
 ): string {
   if (posture === "explicit") return `${explicitCount} active`;
   const lean = posture === "auto" || posture === "answer-for-me";
-  if (!summary) return lean ? `${10 + addedCount} active` : posture === "read-only" ? "Read-only" : "On demand";
+  if (!summary) return lean ? `${9 + addedCount} active` : posture === "read-only" ? "Read-only" : "On demand";
   const lazy = Math.max(0, summary.mcpToolsCached - summary.mcpToolsActive);
-  // The Cortex tool, and `load_mcp_server` while an MCP server is left to load.
-  const host = lazy > 0 ? 2 : 1;
+  // `load_mcp_server` while an MCP server is left to load, and outside the lean core the Cortex tool.
+  // A lean-core chat that asks for the Cortex tool counts it in `addedCount` (`chatAddedToolCount`).
+  const host = (lazy > 0 ? 1 : 0) + (lean ? 0 : 1);
   // Lean core: 6 file and search tools, the shell, 2 worker tools and what the session added
   // (`addedToolCount`). Read-only: the read tools and the shell.
   const own = lean

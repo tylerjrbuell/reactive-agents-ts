@@ -14,10 +14,11 @@ import type { ToolEffect } from "@reactive-agents/tools";
 import { listMcpServers, parseMcpConfig } from "../db/mcp-queries.js";
 import type { CortexDb } from "../db/toolset-queries.js";
 import { makeSqliteTrustGrantStore } from "./sqlite-trust-grant-store.js";
+import { findCallerBotIdForSession } from "./bot-worker-lookup.js";
 import { buildToolCatalog, type CortexToolCatalogEntry } from "./tool-catalog.js";
 import { chatAsksQuestions, chatMetaTools } from "./chat-meta-tools.js";
 import { resolveEnableTools } from "./chat-tool-params.js";
-import { isLongHorizonConfig, OPT_IN_TOOLS, SHELL_TOOL_NAME, usesLeanCore } from "./posture-tool-surface.js";
+import { isLongHorizonConfig, OPT_IN_TOOLS, SHELL_TOOL_NAME, usesLeanCore, wantsCortexTool } from "./posture-tool-surface.js";
 import { resolveToolPostureBundle, type ToolPosture } from "./tool-posture.js";
 import { CORTEX_TOOL_NAME } from "../ops/types.js";
 
@@ -344,7 +345,18 @@ export function resolveChatToolSurface(
       const focused = (cfg?.rawConfig as { tools?: { focusedTools?: unknown } } | undefined)?.tools?.focusedTools;
       const shown = (name: string): boolean => !Array.isArray(focused) || focused.length === 0 || focused.includes(name);
       const own = resolveToolPostureBundle(sessionCfg, db).mergedTools.filter((n) => !n.endsWith("/*"));
-      if (posture !== "explicit") own.push(CORTEX_TOOL_NAME);
+      // A `/skill cortex` pin is per turn, so the pre-run view cannot know it.
+      const cortex = wantsCortexTool({
+        posture,
+        agentControl: cfg?.agentControl === true,
+        botHome:
+          cfg?.isBotHomeChat === true ||
+          cfg?.isBotWorkerChat === true ||
+          findCallerBotIdForSession(db, session.sessionId) !== null,
+        hasCortexPin: false,
+        agentConfig: cfg,
+      });
+      if (cortex) own.push(CORTEX_TOOL_NAME);
       for (const name of own) if (shown(name)) permitted.add(name);
       permitted.add("final-answer");
       const mode = session.mode ?? "execute";

@@ -68,7 +68,7 @@ describe("cortex(op='mcp.list') truthfulness after load_mcp_server", () => {
         lazyMcp: {
           db,
           state: mcpLazy,
-          agentConfig: { toolPosture: "auto", enableTools: true },
+          agentConfig: { toolPosture: "auto", enableTools: true, tools: [CORTEX_TOOL_NAME] },
           hydrateServer: async (serverId) => {
             if (serverId === "srv-context7") {
               liveMcp.connectedNames.add("context7");

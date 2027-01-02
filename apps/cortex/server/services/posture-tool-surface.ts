@@ -6,9 +6,11 @@
  * a tool belongs here only when it earns its schema on every call. The lean core is the classified
  * host shell (`shell-execute`, whose `effectOf` classifies each command as read, write, destructive
  * or unknown), the workspace file tools and web search. {@link OPT_IN_TOOLS} join when the session
- * or bot picks them. The Cortex tool joins through `extraTools`, so it is not listed here.
+ * or bot picks them. The Cortex tool joins through `extraTools`, so it is not listed here; whether a
+ * chat gets it is {@link wantsCortexTool}.
  */
 import type { ModelTier } from "@reactive-agents/reasoning";
+import { CORTEX_TOOL_NAME } from "../ops/types.js";
 import type { ToolPosture } from "./tool-posture.js";
 
 /** Name of the host shell tool. */
@@ -77,6 +79,28 @@ export const offersShell = (posture: ToolPosture): boolean => usesLeanCore(postu
 
 /** Whether the shell the posture registers is the read-only preset (`readOnlyShellConfig`). */
 export const shellIsReadOnly = (posture: ToolPosture): boolean => posture === "read-only";
+
+/**
+ * Whether a chat asks for the single `cortex` management tool (it joins through `extraTools` when
+ * the host has `CortexOpDeps`, see `shouldAttachCortexTool`). Agent control (Forge), any Bot Home
+ * Chat (its comms protocol names `cortex` ops), a `/skill cortex` pin and a `tools` entry naming
+ * `cortex` always ask for it. A plain chat in Auto or Answer for me (the lean core) does not: the
+ * ~60-op tool crowded its first model call and pulled models off `spawn-agents`, and a sub-agent
+ * the chat spawns inherits the chat's tools, so the child goes without it too. Explicit asks only
+ * through `tools`; every other posture keeps it (Read-only gets the read-only ops).
+ */
+export function wantsCortexTool(opts: {
+  readonly posture: ToolPosture;
+  readonly agentControl: boolean;
+  readonly botHome: boolean;
+  readonly hasCortexPin: boolean;
+  readonly agentConfig?: Readonly<Record<string, unknown>> | undefined;
+}): boolean {
+  if (opts.agentControl || opts.botHome || opts.hasCortexPin) return true;
+  if (opts.posture !== "explicit" && !usesLeanCore(opts.posture)) return true;
+  const tools = opts.agentConfig?.tools;
+  return Array.isArray(tools) && tools.includes(CORTEX_TOOL_NAME);
+}
 
 /**
  * Whether the posture's shell skips the static program allow-list (`allowlistMode: "classifier"`):

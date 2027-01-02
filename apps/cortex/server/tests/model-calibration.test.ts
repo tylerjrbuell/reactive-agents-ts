@@ -41,7 +41,8 @@ describe("model calibration (framework readers)", () => {
     expect(view.prior?.runsAveraged).toBe(10);
     const parallel = view.settings.find((s) => s.key === "parallelCallCapability");
     expect(parallel).toEqual({ key: "parallelCallCapability", value: "reliable", source: "shipped" });
-    expect(view.settings.find((s) => s.key === "optimalToolResultChars")?.value).toBe(2000);
+    // The prior still holds it, but it no longer sizes a tool result.
+    expect(view.settings.map((s) => String(s.key))).not.toContain("optimalToolResultChars");
     expect(view.observations.runs).toBe(1);
     expect(view.observations.threshold).toBe(5);
   });

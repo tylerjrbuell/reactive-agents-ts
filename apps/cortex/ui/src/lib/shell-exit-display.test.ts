@@ -75,6 +75,22 @@ describe("shell-exit-display", () => {
     expect(parseShellResult("shell-execute", older)).toMatchObject({ exitCode: 1, stdout: "line 1" });
   });
 
+  /** What the kernel gives for an oversize shell result: `oversizeNotice`, and `oversizeStandIn` around it when there is stderr. */
+  const shellNotice = (head: string, tail = ""): string =>
+    `[shell-execute result: 60032 bytes, too large to show here (preview only). Saved in full as .rax/runs/01RUN/_tool_result_1.txt.]\nRead it with file-read({"path":".rax/runs/01RUN/_tool_result_1.txt"}).\nIt starts: ${head}${tail}`;
+
+  it("drops the oversize notice's lines from stdout and keeps stderr and the exit code", () => {
+    const result = shellNotice("OUT_1 OUT_2 OU", "\n\n[stderr]\nERR_1\n\n\n[exit code 2]");
+    const stdout = "OUT_1 OUT_2 OU… (60,032 bytes in full)";
+    expect(parseShellResult("shell-execute", result)).toMatchObject({ exitCode: 2, stdout, stderr: "ERR_1\n" });
+    const [row] = loopCallsOf([{ name: "shell-execute", result }]);
+    expect(row).toMatchObject({ exitCode: 2, result: `${stdout} [stderr] ERR_1 [exit code 2]` });
+  });
+
+  it("reads no exit code from the start of an oversize output that is JSON", () => {
+    expect(parseShellResult("shell-execute", shellNotice('{"exitCode":1, "stdout":"x", "rows":[1, 2'))).toBeNull();
+  });
+
   it("knows when a cut result no longer says how the command ended", () => {
     expect(shellExitUnknown({ name: "shell-execute", result: "x".repeat(50), resultTruncated: true })).toBe(true);
     expect(shellExitUnknown({ name: "shell-execute", result: QA_TEXT, resultTruncated: true })).toBe(false);

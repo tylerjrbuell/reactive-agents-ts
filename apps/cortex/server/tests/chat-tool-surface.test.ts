@@ -27,12 +27,30 @@ describe("Chat Inspector Tool Surface resolver (#653)", () => {
     for (const active of ["file-read", "web-search", "shell-execute", "spawn-agents", "manage-agents"]) {
       expect(res.rows.some((r) => r.name === active && r.status === "active" && r.source === "built-in")).toBe(true);
     }
+    expect(res.rows.some((r) => r.name === "cortex" && r.status === "active")).toBe(false);
     expect(res.rows.find((r) => r.name === "http-get")).toMatchObject({ status: "excluded" });
     const picked = resolveChatToolSurface(db, {
       sessionId: "sess-prerun-picked",
       agentConfig: { toolPosture: "auto", tools: ["http-get"] },
     });
     expect(picked.rows.find((r) => r.name === "http-get")).toMatchObject({ status: "active" });
+    // Plain answer-for-me also omits cortex; Bot Home, Forge (agentControl), and tools:['cortex'] include it.
+    expect(
+      resolveChatToolSurface(db, { sessionId: "sess-afm", agentConfig: { toolPosture: "answer-for-me" } }).rows.some(
+        (r) => r.name === "cortex" && r.status === "active",
+      ),
+    ).toBe(false);
+    for (const withCortex of [
+      { toolPosture: "auto", isBotHomeChat: true },
+      { toolPosture: "auto", agentControl: true },
+      { toolPosture: "auto", tools: ["cortex"] },
+    ]) {
+      expect(
+        resolveChatToolSurface(db, { sessionId: "sess-cortex", agentConfig: withCortex }).rows.some(
+          (r) => r.name === "cortex" && r.status === "active",
+        ),
+      ).toBe(true);
+    }
     // Meta-tools are on or off, never "lazy"; Plan mode adds the checklist and questions.
     for (const off of ["discover-tools", "recall"]) {
       expect(res.rows.find((r) => r.name === off)).toMatchObject({ status: "excluded" });

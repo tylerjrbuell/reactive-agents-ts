@@ -51,7 +51,7 @@ describe("ChatSessionConfigModal (5-tab zero-scroll unified modal)", () => {
   it("renders persistent EffectivePolicyStrip, all 5 tabs with Trust count badge, and More overflow button", async () => {
     const html = await renderComponent(modalFile, baseProps({ initialTab: "general" }));
     expect(html).toContain('data-testid="chat-config-policy-strip"');
-    expect(html).toContain("11 active · 146 lazy");
+    expect(html).toContain("10 active · 146 lazy");
     expect(html).not.toContain("155 reachable");
     expect(html).toContain("Active (Classified)");
     expect(html).toContain('data-testid="config-tab-general"');

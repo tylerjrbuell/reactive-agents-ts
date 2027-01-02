@@ -51,9 +51,11 @@ export interface CalibrationSetting {
   readonly source: CalibrationSource;
 }
 
-/** The calibration fields the Model page shows (the ones with a live harness consumer, plus attention). */
+/**
+ * The calibration fields the Model page shows (the ones with a live harness consumer, plus attention).
+ * `optimalToolResultChars` is left out: since 0.25 the model's context window sizes a tool result.
+ */
 export const CALIBRATION_KEYS = [
-  "optimalToolResultChars",
   "systemPromptAttention",
   "actOrAnswer",
   "classifierReliability",

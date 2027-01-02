@@ -14,7 +14,7 @@
   import StrategyConflictLive from "$lib/components/strategy/StrategyConflictLive.svelte";
   import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
   import { type ToolPosture } from "$lib/tool-posture.js";
-  import { addedToolCount, resolveChatDisplayPosture } from "$lib/effective-policy.js";
+  import { chatAddedToolCount, resolveChatDisplayPosture } from "$lib/effective-policy.js";
   import { getDefaultToolPosture } from "$lib/stores/settings.js";
   import { selectedTools } from "$lib/chat-quickbar.js";
 
@@ -53,7 +53,7 @@
       variant="compact"
       value={activePosture}
       explicitCount={explicitToolCount}
-      addedCount={addedToolCount(cfg)}
+      addedCount={chatAddedToolCount(cfg)}
       onchange={setPosture}
       onPickExplicitTools={() => onPick("/tools ")}
       testId="chat-tool-posture"

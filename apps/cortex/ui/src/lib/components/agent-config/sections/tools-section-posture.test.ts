@@ -53,7 +53,7 @@ describe("ToolsSection posture truthfulness & coding chip overflow guard", () =>
     expect(html).toContain('data-testid="tools-section-posture"');
     expect(html).toContain('data-testid="shell-status-pill"');
     expect(html).toContain('data-testid="disclosure-bar"');
-    expect(plain).toContain("10 active");
+    expect(plain).toContain("9 active");
     expect(plain).toContain("Active (Classified)");
     expect(plain).toContain("Disclosure: auto (Auto posture)");
     expect(plain).not.toContain("Custom full host shell override");

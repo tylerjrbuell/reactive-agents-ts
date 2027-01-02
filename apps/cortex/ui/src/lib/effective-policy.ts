@@ -355,6 +355,25 @@ export function addedToolCount(config: Readonly<Record<string, unknown>>): numbe
   return picked.size + parseAdditionalToolCount(config.additionalToolNames);
 }
 
+/**
+ * Whether a chat config asks for the Cortex tool even in Auto or Answer for me: agent control, a
+ * Bot Home Chat, or `cortex` named in `tools` (server `wantsCortexTool`, posture-tool-surface.ts).
+ * A plain lean-core chat goes without it; a per-turn `/skill cortex` pin is not in the config.
+ */
+export function chatAsksForCortexTool(config: Readonly<Record<string, unknown>>): boolean {
+  return (
+    config.agentControl === true ||
+    config.isBotHomeChat === true ||
+    config.isBotWorkerChat === true ||
+    cleanStringList(config.tools).includes("cortex")
+  );
+}
+
+/** What a chat adds to the lean core for the quick-bar badge: {@link addedToolCount} plus the Cortex tool when it asks for it. */
+export function chatAddedToolCount(config: Readonly<Record<string, unknown>>): number {
+  return addedToolCount(config) + (chatAsksForCortexTool(config) ? 1 : 0);
+}
+
 /** Format truthful `N active · M lazy` counts (never misleading `N reachable`). */
 export function formatActiveLazyCounts(
   activeCount: number,
@@ -600,9 +619,13 @@ export function resolveEffectivePolicyView(input: EffectivePolicyInput): Effecti
   const managedByPosture = surface !== "desk" && posture !== "explicit";
 
   // Every permitted tool is shown from the first call; only the tools of an unloaded MCP server wait.
-  // A chat also has the Cortex tool, and the loader while a server is left to load.
+  // A chat also has the loader while a server is left to load, and the Cortex tool unless it is a
+  // plain Auto / Answer-for-me chat that does not ask for it (`chatAsksForCortexTool`).
+  const chatHasCortexTool = !usesLeanCore || chatAsksForCortexTool(config);
   const hostTools =
-    surface === "bot" ? [] : lazyMcpTools + lazyMcpServers.length > 0 ? ["cortex", "load_mcp_server"] : ["cortex"];
+    surface === "bot"
+      ? []
+      : [...(chatHasCortexTool ? ["cortex"] : []), ...(lazyMcpTools + lazyMcpServers.length > 0 ? ["load_mcp_server"] : [])];
   const mcpToolsCached = catalogSummary?.mcpToolsCached ?? catalogSummary?.mcpTools ?? 0;
 
   let activeCount = 0;

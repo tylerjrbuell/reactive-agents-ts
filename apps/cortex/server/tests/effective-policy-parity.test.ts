@@ -198,9 +198,9 @@ describe("resolveEffectivePolicyView — server parity across 6 postures x 4 sur
       config: { toolPosture: "auto", mcpServerIds: [] },
       catalogSummary: largeSummary,
     });
-    expect(view.tools.activeCount).toBe(11);
+    expect(view.tools.activeCount).toBe(10);
     expect(view.tools.lazyCount).toBe(146);
-    expect(view.tools.countsLabel).toBe("11 active · 146 lazy");
+    expect(view.tools.countsLabel).toBe("10 active · 146 lazy");
     expect(view.tools.countsLabel).not.toContain("reachable");
     expect(view.shell.label).toBe("Active (Classified)");
     expect(view.shell.mode).toBe("classified");

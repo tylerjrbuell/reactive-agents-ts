@@ -57,6 +57,7 @@ interface Opts {
   readonly mcpServers?: readonly string[];
   readonly skill?: string;
   readonly mode?: "plan";
+  readonly pins?: readonly string[];
   readonly scenario?: TestTurn[];
   /** MCP servers an earlier turn of the session already loaded. */
   readonly loaded?: readonly string[];
@@ -85,12 +86,20 @@ async function requestsOf(agentConfig: Record<string, unknown>, opts: Opts = {})
     if (opts.mode) setChatMode(db, sessionId, opts.mode);
     const mcpLazy = new McpLazyTurnState();
     for (const name of opts.loaded ?? []) mcpLazy.load(sessionId, `srv-${name}`);
+    const cortexTurnPins = new CortexTurnPinState();
+    if (opts.pins?.length) {
+      await cortexTurnPins.prepare(sessionId, config, {
+        pins: opts.pins,
+        attached: ops !== undefined,
+        evict: async () => {},
+      });
+    }
     const params = buildChatAgentParams({
       db,
       sessionId,
       agentConfig: config,
       stableAgentId: undefined,
-      cortexTurnPins: new CortexTurnPinState(),
+      cortexTurnPins,
       mcpLazy,
       sessionControl: undefined,
       cortexOps: ops?.deps,
@@ -143,15 +152,17 @@ const freshPayload = (): Record<string, unknown> => {
 };
 
 describe("Turn-0 surface of a default Cortex chat", () => {
-  it("freshChatPayload with 8 lazy MCP servers: one flat surface, at or under 3,000 estimated tokens", async () => {
+  it("freshChatPayload with 8 lazy MCP servers: one flat surface without cortex, at or under 3,000 estimated tokens", async () => {
     const [request] = await requestsOf(freshPayload(), { mcpServers: MCP_SERVERS });
-    expect(namesOf(request!)).toEqual([...CORE, "cortex", "load_mcp_server"].sort());
+    expect(namesOf(request!)).toEqual([...CORE, "load_mcp_server"].sort());
+    expect(namesOf(request!)).not.toContain("cortex");
+    expect(namesOf(request!)).toEqual(expect.arrayContaining(["spawn-agents", "manage-agents"]));
 
     // The MCP directory is one system line; the loader names the same servers as an enum.
     const system = request!.systemPrompt ?? "";
     expect(system.split("MCP servers: ").length - 1).toBe(1);
     expect(system).toContain(`MCP servers: ${MCP_SERVERS.join(", ")}.`);
-    expect(system).toContain(CORTEX_SYSTEM_LINE);
+    expect(system).not.toContain(CORTEX_SYSTEM_LINE);
     const wire = JSON.stringify({ system, messages: request!.messages, tools: request!.tools });
     expect(JSON.stringify(request!.tools!.find((t) => t.name === "load_mcp_server"))).toContain(JSON.stringify(MCP_SERVERS));
     for (const gone of ["discover-tools", "recall", "Pre-Act", "Orientation", "Activate the cortex skill", "aliases"]) {
@@ -171,7 +182,7 @@ describe("Turn-0 surface of a default Cortex chat", () => {
     expect(tokens.system + tokens.messages + tokens.tools).toBeLessThanOrEqual(3_000);
   }, 15_000);
 
-  it("a real turn through ChatSessionService ships the same surface: no MCP tool or index of its own", async () => {
+  it("a real turn through ChatSessionService ships the same surface: no cortex, no MCP tool or index of its own", async () => {
     const db = new Database(":memory:");
     applySchema(db);
     addMcpServers(db, MCP_SERVERS);
@@ -194,7 +205,7 @@ describe("Turn-0 surface of a default Cortex chat", () => {
       for await (const _ of svc.chatStream(id, "What can you do here?")) void _;
       stop();
       const first = exchanges[0]!;
-      expect([...first.toolSchemaNames].sort()).toEqual([...CORE, "cortex", "load_mcp_server"].sort());
+      expect([...first.toolSchemaNames].sort()).toEqual([...CORE, "load_mcp_server"].sort());
       const text = JSON.stringify([first.systemPrompt, first.messages]);
       expect(text.split("MCP servers: ").length - 1).toBe(1);
       for (const leaked of ["context7/", "tool-1", "discover-tools", "Orientation"]) expect(text).not.toContain(leaked);
@@ -206,17 +217,17 @@ describe("Turn-0 surface of a default Cortex chat", () => {
     }
   }, 30_000);
 
-  it("Answer for me ships the same surface; without MCP servers or the Cortex tool it is the core alone", async () => {
+  it("Answer for me ships the same surface; without MCP servers it is the core alone", async () => {
     expect(await turn0({ toolPosture: "answer-for-me" }, { mcpServers: MCP_SERVERS })).toEqual(
-      [...CORE, "cortex", "load_mcp_server"].sort(),
+      [...CORE, "load_mcp_server"].sort(),
     );
-    const [bare] = await requestsOf({ toolPosture: "auto" }, { cortexOps: false });
+    const [bare] = await requestsOf({ toolPosture: "auto" });
     expect(namesOf(bare!)).toEqual(CORE);
     expect(bare!.systemPrompt ?? "").not.toContain("cortex tool");
   }, 15_000);
 
   it("activate-skill joins only when the workspace has a skill", async () => {
-    expect(await turn0({ toolPosture: "auto" }, { skill: "sample" })).toEqual([...CORE, "activate-skill", "cortex"].sort());
+    expect(await turn0({ toolPosture: "auto" }, { skill: "sample" })).toEqual([...CORE, "activate-skill"].sort());
   }, 15_000);
 
   it("the system prompt is byte-identical before and after load_mcp_server, and in the rebuilt agent", async () => {
@@ -256,27 +267,63 @@ describe("Turn-0 surface of a default Cortex chat", () => {
 describe("what a session adds to the surface, and what it takes away", () => {
   it("tools picks http-get, crypto-price, spawn-agent and request_user_input; nothing else joins with them", async () => {
     const picked = ["http-get", "crypto-price", "spawn-agent", "request_user_input"];
-    expect(await turn0({ toolPosture: "auto", tools: [...picked, "code-execute"] })).toEqual([...CORE, "cortex", ...picked].sort());
+    expect(await turn0({ toolPosture: "auto", tools: [...picked, "code-execute"] })).toEqual([...CORE, ...picked].sort());
   }, 15_000);
 
   it("Plan mode adds the checklist and questions; userInteraction adds questions alone", async () => {
-    expect(await turn0({ toolPosture: "auto" }, { mode: "plan" })).toEqual([...CORE, "cortex", "request_user_input", "todo"].sort());
+    expect(await turn0({ toolPosture: "auto" }, { mode: "plan" })).toEqual([...CORE, "request_user_input", "todo"].sort());
     expect(await turn0({ toolPosture: "auto", rawConfig: { userInteraction: true } })).toEqual(
-      [...CORE, "cortex", "request_user_input"].sort(),
+      [...CORE, "request_user_input"].sort(),
     );
   }, 15_000);
 
   it("explicit delegation and the orchestrator role add spawn-agent; an explicit off removes every sub-agent tool", async () => {
-    expect(await turn0({ toolPosture: "auto", dynamicSubAgents: { enabled: true } })).toEqual([...CORE, "cortex", "spawn-agent"].sort());
-    expect(await turn0({ toolPosture: "auto", isBotHomeChat: true, botRole: "orchestrator" })).toContain("spawn-agent");
-    expect(await turn0({ toolPosture: "auto", dynamicSubAgents: { enabled: false } })).toEqual(
-      [...CORE.filter((n) => !/^(spawn|manage)-agents$/.test(n)), "cortex"].sort(),
+    expect(await turn0({ toolPosture: "auto", dynamicSubAgents: { enabled: true } })).toEqual([...CORE, "spawn-agent"].sort());
+    expect(await turn0({ toolPosture: "auto", isBotHomeChat: true, botRole: "orchestrator" })).toEqual(
+      expect.arrayContaining(["cortex", "spawn-agent", "activate-skill"]),
     );
+    expect(await turn0({ toolPosture: "auto", dynamicSubAgents: { enabled: false } })).toEqual(
+      CORE.filter((n) => !/^(spawn|manage)-agents$/.test(n)).sort(),
+    );
+  }, 15_000);
+
+  it("Bot Home, Forge (agentControl), /skill cortex pin, and explicit tools:['cortex'] still attach cortex", async () => {
+    const [botHome] = await requestsOf({ toolPosture: "auto", isBotHomeChat: true, botRole: "orchestrator" });
+    expect(namesOf(botHome!)).toContain("cortex");
+    expect(botHome!.systemPrompt ?? "").toContain(CORTEX_SYSTEM_LINE);
+
+    const [forge] = await requestsOf({ toolPosture: "auto", agentControl: true });
+    expect(namesOf(forge!)).toContain("cortex");
+    expect(forge!.systemPrompt ?? "").toContain(CORTEX_SYSTEM_LINE);
+
+    const [pinned] = await requestsOf({ toolPosture: "auto" }, { pins: ["cortex"] });
+    expect(namesOf(pinned!)).toEqual(expect.arrayContaining(["cortex", "activate-skill"]));
+    expect(pinned!.systemPrompt ?? "").toContain(CORTEX_SYSTEM_LINE);
+
+    const [explicit] = await requestsOf({ toolPosture: "auto", tools: ["cortex"] });
+    expect(namesOf(explicit!)).toContain("cortex");
+    expect(explicit!.systemPrompt ?? "").toContain(CORTEX_SYSTEM_LINE);
+  }, 15_000);
+
+  it("child sub-agents spawned by a plain chat via spawn-agents do not inherit cortex", async () => {
+    const requests = await requestsOf(freshPayload(), {
+      scenario: [
+        { toolCall: { name: "spawn-agents", args: { tasks: [{ name: "scout", task: "Reply done." }] } } },
+        { text: "FINAL ANSWER: child done." },
+        { text: "FINAL ANSWER: parent done." },
+      ],
+    });
+    expect(requests.length).toBeGreaterThanOrEqual(2);
+    for (const req of requests) {
+      expect(namesOf(req)).not.toContain("cortex");
+      expect(req.systemPrompt ?? "").not.toContain(CORTEX_SYSTEM_LINE);
+    }
   }, 15_000);
 
   it("an explicit focusedTools list still narrows what the model sees, and the Cortex line goes with its tool", async () => {
     const [request] = await requestsOf({
       toolPosture: "auto",
+      agentControl: true,
       rawConfig: { tools: { focusedTools: ["file-read", "http-get"] } },
     });
     expect(namesOf(request!)).toEqual(expect.arrayContaining(["file-read", "http-get"]));

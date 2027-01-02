@@ -14,7 +14,6 @@ import {
   CORTEX_READ_ONLY_SYSTEM_LINE,
   CORTEX_SKILL_NAME,
   CORTEX_SYSTEM_LINE,
-  CORTEX_TOOL_NAME,
   makeCortexChatTool,
 } from "../ops/cortex-chat-tool.js";
 import type { CortexOpDeps } from "../ops/types.js";
@@ -34,6 +33,7 @@ import { resolveConnectedMcpServerNames } from "./mcp-connected-names.js";
 import { makeSessionControlTool, SESSION_CONTROL_SYSTEM_LINE } from "./session-control-tool.js";
 import { cortexBuiltinSkillsDir } from "./skill-directories.js";
 import { resolveToolPosture, type ToolPosture } from "./tool-posture.js";
+import { wantsCortexTool } from "./posture-tool-surface.js";
 
 /** Hard token ceiling for the `cortex` skill catalog entry (`name` + `description`). */
 export const CORTEX_SKILL_CATALOG_MAX_TOKENS = 120;
@@ -163,20 +163,32 @@ export class CortexTurnPinState {
   }
 }
 
-/** Decide whether the single `cortex` tool should be attached to a chat build. */
+/**
+ * Decide whether the single `cortex` tool should be attached to a chat build: {@link wantsCortexTool}
+ * (`posture-tool-surface.ts`) with the host's ops present.
+ */
 export function shouldAttachCortexTool(opts: {
   readonly cortexOps: CortexOpDeps | undefined;
   readonly posture: ToolPosture;
   readonly agentControl: boolean;
+  /** The orchestrator's Bot Home Chat; any other Bot Home Chat or worker chat is read from `agentConfig` or `botSession`. */
   readonly orchestratorHome: boolean;
+  readonly botSession?: boolean | undefined;
   readonly hasCortexPin: boolean;
   readonly agentConfig?: Readonly<Record<string, unknown>> | undefined;
 }): boolean {
   if (!opts.cortexOps) return false;
-  if (opts.agentControl || opts.orchestratorHome || opts.hasCortexPin) return true;
-  if (opts.posture !== "explicit") return true;
-  const tools = opts.agentConfig?.tools;
-  return Array.isArray(tools) && tools.includes(CORTEX_TOOL_NAME);
+  return wantsCortexTool({
+    posture: opts.posture,
+    agentControl: opts.agentControl,
+    botHome:
+      opts.orchestratorHome ||
+      opts.botSession === true ||
+      opts.agentConfig?.isBotHomeChat === true ||
+      opts.agentConfig?.isBotWorkerChat === true,
+    hasCortexPin: opts.hasCortexPin,
+    agentConfig: opts.agentConfig,
+  });
 }
 
 /** Compose `session-control`, the single `cortex` tool, and lazy MCP loader extensions for chat. */
@@ -228,11 +240,17 @@ export function composeChatControlExtensions(params: {
         !Array.isArray(dsaRaw) &&
         (dsaRaw as { enabled?: unknown }).enabled === true));
 
+  // The Bot this Home Chat or worker chat acts as, read from server records (not session config).
+  const callerBotId = params.cortexOps
+    ? findCallerBotIdForSession(params.cortexOps.db, params.sessionId)
+    : null;
+
   const cortexToolAttached = shouldAttachCortexTool({
     cortexOps: params.cortexOps,
     posture: effectivePosture,
     agentControl: params.agentControl,
     orchestratorHome,
+    botSession: callerBotId !== null,
     hasCortexPin,
     agentConfig: agentCfg,
   });
@@ -244,8 +262,6 @@ export function composeChatControlExtensions(params: {
   if (cortexToolAttached && params.cortexOps) {
     const baseOps = params.cortexOps;
     const lazyMcp = params.lazyMcp;
-    // The Bot this Home Chat or worker chat acts as, read from server records (not session config).
-    const callerBotId = findCallerBotIdForSession(baseOps.db, params.sessionId);
     const sessionCortexOps: CortexOpDeps = {
       ...baseOps,
       ...(callerBotId !== null ? { callerBotId } : {}),
