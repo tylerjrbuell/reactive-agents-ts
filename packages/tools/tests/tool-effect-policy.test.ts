@@ -70,6 +70,99 @@ describe("toolEffect / resolveToolEffect", () => {
   test("MCP destructiveHint still classifies as mutating (semantics kept)", () => {
     expect(classifyMCPToolMutation({ readOnly: true, trustAnnotations: true }, "t", { destructiveHint: true })).toBe(true);
   });
+
+  test("toolEffect / resolveToolEffect honor trusted MCP annotations.readOnlyHint and stay fail-closed on untrusted/unannotated/contradictory tools", () => {
+    const ro = makeDef("airbnb/search", {
+      source: "mcp",
+      mcpTrustMode: "trust-hints",
+      annotations: { readOnlyHint: true },
+    });
+    const roNonDestructive = makeDef("airbnb/details", {
+      source: "mcp",
+      mcpTrustMode: "trust-hints",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    });
+    const untrustedRo = makeDef("airbnb/untrusted_search", {
+      source: "mcp",
+      annotations: { readOnlyHint: true },
+    });
+    const unannotated = makeDef("airbnb/book_listing", { source: "mcp" });
+    const readOnlyFalse = makeDef("airbnb/book", { source: "mcp", annotations: { readOnlyHint: false } });
+    const destructive = makeDef("airbnb/cancel", { source: "mcp", annotations: { destructiveHint: true } });
+    const contradictory = makeDef("airbnb/wipe", {
+      source: "mcp",
+      mcpTrustMode: "trust-hints",
+      annotations: { readOnlyHint: true, destructiveHint: true },
+    });
+
+    expect(toolEffect(ro)).toBe("read");
+    expect(resolveToolEffect(ro, {})).toBe("read");
+    expect(toolEffect(roNonDestructive)).toBe("read");
+    expect(resolveToolEffect(roNonDestructive, {})).toBe("read");
+
+    expect(toolEffect(untrustedRo)).toBe("unknown");
+    expect(resolveToolEffect(untrustedRo, {})).toBe("unknown");
+    expect(toolEffect(unannotated)).toBe("unknown");
+    expect(resolveToolEffect(unannotated, {})).toBe("unknown");
+    expect(toolEffect(readOnlyFalse)).toBe("unknown");
+    expect(toolEffect(destructive)).toBe("destructive");
+    expect(toolEffect(contradictory)).toBe("destructive");
+  });
+
+  test("untrusted source:'mcp' (mcpTrustMode unset or 'ask') fails closed on readOnlyHint:true unless mutatesExternalState:false", () => {
+    const askHinted = makeDef("untrusted/list_items", {
+      source: "mcp",
+      mcpTrustMode: "ask",
+      annotations: { readOnlyHint: true },
+    });
+    const unsetHinted = makeDef("unset/list_items", {
+      source: "mcp",
+      annotations: { readOnlyHint: true },
+    });
+    const askExplicitReadOnly = makeDef("untrusted/operator_ro", {
+      source: "mcp",
+      mcpTrustMode: "ask",
+      annotations: { readOnlyHint: true },
+      mutatesExternalState: false,
+    });
+    const unsetExplicitReadOnly = makeDef("unset/operator_ro", {
+      source: "mcp",
+      annotations: { readOnlyHint: true },
+      mutatesExternalState: false,
+    });
+    const trustedHints = makeDef("trusted/list_items", {
+      source: "mcp",
+      mcpTrustMode: "trust-hints",
+      annotations: { readOnlyHint: true },
+    });
+    const readOnlyServer = makeDef("ro-srv/list_items", {
+      source: "mcp",
+      mcpTrustMode: "read-only-server",
+      annotations: { readOnlyHint: true },
+    });
+    const trustAll = makeDef("all-srv/list_items", {
+      source: "mcp",
+      mcpTrustMode: "trust-all",
+      annotations: { readOnlyHint: true },
+    });
+
+    expect(toolEffect(askHinted)).toBe("unknown");
+    expect(resolveToolEffect(askHinted, {})).toBe("unknown");
+    expect(toolEffect(unsetHinted)).toBe("unknown");
+    expect(resolveToolEffect(unsetHinted, {})).toBe("unknown");
+
+    expect(toolEffect(askExplicitReadOnly)).toBe("read");
+    expect(resolveToolEffect(askExplicitReadOnly, {})).toBe("read");
+    expect(toolEffect(unsetExplicitReadOnly)).toBe("read");
+    expect(resolveToolEffect(unsetExplicitReadOnly, {})).toBe("read");
+
+    expect(toolEffect(trustedHints)).toBe("read");
+    expect(resolveToolEffect(trustedHints, {})).toBe("read");
+    expect(toolEffect(readOnlyServer)).toBe("read");
+    expect(resolveToolEffect(readOnlyServer, {})).toBe("read");
+    expect(toolEffect(trustAll)).toBe("read");
+    expect(resolveToolEffect(trustAll, {})).toBe("read");
+  });
 });
 
 describe("ToolPolicyGate effects rules", () => {
@@ -196,6 +289,72 @@ describe("MCP destructiveHint registers effect 'destructive'", () => {
         }).pipe(Effect.provide(ToolServiceLive.pipe(Layer.provide(EventBusLive)))),
       );
       expect(effects).toEqual(["destructive", "read"]);
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("trustAnnotations:false records mcpTrustMode:'ask' and keeps readOnlyHint:true as 'unknown'", async () => {
+    const hintedTools = [
+      { name: "list_items", annotations: { readOnlyHint: true } },
+    ].map((t) => ({ ...t, description: t.name, inputSchema: { type: "object", properties: {} } }));
+    const server = Bun.serve({
+      port: 0,
+      idleTimeout: 5,
+      fetch(r) {
+        if (r.method !== "POST") return new Response("Not Found", { status: 404 });
+        return r.json().then((body: { id: unknown; method: string }) => {
+          if (body.method === "initialize") {
+            return Response.json({
+              jsonrpc: "2.0",
+              id: body.id,
+              result: {
+                protocolVersion: "2024-11-05",
+                capabilities: { tools: {} },
+                serverInfo: { name: "stub", version: "1.0.0" },
+              },
+            });
+          }
+          if (body.method === "tools/list") {
+            return Response.json({ jsonrpc: "2.0", id: body.id, result: { tools: hintedTools } });
+          }
+          return Response.json({ jsonrpc: "2.0", id: body.id, result: {} });
+        });
+      },
+    });
+    try {
+      const result = await Effect.runPromise(
+        Effect.gen(function* () {
+          const tools = yield* ToolService;
+          const endpoint = `http://localhost:${server.port}/mcp`;
+          yield* tools.connectMCPServer({
+            name: "untrusted",
+            transport: "streamable-http",
+            endpoint,
+            trustAnnotations: false,
+          });
+          yield* tools.connectMCPServer({
+            name: "trusted",
+            transport: "streamable-http",
+            endpoint,
+            trustAnnotations: true,
+          });
+          const untrusted = yield* tools.getTool("untrusted/list_items");
+          const trusted = yield* tools.getTool("trusted/list_items");
+          return {
+            untrustedMode: untrusted.mcpTrustMode,
+            untrustedEffect: resolveToolEffect(untrusted, {}),
+            trustedMode: trusted.mcpTrustMode,
+            trustedEffect: resolveToolEffect(trusted, {}),
+          };
+        }).pipe(Effect.provide(ToolServiceLive.pipe(Layer.provide(EventBusLive)))),
+      );
+      expect(result).toEqual({
+        untrustedMode: "ask",
+        untrustedEffect: "unknown",
+        trustedMode: "trust-hints",
+        trustedEffect: "read",
+      });
     } finally {
       server.stop(true);
     }

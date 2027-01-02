@@ -572,6 +572,8 @@ export type MemoryLLM = {
     purpose?: LlmCallPurpose;
     /** Per-call thinking override (`false` suppresses reasoning tokens on utility calls). */
     thinking?: boolean;
+    /** Optional response format hint (`"json"` constrains providers such as Ollama to emit valid JSON). */
+    responseFormat?: "json" | "text";
   }) => import("effect").Effect.Effect<
     { content: string; usage?: { totalTokens?: number } },
     unknown

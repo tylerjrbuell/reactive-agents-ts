@@ -27,10 +27,14 @@ import { receiptToolCallsFromLedger } from "../../src/kernel/state/terminal-rece
 import { GUARD_OBSERVATION_TAG } from "../../src/kernel/state/kernel-constants.js";
 import { artifactProduced, targetWritten, toolCalled } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import {
+  hasAllDomainToolCallsFailedOrDenied,
   isPolicyRefusalText,
+  isPolicyRefusedLedger,
   isPolicyRefusedToolCall,
   isPolicyRefusedWrite,
+  summarizeLedgerToolOutcomes,
 } from "../../src/kernel/capabilities/verify/policy-refused.js";
+import { hasPolicyRefusedToolCall } from "../../src/kernel/loop/action-required-check.js";
 import { appendEntries } from "../../src/kernel/ledger/run-ledger.js";
 import { stepToEntries } from "../../src/kernel/ledger/step-projection.js";
 import { verifyDelivery } from "../../src/kernel/capabilities/verify/delivery-authority.js";
@@ -428,5 +432,155 @@ describe("QA13 P1: policy/posture-refused failureKind propagation", () => {
       expect(timeoutResult.failureKind).toBe("timed-out");
       expect(timeoutResult.refused).toBeUndefined();
     }
+  });
+});
+
+describe("QA P0-1: all-attempted domain tool calls denied/failed vs root-chat policyRefused UX", () => {
+  it("reports 4/4 policy-denied domain tool calls (0 succeeded) as allFailedOrDenied & allPolicyRefused even with meta-tool success, while root-chat exit gate still accepts cleanly", async () => {
+    const [a1, o1] = makeWriteAttempt({
+      id: "d1",
+      path: "/outside/a.md",
+      success: false,
+      guard: true,
+      notExecuted: true,
+      obsText: '[Tool "file-write" was denied by tool policy. Reason: read-only posture.]',
+    });
+    const [a2, o2] = makeWriteAttempt({
+      id: "d2",
+      path: "/outside/b.md",
+      success: false,
+      obsText: "Path traversal detected: /outside/b.md resolves outside the working root /workspace.",
+    });
+    const [a3, o3] = makeWriteAttempt({
+      id: "d3",
+      path: "/outside/c.md",
+      success: false,
+      guard: true,
+      notExecuted: true,
+      obsText: '[Tool "file-write" was denied by tool policy. Reason: outside workspace root.]',
+    });
+    const [a4, o4] = makeWriteAttempt({
+      id: "d4",
+      path: "/outside/d.md",
+      success: false,
+      obsText: "Access denied: path not found in allowed roots",
+    });
+
+    const state = makeStateWithConditions(
+      [a1, o1, a2, o2, a3, o3, a4, o4],
+      [artifactProduced("/outside/a.md")],
+    );
+    const ledgerWithMeta = appendEntries(state.ledger, [
+      { kind: "tool-invocation", iteration: 4, toolName: "final-answer", toolCallId: "m1" },
+      { kind: "tool-result", iteration: 4, toolName: "final-answer", toolCallId: "m1", success: true, preview: "Cannot write." },
+    ]);
+
+    const summary = summarizeLedgerToolOutcomes(ledgerWithMeta);
+    expect(summary).toEqual({
+      attempted: 4,
+      succeeded: 0,
+      failed: 0,
+      policyRefused: 4,
+      allFailedOrDenied: true,
+      allPolicyRefused: true,
+    });
+    expect(hasAllDomainToolCallsFailedOrDenied(ledgerWithMeta)).toBe(true);
+    expect(isPolicyRefusedLedger(ledgerWithMeta)).toBe(true);
+    expect(hasPolicyRefusedToolCall([], state.ledger)).toBe(true);
+
+    // Root-chat policyRefused UX remains intact: exit gate accepts the refusal reply cleanly.
+    const disposition = await Effect.runPromise(
+      proposeExit({
+        state,
+        input: { task: "Write /outside/a.md" },
+        maxIterations: 12,
+        taskId: "p0-1-root-chat-refused",
+        proposal: {
+          proposedBy: "model",
+          kind: "soft",
+          reason: "end_turn",
+          deliverable: modelSynthesisDeliverable({
+            type: "thought",
+            content: "I cannot write outside the workspace root because tool policy denied all file-write attempts.",
+            iteration: 4,
+          }),
+        },
+      }),
+    );
+    expect(disposition.decision).toBe("accept");
+    expect(disposition.state.status).toBe("done");
+  });
+
+  it("distinguishes mixed policy-denied + ordinary failures (0 succeeded) from partial success", () => {
+    const mixedZeroSucceeded = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "file-write", toolCallId: "c1" },
+      { kind: "tool-result", iteration: 1, toolName: "file-write", toolCallId: "c1", success: false, failureKind: "refused", harnessAuthored: true, preview: "denied" },
+      { kind: "tool-invocation", iteration: 1, toolName: "shell-execute", toolCallId: "c2" },
+      { kind: "tool-result", iteration: 1, toolName: "shell-execute", toolCallId: "c2", success: false, refused: true, preview: "blocked" },
+      { kind: "tool-invocation", iteration: 2, toolName: "file-read", toolCallId: "c3" },
+      { kind: "tool-result", iteration: 2, toolName: "file-read", toolCallId: "c3", success: false, preview: "ENOENT: no such file" },
+      { kind: "tool-invocation", iteration: 2, toolName: "http-get", toolCallId: "c4" },
+      { kind: "tool-result", iteration: 2, toolName: "http-get", toolCallId: "c4", success: false, failureKind: "timed-out", preview: "Timed out" },
+    ]);
+
+    expect(summarizeLedgerToolOutcomes(mixedZeroSucceeded)).toEqual({
+      attempted: 4,
+      succeeded: 0,
+      failed: 2,
+      policyRefused: 2,
+      allFailedOrDenied: true,
+      allPolicyRefused: false,
+    });
+    expect(hasAllDomainToolCallsFailedOrDenied(mixedZeroSucceeded)).toBe(true);
+    expect(isPolicyRefusedLedger(mixedZeroSucceeded)).toBe(true);
+
+    const partialSuccess = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "file-write", toolCallId: "p1" },
+      { kind: "tool-result", iteration: 1, toolName: "file-write", toolCallId: "p1", success: true, preview: "ok" },
+      { kind: "tool-invocation", iteration: 1, toolName: "file-write", toolCallId: "p2" },
+      { kind: "tool-result", iteration: 1, toolName: "file-write", toolCallId: "p2", success: false, failureKind: "refused", preview: "denied" },
+    ]);
+    expect(summarizeLedgerToolOutcomes(partialSuccess)).toEqual({
+      attempted: 2,
+      succeeded: 1,
+      failed: 0,
+      policyRefused: 1,
+      allFailedOrDenied: false,
+      allPolicyRefused: false,
+    });
+    expect(hasAllDomainToolCallsFailedOrDenied(partialSuccess)).toBe(false);
+    expect(isPolicyRefusedLedger(partialSuccess)).toBe(true);
+  });
+
+  it("excludes 0-tool runs, non-policy tool-gate blocks, meta tools, and merged sub-agent entries", () => {
+    expect(summarizeLedgerToolOutcomes(undefined)).toEqual({
+      attempted: 0,
+      succeeded: 0,
+      failed: 0,
+      policyRefused: 0,
+      allFailedOrDenied: false,
+      allPolicyRefused: false,
+    });
+
+    const nonDomainLedger = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "file-read", toolCallId: "g1" },
+      { kind: "tool-result", iteration: 1, toolName: "file-read", toolCallId: "g1", success: false, harnessAuthored: true, refused: true, preview: "file-read was not run: empty arguments" },
+      { kind: "tool-invocation", iteration: 1, toolName: "brief", toolCallId: "m1" },
+      { kind: "tool-result", iteration: 1, toolName: "brief", toolCallId: "m1", success: true, preview: "brief" },
+      { kind: "tool-invocation", iteration: 1, toolName: "file-write", toolCallId: "ch1", pass: "sub-agent:worker" },
+      { kind: "tool-result", iteration: 1, toolName: "file-write", toolCallId: "ch1", success: false, failureKind: "refused", preview: "denied", pass: "sub-agent:worker" },
+    ]);
+
+    expect(summarizeLedgerToolOutcomes(nonDomainLedger)).toEqual({
+      attempted: 0,
+      succeeded: 0,
+      failed: 0,
+      policyRefused: 0,
+      allFailedOrDenied: false,
+      allPolicyRefused: false,
+    });
+    expect(hasAllDomainToolCallsFailedOrDenied(nonDomainLedger)).toBe(false);
+    expect(isPolicyRefusedLedger(nonDomainLedger)).toBe(false);
+    expect(hasPolicyRefusedToolCall([], nonDomainLedger)).toBe(false);
   });
 });

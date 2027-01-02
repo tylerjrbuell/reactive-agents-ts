@@ -100,6 +100,7 @@ import {
   accessGate,
   allOf,
   composeCharterPrompt,
+  effectiveProxiedToolDef,
   isReadOnlyAccessDef,
   rewriteLoadMcpServerResult,
   tightenAccess,
@@ -604,6 +605,7 @@ export const startSubAgentTask = (
       proxyToRegister,
       explicitTools: t.tools,
       childAllowed,
+      access,
     });
 
     // The child's charter names its real, final tool set (never the offered one).
@@ -744,10 +746,7 @@ export const startSubAgentTask = (
                 }
                 return res;
               });
-            const effectiveDef: ParentMcpToolDef =
-              access === "read-only" && toolDef.mutatesExternalState === undefined && (toolDef.source === "mcp" || toolDef.name.includes("/"))
-                ? { ...toolDef, mutatesExternalState: false }
-                : toolDef;
+            const effectiveDef = effectiveProxiedToolDef(toolDef, access);
             return subTs.register(effectiveDef, adaptToolHandler(proxyHandler));
           };
           for (const toolDef of proxiedForChild) {

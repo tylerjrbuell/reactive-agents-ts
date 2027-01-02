@@ -123,14 +123,17 @@ export const inheritedChildFocusedTools = (args: {
   readonly childAllowed: readonly string[] | undefined;
   readonly explicitTools: readonly string[] | undefined;
 }): readonly string[] | undefined => {
-  if (args.explicitTools !== undefined) return undefined;
+  if (args.explicitTools !== undefined && args.explicitTools.length > 0) return undefined;
   const parentFocused = args.parentSurface?.focusedTools;
   if (parentFocused === undefined || parentFocused.length === 0) return undefined;
+  // Zero-inheritance MCP scoping: never leak MCP tool names via focusedTools when
+  // the spawn call did not explicitly request tools.
+  const nonMcpFocused = parentFocused.filter((t) => !t.includes("/"));
   const filtered = [
     ...new Set(
       args.childAllowed !== undefined
-        ? parentFocused.filter((t) => matchesAllowedTool(t, args.childAllowed!))
-        : parentFocused,
+        ? nonMcpFocused.filter((t) => matchesAllowedTool(t, args.childAllowed!))
+        : nonMcpFocused,
     ),
   ];
   return filtered.length > 0 ? filtered : undefined;

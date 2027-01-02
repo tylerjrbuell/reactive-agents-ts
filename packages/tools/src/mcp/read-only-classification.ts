@@ -185,9 +185,10 @@ export interface ReadOnlyMCPToolInput {
  * sub-agent access filtering). Fails closed:
  * - Always rejects when `requiresApproval`, `destructive`, `mutatesExternalState: true`,
  *   `annotations.destructiveHint: true`, or `annotations.readOnlyHint: false`.
- * - Allows when (a) `annotations.readOnlyHint === true` (and not destructive),
- *   (b) `mutatesExternalState === false`, OR (c) {@link isReadOnlyMCPToolName}
- *   matches a read-only verb and no mutating/destructive verb.
+ * - Allows ONLY when (a) `annotations.readOnlyHint === true` (and not destructive/mutating),
+ *   OR (b) `mutatesExternalState === false` (and not destructive/readOnlyHint:false).
+ * - Unannotated MCP tools (`annotations` absent and `mutatesExternalState` absent)
+ *   ALWAYS fail closed (`false`) — never guessed from the tool name.
  */
 export const isReadOnlyMCPTool = (tool: ReadOnlyMCPToolInput): boolean => {
   if (tool.requiresApproval === true) return false;
@@ -197,7 +198,7 @@ export const isReadOnlyMCPTool = (tool: ReadOnlyMCPToolInput): boolean => {
   if (tool.mutatesExternalState === true) return false;
   if (tool.annotations?.readOnlyHint === true) return true;
   if (tool.mutatesExternalState === false) return true;
-  return isReadOnlyMCPToolName(tool.name);
+  return false;
 };
 
 /**

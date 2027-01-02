@@ -95,6 +95,18 @@ describe("ops API: scopes by token", () => {
     }
   });
 
+  test("POST /api/ops/worker.spawn unknown-parent 404 includes actionable autonomic.list hint once", async () => {
+    const { post, userToken } = await start({ token: "operator-secret" });
+    const res = await post("worker.spawn", { parentBotId: "default", name: "Scout" }, userToken);
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { error: string; message: string };
+    expect(body.error).toBe("not-found");
+    expect(body.message).toBe(
+      'Autonomic "default" not found. Call autonomic.list to list valid Autonomic IDs.',
+    );
+    expect(body.message.split("autonomic.list").length - 1).toBe(1);
+  });
+
   test("Wave 3.4: an Auto run token cannot set verifyCommand (the command runs at later exit gates)", async () => {
     const { server, post } = await start();
     const { token } = server.runTokens.mint({ runId: RUN_ID, posture: "auto" });

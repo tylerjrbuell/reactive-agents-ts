@@ -18,9 +18,11 @@ import { failedChildSpend, spendOfChildResult } from "./child-spend-probe.js";
 import { withNote } from "./sub-agent-delegation-policy.js";
 import {
   childCompletionEnvelope,
+  extractAllToolsFailedReason,
   extractChildFailureReason,
   extractChildRunLedger,
   extractDelegatedToolsUsed,
+  hasAllChildDomainToolsFailedOrDenied,
 } from "./sub-agent-result-extract.js";
 import { withSubAgentToolNote, type SubAgentToolResolution } from "./sub-agent-tool-names.js";
 
@@ -74,8 +76,15 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
       // result reports them from ITS OWN run meter), so the parent's
       // inputTokens/outputTokens/llmCalls include the child exactly once.
       // `spendProbe.fold` is the one fold for both exits (failure below) and for an interrupted wait (the `await` in sub-agent-executor.ts).
+      const childRunLedger = extractChildRunLedger(result);
+      const allToolsFailedOrDenied = hasAllChildDomainToolsFailedOrDenied(childRunLedger);
+      const allToolsFailedReason = allToolsFailedOrDenied
+        ? extractAllToolsFailedReason(childRunLedger)
+        : undefined;
+      const effectiveSuccess = result.success && !allToolsFailedOrDenied;
+
       const reported = spendOfChildResult(result?.metadata);
-      yield* spendProbe.fold(result?.success === false ? failedChildSpend(reported) : reported, input.releaseReservation);
+      yield* spendProbe.fold(!effectiveSuccess ? failedChildSpend(reported) : reported, input.releaseReservation);
       const delegatedToolsUsed = extractDelegatedToolsUsed(result);
       // Wave C.2 — carry the child's run-scoped ledger back to the parent,
       // stamped `sub-agent:<name>` so the parent's kernel merges it under this
@@ -83,7 +92,6 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
       // and preserves any deeper `sub-agent:*` stamps a grandchild already set.
       // Empty child ledger ⇒ omit the field (a `test`-provider child records
       // nothing), so a childless run is byte-identical.
-      const childRunLedger = extractChildRunLedger(result);
       const stampedChildLedger =
         childRunLedger && childRunLedger.length > 0
           ? mergePassLedger(undefined, childRunLedger, `sub-agent:${name}`)
@@ -106,12 +114,12 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
       }
       const raw: SubAgentRawResult = {
         output: String(result.output ?? ""),
-        success: result.success,
+        success: effectiveSuccess,
         tokensUsed: result.metadata.tokensUsed,
         stepsCompleted: result.metadata.stepsCount ?? 0,
         delegatedToolsUsed: delegatedToolsUsed.length > 0 ? delegatedToolsUsed : undefined,
         ...(stampedChildLedger ? { childRunLedger: stampedChildLedger } : {}),
-        completionEnvelope: childCompletionEnvelope(result),
+        completionEnvelope: childCompletionEnvelope(result, allToolsFailedOrDenied),
         // NOTE: `childDashboard` deliberately does NOT ride on `raw` — the
         // registry `record()` above is its ONLY transport. `raw` becomes the
         // `SubAgentResult` the model sees serialized in its observation, so a
@@ -119,7 +127,7 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
         // straight into the LLM's context (and the tool cache) for free.
       };
 
-      const failureReason = extractChildFailureReason(result);
+      const failureReason = allToolsFailedReason ?? extractChildFailureReason(result);
       if (failureReason !== undefined) {
         input.onFailureReason?.(failureReason);
       }
@@ -134,7 +142,9 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
       const withSummary =
         !finalized.success && finalized.summary.trim().length === 0 && failureReason !== undefined
           ? { ...finalized, summary: failureReason }
-          : finalized;
+          : allToolsFailedReason !== undefined && !finalized.summary.includes(allToolsFailedReason)
+            ? { ...finalized, summary: `${allToolsFailedReason}. ${finalized.summary}` }
+            : finalized;
       return withNote(withSubAgentToolNote(withSummary, toolResolution), requestNote);
     }
 

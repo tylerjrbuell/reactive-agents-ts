@@ -135,7 +135,11 @@ export const FLEET_OPS: readonly AnyCortexOp[] = [
           }),
         );
         if (!res.ok) {
-          return yield* Effect.fail(new CortexOpError({ message: res.error, code: res.code }));
+          const message =
+            res.code === "not-found"
+              ? `${res.error} Call autonomic.list to list valid Autonomic IDs.`
+              : res.error;
+          return yield* Effect.fail(new CortexOpError({ message, code: res.code }));
         }
         if (input.wakeParentOnDone !== false) {
           const wakeup = getBotWorkerWakeupService();

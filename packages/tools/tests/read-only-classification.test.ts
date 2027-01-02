@@ -119,3 +119,78 @@ describe("fail-closed for unknown tools", () => {
     expect(isReadOnlyTool({ mutatesExternalState: false, requiresApproval: false })).toBe(true);
   });
 });
+
+describe("MCP annotations read-only & toolEffect classification (fail-closed)", () => {
+  it("positive: readOnlyHint:true classifies as read when !requiresApproval and not destructive/mutating", () => {
+    const simple = { requiresApproval: false, annotations: { readOnlyHint: true } };
+    expect(isReadOnlyTool(simple)).toBe(true);
+    expect(toolEffect(simple)).toBe("read");
+
+    const explicitNonDestructive = {
+      requiresApproval: false,
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    };
+    expect(isReadOnlyTool(explicitNonDestructive)).toBe(true);
+    expect(toolEffect(explicitNonDestructive)).toBe("read");
+  });
+
+  it("negative security: undefined annotations, readOnlyHint:false, destructiveHint:true, and contradictory hints never classify as read", () => {
+    // Unannotated MCP tool (annotations: undefined, mutatesExternalState: undefined)
+    const unannotated = { requiresApproval: false, annotations: undefined };
+    expect(isReadOnlyTool(unannotated)).toBe(false);
+    expect(toolEffect(unannotated)).toBe("unknown");
+
+    // Explicit readOnlyHint: false
+    const readOnlyFalse = { requiresApproval: false, annotations: { readOnlyHint: false } };
+    expect(isReadOnlyTool(readOnlyFalse)).toBe(false);
+    expect(toolEffect(readOnlyFalse)).toBe("unknown");
+
+    // Explicit readOnlyHint: false overrides mutatesExternalState: false
+    const readOnlyFalseOverridesMutates = {
+      requiresApproval: false,
+      mutatesExternalState: false,
+      annotations: { readOnlyHint: false },
+    };
+    expect(isReadOnlyTool(readOnlyFalseOverridesMutates)).toBe(false);
+    expect(toolEffect(readOnlyFalseOverridesMutates)).toBe("unknown");
+
+    // destructiveHint: true -> destructive, never read
+    const destructiveOnly = { requiresApproval: false, annotations: { destructiveHint: true } };
+    expect(isReadOnlyTool(destructiveOnly)).toBe(false);
+    expect(toolEffect(destructiveOnly)).toBe("destructive");
+
+    // Contradictory { readOnlyHint: true, destructiveHint: true } -> destructive, never read
+    const contradictory = {
+      requiresApproval: false,
+      annotations: { readOnlyHint: true, destructiveHint: true },
+    };
+    expect(isReadOnlyTool(contradictory)).toBe(false);
+    expect(toolEffect(contradictory)).toBe("destructive");
+
+    // destructive: true beats readOnlyHint: true
+    const destructiveFlag = {
+      requiresApproval: false,
+      destructive: true,
+      annotations: { readOnlyHint: true },
+    };
+    expect(isReadOnlyTool(destructiveFlag)).toBe(false);
+    expect(toolEffect(destructiveFlag)).toBe("destructive");
+
+    // mutatesExternalState: true beats readOnlyHint: true -> write, never read
+    const mutatingConflict = {
+      requiresApproval: false,
+      mutatesExternalState: true,
+      annotations: { readOnlyHint: true },
+    };
+    expect(isReadOnlyTool(mutatingConflict)).toBe(false);
+    expect(toolEffect(mutatingConflict)).toBe("write");
+
+    // requiresApproval: true blocks readOnlyHint: true -> unknown, never read
+    const approvalGated = {
+      requiresApproval: true,
+      annotations: { readOnlyHint: true },
+    };
+    expect(isReadOnlyTool(approvalGated)).toBe(false);
+    expect(toolEffect(approvalGated)).toBe("unknown");
+  });
+});

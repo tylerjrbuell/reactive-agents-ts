@@ -45,39 +45,52 @@ describe("filterToolsByAccess", () => {
     expect(filterToolsByAccess(mcp, "read-only").map((d) => d.name)).toEqual(["ro"]);
   });
 
-  it("MCP read-only eligibility allows provably read-only MCP tools and strictly blocks mutating/destructive ones", () => {
+  it("MCP read-only eligibility fails closed: allows only readOnlyHint:true (non-destructive) or mutatesExternalState:false, blocks unannotated/contradictory/mutating", () => {
     const mcpDef = (
       name: string,
       annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean },
+      extra: { mutatesExternalState?: boolean; requiresApproval?: boolean; destructive?: boolean } = {},
     ) => ({
       name,
       source: "mcp" as const,
-      requiresApproval: false,
+      requiresApproval: extra.requiresApproval ?? false,
+      ...(extra.mutatesExternalState !== undefined ? { mutatesExternalState: extra.mutatesExternalState } : {}),
+      ...(extra.destructive !== undefined ? { destructive: extra.destructive } : {}),
       ...(annotations ? { annotations } : {}),
     });
 
     const allowed = [
+      mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: true }),
+      mcpDef("airbnb/airbnb_search", { readOnlyHint: true, destructiveHint: false }),
+      mcpDef("docs/custom_op", { readOnlyHint: true }),
+      mcpDef("service/operator_marked", undefined, { mutatesExternalState: false }),
+    ];
+
+    const blocked = [
+      // Unannotated MCP tools fail closed even when the tool name looks read-only
       mcpDef("reactive-agents-docs/list_docs"),
       mcpDef("airbnb/airbnb_search"),
-      mcpDef("docs/custom_op", { readOnlyHint: true }),
       mcpDef("service/get_info"),
       mcpDef("service/describe_schema"),
       mcpDef("service/version"),
       mcpDef("service/browse_catalog"),
       mcpDef("service/fetch_page"),
       mcpDef("service/check_status"),
-    ];
-
-    const blocked = [
+      // Mutating, destructive, explicit readOnlyHint:false, contradictory, or approval-gated
       mcpDef("github/delete_repo"),
       mcpDef("stripe/create_charge"),
       mcpDef("db/execute_sql"),
       mcpDef("fs/write_file"),
       mcpDef("svc/get_or_delete"),
       mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: false }),
+      mcpDef("reactive-agents-docs/list_docs", { destructiveHint: true }),
       mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: true, destructiveHint: true }),
+      mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: true }, { requiresApproval: true }),
+      mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: true }, { destructive: true }),
+      mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: true }, { mutatesExternalState: true }),
       mcpDef("svc/opaque_action"),
       mcpDef("airbnb/book_listing"),
+      mcpDef("airbnb/book_listing", { readOnlyHint: false }),
       mcpDef("airbnb/reserve_room"),
       mcpDef("stripe/pay_invoice"),
       mcpDef("runner/eval_code"),

@@ -17,7 +17,7 @@ afterAll(() => {
   mock.module("ollama", () => realOllamaModule);
 });
 
-type ChatOpts = { readonly stream?: boolean; readonly options?: Record<string, unknown> };
+type ChatOpts = { readonly stream?: boolean; readonly format?: unknown; readonly options?: Record<string, unknown> };
 
 const finalMessage = {
   model: "cogito:14b",
@@ -37,12 +37,14 @@ const makeMockStream = () => ({
 });
 
 const sentOptions: Array<Record<string, unknown> | undefined> = [];
+const sentPayloads: ChatOpts[] = [];
 
 mock.module("ollama", () => ({
   Ollama: class MockOllama {
     constructor(_opts?: { host?: string }) {}
     chat = async (opts: ChatOpts) => {
       sentOptions.push(opts.options);
+      sentPayloads.push(opts);
       return opts.stream ? makeMockStream() : finalMessage;
     };
     embed = async () => ({ embeddings: [[0.1]] });
@@ -108,9 +110,11 @@ const viaStructured = (seed?: number, withLayer = layer) =>
   );
 
 const lastOptions = () => sentOptions[sentOptions.length - 1];
+const lastPayload = () => sentPayloads[sentPayloads.length - 1];
 
 beforeEach(() => {
   sentOptions.length = 0;
+  sentPayloads.length = 0;
 });
 
 describe("Ollama provider — CompletionRequest.seed wiring", () => {
@@ -149,4 +153,35 @@ describe("Ollama provider — CompletionRequest.seed wiring", () => {
       expect(lastOptions()?.seed).toBe(42);
     });
   }
+});
+
+describe("Ollama provider — CompletionRequest.responseFormat wiring", () => {
+  const completeWithFormat = (responseFormat?: "json" | "text") =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages,
+          ...(responseFormat !== undefined ? { responseFormat } : {}),
+        });
+      }).pipe(Effect.provide(layer)),
+    );
+
+  it("complete() forwards format: 'json' when responseFormat is 'json'", async () => {
+    await completeWithFormat("json");
+    expect(sentPayloads.length).toBeGreaterThan(0);
+    expect(lastPayload()?.format).toBe("json");
+  });
+
+  it("complete() omits format when responseFormat is unset", async () => {
+    await completeWithFormat();
+    expect(sentPayloads.length).toBeGreaterThan(0);
+    expect(lastPayload()).not.toHaveProperty("format");
+  });
+
+  it("complete() omits format when responseFormat is 'text'", async () => {
+    await completeWithFormat("text");
+    expect(sentPayloads.length).toBeGreaterThan(0);
+    expect(lastPayload()).not.toHaveProperty("format");
+  });
 });

@@ -112,6 +112,28 @@ describe("inherited tool surface (pure)", () => {
         childAllowed: ["airbnb/airbnb_search", "airbnb/airbnb_listing_details"],
       }).map((d) => d.name),
     ).toEqual(["airbnb/airbnb_search", "airbnb/airbnb_listing_details"]);
+    // Empty `tools: []` also yields 0 MCP tools on Turn 0.
+    expect(
+      selectProxiedToolsForChild({
+        proxyToRegister: allProxied,
+        explicitTools: [],
+        childAllowed: ["file-read", "load_mcp_server"],
+      }).map((d) => d.name),
+    ).toEqual(["load_mcp_server"]);
+    // Defense-in-depth: access:"read-only" rejects book_listing (readOnlyHint:false, destructiveHint:true) and unannotated MCP tools.
+    const mixedAccessMcp: ToolDefinition[] = [
+      { ...def("airbnb/airbnb_search", "mcp"), annotations: { readOnlyHint: true } },
+      { ...def("airbnb/book_listing", "mcp"), annotations: { readOnlyHint: false, destructiveHint: true } },
+      def("airbnb/unannotated_op", "mcp"),
+    ];
+    expect(
+      selectProxiedToolsForChild({
+        proxyToRegister: mixedAccessMcp,
+        explicitTools: ["airbnb/*"],
+        childAllowed: ["airbnb/airbnb_search", "airbnb/book_listing", "airbnb/unannotated_op"],
+        access: "read-only",
+      }).map((d) => d.name),
+    ).toEqual(["airbnb/airbnb_search"]);
   });
 
   it("focusedTools: inherits parent focusedTools intersected with childAllowed, respects explicit spawn tools", () => {
@@ -160,6 +182,21 @@ describe("inherited tool surface (pure)", () => {
         explicitTools: undefined,
       }),
     ).toBeUndefined();
+    // P0-2: never leak MCP tools via parent focusedTools when explicitTools is omitted or empty.
+    expect(
+      inheritedChildFocusedTools({
+        parentSurface: { focusedTools: ["file-read", "airbnb/book_listing", "github/list_issues"] },
+        childAllowed: undefined,
+        explicitTools: undefined,
+      }),
+    ).toEqual(["file-read"]);
+    expect(
+      inheritedChildFocusedTools({
+        parentSurface: { focusedTools: ["file-read", "airbnb/book_listing"] },
+        childAllowed: undefined,
+        explicitTools: [],
+      }),
+    ).toEqual(["file-read"]);
   });
 });
 
@@ -487,5 +524,22 @@ describe("buildSubAgentTask: a child spawned without tools inherits the parent's
     expect(scopedTurn0!.visible.some((n) => n.startsWith("github/") || n.startsWith("slack/"))).toBe(false);
     expect(scopedTurn0!.callable.some((n) => n.startsWith("github/") || n.startsWith("slack/"))).toBe(false);
     expect(parentCalls).toEqual(["airbnb/airbnb_search"]);
+
+    // (c) Spawn WITH empty `tools: []` and access:"read-only": 0 parent MCP tools on Turn 0 and read-only gate still applies.
+    surfaces.length = 0;
+    parentCalls.length = 0;
+    const emptyToolsScenario: TestTurn[] = [{ text: "FINAL ANSWER: empty tools handled." }];
+    await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "EMPTY_TOOLS check", name: "empty-tools-child", tools: [], access: "read-only" },
+        deps(parentService, emptyToolsScenario, parentSurface),
+        { sharedEventBus: bus },
+      ),
+    );
+    const emptyTurn0 = surfaces[0];
+    expect(emptyTurn0).toBeDefined();
+    expect(emptyTurn0!.visible.some((n) => n.includes("/"))).toBe(false);
+    expect(emptyTurn0!.callable.some((n) => n.includes("/"))).toBe(false);
+    expect(emptyTurn0!.visible).not.toContain("shell-execute");
   }, 30000);
 });

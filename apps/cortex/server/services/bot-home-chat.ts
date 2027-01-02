@@ -245,7 +245,7 @@ export function extractBotPatchFromHomeChatPatch(
   if (typeof patch.dynamicSubAgents === "boolean") {
     out.dynamicSubAgents = patch.dynamicSubAgents;
   } else if (isRecord(patch.dynamicSubAgents) && typeof patch.dynamicSubAgents.enabled === "boolean") {
-    out.dynamicSubAgents = patch.dynamicSubAgents.enabled;
+    out.dynamicSubAgents = patch.dynamicSubAgents;
   }
   if (patch.budget === null || isRecord(patch.budget)) {
     out.budget = patch.budget;

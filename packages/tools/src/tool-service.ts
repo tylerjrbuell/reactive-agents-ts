@@ -756,7 +756,9 @@ export const ToolServiceLive = Layer.effect(
             ? ("read-only-server" as const)
             : config.trustAnnotations === true
               ? ("trust-hints" as const)
-              : undefined);
+              : config.trustAnnotations === false
+                ? ("ask" as const)
+                : undefined);
 
         // Register each MCP tool in the registry with full schema info
         const schemas = server.toolSchemas ?? [];

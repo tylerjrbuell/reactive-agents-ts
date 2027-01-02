@@ -40,4 +40,16 @@ export type CompletionSeed = {
    * ttl-less marker. Every other provider ignores it.
    */
   readonly stableMessageCount?: number;
+  /**
+   * Optional response format hint for `complete()` (optional).
+   *
+   * - `"json"`: request provider-level JSON grammar enforcement where supported
+   *   (Ollama sends `format: "json"` on `complete()`). Useful for utility calls
+   *   (e.g. extract/classify) on small local models that otherwise emit prose.
+   * - `"text"` or omitted: default plain-text behavior; no `format` key is sent
+   *   on the wire.
+   *
+   * Other providers ignore this field.
+   */
+  readonly responseFormat?: "json" | "text";
 };
