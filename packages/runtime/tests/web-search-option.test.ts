@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 // Method signature (bivariant): the agent's runtime provides ToolService.
-type Rt = { runtime: { runPromise<A, R>(e: Effect.Effect<A, never, R>): Promise<A> } };
+type Rt = { runtime: { runPromise<A>(e: Effect.Effect<A, never, ToolService>): Promise<A> } };
 const search = (agent: Rt): Promise<unknown> =>
   agent.runtime.runPromise(
     Effect.gen(function* () {

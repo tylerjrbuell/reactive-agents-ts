@@ -129,7 +129,7 @@ export const makeSkillsFacade = (deps: SkillsFacadeDeps) => {
         skills(): Effect.Effect<
             import('@reactive-agents/core').SkillRecord[],
             never,
-            SkillStoreService
+            never
         > {
             const agentId = deps.agentId
             return Effect.gen(function* () {
@@ -158,7 +158,7 @@ export const makeSkillsFacade = (deps: SkillsFacadeDeps) => {
         exportSkill(
             name: string,
             outputPath?: string,
-        ): Effect.Effect<string, Error, SkillStoreService> {
+        ): Effect.Effect<string, Error, never> {
             return Effect.gen(function* () {
                 const allSkills = yield* facade.skills()
                 const skill = allSkills.find((s: any) => s.name === name)

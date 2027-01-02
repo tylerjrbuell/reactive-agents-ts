@@ -17,7 +17,7 @@ import { SessionStoreService } from "@reactive-agents/memory";
 /** The slice of a built agent this needs (a `ReactiveAgent` satisfies it). */
 export interface HistoryHolder {
   readonly agentId: string;
-  readonly runtime: ManagedRuntime.ManagedRuntime<unknown, never>;
+  readonly runtime: ManagedRuntime.ManagedRuntime<never, never>;
 }
 
 /** Empty the persisted history of `sessionId` on `agent`. Rejects when the store fails. */

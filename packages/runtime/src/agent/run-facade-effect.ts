@@ -38,6 +38,7 @@ import { Effect, Either, ManagedRuntime } from 'effect'
 export const runFacadeEffect = <A, E, R>(
     runtime: ManagedRuntime.ManagedRuntime<R, never>,
     effect: Effect.Effect<A, E, R>,
+    options?: { readonly signal?: AbortSignal },
 ): Promise<A> =>
     runtime
         .runPromise(
@@ -45,6 +46,7 @@ export const runFacadeEffect = <A, E, R>(
                 Effect.catchAllDefect((defect) => Effect.fail(defect)),
                 Effect.either,
             ),
+            options,
         )
         .then((either) =>
             Either.isLeft(either) ? Promise.reject(either.left) : either.right,

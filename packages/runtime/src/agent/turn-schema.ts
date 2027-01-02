@@ -13,6 +13,7 @@
  * stream with one `StreamError` before anything runs.
  */
 import type { ManagedRuntime } from "effect";
+import type { LLMService } from "@reactive-agents/llm-provider";
 import {
   buildEvidenceCorpusFromSteps,
   groundFields,
@@ -65,7 +66,7 @@ export interface StreamSchemaContext {
 export async function* runTurnWithSchema(
   schema: AnyOutputSchema | undefined,
   input: TaskInput,
-  runtime: ManagedRuntime.ManagedRuntime<unknown, never>,
+  runtime: ManagedRuntime.ManagedRuntime<LLMService, never>,
   start: (input: TaskInput, schemaCtx?: StreamSchemaContext) => AsyncGenerator<AgentStreamEvent>,
   schemaOptions?: OutputSchemaOptions,
 ): AsyncGenerator<AgentStreamEvent> {

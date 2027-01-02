@@ -61,7 +61,7 @@ import { EventBus, emitErrorSwallowed, errorTag, type AgentEvent } from '@reacti
  * (Moved from `ReactiveAgent.emitAgentTerminated`.)
  */
 export const publishAgentTerminated = (
-    runtime: ManagedRuntime.ManagedRuntime<unknown, never>,
+    runtime: ManagedRuntime.ManagedRuntime<EventBus, never>,
     agentId: string,
     taskId: string,
     reason: string,

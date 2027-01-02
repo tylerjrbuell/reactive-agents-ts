@@ -17,11 +17,13 @@
 // are semantically unchanged.
 
 import { describe, it, expect } from "bun:test";
-import { Effect, Context, Layer, ManagedRuntime } from "effect";
-import type { SkillRecord } from "@reactive-agents/core";
+import { Effect, Context, Layer, ManagedRuntime, Runtime } from "effect";
+import { EventBus, type SkillRecord } from "@reactive-agents/core";
 import { SkillDistillerService } from "@reactive-agents/reactive-intelligence";
 import { makeSkillsFacade } from "../src/agent/skills-facade.js";
 import { runFacadeEffect } from "../src/agent/run-facade-effect.js";
+import { CapabilityRegistry } from "../src/capabilities/registry.js";
+import { ReactiveAgent, type ReactiveAgentRuntimeR, ReactiveAgents } from "../src/index.js";
 
 type SkillStoreLike = {
     readonly listAll: (
@@ -174,4 +176,157 @@ describe("agent-family seam — makeSkillsFacade (direct, no ReactiveAgent)", ()
         const facade = makeSkillsFacade({ agentId: "seam-agent", runtime });
         expect(await runtime.runPromise(facade.refineSkills())).toEqual({ refined: 0, unchanged: 0, skipped: 0, failed: 0 });
     });
+});
+
+// ── Wave 4B (GH #288): typed ReactiveAgent.runtime + runFacadeEffect boundary ──
+
+describe("Wave 4B (#288) — typed ReactiveAgent.runtime & raw facade rejection identity", () => {
+    it("narrows ReactiveAgent['runtime'] to ReactiveAgentRuntimeR (compile-time pin)", () => {
+        type AgentRuntimeR = ReactiveAgent["runtime"] extends ManagedRuntime.ManagedRuntime<infer R, never> ? R : never;
+        type AssertNotUnknown<T> = unknown extends T ? never : true;
+        type AssertExactRuntimeR = [AgentRuntimeR] extends [ReactiveAgentRuntimeR]
+            ? [ReactiveAgentRuntimeR] extends [AgentRuntimeR]
+                ? true
+                : never
+            : never;
+        const notUnknown: AssertNotUnknown<AgentRuntimeR> = true;
+        const exactRuntimeR: AssertExactRuntimeR = true;
+        const UndeclaredTag = Context.GenericTag<{ readonly secret: true }>("SeamUndeclaredService");
+        const checkRejectsUndeclared = (agent: ReactiveAgent) => {
+            // @ts-expect-error — undeclared service must not satisfy ReactiveAgentRuntimeR
+            return agent.runtime.runPromise(UndeclaredTag);
+        };
+        expect(notUnknown).toBe(true);
+        expect(exactRuntimeR).toBe(true);
+        expect(typeof checkRejectsUndeclared).toBe("function");
+    });
+
+    it("runFacadeEffect rejects with exact raw error identity (===, not FiberFailure) for typed failures and defects", async () => {
+        const runtime = ManagedRuntime.make(Layer.empty);
+        const typedSentinel = { _tag: "SentinelFailure", code: "E_SENTINEL" };
+        const defectSentinel = { _tag: "SentinelDefect", code: "E_DEFECT" };
+
+        const typedErr = await runFacadeEffect(runtime, Effect.fail(typedSentinel)).then(
+            () => null,
+            (e: unknown) => e,
+        );
+        expect(typedErr === typedSentinel).toBe(true);
+        expect(Runtime.isFiberFailure(typedErr)).toBe(false);
+
+        const defectErr = await runFacadeEffect(runtime, Effect.die(defectSentinel)).then(
+            () => null,
+            (e: unknown) => e,
+        );
+        expect(defectErr === defectSentinel).toBe(true);
+        expect(Runtime.isFiberFailure(defectErr)).toBe(false);
+        await runtime.dispose();
+    });
+
+    it("runFacadeEffect forwards AbortSignal and interrupts a pending effect cleanly", async () => {
+        const runtime = ManagedRuntime.make(Layer.empty);
+        const controller = new AbortController();
+        const pending = runFacadeEffect(runtime, Effect.never, { signal: controller.signal });
+        controller.abort();
+        const err = await pending.then(
+            () => null,
+            (e: unknown) => e,
+        );
+        expect(err).not.toBeNull();
+        await runtime.dispose();
+    });
+
+    it("migrated ReactiveAgent facade methods reject with raw errors (not FiberFailure)", async () => {
+        const agent = await ReactiveAgents.create()
+            .withName("wave4b-facade-identity")
+            .withProvider("test")
+            .withModel("test")
+            .build();
+        try {
+            // killSwitchAction (pause without .withKillSwitch()) -> raw Error, not FiberFailure
+            const pauseErr = await agent.pause().then(
+                () => null,
+                (e: unknown) => e,
+            );
+            expect(pauseErr).not.toBeNull();
+            expect(Runtime.isFiberFailure(pauseErr)).toBe(false);
+            expect(Object.getPrototypeOf(pauseErr)?.constructor).toBe(Error);
+            expect(String(Reflect.get(pauseErr as object, "message"))).toContain(".withKillSwitch()");
+        } finally {
+            await agent.dispose();
+        }
+    });
+
+    it("migrated capabilities.audit and subscribe reject with exact sentinel identity (===, not FiberFailure)", async () => {
+        const auditSentinel = { _tag: "AuditSentinel", detail: "audit-boom" };
+        const subSentinel = { _tag: "SubscribeSentinel", detail: "sub-boom" };
+        const failingLayer = Layer.merge(
+            Layer.succeed(CapabilityRegistry, {
+                register: () => Effect.void,
+                recordLiftEvidence: () => Effect.void,
+                get: () => Effect.die("unused"),
+                list: () => Effect.succeed([]),
+                defaultOnEntries: () => Effect.succeed([]),
+                audit: () => Effect.die(auditSentinel),
+            }),
+            Layer.succeed(EventBus, {
+                publish: () => Effect.void,
+                subscribe: () => Effect.die(subSentinel),
+                on: () => Effect.die(subSentinel),
+            }),
+        );
+        const runtime = ManagedRuntime.make(failingLayer) as ManagedRuntime.ManagedRuntime<ReactiveAgentRuntimeR, never>;
+        const dummyEngine = {
+            execute: () => Effect.die("unused"),
+            executeStream: () => Effect.die("unused"),
+            cancel: () => Effect.void,
+            getContext: () => Effect.succeed(null),
+        };
+        const agent = new ReactiveAgent(dummyEngine, "wave4b-sentinel-agent", runtime);
+        try {
+            const auditErr = await agent.capabilities.audit().then(
+                () => null,
+                (e: unknown) => e,
+            );
+            expect(auditErr === auditSentinel).toBe(true);
+            expect(Runtime.isFiberFailure(auditErr)).toBe(false);
+
+            const subErr = await agent.subscribe(() => {}).then(
+                () => null,
+                (e: unknown) => e,
+            );
+            expect(subErr === subSentinel).toBe(true);
+            expect(Runtime.isFiberFailure(subErr)).toBe(false);
+        } finally {
+            await agent.dispose();
+        }
+    });
+
+    it("AbortSignal cancels run() and pre-aborted runStream() cleanly", async () => {
+        const agent = await ReactiveAgents.create()
+            .withName("wave4b-abort-signal")
+            .withProvider("test")
+            .withModel("test")
+            .withTestScenario([{ text: "FINAL ANSWER: slow.", delayMs: 3000 }])
+            .withMaxIterations(2)
+            .build();
+        try {
+            const runCtl = new AbortController();
+            setTimeout(() => runCtl.abort(), 50);
+            const runErr = await agent.run("slow run", { signal: runCtl.signal }).then(
+                () => null,
+                (e: unknown) => e,
+            );
+            expect(runErr).not.toBeNull();
+
+            const streamCtl = new AbortController();
+            streamCtl.abort();
+            const tags: string[] = [];
+            for await (const ev of agent.runStream("pre-aborted", { signal: streamCtl.signal })) {
+                tags.push(ev._tag);
+            }
+            expect(tags).toEqual(["StreamCancelled"]);
+        } finally {
+            await agent.dispose();
+        }
+    }, 15000);
 });

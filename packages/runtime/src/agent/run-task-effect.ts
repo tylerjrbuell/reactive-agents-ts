@@ -177,15 +177,13 @@ export interface RunTaskDeps {
         ) => Effect.Effect<TaskResult, RuntimeErrors | TaskError>
     }
     /**
-     * The agent's ManagedRuntime. This module never runs an effect through it
-     * directly — the field is forwarded to the shared family bridge
-     * (`runFacadeEffect`, whose runtime parameter is deliberately
-     * requirement-generic by design). ManagedRuntime is contravariant in its requirement type, so
-     * a `never`-typed field would not flow into that bridge; `unknown` is the
-     * tightest requirement type that does, and the bridge's own effect
-     * (`Fiber.join`, `R = never`) never needs more.
+     * The agent's ManagedRuntime. This module only forwards requirement-free
+     * effects (`Fiber.join`, `readRunCost`, `Effect.succeed`) through
+     * `runFacadeEffect`, so `never` is the tightest requirement type needed;
+     * ManagedRuntime is contravariant in its requirement type, so
+     * `ManagedRuntime<ReactiveAgentRuntimeR, never>` flows in directly.
      */
-    readonly runtime: ManagedRuntime.ManagedRuntime<unknown, never>
+    readonly runtime: ManagedRuntime.ManagedRuntime<never, never>
     /** Runtime configuration snapshot (the class's private `config` field). */
     readonly config: Record<string, unknown>
     readonly outputSchemaConfig?: {
