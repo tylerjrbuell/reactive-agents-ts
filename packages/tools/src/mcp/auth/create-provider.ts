@@ -22,23 +22,23 @@
  * `satisfies never` assignment fails to compile — a real type-checked
  * exhaustiveness check, not a runtime string comparison.
  */
-import {
-  ClientCredentialsProvider,
-  PrivateKeyJwtProvider,
-  type OAuthClientInformationContext,
-  type OAuthClientProvider,
-  type StoredOAuthTokens,
+import type {
+  OAuthClientInformationContext,
+  OAuthClientMetadata,
+  OAuthClientProvider,
+  StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
 import type { MCPServer } from "../../types.js";
+import { loadMcpClient } from "../load-mcp-client.js";
 import { createAuthorizationCodeProvider } from "./authorization-code-provider.js";
 import { hardenProvider } from "./hardened-provider.js";
 import { canonicalResourceKey } from "./token-store.js";
 import type { MCPTokenStore } from "./types.js";
 
 /**
- * Wraps an in-memory-only `OAuthClientProvider` (the SDK's M2M providers) so
- * `tokens()`/`saveTokens()` round-trip through `store` instead of (only) the
- * provider's private field.
+ * Wraps a lazily constructed in-memory-only `OAuthClientProvider` (the SDK's
+ * M2M providers) so `@modelcontextprotocol/client` is only loaded on the first
+ * async auth call while `tokens()`/`saveTokens()` round-trip through `store`.
  *
  * `tokens()` checks the store FIRST — this is what makes a second `connect()`
  * against the same resource reuse a persisted token without a network round
@@ -48,40 +48,46 @@ import type { MCPTokenStore } from "./types.js";
  * therefore without a token-endpoint POST) when `tokens()` already returns a
  * token.
  *
- * Every other `OAuthClientProvider` member is delegated to `inner` untouched
- * (`clientInformation`, `addClientAuthentication`, `prepareTokenRequest`,
- * etc. — the SDK's M2M providers implement these correctly already; only
- * token persistence is missing).
+ * Synchronous metadata (`redirectUrl`, `clientMetadata`, and whether
+ * `addClientAuthentication` is present) is exposed up front so callers and
+ * `hardenProvider` observe the exact same provider shape without eagerly
+ * loading the SDK.
  */
-function withPersistence(
-  inner: OAuthClientProvider,
+function withLazyPersistence(
+  loadInner: () => Promise<OAuthClientProvider>,
+  metadata: OAuthClientMetadata,
+  hasAddClientAuthentication: boolean,
   store: MCPTokenStore,
   resourceUrl: string,
 ): OAuthClientProvider {
   const key = canonicalResourceKey(resourceUrl);
+  let innerPromise: Promise<OAuthClientProvider> | undefined;
+  const getInner = (): Promise<OAuthClientProvider> => {
+    innerPromise ??= loadInner();
+    return innerPromise;
+  };
 
   return {
     get redirectUrl() {
-      return inner.redirectUrl;
+      return undefined;
     },
     get clientMetadata() {
-      return inner.clientMetadata;
+      return metadata;
     },
-    clientMetadataUrl: inner.clientMetadataUrl,
-    state: inner.state ? () => inner.state!() : undefined,
+    clientMetadataUrl: undefined,
+    state: undefined,
 
-    clientInformation: (ctx?: OAuthClientInformationContext) => inner.clientInformation(ctx),
-    saveClientInformation: inner.saveClientInformation
-      ? (info, ctx?: OAuthClientInformationContext) => inner.saveClientInformation!(info, ctx)
-      : undefined,
+    clientInformation: async (ctx?: OAuthClientInformationContext) =>
+      (await getInner()).clientInformation(ctx),
+    saveClientInformation: undefined,
 
     tokens: async (ctx?: OAuthClientInformationContext): Promise<StoredOAuthTokens | undefined> => {
       const stored = await store.get(key);
       if (stored?.tokens) return stored.tokens;
-      return await inner.tokens(ctx);
+      return await (await getInner()).tokens(ctx);
     },
     saveTokens: async (tokens: StoredOAuthTokens, ctx?: OAuthClientInformationContext): Promise<void> => {
-      await inner.saveTokens(tokens, ctx);
+      await (await getInner()).saveTokens(tokens, ctx);
       const existing = await store.get(key);
       await store.set(key, {
         tokens,
@@ -93,20 +99,25 @@ function withPersistence(
       });
     },
 
-    redirectToAuthorization: (url) => inner.redirectToAuthorization(url),
-    saveCodeVerifier: (verifier) => inner.saveCodeVerifier(verifier),
-    codeVerifier: () => inner.codeVerifier(),
+    redirectToAuthorization: async (url) => {
+      await (await getInner()).redirectToAuthorization(url);
+    },
+    saveCodeVerifier: async (verifier) => {
+      await (await getInner()).saveCodeVerifier(verifier);
+    },
+    codeVerifier: async () => (await getInner()).codeVerifier(),
 
-    addClientAuthentication: inner.addClientAuthentication,
-    prepareTokenRequest: inner.prepareTokenRequest
-      ? (scope) => inner.prepareTokenRequest!(scope)
+    addClientAuthentication: hasAddClientAuthentication
+      ? async (headers, params, url, serverMetadata) => {
+          const inner = await getInner();
+          await inner.addClientAuthentication?.(headers, params, url, serverMetadata);
+        }
       : undefined,
-    validateResourceURL: inner.validateResourceURL
-      ? (serverUrl, resource) => inner.validateResourceURL!(serverUrl, resource)
-      : undefined,
+    prepareTokenRequest: async (scope) => (await getInner()).prepareTokenRequest?.(scope),
+    validateResourceURL: undefined,
 
     invalidateCredentials: async (scope) => {
-      await inner.invalidateCredentials?.(scope);
+      await (await getInner()).invalidateCredentials?.(scope);
       if (scope === "all" || scope === "tokens") {
         await store.delete(key);
       }
@@ -157,30 +168,52 @@ export function createAuthProvider(
       return config.provider;
 
     case "client_credentials": {
-      const inner = new ClientCredentialsProvider({
-        clientId: config.clientId,
-        clientSecret: config.clientSecret,
+      const resourceUrl = requireEndpoint(server);
+      const metadata: OAuthClientMetadata = {
+        client_name: "client-credentials-client",
+        redirect_uris: [],
+        grant_types: ["client_credentials"],
+        token_endpoint_auth_method: "client_secret_basic",
         scope: config.scope,
-        expectedIssuer: config.expectedIssuer,
-      });
+      };
+      const loadInner = async (): Promise<OAuthClientProvider> => {
+        const { ClientCredentialsProvider } = await loadMcpClient();
+        return new ClientCredentialsProvider({
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+          scope: config.scope,
+          expectedIssuer: config.expectedIssuer,
+        });
+      };
       // Hardened per Task 5 — closes Task 0's issuer-mix-up / HTTPS-downgrade
       // gaps and provides the error-message redactor `mcp-client.ts` uses.
       // Not applied to `type: "provider"` (see that case's own comment).
-      return hardenProvider(withPersistence(inner, store, requireEndpoint(server)), {
+      return hardenProvider(withLazyPersistence(loadInner, metadata, false, store, resourceUrl), {
         serverName: server.name,
         expectedIssuer: config.expectedIssuer,
       });
     }
 
     case "private_key_jwt": {
-      const inner = new PrivateKeyJwtProvider({
-        clientId: config.clientId,
-        privateKey: config.privateKey,
-        algorithm: config.algorithm,
+      const resourceUrl = requireEndpoint(server);
+      const metadata: OAuthClientMetadata = {
+        client_name: "private-key-jwt-client",
+        redirect_uris: [],
+        grant_types: ["client_credentials"],
+        token_endpoint_auth_method: "private_key_jwt",
         scope: config.scope,
-        expectedIssuer: config.expectedIssuer,
-      });
-      return hardenProvider(withPersistence(inner, store, requireEndpoint(server)), {
+      };
+      const loadInner = async (): Promise<OAuthClientProvider> => {
+        const { PrivateKeyJwtProvider } = await loadMcpClient();
+        return new PrivateKeyJwtProvider({
+          clientId: config.clientId,
+          privateKey: config.privateKey,
+          algorithm: config.algorithm,
+          scope: config.scope,
+          expectedIssuer: config.expectedIssuer,
+        });
+      };
+      return hardenProvider(withLazyPersistence(loadInner, metadata, true, store, resourceUrl), {
         serverName: server.name,
         expectedIssuer: config.expectedIssuer,
       });

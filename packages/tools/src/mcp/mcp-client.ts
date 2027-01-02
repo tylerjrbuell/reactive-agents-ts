@@ -27,10 +27,10 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { createServer } from "node:net";
 import { Effect, Ref } from "effect";
 import { errorMessage } from "@reactive-agents/core";
-import { SSEClientTransport, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
-import type { Client, OAuthClientProvider, Transport } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import type { Client, OAuthClientProvider, SSEClientTransport, StreamableHTTPClientTransport, Transport } from "@modelcontextprotocol/client";
+import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { createMcpSdkClient } from "./client-factory.js";
+import { loadMcpClient, loadMcpStdioClient } from "./load-mcp-client.js";
 import type { AuthorizationCodeProviderExtra } from "./auth/authorization-code-provider.js";
 import type { MCPServer } from "../types.js";
 import { MCPConnectionError, ToolExecutionError } from "../errors.js";
@@ -522,11 +522,11 @@ function toMCPServerLike(config: ConnectConfig): MCPServer {
  * verifier/loopback-listener are all tied to that one instance, not
  * reconstructible from `config` alone).
  */
-function createTransport(
+async function createTransport(
   config: ConnectConfig,
   overrideArgs?: string[],
   authProviderOverride?: OAuthClientProvider,
-): Transport {
+): Promise<Transport> {
   const headers = config.headers ?? {};
   const transport = resolveTransport(config);
 
@@ -535,7 +535,7 @@ function createTransport(
       if (!config.command) throw new Error(
         `MCP server "${config.name}" has transport "stdio" but no command specified`,
       );
-      return new StdioClientTransport({
+      return new (await loadMcpStdioClient()).StdioClientTransport({
         command: config.command,
         args: overrideArgs ?? [...(config.args ?? [])],
         env: buildMcpSubprocessEnv(config.env),
@@ -549,7 +549,7 @@ function createTransport(
       );
       const authProvider =
         authProviderOverride ?? createAuthProvider(toMCPServerLike(config), config.tokenStore ?? getDefaultTokenStore());
-      return new StreamableHTTPClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider, fetch: guardedAuthFetchFor(config.endpoint, authProvider) });
+      return new (await loadMcpClient()).StreamableHTTPClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider, fetch: guardedAuthFetchFor(config.endpoint, authProvider) });
     }
     case "sse": {
       if (!config.endpoint) throw new Error(
@@ -557,7 +557,7 @@ function createTransport(
       );
       const authProvider =
         authProviderOverride ?? createAuthProvider(toMCPServerLike(config), config.tokenStore ?? getDefaultTokenStore());
-      return new SSEClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider, fetch: guardedAuthFetchFor(config.endpoint, authProvider) });
+      return new (await loadMcpClient()).SSEClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider, fetch: guardedAuthFetchFor(config.endpoint, authProvider) });
     }
     case "websocket":
       throw new Error(
@@ -706,13 +706,13 @@ async function reconnectViaHttp(
   const authProvider = createAuthProvider(toMCPServerLike(config), config.tokenStore ?? getDefaultTokenStore());
 
   let lastError: unknown;
+  const { StreamableHTTPClientTransport, SSEClientTransport } = await loadMcpClient();
   for (const candidate of candidates) {
     const httpTransport: Transport =
       candidate.type === "streamable-http"
         ? new StreamableHTTPClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider, fetch: guardedAuthFetchFor(candidate.url, authProvider) })
         : new SSEClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider, fetch: guardedAuthFetchFor(candidate.url, authProvider) });
-
-    const sdkClient = createMcpSdkClient(candidate.type);
+    const sdkClient = await createMcpSdkClient(candidate.type);
     try {
       mcpDebug(`[MCP http-mode] "${config.name}" — trying ${candidate.type} at ${candidate.url}`);
       await sdkClient.connect(httpTransport);
@@ -799,8 +799,8 @@ async function connectInternal(config: ConnectConfig): Promise<ActiveConnection>
       await dockerRmForceAwait(probeContainerName);
     }
 
-    const transport = createTransport(config, probeArgs) as StdioClientTransport;
-    const sdkClient = createMcpSdkClient("stdio");
+    const transport = (await createTransport(config, probeArgs)) as StdioClientTransport;
+    const sdkClient = await createMcpSdkClient("stdio");
 
     const stderrLines: string[] = [];
     let httpDetectedResolve: ((url: string) => void) | undefined;
@@ -914,8 +914,8 @@ async function connectHttpLike(
   const authProvider = await resolveConnectAuthProvider(
     toMCPServerLike(config), config.tokenStore ?? getDefaultTokenStore());
 
-  let transport = createTransport(config, undefined, authProvider);
-  let sdkClient = createMcpSdkClient(effectiveTransport);
+  let transport = await createTransport(config, undefined, authProvider);
+  let sdkClient = await createMcpSdkClient(effectiveTransport);
 
   const attempt = async (): Promise<MCPServer> => {
     await sdkClient.connect(transport);
@@ -927,8 +927,8 @@ async function connectHttpLike(
     try {
       server = await attempt();
     } catch (err) {
-      if (
-        !(err instanceof UnauthorizedError) ||
+      const { UnauthorizedError } = await loadMcpClient();
+      if (!(err instanceof UnauthorizedError) ||
         !isInteractiveAuthorizationCode(config) ||
         authProvider === undefined ||
         !hasAuthorizationCodeHandle(authProvider)
@@ -947,8 +947,8 @@ async function connectHttpLike(
         /* already gone */
       }
 
-      transport = createTransport(config, undefined, authProvider);
-      sdkClient = createMcpSdkClient(effectiveTransport);
+      transport = await createTransport(config, undefined, authProvider);
+      sdkClient = await createMcpSdkClient(effectiveTransport);
       server = await attempt();
       mcpDebug(`[MCP oauth] "${config.name}" — interactive login complete`);
     }
