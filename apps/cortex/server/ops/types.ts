@@ -124,6 +124,11 @@ export interface CortexOpDeps {
   readonly offerStore?: CortexOpOfferStore;
   /** Optional ingest sink so delegated peer runs launched via `team.delegate` persist their events. */
   readonly ingest?: RunEventSink;
+  /**
+   * The Bot whose Home Chat or autonomous run is calling. Set per call site from server state only,
+   * never from model or request input. Unset for a general chat, a Bot worker chat, the UI and the ops API.
+   */
+  readonly callerBotId?: string;
 }
 
 /** Single typed Cortex control-plane operation definition. */
@@ -149,6 +154,8 @@ export interface CortexOp<I, O> {
    * under `read-only` posture without widening unrelated write or destructive ops.
    */
   readonly allowInReadOnly?: boolean;
+  /** Input field naming the acting Bot; filled from `CortexOpDeps.callerBotId` when omitted. */
+  readonly callerBotField?: string;
   /**
    * Optional semantic validation invoked at BOTH `offer: true` and execute time.
    * Return a single-line human-readable error string when invalid, or `undefined` when valid.
@@ -173,6 +180,7 @@ export function defineCortexOp<I, O>(op: CortexOp<I, O>): AnyCortexOp {
     ...(op.mcpTitle !== undefined ? { mcpTitle: op.mcpTitle } : {}),
     ...(op.offerable === true ? { offerable: true } : {}),
     ...(op.allowInReadOnly === true ? { allowInReadOnly: true } : {}),
+    ...(op.callerBotField !== undefined ? { callerBotField: op.callerBotField } : {}),
     ...(op.validate !== undefined ? { validate: (rawInput: unknown) => op.validate!(rawInput as I) } : {}),
     run: (deps, rawInput) => op.run(deps, rawInput as I),
   };

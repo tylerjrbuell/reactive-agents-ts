@@ -21,6 +21,8 @@ import {
   loadCortexSkillCatalog,
   resolveChatCortexSkills,
 } from "../services/cortex-chat-extensions.js";
+import { ensureBotHomeSession } from "../services/bot-home-chat.js";
+import { buildGatewayFleetTool } from "../services/gateway-fleet-tool.js";
 import {
   installResourceEventEmitter,
   type CortexResourceName,
@@ -131,6 +133,86 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
     expect(sent.applied).toBe(true);
     expect(typeof sent.messageId).toBe("string");
     expect(sent.delivery).toBe("appended");
+  });
+
+  describe("peer ops sender identity", () => {
+    async function twoBots() {
+      const f = fixture();
+      const tool = makeCortexChatTool(f.deps, { posture: "auto" });
+      for (const id of ["alpha", "beta"]) {
+        await Effect.runPromise(
+          tool.handler({ op: "autonomic.create", input: { id, name: id, prompt: "Work", provider: "test" } }),
+        );
+      }
+      return f;
+    }
+    const status = { toBotId: "beta", kind: "status", message: "Done." };
+    const send = (tool: ReturnType<typeof makeCortexChatTool>, input: Record<string, unknown>) =>
+      tool.handler({ op: "peer.send", input });
+
+    it("defaults fromBotId to the calling Bot when omitted or blank, for send and reply", async () => {
+      const { deps } = await twoBots();
+      const asAlpha = makeCortexChatTool({ ...deps, callerBotId: "alpha" }, { posture: "auto" });
+      for (const input of [status, { ...status, fromBotId: "  " }]) {
+        const sent = (await Effect.runPromise(send(asAlpha, input))) as { fromBotId: string };
+        expect(sent.fromBotId).toBe("alpha");
+      }
+      // Reply gets the same default: it reaches the message lookup instead of failing the decode.
+      const err = await Effect.runPromise(
+        Effect.flip(asAlpha.handler({ op: "peer.reply", input: { messageId: "peer_none", message: "ok" } })),
+      );
+      expect(err.message).toContain('Unknown peer message "peer_none"');
+      expect(asAlpha.definition.description).toContain("fromBotId");
+    });
+
+    it("keeps fromBotId required without a calling Bot, and rejects another Bot's id with one", async () => {
+      const { deps } = await twoBots();
+      const general = makeCortexChatTool(deps, { posture: "auto" });
+      const missing = await Effect.runPromise(Effect.flip(send(general, status)));
+      expect(missing.message).toContain('field "fromBotId"');
+
+      const asAlpha = makeCortexChatTool({ ...deps, callerBotId: "alpha" }, { posture: "auto" });
+      const spoofed = await Effect.runPromise(
+        Effect.flip(send(asAlpha, { ...status, fromBotId: "beta", toBotId: "alpha" })),
+      );
+      expect(spoofed.message).toContain('cannot act as "beta"');
+    });
+
+    it("names every missing field in one single-line error", async () => {
+      const { deps } = await twoBots();
+      const general = makeCortexChatTool(deps, { posture: "auto" });
+      const err = await Effect.runPromise(Effect.flip(send(general, { toBotId: "beta", kind: "status" })));
+      expect(err.message).toContain('field "fromBotId"');
+      expect(err.message).toContain('field "message"');
+      expect(err.message.includes("\n")).toBe(false);
+      expect(err.message).not.toContain("{");
+    });
+
+    it("takes the calling Bot from the Home Chat binding in chat", async () => {
+      const { deps } = await twoBots();
+      const home = ensureBotHomeSession(deps.db, "alpha");
+      if (!home.ok) throw new Error("no home session");
+      const ext = composeChatControlExtensions({
+        sessionId: home.homeSessionId,
+        agentControl: false,
+        posture: "auto",
+        sessionControl: undefined,
+        cortexOps: deps,
+      });
+      const cortex = ext.extraTools.find((t) => t.definition.name === CORTEX_TOOL_NAME);
+      if (!cortex) throw new Error("no cortex tool");
+      const sent = (await Effect.runPromise(send(cortex, status))) as { fromBotId: string };
+      expect(sent.fromBotId).toBe("alpha");
+      expect(deps.callerBotId).toBeUndefined();
+    });
+
+    it("takes the calling Bot from the gateway in an autonomous run", async () => {
+      const { deps } = await twoBots();
+      const fleet = buildGatewayFleetTool(deps, "alpha", { role: "orchestrator" }, "auto");
+      if (!fleet) throw new Error("no fleet tool");
+      const sent = (await Effect.runPromise(send(fleet.tool, status))) as { fromBotId: string };
+      expect(sent.fromBotId).toBe("alpha");
+    });
   });
 
   it("Item 267 healing: unknown op fails with ToolExecutionError and top-3 Levenshtein suggestions", async () => {

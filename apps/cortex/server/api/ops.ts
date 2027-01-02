@@ -8,7 +8,7 @@
  * the approval gate). Input is decoded with the op's own Effect Schema; the handler is
  * `op.run(deps, input)` over the same `CortexOpDeps` the external MCP facade uses.
  */
-import { Effect, Either, ParseResult, Schema } from "effect";
+import { Effect, Either } from "effect";
 import { Elysia } from "elysia";
 import {
   createCortexOpOfferStore,
@@ -16,6 +16,7 @@ import {
   type CortexOpOfferStore,
 } from "../ops/offer-store.js";
 import { getCortexOp, listCortexOps, projectOpToJsonSchema } from "../ops/registry.js";
+import { decodeCortexOpInput, describeCortexOpInputError } from "../ops/decode-input.js";
 import type { CortexOpDeps, CortexOpError } from "../ops/types.js";
 import { presentedToken } from "../request-guard.js";
 import { scopeForEffect, type RunTokenService, type TokenGrant } from "../services/run-tokens.js";
@@ -31,14 +32,6 @@ const unauthorized = (): Response =>
 /** HTTP status for a handler failure: bad input 400, missing resource 404, anything else 422. */
 const statusOf = (err: CortexOpError): number =>
   err.protocolInvalidParams === true || err.code === "invalid-params" ? 400 : err.code === "not-found" ? 404 : 422;
-
-/** One-line, actionable reason a body failed the op's input Schema. */
-function decodeReason(err: ParseResult.ParseError): string {
-  const issue = ParseResult.ArrayFormatter.formatErrorSync(err)[0];
-  if (issue === undefined) return "invalid input";
-  const path = issue.path.map(String).join(".");
-  return path === "" ? issue.message : `${path}: ${issue.message}`;
-}
 
 /** Options for {@link opsRouter}. */
 export interface OpsRouterOptions {
@@ -224,8 +217,8 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
           message: `"${op.id}" is not offerable. --offer is only for creation and configuration ops.`,
         });
       }
-      const decoded = Schema.decodeUnknownEither(op.input)(opInput);
-      if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: decodeReason(decoded.left) });
+      const decoded = decodeCortexOpInput(op, opInput);
+      if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: describeCortexOpInputError(decoded.left) });
       const validationError = op.validate?.(decoded.right);
       if (validationError) return json(400, { error: "invalid_input", message: validationError });
       const validatedInput = isPlainRecord(decoded.right) ? decoded.right : {};
@@ -254,8 +247,8 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
       tokens.record({ kind: "scope_denied", tokenId: grant.id, opId: op.id, required, scopes: grant.scopes });
       return json(403, { error: "scope_denied", requiredScope: required, message: `"${op.id}" needs the "${required}" scope.` });
     }
-    const decoded = Schema.decodeUnknownEither(op.input)(opInput);
-    if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: decodeReason(decoded.left) });
+    const decoded = decodeCortexOpInput(op, opInput);
+    if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: describeCortexOpInputError(decoded.left) });
     const validationError = op.validate?.(decoded.right);
     if (validationError) return json(400, { error: "invalid_input", message: validationError });
     const outcome = await Effect.runPromise(Effect.either(op.run(deps, decoded.right)));

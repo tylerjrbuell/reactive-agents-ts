@@ -8,7 +8,8 @@
  */
 import { randomBytes } from "node:crypto";
 import type { Context } from "effect";
-import { Effect, Either, ParseResult, Schema } from "effect";
+import { Effect, Either } from "effect";
+import { decodeCortexOpInput, describeCortexOpInputError } from "./decode-input.js";
 import type { CortexEventBridge } from "../services/event-bridge.js";
 import { CORTEX_DESK_LIVE_AGENT_ID, type CortexLiveMessage } from "../types.js";
 import { getCortexOp } from "./registry.js";
@@ -180,13 +181,6 @@ const errorHttpStatus = (err: CortexOpError): number =>
       ? 404
       : 422;
 
-function formatDecodeError(err: ParseResult.ParseError): string {
-  const issue = ParseResult.ArrayFormatter.formatErrorSync(err)[0];
-  if (!issue) return "invalid input";
-  const path = issue.path.map(String).join(".");
-  return path === "" ? issue.message : `${path}: ${issue.message}`;
-}
-
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -275,9 +269,9 @@ export function createCortexOpOfferStore(options: CortexOpOfferStoreOptions = {}
       }
 
       const candidateInput = inputOverride !== undefined ? inputOverride : existing.input;
-      const decoded = Schema.decodeUnknownEither(op.input)(candidateInput);
+      const decoded = decodeCortexOpInput(op, candidateInput);
       if (Either.isLeft(decoded)) {
-        const message = formatDecodeError(decoded.left);
+        const message = describeCortexOpInputError(decoded.left);
         const updated: CortexOpOffer = { ...existing, error: message };
         offers.set(offerId, updated);
         emit(CORTEX_OFFER_UPDATED_TYPE, updated);

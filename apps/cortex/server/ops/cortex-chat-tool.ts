@@ -21,6 +21,7 @@ import {
   type CortexOpError,
 } from "./types.js";
 import { getCortexOp, listCortexOps } from "./registry.js";
+import { cortexOpInputIssues, decodeCortexOpInput } from "./decode-input.js";
 import { buildOfferRecord } from "./offer-store.js";
 import type { ToolPosture } from "../services/tool-posture.js";
 
@@ -115,13 +116,12 @@ function stripBraces(text: string): string {
 
 /** Format a Schema decode failure as a single actionable plain-prose line. */
 export function formatCortexSchemaError(opId: string, err: ParseResult.ParseError): string {
-  const issue = ParseResult.ArrayFormatter.formatErrorSync(err)[0];
-  if (!issue) return `Invalid input for ${opId}: check required fields.`;
-  const fieldPath = issue.path.map(String).join(".");
-  const reason = stripBraces(issue.message);
-  return fieldPath
-    ? `Invalid input for ${opId}: field "${fieldPath}" — ${reason}`
-    : `Invalid input for ${opId}: ${reason}`;
+  const issues = cortexOpInputIssues(err);
+  if (issues.length === 0) return `Invalid input for ${opId}: check required fields.`;
+  const reasons = issues.map(({ path, message }) =>
+    path ? `field "${path}" — ${stripBraces(message)}` : stripBraces(message),
+  );
+  return `Invalid input for ${opId}: ${reasons.join("; ")}`;
 }
 
 /** Find the corresponding list/get inspection op for a `not-found` resource hint. */
@@ -236,7 +236,9 @@ export function makeCortexChatTool(
 
   const tool = defineTool({
     name: CORTEX_TOOL_NAME,
-    description: buildToolDescription(isReadOnly),
+    description: deps.callerBotId
+      ? `${buildToolDescription(isReadOnly)} You may omit fromBotId; it is your own Bot id.`
+      : buildToolDescription(isReadOnly),
     input: CortexToolInput,
     riskLevel: isReadOnly ? "low" : "medium",
     mutatesExternalState: !isReadOnly,
@@ -274,7 +276,7 @@ export function makeCortexChatTool(
           );
         }
         const rawInput = args.input ?? {};
-        const decoded = Schema.decodeUnknownEither(op.input)(rawInput);
+        const decoded = decodeCortexOpInput(op, rawInput, deps.callerBotId);
         if (Either.isLeft(decoded)) {
           return Effect.fail(
             new ToolExecutionError({
@@ -329,7 +331,7 @@ export function makeCortexChatTool(
       }
 
       const rawInput = args.input ?? {};
-      const decoded = Schema.decodeUnknownEither(op.input)(rawInput);
+      const decoded = decodeCortexOpInput(op, rawInput, deps.callerBotId);
       if (Either.isLeft(decoded)) {
         return Effect.fail(
           new ToolExecutionError({

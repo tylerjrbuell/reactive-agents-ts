@@ -35,12 +35,13 @@ export function wantsFleetCortexTool(config: Readonly<Record<string, unknown>>):
  */
 export function buildGatewayFleetTool(
   deps: CortexOpDeps | undefined,
+  botId: string,
   config: Readonly<Record<string, unknown>>,
   posture: ToolPosture,
 ): GatewayFleetTool | undefined {
   if (!deps || !wantsFleetCortexTool(config)) return undefined;
   return {
-    tool: makeCortexChatTool(deps, { posture }),
+    tool: makeCortexChatTool({ ...deps, callerBotId: botId }, { posture }),
     systemLines: [posture === "read-only" ? CORTEX_READ_ONLY_SYSTEM_LINE : CORTEX_SYSTEM_LINE],
   };
 }

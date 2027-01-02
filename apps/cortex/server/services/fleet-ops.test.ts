@@ -196,6 +196,29 @@ describe("fleet peer ops (peer.send / peer.reply / team.delegate)", () => {
     expect(err.code).toBe("reply-not-expected");
   });
 
+  it("a calling Bot may name itself as sender, and never another Bot (send and reply)", async () => {
+    const asAlpha: CortexOpDeps = { ...deps, callerBotId: "alpha" };
+    const question = { toBotId: "beta", kind: "question", message: "Which region?" };
+
+    const spoofedSend = await runError(ops, "peer.send", asAlpha, { ...question, fromBotId: "beta", toBotId: "alpha" });
+    expect(spoofedSend.code).toBe("sender-mismatch");
+    expect(listPeerMessages(db, "alpha").length).toBe(0);
+    expect(turns.length).toBe(0);
+
+    const sent = await run(ops, "peer.send", asAlpha, { ...question, fromBotId: "alpha" });
+    const messageId = String(sent.messageId);
+
+    // Alpha names the real recipient to answer its own question: refused, reply slot stays open.
+    const spoofedReply = await runError(ops, "peer.reply", asAlpha, { messageId, fromBotId: "beta", message: "forged" });
+    expect(spoofedReply.code).toBe("sender-mismatch");
+    expect(getPeerMessage(db, messageId)?.status).toBe("awaiting-reply");
+    expect(turns.length).toBe(1);
+
+    const asBeta: CortexOpDeps = { ...deps, callerBotId: "beta" };
+    const replied = await run(ops, "peer.reply", asBeta, { messageId, fromBotId: "beta", message: "eu-west-1" });
+    expect(replied.repliedBy).toBe("beta");
+  });
+
   it("appends a durable Home Chat turn when no turn runner is installed", async () => {
     installPeerTurnRunner(null);
     const sent = await run(ops, "peer.send", deps, {
