@@ -1,6 +1,6 @@
 /**
  * Seam pin: `.withProvider("ai-sdk", { model })` reaches the bridge through the
- * builder → runtime → provider layer chain. Fake `LanguageModelV2` and
+ * builder → runtime → provider layer chain. Fake `LanguageModelV4` and
  * `LanguageModelV3` models script a tool call then an answer; the agent runs
  * the tool and finishes, and the model saw the tool on every call. A sub-agent
  * built from the same options (the second `providerModelParams` site) must
@@ -9,37 +9,58 @@
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import { ReactiveAgents } from "../src/index.js";
-import type { AiSdkLanguageModel, AiSdkLanguageModelV2, AiSdkLanguageModelV3 } from "@reactive-agents/llm-provider";
+import type { AiSdkLanguageModel, AiSdkLanguageModelV3, AiSdkLanguageModelV4 } from "@reactive-agents/llm-provider";
 
 // The stream part unions are internal to the bridge; a test needs only their shapes.
-type AiSdkStreamPartV2 = Awaited<ReturnType<AiSdkLanguageModelV2["doStream"]>>["stream"] extends ReadableStream<infer P> ? P : never;
 type AiSdkStreamPartV3 = Awaited<ReturnType<AiSdkLanguageModelV3["doStream"]>>["stream"] extends ReadableStream<infer P> ? P : never;
+type AiSdkStreamPartV4 = Awaited<ReturnType<AiSdkLanguageModelV4["doStream"]>>["stream"] extends ReadableStream<infer P> ? P : never;
 
 type Call = { readonly toolNames: readonly string[]; readonly promptRoles: readonly string[] };
 
-/** A fake V2 model: call 1 asks for `echo`, call 2 answers with the tool's result. The kernel streams. */
-const scriptedModel = (calls: Call[]): AiSdkLanguageModel => ({
-  specificationVersion: "v2",
+/** A fake V4 model: call 1 asks for `echo`, call 2 answers with the tool's result. The kernel streams. */
+const scriptedV4Model = (calls: Call[]): AiSdkLanguageModel => ({
+  specificationVersion: "v4",
   provider: "fake.chat",
-  modelId: "fake-scripted-model",
-  doGenerate: async () => ({ content: [{ type: "text", text: "unused" }], finishReason: "stop", usage: {} }),
+  modelId: "fake-scripted-v4-model",
+  doGenerate: async () => ({
+    content: [{ type: "text", text: "unused" }],
+    finishReason: { unified: "stop", raw: "stop" },
+    usage: {
+      inputTokens: { total: undefined, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+      outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+    },
+  }),
   doStream: async (options) => {
     calls.push({
       toolNames: (options.tools ?? []).map((t) => t.name),
       promptRoles: options.prompt.map((m) => m.role),
     });
     const sawToolResult = options.prompt.some((m) => m.role === "tool");
-    const parts: AiSdkStreamPartV2[] = sawToolResult
+    const parts: AiSdkStreamPartV4[] = sawToolResult
       ? [
-          { type: "text-delta", id: "t", delta: "The echo said: pong" },
-          { type: "finish", finishReason: "stop", usage: { inputTokens: 9, outputTokens: 4 } },
+          { type: "text-delta", id: "t", delta: "The V4 echo said: pong" },
+          {
+            type: "finish",
+            finishReason: { unified: "stop", raw: "end_turn" },
+            usage: {
+              inputTokens: { total: 9, noCache: 9, cacheRead: 0, cacheWrite: 0 },
+              outputTokens: { total: 4, text: 4, reasoning: 0 },
+            },
+          },
         ]
       : [
-          { type: "tool-call", toolCallId: "call-1", toolName: "echo", input: '{"text":"ping"}' },
-          { type: "finish", finishReason: "tool-calls", usage: { inputTokens: 7, outputTokens: 3 } },
+          { type: "tool-call", toolCallId: "call-v4-1", toolName: "echo", input: '{"text":"ping"}' },
+          {
+            type: "finish",
+            finishReason: { unified: "tool-calls", raw: "tool_use" },
+            usage: {
+              inputTokens: { total: 7, noCache: 7, cacheRead: 0, cacheWrite: 0 },
+              outputTokens: { total: 3, text: 3, reasoning: 0 },
+            },
+          },
         ];
     return {
-      stream: new ReadableStream<AiSdkStreamPartV2>({
+      stream: new ReadableStream<AiSdkStreamPartV4>({
         start(controller) {
           for (const p of parts) controller.enqueue(p);
           controller.close();
@@ -103,12 +124,12 @@ const scriptedV3Model = (calls: Call[]): AiSdkLanguageModel => ({
 });
 
 describe("withProvider('ai-sdk', { model })", () => {
-  it("runs a tool-calling agent through the AI SDK model", async () => {
+  it("runs a tool-calling agent through a LanguageModelV4 AI SDK model", async () => {
     const calls: Call[] = [];
     let echoed: unknown;
     const agent = await ReactiveAgents.create()
-      .withName("ai-sdk-seam")
-      .withProvider("ai-sdk", { model: scriptedModel(calls) })
+      .withName("ai-sdk-v4-seam")
+      .withProvider("ai-sdk", { model: scriptedV4Model(calls) })
       .withReasoning({ maxIterations: 4, defaultStrategy: "reactive" })
       .withTools({
         tools: [
@@ -180,11 +201,11 @@ describe("withProvider('ai-sdk', { model })", () => {
 
   it("takes the model id from the model instance", async () => {
     const builder = ReactiveAgents.create()
-      .withName("ai-sdk-model-id")
-      .withProvider("ai-sdk", { model: scriptedModel([]) });
+      .withName("ai-sdk-v4-model-id")
+      .withProvider("ai-sdk", { model: scriptedV4Model([]) });
     const config = builder.toConfig();
     expect(config.provider).toBe("ai-sdk");
-    expect(config.model).toBe("fake-scripted-model");
+    expect(config.model).toBe("fake-scripted-v4-model");
     // The model object (functions, credentials) never reaches the serialized config.
     expect(JSON.stringify(config)).not.toContain("doStream");
 

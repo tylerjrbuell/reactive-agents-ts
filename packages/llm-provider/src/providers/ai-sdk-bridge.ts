@@ -18,14 +18,15 @@ import {
   AI_SDK_INPUT_MODALITIES,
   toAiSdkPrompt,
   toAiSdkTools,
-  type AiSdkCallOptions,
   type AiSdkLanguageModel,
+  type AiSdkPromptMessageV3,
+  type AiSdkPromptMessageV4,
 } from "./ai-sdk-messages.js";
 import { finishReasonKind, makeStreamMapper, toCompletionResponse } from "./ai-sdk-stream.js";
 
 /**
- * Vercel AI SDK bridge provider: drives any AI SDK `LanguageModelV2` (AI SDK 5)
- * or `LanguageModelV3` (AI SDK 6) — Bedrock, Mistral, Cohere, Azure OpenAI,
+ * Vercel AI SDK bridge provider: drives any AI SDK `LanguageModelV3` (AI SDK 6)
+ * or `LanguageModelV4` (AI SDK 7) — Bedrock, Mistral, Cohere, Azure OpenAI,
  * Vertex, ... — as an RA `LLMService`.
  *
  * Configuration: `.withProvider("ai-sdk", { model: bedrock("anthropic.claude-...") })`.
@@ -36,7 +37,7 @@ import { finishReasonKind, makeStreamMapper, toCompletionResponse } from "./ai-s
  */
 
 /** Spec versions the bridge can drive. Others fail at layer build with the fix named. */
-const SUPPORTED_SPECS = new Set(["v2", "v3"]);
+const SUPPORTED_SPECS = new Set(["v3", "v4"]);
 
 /**
  * The raw error as the shared mapper reads it. AI SDK errors name the HTTP
@@ -51,12 +52,12 @@ export const normalizeAiSdkError = (error: unknown): unknown => {
     : error;
 };
 
-const callOptions = (
+const callOptions = <P extends AiSdkPromptMessageV3[] | AiSdkPromptMessageV4[]>(
   request: CompletionRequest,
-  prompt: AiSdkCallOptions["prompt"],
+  prompt: P,
   defaults: { readonly maxTokens: number; readonly temperature: number; readonly seed?: number },
   abortSignal: AbortSignal | undefined,
-): AiSdkCallOptions => {
+) => {
   const hasTools = request.tools !== undefined && request.tools.length > 0;
   const seed = request.seed ?? defaults.seed;
   return {
@@ -110,7 +111,7 @@ export const AiSdkProviderLive = Layer.effect(
     if (!SUPPORTED_SPECS.has(model.specificationVersion as string)) {
       return unusableService(
         model.modelId,
-        `Provider "ai-sdk" drives AI SDK language models of spec "v2" or "v3"; "${model.modelId}" implements "${String(model.specificationVersion)}". Fix: use an @ai-sdk/* provider package built for ai@5 (LanguageModelV2) or ai@6 (LanguageModelV3).`,
+        `Provider "ai-sdk" drives AI SDK language models of spec "v3" or "v4"; "${model.modelId}" implements "${String(model.specificationVersion)}". Fix: use an @ai-sdk/* provider package built for ai@6 (LanguageModelV3) or ai@7 (LanguageModelV4).`,
       );
     }
     const modelId = model.modelId;
@@ -124,24 +125,45 @@ export const AiSdkProviderLive = Layer.effect(
       ...(config.defaultSeed !== undefined ? { seed: config.defaultSeed } : {}),
     };
 
-    /** The AI SDK prompt for a request; degraded media parts are logged once here. */
-    const preparePrompt = (request: CompletionRequest) =>
+    /** Map the request to a spec-appropriate prompt, emit degradations, and run `doGenerate`. */
+    const runGenerate = (request: CompletionRequest) =>
       Effect.gen(function* () {
-        const mapped = toAiSdkPrompt(request.messages, request.systemPrompt, policy);
+        if (model.specificationVersion === "v3") {
+          const mapped = toAiSdkPrompt(request.messages, request.systemPrompt, policy, "v3");
+          yield* emitContentDegradations("ai-sdk", modelId, mapped.degraded);
+          return yield* Effect.tryPromise({
+            // `signal` fires when the fiber is interrupted, cancelling the request.
+            try: (signal) => Promise.resolve(model.doGenerate(callOptions(request, mapped.prompt, defaults, signal))),
+            catch: toEffectError,
+          });
+        }
+        const mapped = toAiSdkPrompt(request.messages, request.systemPrompt, policy, "v4");
         yield* emitContentDegradations("ai-sdk", modelId, mapped.degraded);
-        return mapped.prompt;
+        return yield* Effect.tryPromise({
+          // `signal` fires when the fiber is interrupted, cancelling the request.
+          try: (signal) => Promise.resolve(model.doGenerate(callOptions(request, mapped.prompt, defaults, signal))),
+          catch: toEffectError,
+        });
+      });
+
+    /** Map the request to a spec-appropriate prompt, emit degradations, and return a `doStream` starter. */
+    const prepareStreamStarter = (request: CompletionRequest) =>
+      Effect.gen(function* () {
+        if (model.specificationVersion === "v3") {
+          const mapped = toAiSdkPrompt(request.messages, request.systemPrompt, policy, "v3");
+          yield* emitContentDegradations("ai-sdk", modelId, mapped.degraded);
+          return (signal: AbortSignal) => model.doStream(callOptions(request, mapped.prompt, defaults, signal));
+        }
+        const mapped = toAiSdkPrompt(request.messages, request.systemPrompt, policy, "v4");
+        yield* emitContentDegradations("ai-sdk", modelId, mapped.degraded);
+        return (signal: AbortSignal) => model.doStream(callOptions(request, mapped.prompt, defaults, signal));
       });
 
     return LLMService.of({
       complete: (request) => {
         const timeoutMs = resolveCloudTimeoutMs(request, config);
         return Effect.gen(function* () {
-          const prompt = yield* preparePrompt(request);
-          const result = yield* Effect.tryPromise({
-            // `signal` fires when the fiber is interrupted, cancelling the request.
-            try: (signal) => Promise.resolve(model.doGenerate(callOptions(request, prompt, defaults, signal))),
-            catch: toEffectError,
-          });
+          const result = yield* runGenerate(request);
           return toCompletionResponse(result, model, config.pricingRegistry);
         }).pipe((effect) =>
           withRetryAndTimeout(effect, {
@@ -154,12 +176,12 @@ export const AiSdkProviderLive = Layer.effect(
       stream: (request) =>
         Effect.gen(function* () {
           // Same options as complete(): tools ride on the streaming call too.
-          const prompt = yield* preparePrompt(request);
+          const startStream = yield* prepareStreamStarter(request);
           return retryStreamBeforeFirstEmission(
             abortableStreamAsync<StreamEvent, LLMErrors>((emit, signal) => {
               const run = async () => {
                 try {
-                  const { stream } = await model.doStream(callOptions(request, prompt, defaults, signal));
+                  const { stream } = await startStream(signal);
                   const reader = stream.getReader();
                   const mapper = makeStreamMapper(model, config.pricingRegistry);
                   while (true) {
@@ -213,11 +235,7 @@ export const AiSdkProviderLive = Layer.effect(
                         },
                       ];
                 const attemptRequest: CompletionRequest = { ...request, messages, tools: undefined };
-                const prompt = yield* preparePrompt(attemptRequest);
-                const result = yield* Effect.tryPromise({
-                  try: (signal) => Promise.resolve(model.doGenerate(callOptions(attemptRequest, prompt, defaults, signal))),
-                  catch: toEffectError,
-                });
+                const result = yield* runGenerate(attemptRequest);
                 const response = toCompletionResponse(result, model, config.pricingRegistry);
                 return {
                   content: response.content,
