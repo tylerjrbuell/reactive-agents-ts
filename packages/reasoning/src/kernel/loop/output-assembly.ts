@@ -15,8 +15,6 @@ import { deliverableTextOf } from "../capabilities/reason/assistant-turn.js";
 //   2. Reflexion / ToT instrumentation steps carry
 //      `step.metadata.frameworkInstrumentation = "<kind>"`.
 //   3. Output assembly + runtime empty-output fallback filter on the tag.
-//   4. Verifier `output-not-harness-parrot` keeps known patterns as a producer-
-//      regression alarm — fail-loud, not fix-silent.
 //
 // `stripFrameworkLeaks` retained as an identity shim during the migration so
 // runtime callers don't need to change in lockstep; it will be deleted in the

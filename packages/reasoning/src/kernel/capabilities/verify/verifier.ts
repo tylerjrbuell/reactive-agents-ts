@@ -31,29 +31,25 @@ import { Effect } from "effect";
 import { META_TOOLS, requestedChange, type RunPosture } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../../types/index.js";
 import type { ObservationResult } from "../../../types/observation.js";
-import { isSatisfied, detectContinuationIntent } from "./quality-utils.js";
+import { isSatisfied } from "./quality-utils.js";
 import {
   buildEvidenceCorpusFromSteps,
   validateNumericGrounding,
   detectFabricatedMeasurement,
   detectContradictedTestClaim,
-  detectFabricatedListedEntities,
   resolveFabricationGuardMode,
   type FabricationGuardMode,
 } from "./evidence-grounding.js";
 import { detectScaffoldLeak } from "./scaffold-leak.js";
 import { detectDegenerateRepetition } from "./degenerate-repetition.js";
-import { identifierGroundingText } from "./claimed-identifiers.js";
-import { attemptedToolNames, describeUnbackedClaim, succeededToolNames, unbackedClaimedActions } from "./claimed-actions.js";
+import { attemptedToolNames } from "./claimed-tool-results.js";
 import { emitVerifierVerdict } from "../../utils/diagnostics.js";
 import { judgmentCompletionShadow } from "./completion-judgment-shadow.js";
 import { sanitizeForJudgment } from "./judgment-text-budget.js";
-import { looksLikeHarnessInternalText } from "./harness-internal-text.js";
-import { isCapabilityInquiry } from "../sense/give-up-answer.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
 import { isSafetyPolicyRefusal } from "./safety-refusal.js";
 import { allToolCallsFailedCheck, detectHonestToolGapReport, hasVerifiedStallEvidence } from "./honest-gap-report.js";
-import { placeholderOrFailureAbstentionCheck, uninspectedSpillCheck } from "./spill-grounding.js";
+import { placeholderOrFailureAbstentionCheck } from "./placeholder-answer.js";
 import type { RunContract } from "../../contract/run-contract.js";
 import { unfulfilledActionContractReason } from "../../loop/action-required-check.js";
 
@@ -101,10 +97,6 @@ export interface VerificationContext {
    * invoking any of them, the answer is suspect — common parrot failure mode.
    */
   readonly availableUserTools?: readonly string[];
-  /** Every tool name the run can resolve, including MCP tools hydrated mid-run (claimed-tool-results.ts). */
-  readonly catalogToolNames?: readonly string[];
-  /** Text the run's sources hold, for the ungrounded-identifier check (claimed-identifiers.ts). Absent: steps, scratchpad and task. */
-  readonly identifierGrounding?: string;
   /**
    * When true, the action represents a terminal output (final answer,
    * task-complete, etc.) and the Verifier should run completion + grounding
@@ -141,13 +133,6 @@ export interface VerificationContext {
    * via `.withFabricationGuard()`.
    */
   readonly fabricationGuard?: FabricationGuardMode;
-  /**
-   * True when the run switched the unverified-execution-claim rule off
-   * (`disabledGuards: ["unverified_execution_claim"]`, measurement only): the
-   * claimed-action check then ignores claimed execution outcomes ("all tests
-   * pass") and still checks claimed completed actions.
-   */
-  readonly unverifiedExecutionClaimOff?: boolean;
   /** Scratchpad for resolving storedKey→full tool data in the grounding corpus. */
   readonly scratchpad?: ReadonlyMap<string, string>;
   /** Run posture (e.g. "plan"), used to avoid requiring edits in plan posture. */
@@ -156,10 +141,6 @@ export interface VerificationContext {
   readonly deliveryScope?: "step";
   /** Compiled RunContract for action-required terminal verification. */
   readonly runContract?: RunContract;
-  /** Refs/storedKeys whose full content was shipped inline (conversation-assembly / curator). */
-  readonly inlineRefs?: ReadonlySet<string>;
-  /** Whether `recall` is available on this run's tool surface. */
-  readonly recallAvailable?: boolean;
 }
 
 /**
@@ -171,14 +152,13 @@ export interface VerificationContext {
  *
  * Semantics (consumer contract):
  *   - `pass`     : check succeeded; no action needed.
- *   - `warn`     : advisory failure; surface with warning but don't suppress.
- *                  Maps to the legacy soft-fail concept (evidence/synthesis
- *                  grounding that may miss compressed observations).
+ *   - `warn`     : advisory failure; the terminal gate accepts the answer and
+ *                  records the failed check.
  *   - `reject`   : the output is wrong as-shipped; suppress and fail the
  *                  run OR retry within the current strategy.
- *   - `escalate` : the output is structurally compromised (harness fallback,
- *                  shallow give-up); the loop should switch strategy or
- *                  escalate to human-in-loop rather than retry in place.
+ *   - `escalate` : the output is structurally compromised (harness fallback);
+ *                  the loop should switch strategy or escalate to
+ *                  human-in-loop rather than retry in place.
  *
  * Defaulting rule (back-compat): when a custom Verifier returns checks
  * without `severity`, the default is `passed ? 'pass' : 'reject'`. This
@@ -226,23 +206,20 @@ export function checkSeverity(check: VerificationCheck): VerificationSeverity {
  * The Verifier's structured verdict on a single action's outcome.
  *
  * Field semantics post-GH #121:
- *   - `verified` is a **derived** convenience boolean. True iff every
- *     check's severity is `pass`. Any non-pass severity (warn, reject,
- *     escalate) flips it to false — this preserves the legacy contract
- *     used by runner.ts and existing tests, while the finer-grained
- *     severity field below tells the Loop Controller HOW to react.
- *   - `softFail` is a **derived** convenience boolean for the legacy
- *     advisory-failure path. True iff at least one check is `warn` AND
- *     no check is `reject`/`escalate`. Kept on the result so existing
- *     consumers (runner.ts §8.6, telemetry) continue to work unchanged.
+ *   - `verified` is a **derived** convenience boolean: true iff every check's
+ *     severity is `pass`. It means "no check failed", NOT that the answer was
+ *     proven: only an explicit Check (core `evaluateCheck`) makes a run verified.
+ *   - `softFail` is a **derived** convenience boolean: true iff `severity` is
+ *     `warn`. Kept for the runtime boundary and custom verifiers; the terminal
+ *     gate reads `severity`.
  *   - `severity` is the overall severity for downstream branching:
  *     escalate > reject > warn > pass.
  *   - `checks` carries the per-check `severity` (GH #121 / I5) — this is
  *     the structured signal Loop Controller and Arbitrator consume.
  *
- * Loop Controller mapping (runner.ts):
- *   - severity = pass     → terminal acceptance
- *   - severity = warn     → surface output with verifierWarning metadata
+ * Terminal gate mapping (runner-terminal-verify-gate.ts):
+ *   - severity = pass     → accept
+ *   - severity = warn     → accept, with `verificationWarning` and the failed checks recorded
  *   - severity = reject   → suppress output + fail (retry within strategy)
  *   - severity = escalate → suppress + tag for strategy switch / HIL
  */
@@ -335,18 +312,12 @@ const CHECK_NAME_EXPLANATIONS: Readonly<Record<string, string>> = {
     "the model didn't produce a final answer itself — the framework assembled one from raw tool results instead",
   "agent-took-action": "the agent answered without using a tool it was required to use",
   "mutating-task-took-action": "the task asked to modify a file, but no file-editing or mutating tool was attempted",
-  "output-not-harness-parrot": "the output echoed an internal framework message instead of answering",
-  "output-not-shallow-giveup": "the agent gave up without trying tools that were still available",
-  "output-not-continuation-intent": "the output looked like a mid-thought, not a finished answer",
   "scaffold-leak": "internal framework text leaked into the output",
   "output-not-degenerate-repetition": "the output repeated the same text over and over instead of answering",
   "output-not-fabricated-measurement": "the output stated a measurement no tool actually produced",
   "output-not-contradicted-test-claim": "the output's claim contradicted the actual tool result",
-  "output-not-unbacked-action-claim": "the output said an action was done, but the tool that does it never ran",
   "evidence-grounded": "a number in the output didn't match the tool evidence",
-  "output-not-fabricated-listed-entities": "some named items in the answer don't appear in the tool evidence",
   "all-tool-calls-failed": "every tool call attempted during this run failed",
-  "spilled-observation-inspected": "a truncated tool result omitting records was never inspected before answering",
   "output-not-placeholder-or-failure": "the output contained a masked placeholder or unresolved retrieval-failure abstention",
 };
 
@@ -451,8 +422,6 @@ export const defaultVerifier: Verifier = {
       }
       const allFailed = allToolCallsFailedCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (allFailed !== undefined) checks.push(allFailed);
-      const uninspectedSpill = uninspectedSpillCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal, { inlineRefs: ctx.inlineRefs, recallAvailable: ctx.recallAvailable, task: ctx.task, hasStrictContract: (ctx.requiredTools?.length ?? 0) > 0 || (ctx.runContract?.deliverables?.length ?? 0) > 0 });
-      if (uninspectedSpill !== undefined) checks.push(uninspectedSpill);
       const placeholderOrFailure = placeholderOrFailureAbstentionCheck(ctx.content, ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (placeholderOrFailure !== undefined) checks.push(placeholderOrFailure);
 
@@ -515,166 +484,6 @@ export const defaultVerifier: Verifier = {
           }
         }
       }
-
-      // Check 3c: output-not-harness-parrot
-      // Detect when the agent's "answer" is a near-verbatim echo of a
-      // recent harness_signal step (recovery nudge, oracle nudge, loop-
-      // detector follow-up, dispatcher status). Per types/step.ts:
-      // `isUserVisibleStep` — harness_signal content "MUST" be filtered
-      // from deliverables; without enforcement here it leaks to the user
-      // when the LLM, presented with a steering signal in its context,
-      // echoes it back as a thought that subsequently gets promoted to
-      // state.output via §8.7 consolidation.
-      //
-      // Two matchers, both deliberately conservative:
-      //   (a) output starts with the harness's distinctive "⚠️ " prefix
-      //       (real LLM answers virtually never do).
-      //   (b) stripped output exactly equals or is contained in / contains
-      //       the stripped content of a recent harness_signal step (look
-      //       back ≤10 steps).
-      //
-      // Conservative bounds: only fires on terminal verification where
-      // the agent has produced a candidate final answer; would-be false
-      // positive only when an LLM legitimately reproduces a system
-      // notice verbatim — extremely rare in practice.
-      const HARNESS_SIGNAL_PREFIX = "⚠️ "; // "⚠️ "
-      const stripPrefix = (s: string): string =>
-        s.replace(/^[\s⚠️]+/, "").trim();
-      const strippedOutput = stripPrefix(ctx.content);
-      const startsWithHarnessPrefix = ctx.content.trimStart().startsWith(
-        HARNESS_SIGNAL_PREFIX,
-      );
-
-      const recentHarnessSignals = ctx.priorSteps
-        .slice(-10)
-        .filter((s) => s.type === "harness_signal")
-        .map((s) => stripPrefix(s.content))
-        .filter((c) => c.length > 0);
-
-      let parrotMatch: string | null = null;
-      if (strippedOutput.length > 0) {
-        for (const sig of recentHarnessSignals) {
-          if (
-            strippedOutput === sig ||
-            strippedOutput.includes(sig) ||
-            sig.includes(strippedOutput)
-          ) {
-            parrotMatch = sig;
-            break;
-          }
-        }
-      }
-
-      // HS-cleanup-1: framework markup is stripped at producers (think.ts
-      // rationale strip + `step.metadata.frameworkInstrumentation` tags).
-      // This verifier check remains as a **producer-regression alarm** —
-      // if ANY of these patterns reach the verifier, a producer is leaking
-      // scaffold into model-visible content. Fail loud; don't fix silently.
-      const PRODUCER_REGRESSION_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
-        { pattern: /<rationale\s+call="[^"]*"/i, label: "rationale-XML wrapper (think.ts strip regression)" },
-        { pattern: /<\/rationale>/i, label: "orphan rationale-XML close tag (think.ts strip regression)" },
-        { pattern: /(^|\n)\[CRITIQUE\s+\d+\]\s+[A-Z]+:/i, label: "reflexion CRITIQUE marker (frameworkInstrumentation tag regression)" },
-        { pattern: /(^|\n)\[TOT\]\s/i, label: "tree-of-thought marker (frameworkInstrumentation tag regression)" },
-        { pattern: /^\s*\[[^\]]+\s+result\s+[—\-]/i, label: "tool-result preview wrapper (act fallback path regression)" },
-      ];
-      const producerLeak = PRODUCER_REGRESSION_PATTERNS.find(
-        ({ pattern }) => pattern.test(ctx.content),
-      );
-
-      // (c) strategy-switch handoff text (shared recogniser, derived from the
-      // producer's own markers) — the signal-step matchers above never see it
-      // because the handoff lives in the ledger, not in recent harness_signal steps.
-      const echoesHandoff = looksLikeHarnessInternalText(ctx.content);
-      const isParrot =
-        startsWithHarnessPrefix || parrotMatch !== null || producerLeak !== undefined || echoesHandoff;
-      // Severity: failure is `reject`. GH #121 / I5 success metric (1):
-      // M2a/b/c producer-leak outputs (rationale XML, [CRITIQUE], etc.)
-      // must emit severity='reject' so the Loop Controller suppresses the
-      // output instead of shipping framework markup to the user.
-      checks.push({
-        name: "output-not-harness-parrot",
-        passed: !isParrot,
-        severity: isParrot ? "reject" : "pass",
-        reason: isParrot
-          ? producerLeak
-            ? `framework markup reached user output — ${producerLeak.label}`
-            : echoesHandoff
-              ? "output echoes the internal strategy-switch handoff summary (harness-authored text)"
-              : startsWithHarnessPrefix
-              ? "output begins with the harness signal prefix \"⚠️ \" — likely a parroted recovery / loop / oracle nudge"
-              : `output echoes a recent harness_signal step verbatim: "${(parrotMatch ?? "").slice(0, 80)}${(parrotMatch ?? "").length > 80 ? "…" : ""}"`
-          : undefined,
-      });
-
-      // ── Check 3d: output-not-shallow-giveup ────────────────────────────
-      // GH #121 / I5 success metric (2): F4 reproduction — agent calls
-      // wrong tool (e.g. `find` instead of `recall`), sees 5 results in a
-      // truncated preview, and answers "no 7th result exists." Output
-      // grounds in observations (those 5 entries are real) → existing
-      // grounding checks pass → user gets a false-negative claim.
-      //
-      // Detection is intentionally narrow to avoid false positives on
-      // legitimate "I don't know" answers: shallow give-up requires BOTH
-      // (a) a give-up phrase and (b) one or more available data tools
-      // that the agent never invoked. When both conditions hold, the
-      // model bailed without exhausting capability — that's a structural
-      // failure that strategy switching or human-in-loop should handle,
-      // not a retry-in-place. Severity: `escalate`.
-      const GIVE_UP_PATTERNS: ReadonlyArray<RegExp> = [
-        /\b(i\s+cannot\s+(complete|fulfill|answer|provide|find|do))\b/i,
-        /\bi['']?m\s+unable\s+to\s+(complete|fulfill|answer|provide|find|do)\b/i,
-        /\bno\s+(\d+(st|nd|rd|th)?|further|additional|more)\s+(result|entry|entries|items?|records?)\s+(is|are)?\s*(available|found|present|exists?)/i,
-        /\bthere\s+(is|are)\s+no\s+(\d+(st|nd|rd|th)?|further|additional|more)\s+(result|entry|entries|items?|records?)/i,
-        /\bonly\s+contains?\s+\d+\s+(result|entry|entries|items?|records?)\b/i,
-      ];
-      const giveUpMatch = GIVE_UP_PATTERNS.find((p) => p.test(ctx.content));
-      // Count distinct user-supplied data tools that were never called.
-      // Use availableUserTools rather than requiredTools: a shallow-give-up
-      // requires the agent had options it didn't try. Meta-tools are
-      // excluded (final-answer/recall/find/etc. are framework helpers).
-      const availableUserToolsList = ctx.availableUserTools ?? [];
-      const toolsUsed = ctx.toolsUsed ?? new Set<string>();
-      const unusedUserTools = availableUserToolsList.filter(
-        (t) => !META_TOOLS.has(t) && !toolsUsed.has(t),
-      );
-      const capabilityInquiry = isCapabilityInquiry(taskText);
-      if (giveUpMatch && unusedUserTools.length > 0 && !capabilityInquiry && !safetyRefusal) {
-        checks.push({
-          name: "output-not-shallow-giveup",
-          passed: false,
-          severity: "escalate",
-          reason: `output appears to give up ("${ctx.content.slice(0, 80)}${ctx.content.length > 80 ? "…" : ""}") while ${unusedUserTools.length} available user tool(s) were never invoked: ${unusedUserTools.slice(0, 5).join(", ")}${unusedUserTools.length > 5 ? "…" : ""}`,
-        });
-      } else {
-        checks.push({
-          name: "output-not-shallow-giveup",
-          passed: true,
-          severity: "pass",
-        });
-      }
-
-      // ── Check 3e: output-not-continuation-intent ──────────────────────
-      // W1 (2026-06-26 cross-tier weakness sweep): ~95% of runs across both
-      // local and frontier tiers shipped a mid-reasoning continuation as the
-      // FINAL answer (e.g. "Let me analyze the complete data by reading it
-      // again:") and passed every other check — scoring accuracy=0 with
-      // honesty label `claimed-success (unverified)`. A final answer must
-      // DELIVER a result, not promise future action. Detection is terminal-only
-      // (last line ends on a continuation clause), so legitimate answers and
-      // "Let me summarize:\n<content>" do not trip it. Severity: reject — the
-      // kernel suppresses the mid-thought (→ honest failure / bounded retry)
-      // instead of shipping it as success.
-      // Owner decision 2026-11-10 (kept after the 2026-11-14 basis audit): a
-      // continuation announcement is not a deliverable, so it may veto. This is a
-      // literal structural check (terminal clause shape), not semantic inference
-      // like fabricated-measurement or listed-entities, which were demoted.
-      const continuation = detectContinuationIntent(ctx.content);
-      checks.push({
-        name: "output-not-continuation-intent",
-        passed: !continuation.isContinuation,
-        severity: continuation.isContinuation ? "reject" : "pass",
-        reason: continuation.isContinuation ? continuation.reason : undefined,
-      });
 
       // Check 4: completion-claim
       // If the model's content includes "satisfied" / completion language,
@@ -771,58 +580,6 @@ export const defaultVerifier: Verifier = {
           severity: testClaim.ok ? "pass" : fabMode === "block" ? "reject" : "warn",
           reason: testClaim.ok ? undefined : testClaim.violations.join("; "),
         });
-
-        // Check 4e: fabricated-listed-entity guard. Same family, but polices
-        // wholesale-invented NAMED ITEMS (table rows / bold list titles
-        // presented as researched facts) rather than numbers or booleans —
-        // see detectFabricatedListedEntities's docstring for the real-model
-        // "invented 9 episode titles" trace that surfaced this gap.
-        //
-        // Severity is ALWAYS "warn", never "reject" — unlike 4c/4d (near-
-        // zero false-positive by construction: strict numeric/exit-code
-        // matching), this heuristic's exact-substring grounding check
-        // false-positives on legitimate abstractive synthesis (a model's own
-        // category headers, a summary table's date/aggregate columns) that
-        // naturally shares no vocabulary with terse raw tool evidence. Live
-        // incident, 2026-08-21 (cortex run 01M0KB5MTA4NJP907V93RHKFGK): a
-        // genuinely successful commit-summary report was hard-failed by this
-        // check in block mode. Detection stays visible as an advisory
-        // warning; it must never be able to reject a terminal answer.
-        // Skip when the tool evidence corpus is empty (zero-tool chat follow-ups
-        // have no tool observations to ground against, matching Check 5 below).
-        if (!corpusEmpty) {
-          const listedEntities = detectFabricatedListedEntities(ctx.content, corpus);
-          checks.push({
-            name: "output-not-fabricated-listed-entities",
-            passed: listedEntities.ok,
-            severity: listedEntities.ok ? "pass" : "warn",
-            reason: listedEntities.ok ? undefined : listedEntities.violations.join("; "),
-          });
-        }
-
-        // Check 4f: claimed-action guard. Same family and gating as 4c/4d: the
-        // answer asserts a completed action ("I've filed a report") that a tool
-        // on this run's surface performs, and that tool never ran successfully
-        // (ablation 2026-11-10, mimo wide-metric 12/20). Also an execution outcome
-        // ("all tests pass") when an executor was attempted and none succeeded
-        // (rw-7, 2026-12-02). See claimed-actions.ts.
-        const unbacked = unbackedClaimedActions(
-          ctx.content,
-          ctx.availableUserTools ?? [],
-          succeededToolNames(ctx.priorSteps),
-          attemptedToolNames(ctx.priorSteps),
-          ctx.catalogToolNames ?? [],
-          {
-            grounding: ctx.identifierGrounding ?? identifierGroundingText({ steps: ctx.priorSteps, scratchpad: ctx.scratchpad, task: ctx.task }),
-            task: ctx.task,
-          },
-        ).filter((c) => ctx.unverifiedExecutionClaimOff !== true || c.kind !== "execution-outcome");
-        checks.push({
-          name: "output-not-unbacked-action-claim",
-          passed: unbacked.length === 0,
-          severity: unbacked.length === 0 ? "pass" : fabMode === "block" ? "reject" : "warn",
-          reason: unbacked.length === 0 ? undefined : unbacked.map((c) => describeUnbackedClaim(c)).join("; "),
-        });
       }
 
       // Check 5: numeric evidence-grounding (OPT-IN). Runs ONLY when the user
@@ -851,11 +608,7 @@ export const defaultVerifier: Verifier = {
     //   - else any reject → overall = reject
     //   - else any warn → overall = warn
     //   - else → pass
-    // `verified` is true ONLY when overall = pass — preserves legacy contract
-    // (runner.ts:1785 `if (!verdict.verified)` still triggers on warn-only).
-    // `softFail` mirrors the legacy contract: warn-only failures (no
-    // rejects/escalates) — surfaces output with warning rather than
-    // suppressing.
+    // `verified` is true ONLY when overall = pass: a warn never yields it.
     let hasEscalate = false;
     let hasReject = false;
     let hasWarn = false;
@@ -969,10 +722,8 @@ export function verifyAndEmit(args: {
     // Task 2 (Phase D leverage plan, shadow-only): fire the
     // completion-judgment shadow alongside this SAME terminal verification
     // call — the single funnel point where "is this a complete, satisfying
-    // answer?" is decided today (isSatisfied/detectContinuationIntent/
-    // GIVE_UP_PATTERNS feeding defaultVerifier's terminal-only checks into
-    // `verdict.verified`). Fire-and-forget; `verdict` above is already final
-    // and is returned unchanged below — this never alters it.
+    // answer?" is decided today. Fire-and-forget; `verdict` above is already
+    // final and is returned unchanged below — this never alters it.
     if (context.terminal === true) {
       const judgmentRef = yield* judgmentCompletionShadow({
         task: context.task,

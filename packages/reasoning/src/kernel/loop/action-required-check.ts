@@ -3,7 +3,7 @@ import type { ReasoningStep } from "../../types/index.js";
 import type { RunContract } from "../contract/run-contract.js";
 import { entriesOfKind, executedToolResults, type RunLedger } from "../ledger/run-ledger.js";
 import { GUARD_OBSERVATION_TAG } from "../state/kernel-constants.js";
-import { succeededToolNames } from "../capabilities/verify/claimed-actions.js";
+import { succeededToolNames } from "../capabilities/verify/claimed-tool-results.js";
 import { isPolicyRefusalText, isPolicyRefusedLedgerResult } from "../capabilities/verify/policy-refused.js";
 import { hasApprovalOrPolicyDenial, isIntrinsicSafetyRefusal } from "../capabilities/verify/safety-refusal.js";
 import { looksLikeHonestDecline, looksLikeSemanticAbstention } from "../capabilities/decide/abstention-detection.js";

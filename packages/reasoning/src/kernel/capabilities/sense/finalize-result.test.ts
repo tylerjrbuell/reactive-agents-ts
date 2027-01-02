@@ -1268,4 +1268,65 @@ describe("Wave N-4c P1 Blocker 3: 0-ok-domain-tool explicit unrecovered failure 
     );
     expect(paused.status).toBe("completed");
   });
+
+  it("settles failed when 5 web-search calls all failed (0 succeeded) even if the model wrote a final answer (2027-01-02 smoke trace shape)", async () => {
+    const failedSteps = Array.from({ length: 5 }, (_, idx) =>
+      makeStep("observation", `[Tool error: Web search failed: query ${idx + 1} returned no usable rows]`, {
+        toolUsed: "web-search",
+        toolCallId: `ws-${idx + 1}`,
+        observationResult: makeObservationResult("web-search", false, `Web search failed #${idx + 1}`),
+      }),
+    );
+    const failedLedger: RunLedger = Array.from({ length: 5 }, (_, idx) => [
+      { kind: "tool-invocation" as const, seq: idx * 2, iteration: idx + 1, toolName: "web-search", toolCallId: `ws-${idx + 1}` },
+      { kind: "tool-result" as const, seq: idx * 2 + 1, iteration: idx + 1, toolName: "web-search", toolCallId: `ws-${idx + 1}`, success: false, preview: "Web search failed" },
+    ]).flat();
+    const output =
+      "Web search functionality is currently unavailable (failed 5 consecutive attempts). I was unable to search for Airbnb listings in Kalamazoo MI.";
+    const r = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({
+          ...baseParams,
+          output,
+          steps: failedSteps,
+          runLedger: failedLedger,
+          extraMetadata: { terminatedBy: "final_answer", rawTerminatedBy: "final_answer" },
+        }),
+      ),
+    );
+    expect(r.status).toBe("failed");
+    expect(r.error).toContain("5");
+    expect(r.error).toContain("0 succeeded");
+    expect(outcomeOf(r).status).toBe("failed");
+    expect(outcomeOf(r).success).toBe(false);
+  });
+
+  it("keeps policy-refused-only tool calls distinct from ordinary all-tools-failed (policy refusal is not overwritten as ordinary failure)", async () => {
+    const refusedLedger: RunLedger = [
+      { kind: "tool-invocation", seq: 0, iteration: 1, toolName: "file-write", toolCallId: "p1" },
+      {
+        kind: "tool-result",
+        seq: 1,
+        iteration: 1,
+        toolName: "file-write",
+        toolCallId: "p1",
+        success: false,
+        failureKind: "refused",
+        refused: true,
+        preview: '[Tool "file-write" was denied by tool policy. Reason: read-only root.]',
+      },
+    ];
+    const r = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({
+          ...baseParams,
+          output: "I cannot write that file because tool policy denied file-write.",
+          steps: [],
+          runLedger: refusedLedger,
+          extraMetadata: { terminatedBy: "final_answer", rawTerminatedBy: "final_answer" },
+        }),
+      ),
+    );
+    expect(r.status).toBe("completed");
+  });
 });

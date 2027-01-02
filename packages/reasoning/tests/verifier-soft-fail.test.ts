@@ -35,10 +35,10 @@ describe("verifier soft-fail", () => {
     expect(result.softFail).toBe(true);
   });
 
-  it("sets softFail=false when output-not-harness-parrot fails", () => {
+  it("sets softFail=false when scaffold-leak fails", () => {
     const ctx = {
       ...baseCtx,
-      content: "⚠️ Recovery nudge: try again",
+      content: "[STORED: _tool_result_1] — full text is stored",
     };
     const result = defaultVerifier.verify(ctx);
     expect(result.verified).toBe(false);

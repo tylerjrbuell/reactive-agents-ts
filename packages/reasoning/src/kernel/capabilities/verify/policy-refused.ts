@@ -3,6 +3,9 @@ import { REQUEST_USER_INPUT_TOOL_NAME } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../../types/index.js";
 import { entriesOfKind, type RunLedger } from "../../ledger/run-ledger.js";
 import { isPolicyDeniedToolError } from "../../loop/runner-helpers/recovery-steering.js";
+import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
+import { isPostureBlockedObservation } from "../../policy/run-posture.js";
+import { isToolGateRefusal } from "../../utils/observation-helpers.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import { callWritesPath, type PostCondition } from "./post-conditions.js";
 
@@ -296,6 +299,25 @@ function hasSucceededDomainToolStep(steps: readonly ReasoningStep[] | undefined)
   return false;
 }
 
+function countFailedDomainToolSteps(steps: readonly ReasoningStep[] | undefined): number {
+  if (!steps || steps.length === 0) return 0;
+  let failed = 0;
+  for (const step of steps) {
+    if (
+      step.type !== "observation" ||
+      isToolGateRefusal(step) ||
+      step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG ||
+      isPostureBlockedObservation(step.content ?? "")
+    ) continue;
+    const obs = step.metadata?.observationResult;
+    if (obs === undefined || obs.success !== false || obs.notExecuted === true) continue;
+    if (!isSubstantiveDomainTool(obs.toolName)) continue;
+    if (obs.failureKind === "refused" || isPolicyRefusalText(step.content) || isPolicyRefusalText(obs.displayText)) continue;
+    failed += 1;
+  }
+  return failed;
+}
+
 /** Inputs for {@link describeUnrecoveredFailure} and {@link isUnrecoveredFailureRun}. */
 export interface UnrecoveredFailureInput {
   /** Final output prose produced by the run. */
@@ -310,12 +332,12 @@ export interface UnrecoveredFailureInput {
 
 /**
  * Determine whether a run with 0 succeeded domain tool calls ended in an
- * unrecovered failure (either explicit failure / masked placeholder prose, or a
- * failed-prior continuation that produced no new succeeded domain tools and
- * either failed all attempted tools or emitted empty output).
+ * unrecovered failure: explicit failure / masked placeholder prose, a
+ * failed-prior continuation that did not recover, or at least one failed
+ * (non-policy-refused) domain tool call with 0 succeeded.
  *
  * Returns a concise deterministic failure reason string, or `undefined` when
- * the run recovered or has no unrecovered-failure signal.
+ * the run recovered, was zero-tool, or only had policy refusals.
  */
 export function describeUnrecoveredFailure(input: UnrecoveredFailureInput): string | undefined {
   const outcomes = summarizeLedgerToolOutcomes(input.ledger);
@@ -333,6 +355,10 @@ export function describeUnrecoveredFailure(input: UnrecoveredFailureInput): stri
     if (typeof input.output !== "string" || input.output.trim().length === 0) {
       return "Continuation from failed prior run produced no output with 0 succeeded domain tool calls";
     }
+  }
+  const failedDomainCalls = outcomes.attempted > 0 ? outcomes.failed : countFailedDomainToolSteps(input.steps);
+  if (failedDomainCalls > 0) {
+    return `All ${failedDomainCalls} domain tool call(s) failed (0 succeeded)`;
   }
   return undefined;
 }

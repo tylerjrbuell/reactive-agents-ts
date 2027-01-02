@@ -412,14 +412,6 @@ export function handleThinking(
         messages: trace.messages,
         capability: trace.capability,
       });
-
-      const fullProjectedRefs = trace.messages
-        .filter((m): m is typeof m & { ref: string } => m.role === "tool_result" && m.projection === "full" && typeof m.ref === "string")
-        .map((m) => m.ref);
-      if (fullProjectedRefs.length > 0) {
-        const merged = [...new Set([...((state.meta.inlineProjectedRefs as readonly string[] | undefined) ?? []), ...fullProjectedRefs])];
-        state = transitionState(state, { meta: { ...state.meta, inlineProjectedRefs: merged } });
-      }
     }
 
     if (h.assemblyDebug) {

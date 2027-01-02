@@ -11,7 +11,7 @@
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
-import { modelSynthesisDeliverable, sentinelDeliverable } from "@reactive-agents/core";
+import { evaluateCheck, modelSynthesisDeliverable, sentinelDeliverable } from "@reactive-agents/core";
 import { initialKernelState, type KernelState } from "../state/kernel-state.js";
 import { terminate } from "./terminate.js";
 import type { TerminateReason } from "./terminate-reason.js";
@@ -103,6 +103,37 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
       expect(md.verdictSummary).toContain("required-tools-satisfied");
     });
   }
+
+  // v0.25 Cut 2: the soft-fail accept branch is gone. A warn-only verdict is
+  // read from `severity` (never `softFail`), accepted at every site, and its
+  // failed checks are recorded; it never fails the run and never reads verified.
+  it("a warn-only verdict is accepted with its checks recorded, never failed, never verified", async () => {
+    const warn: Verifier = {
+      verify: (c): VerificationResult => ({
+        verified: false,
+        checks: [{ name: "output-not-fabricated-measurement", passed: false, reason: "projection", severity: "warn" }],
+        summary: "final-answer: failed at output-not-fabricated-measurement (projection)",
+        action: c.action,
+        softFail: false,
+        severity: "warn",
+      }),
+    };
+    for (const reason of SITES) {
+      const done = terminate(declaredState(), {
+        reason,
+        deliverable: modelSynthesisDeliverable({ type: "thought", content: "Latency fell to 90 ms.", iteration: 1 }),
+      });
+      const out = await gate(done, warn);
+      expect(out.status).toBe("done");
+      const d = out.meta.deliverableDecision!;
+      expect(d.accepted).toBe(true);
+      expect(d.why).not.toBe("verified");
+      expect(d.why).toContain("output-not-fabricated-measurement");
+      expect(d.verifier).toEqual({ verified: false, failedChecks: ["output-not-fabricated-measurement"] });
+      expect(d.kernelVerdict?.verified).toBe(false);
+      expect(out.meta.verificationWarning).toContain("output-not-fabricated-measurement");
+    }
+  });
 
   it("harness-authored-only failure transitions state to failed with verifier error and preserves rejected verdict", async () => {
     const authorship: Verifier = {
@@ -293,5 +324,48 @@ describe("terminal boundary — verdict consumed, answer written (every terminat
     const out = await gate(abstainedState, spyOk);
     expect(verifyCalled).toBe(false);
     expect(out.meta.deliverableDecision?.kernelVerdict).toBeUndefined();
+  });
+
+  it("Cut 2: tool-backed success without an explicit Check is accepted but not verified; explicit Check pass => verified; explicit Check fail => failed", async () => {
+    const done = terminate(declaredState(), {
+      reason: "final_answer",
+      deliverable: modelSynthesisDeliverable({ type: "thought", content: "Config host is db.local.", iteration: 2 }),
+    });
+    const out = await gate(done, ok);
+    expect(out.status).toBe("done");
+    expect(out.meta.deliverableDecision?.accepted).toBe(true);
+
+    // No explicit Check => unverified (acceptance by the deterministic gate alone never proves verification).
+    expect(evaluateCheck({ checks: [] }).verdict).toBe("unverified");
+
+    // Explicit strong Check passing => verified.
+    expect(
+      evaluateCheck({
+        checks: [
+          {
+            id: "config-host",
+            strength: "strong",
+            claimsCovered: ["host-read"],
+            assertions: [{ name: "file-read-ok", passed: true }],
+          },
+        ],
+        contractClaims: ["host-read"],
+      }).verdict,
+    ).toBe("verified");
+
+    // Explicit strong Check failing => failed.
+    expect(
+      evaluateCheck({
+        checks: [
+          {
+            id: "config-host",
+            strength: "strong",
+            claimsCovered: ["host-read"],
+            assertions: [{ name: "file-read-ok", passed: false, detail: "mismatch" }],
+          },
+        ],
+        contractClaims: ["host-read"],
+      }).verdict,
+    ).toBe("failed");
   });
 });

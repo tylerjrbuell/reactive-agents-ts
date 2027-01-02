@@ -18,17 +18,12 @@
 // 40-hex shas (fabricated tails), 3 ids found in no recorded source (likely
 // fabricated, unprovable offline). After narrowing: 0 known false positives.
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
-import { EventBusLive, modelSynthesisDeliverable } from "@reactive-agents/core";
-import { unbackedClaimedActions } from "../../src/kernel/capabilities/verify/claimed-actions.js";
 import {
   extractIdentifiers,
   identifierGroundingOfRun,
   identifierGroundingText,
   ungroundedIdentifiers,
 } from "../../src/kernel/capabilities/verify/claimed-identifiers.js";
-import { defaultVerifier } from "../../src/kernel/capabilities/verify/verifier.js";
-import { proposeExit } from "../../src/kernel/loop/exit-gate.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import { makeKernelInput, makeKernelState } from "../../src/testing/kernel-fixtures.js";
@@ -89,39 +84,11 @@ describe("ungrounded identifiers: precision", () => {
     expect(ungroundedIdentifiers(`Here you go: ${FAKE}`, "", "Generate a random message id for the test fixture.")).toEqual([]);
   });
 
-  it("is a kind of unbackedClaimedActions, and needs no tool surface; without sources it is not checked", () => {
-    const claims = unbackedClaimedActions(ANSWER, [], new Set(), new Set(), [], { grounding: grounding([]), task: TASK });
-    expect(claims.map((c) => [c.kind, c.phrase])).toEqual([["ungrounded-identifier", FAKE]]);
-    expect(unbackedClaimedActions(ANSWER, [], new Set())).toEqual([]);
-  });
-
   it("identifierGroundingOfRun reads steps, task and thread the same way", () => {
     const state = makeKernelState({ steps: [observed(`id ${REAL}`)], messages: [{ role: "assistant", content: FAKE }] });
     const text = identifierGroundingOfRun(state, makeKernelInput({ task: TASK }));
     expect(text).toContain(REAL);
     expect(text).not.toContain(FAKE);
-  });
-});
-
-describe("ungrounded identifiers: readers", () => {
-  it("the terminal verifier rejects the fabricated id and accepts one a tool returned", () => {
-    const verify = (content: string, steps: ReasoningStep[]) =>
-      defaultVerifier
-        .verify({
-          action: "final-answer",
-          content,
-          actionSuccess: true,
-          task: TASK,
-          priorSteps: steps,
-          terminal: true,
-          toolsUsed: new Set(steps.map((s) => s.metadata?.observationResult?.toolName ?? "")),
-          availableUserTools: ["send_message"],
-        })
-        .checks.find((c) => c.name === "output-not-unbacked-action-claim");
-    const steps = [observed(`{"messageId":"${REAL}"}`)];
-    expect(verify(ANSWER, steps)?.severity).toBe("reject");
-    expect(verify(ANSWER, steps)?.reason).toContain(FAKE);
-    expect(verify(ANSWER.replace(FAKE, REAL), steps)?.passed).toBe(true);
   });
 });
 

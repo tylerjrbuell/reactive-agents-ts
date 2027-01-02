@@ -7,9 +7,8 @@
 //      `completed`. Harness give-up terminations (`loop_graceful`,
 //      `low_delta_guard`, iteration exhaustion) leave status `done` with the
 //      model's last text as output.
-//   2. The terminal verifier's give-up gate (`output-not-shallow-giveup`,
-//      verifier.ts Check 3d) requires UNUSED AVAILABLE DATA TOOLS. A run with
-//      zero usable tools (`builtins: false`, only meta-tools) never trips it.
+//   2. The terminal verifier holds deterministic checks only; it has no
+//      give-up prose check, so a give-up answer never trips it.
 //
 // `isGiveUpAnswer` is the missing content-shape signal (superset of
 // `quality-utils.looksSubstantive`, adding capability give-ups such as "no tool

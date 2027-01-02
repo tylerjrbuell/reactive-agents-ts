@@ -66,7 +66,8 @@ describe("GH #648: terminal verifier reportsToolGap detection", () => {
       toolsUsed: new Set(["file-read"]),
       terminal: true,
     });
-    expect(verdict.verified).toBe(true);
+    expect(verdict.verified).toBe(false);
+    expect(verdict.checks.some((c) => c.name === "all-tool-calls-failed" && !c.passed)).toBe(true);
     expect(verdict.reportsToolGap).toBe(true);
   });
 
@@ -80,7 +81,8 @@ describe("GH #648: terminal verifier reportsToolGap detection", () => {
       toolsUsed: new Set(["file-read"]),
       terminal: true,
     });
-    expect(verdict.verified).toBe(true);
+    expect(verdict.verified).toBe(false);
+    expect(verdict.checks.some((c) => c.name === "all-tool-calls-failed" && !c.passed)).toBe(true);
     expect(verdict.reportsToolGap).toBe(true);
   });
 
@@ -253,6 +255,48 @@ describe("GH #648: terminal verifier reportsToolGap detection", () => {
     expect(out.meta.deliverableDecision?.accepted).toBe(false);
     expect(out.meta.deliverableDecision?.verifier?.verified).toBe(false);
     expect(out.meta.deliverableDecision?.reportsToolGap).toBe(true);
+  });
+
+  it("rejects 5 failed web-search calls then FINAL ANSWER (terminatedBy=final_answer) through runTerminalVerifierGate (2027-01-02 smoke trace)", async () => {
+    const fiveFailedSteps: ReasoningStep[] = Array.from({ length: 5 }, (_, idx) => [
+      step(`a${idx + 1}`, "action", `web-search({"query":"kalamazoo ${idx + 1}"})`, {
+        toolCall: { name: "web-search", arguments: { query: `kalamazoo ${idx + 1}` } },
+      }),
+      step(`o${idx + 1}`, "observation", "[Tool error: Web search failed: DuckDuckGo returned no usable rows]", {
+        observationResult: { toolName: "web-search", success: false },
+      }),
+    ]).flat();
+    const base = transitionState(
+      initialKernelState({ maxIterations: 8, strategy: "reactive", kernelType: "react", taskId: "smoke-kalamazoo" }),
+      { steps: fiveFailedSteps, toolsUsed: new Set(["web-search"]) },
+    );
+    const done = terminate(base, {
+      reason: "final_answer",
+      deliverable: modelSynthesisDeliverable({
+        type: "thought",
+        content: "Web search functionality is currently unavailable (failed 5 consecutive attempts). I was unable to search for Airbnb listings in Kalamazoo MI.",
+        iteration: 6,
+      }),
+    });
+    const out = await Effect.runPromise(
+      runTerminalVerifierGate({
+        state: done,
+        verifier: defaultVerifier,
+        effectiveInput: { task: "Search for Airbnb listings in Kalamazoo MI." },
+        taskIntent: { format: undefined } as never,
+        currentOptions: { taskId: "smoke-kalamazoo" } as never,
+        emitLog: () => Effect.void,
+        isAwaitingApproval: false,
+        isAwaitingInteraction: false,
+        isAbstained: false,
+        isBudgetTerminal: false,
+        isUserStop: false,
+      }).pipe(Effect.provide(TestLLMServiceLayer([]))),
+    );
+    expect(out.status).toBe("failed");
+    expect(out.meta.deliverableDecision?.accepted).toBe(false);
+    expect(out.meta.deliverableDecision?.verifier?.verified).toBe(false);
+    expect(out.meta.deliverableDecision?.verifier?.failedChecks).toContain("all-tool-calls-failed");
   });
 
   it("does not trigger all-tool-calls-failed for detach-mode human approval denials while still rejecting genuine executed tool failures", async () => {

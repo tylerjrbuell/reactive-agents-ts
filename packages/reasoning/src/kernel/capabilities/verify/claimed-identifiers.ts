@@ -6,7 +6,7 @@
  * turn although the real call had returned `peer_8ce637ab97314e61`. An id is a
  * datum only a source can give: a tool result, the user's text, the system
  * prompt or the carried conversation. One the model typed out of nothing is an
- * unbacked claim, a sibling of claimed-actions.ts and claimed-tool-results.ts.
+ * unbacked claim, a sibling of claimed-tool-results.ts.
  *
  * Only generic identifier SHAPES count (never a product's id format): a
  * `prefix_hex` token (12+ hex), a UUID, a 16+ hex run with a digit and a letter

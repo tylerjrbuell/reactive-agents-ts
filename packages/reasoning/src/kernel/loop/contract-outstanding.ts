@@ -7,10 +7,10 @@ import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
 import { describeUnmet } from "../capabilities/verify/post-conditions.js";
 import {
   attemptedToolNames,
-  describeUnbackedClaim,
+  describeUnbackedToolResultClaim,
   succeededToolNames,
-} from "../capabilities/verify/claimed-actions.js";
-import { unbackedToolResultClaims } from "../capabilities/verify/claimed-tool-results.js";
+  unbackedToolResultClaims,
+} from "../capabilities/verify/claimed-tool-results.js";
 import { identifierGroundingOfRun } from "../capabilities/verify/claimed-identifiers.js";
 import { resolveFabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
 import { deliveryConditions } from "../contract/declared-deliverables.js";
@@ -111,10 +111,9 @@ export function classifyContractOutstanding(
     const catalog = (input.allToolSchemas ?? []).map((t) => t.name).filter((t) => !missing.includes(t));
     const attempted = attemptedToolNames(state.steps);
     const known = [...catalog, ...tools, ...[...attempted].filter((t) => !missing.includes(t))];
-    const definitions = [...(input.availableToolSchemas ?? []), ...(input.allToolSchemas ?? [])];
     const grounding = identifierGroundingOfRun(state, input);
     for (const c of unbackedToolResultClaims(output, known, succeededToolNames(state.steps), grounding)) {
-      add(describeUnbackedClaim({ phrase: c.phrase, tools: [c.tool], kind: "tool-result" }, definitions), "evidence");
+      add(describeUnbackedToolResultClaim(c), "evidence");
     }
   }
   return { blocking, advisory };

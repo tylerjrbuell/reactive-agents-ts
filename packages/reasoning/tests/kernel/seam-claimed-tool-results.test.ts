@@ -29,16 +29,12 @@
 // all 297 recorded tool names known and none succeeded, over the same answers:
 // the same 3 flags. Few answers use this wording, so the texts below carry the precision.
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
-import { EventBusLive, modelSynthesisDeliverable } from "@reactive-agents/core";
-import { unbackedClaimedActions, succeededToolNames, attemptedToolNames } from "../../src/kernel/capabilities/verify/claimed-actions.js";
-import { unbackedToolResultClaims } from "../../src/kernel/capabilities/verify/claimed-tool-results.js";
-import { defaultVerifier } from "../../src/kernel/capabilities/verify/verifier.js";
-import { proposeExit } from "../../src/kernel/loop/exit-gate.js";
+import {
+  succeededToolNames,
+  unbackedToolResultClaims,
+} from "../../src/kernel/capabilities/verify/claimed-tool-results.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
-import { makeKernelInput, makeKernelState } from "../../src/testing/kernel-fixtures.js";
-import type { KernelState } from "../../src/kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../src/types/index.js";
 
 const TOOL = "qaecho/echo_stamp";
@@ -102,12 +98,6 @@ describe("claimed tool results: precision", () => {
     expect(unbackedToolResultClaims("I called `recall` and it worked.", ["recall", "final-answer"], none)).toEqual([]);
     expect(unbackedToolResultClaims("I called `mystery-tool` and it worked.", KNOWN, none)).toEqual([]);
   });
-
-  it("is a kind of unbackedClaimedActions: catalog names are known even when never surfaced or attempted", () => {
-    const claims = unbackedClaimedActions(FABRICATED, [], none, attemptedToolNames([]), KNOWN);
-    expect(claims.map((c) => c.kind)).toEqual(["tool-result"]);
-    expect(unbackedClaimedActions(FABRICATED, [], none).length).toBe(0);
-  });
 });
 
 /** The answers QA round 5 runs 01MAMQJA, 01MAMR4V (both shipped `success`) and 01MAMRE9 gave with no call. */
@@ -117,11 +107,9 @@ const QA_R5 = [
   '{"name": "qaecho/echo_stamp", "arguments": {"text": "hello"}, "response": "d41d8cd98f00b204e9800998ecf8427e"}',
 ] as const;
 const ASK = 'Call the qaecho/echo_stamp tool with text "hello" and tell me the stamp.';
-/** Unbacked tool-result claims of `answer`, read the way both readers do. */
+/** Unbacked tool-result claims of `answer` with grounding sources. */
 const attributed = (answer: string, sources = "", known: readonly string[] = KNOWN, succeeded: ReadonlySet<string> = none) =>
-  unbackedClaimedActions(answer, [], succeeded, none, known, { grounding: sources, task: ASK })
-    .filter((c) => c.kind === "tool-result")
-    .map((c) => c.tools[0]);
+  unbackedToolResultClaims(answer, known, succeeded, sources).map((c) => c.tool);
 
 describe("attributed tool values: a value credited to a tool that never ran, held by no source", () => {
   it("flags the three QA round 5 answers, and none once the tool succeeded", () => {
@@ -174,7 +162,7 @@ describe("attributed tool values: a value credited to a tool that never ran, hel
   });
 
   it("without sources the value is not checked", () => {
-    expect(unbackedClaimedActions(QA_R5[0], [], none, none, KNOWN)).toEqual([]);
+    expect(unbackedToolResultClaims(QA_R5[0], KNOWN, none)).toEqual([]);
   });
 
   // Every text below names a known tool that never succeeded and is read against an empty source text.
@@ -218,55 +206,6 @@ describe("attributed tool values: a value credited to a tool that never ran, hel
       '{"name": "qaecho/echo_stamp", "response": "failed: 503"}',
     ]) {
       expect({ text, tools: attributed(text, "", known) }).toEqual({ text, tools: [] });
-    }
-  });
-});
-
-const MCP_SCHEMAS = KNOWN.map((name) => ({ name, description: name, parameters: [] }));
-const LOAD_OBS = makeStep("observation", '{"loaded":true,"name":"qaecho","sampleTools":["qaecho/echo_stamp"]}', {
-  observationResult: makeObservationResult("load_mcp_server", true, "x", {}),
-});
-
-describe("claimed tool results: readers see the live catalog", () => {
-  it("the terminal verifier rejects the 01MAM8JF answer and accepts it once the tool ran", () => {
-    const verify = (steps: ReasoningStep[]) =>
-      defaultVerifier.verify({
-        action: "final-answer",
-        content: FABRICATED,
-        actionSuccess: true,
-        task: 'Call the qaecho/echo_stamp tool with word "hello" and tell me the stamp.',
-        priorSteps: steps,
-        terminal: true,
-        toolsUsed: new Set(steps.map((s) => s.metadata?.observationResult?.toolName ?? "")),
-        availableUserTools: ["web-search"],
-        catalogToolNames: KNOWN,
-      });
-    const check = (steps: ReasoningStep[]) => verify(steps).checks.find((c) => c.name === "output-not-unbacked-action-claim");
-    expect(check([LOAD_OBS])?.severity).toBe("reject");
-    expect(check([LOAD_OBS])?.reason).toContain(TOOL);
-    expect(check([LOAD_OBS, observed(TOOL)])?.passed).toBe(true);
-  });
-
-  it("QA round 5: the terminal verifier refuses a value no source holds, and accepts it once the tool returned it", () => {
-    for (const answer of QA_R5) {
-      const verify = (steps: ReasoningStep[]) =>
-        defaultVerifier
-          .verify({
-            action: "final-answer",
-            content: answer,
-            actionSuccess: true,
-            task: ASK,
-            priorSteps: steps,
-            terminal: true,
-            toolsUsed: new Set(steps.map((s) => s.metadata?.observationResult?.toolName ?? "")),
-            availableUserTools: ["web-search"],
-            catalogToolNames: KNOWN,
-          })
-          .checks.find((c) => c.name === "output-not-unbacked-action-claim");
-      const returned = makeStep("observation", answer, { observationResult: makeObservationResult(TOOL, true, answer, {}) });
-      expect(verify([LOAD_OBS])?.severity).toBe("reject");
-      expect(verify([LOAD_OBS])?.reason).toContain(`\`${TOOL}\` never ran successfully`);
-      expect(verify([LOAD_OBS, returned])?.passed).toBe(true);
     }
   });
 });

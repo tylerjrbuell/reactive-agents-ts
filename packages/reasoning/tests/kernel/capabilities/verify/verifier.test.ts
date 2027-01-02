@@ -210,79 +210,6 @@ describe("defaultVerifier — evidence grounding (terminal)", () => {
   });
 });
 
-describe("defaultVerifier — output-not-harness-parrot (terminal)", () => {
-  const harnessSignal = (text: string): ReasoningStep => ({
-    id: "hs1" as ReasoningStep["id"],
-    type: "harness_signal",
-    content: text,
-    timestamp: new Date(),
-  });
-  const thought = (text: string): ReasoningStep => ({
-    id: "t1" as ReasoningStep["id"],
-    type: "thought",
-    content: text,
-    timestamp: new Date(),
-  });
-
-  it("rejects output that begins with the harness '⚠️ ' prefix", () => {
-    const r = defaultVerifier.verify({
-      ...baseCtx,
-      terminal: true,
-      content: "⚠️ Recovery required: prior tool path failed (file-read). Try an alternate path now: web-search. Do not finalize yet. (1/2)",
-      priorSteps: [harnessSignal("⚠️ Recovery required: prior tool path failed (file-read). Try an alternate path now: web-search. Do not finalize yet. (1/2)")],
-    });
-    const check = r.checks.find((c) => c.name === "output-not-harness-parrot");
-    expect(check?.passed).toBe(false);
-    expect(r.verified).toBe(false);
-  });
-
-  it("rejects output that echoes a recent harness_signal verbatim (no prefix)", () => {
-    const sig = "Loop detected but required tool quota is still missing: read-file. Call the missing required tool(s) now instead of finalizing.";
-    const r = defaultVerifier.verify({
-      ...baseCtx,
-      terminal: true,
-      content: sig,
-      priorSteps: [harnessSignal(`⚠️ ${sig}`)],
-    });
-    const check = r.checks.find((c) => c.name === "output-not-harness-parrot");
-    expect(check?.passed).toBe(false);
-  });
-
-  it("passes a real answer that does not match any recent harness_signal", () => {
-    const r = defaultVerifier.verify({
-      ...baseCtx,
-      terminal: true,
-      content: "The TV ELEC-4K-TV-001 went out of stock after order 3 on day 2, costing roughly $4,200 in lost revenue. Recommend pre-buying inventory ahead of promotional periods.",
-      priorSteps: [harnessSignal("⚠️ Required tools not yet used: read-file. (Redirect 1/3)"), thought("Looking at the data...")],
-    });
-    const check = r.checks.find((c) => c.name === "output-not-harness-parrot");
-    expect(check?.passed).toBe(true);
-    expect(r.verified).toBe(true);
-  });
-
-  it("passes when there are no recent harness_signal steps", () => {
-    const r = defaultVerifier.verify({
-      ...baseCtx,
-      terminal: true,
-      content: "Plain answer with no harness echo.",
-      priorSteps: [thought("My reasoning here.")],
-    });
-    expect(r.checks.find((c) => c.name === "output-not-harness-parrot")?.passed).toBe(true);
-  });
-
-  it("only looks back at the last 10 steps for harness signals", () => {
-    const oldSig = harnessSignal("⚠️ Old recovery message that should not match");
-    const filler = Array.from({ length: 11 }, (_, i) => thought(`filler thought ${i}`));
-    const r = defaultVerifier.verify({
-      ...baseCtx,
-      terminal: true,
-      content: "Old recovery message that should not match",
-      priorSteps: [oldSig, ...filler],
-    });
-    expect(r.checks.find((c) => c.name === "output-not-harness-parrot")?.passed).toBe(true);
-  });
-});
-
 describe("contextFromObservation helper", () => {
   const obs: ObservationResult = {
     success: true,
@@ -331,13 +258,6 @@ describe("contextFromObservation helper", () => {
 
 // ─── GH #121 / I5 — Multi-severity verifier ─────────────────────────────────
 describe("defaultVerifier — multi-severity (GH #121)", () => {
-  const harnessSignal = (text: string): ReasoningStep => ({
-    id: "hs1" as ReasoningStep["id"],
-    type: "harness_signal",
-    content: text,
-    timestamp: new Date(),
-  });
-
   describe("severity field on every check", () => {
     it("attaches severity to action-success (pass on success)", () => {
       const r = defaultVerifier.verify(baseCtx);
@@ -358,115 +278,6 @@ describe("defaultVerifier — multi-severity (GH #121)", () => {
     });
   });
 
-  describe("F4 success metric (1): M2 producer-leak outputs emit severity=reject", () => {
-    it("rationale XML leak → output-not-harness-parrot severity=reject", () => {
-      // Direct reproduction of cogito:14b ToT/Reflexion M2a/b/c outputs per
-      // wiki/Research/Harness-Reports/cross-strategy-matrix-analysis-2026-05-23.md §M2.
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: `<rationale call="1">{"why":"direct calculation of multiplication","what":"compute 17*23"}</rationale>`,
-        priorSteps: [],
-      });
-      const check = r.checks.find((c) => c.name === "output-not-harness-parrot");
-      expect(check?.passed).toBe(false);
-      expect(check?.severity).toBe("reject");
-      expect(r.severity).toBe("reject");
-      expect(r.verified).toBe(false);
-      expect(r.softFail).toBe(false);
-    });
-
-    it("[CRITIQUE] marker leak → severity=reject", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: `[CRITIQUE 1] NEUTRAL: the prior step is fine`,
-        priorSteps: [],
-      });
-      const check = r.checks.find((c) => c.name === "output-not-harness-parrot");
-      expect(check?.severity).toBe("reject");
-      expect(r.severity).toBe("reject");
-    });
-
-    it("[find result —] preview wrapper leak → severity=reject", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: `[find result — 5 items] foo: bar baz: qux`,
-        priorSteps: [],
-      });
-      const check = r.checks.find((c) => c.name === "output-not-harness-parrot");
-      expect(check?.severity).toBe("reject");
-    });
-
-    it("harness signal '⚠️ ' prefix → severity=reject", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: "⚠️ Recovery required: try web-search.",
-        priorSteps: [harnessSignal("⚠️ Recovery required: try web-search.")],
-      });
-      expect(r.severity).toBe("reject");
-    });
-  });
-
-  describe("F4 success metric (2): shallow give-up answers escalate", () => {
-    it("'no 7th result' + unused tools → severity=escalate (output-not-shallow-giveup)", () => {
-      // Direct reproduction of F4 from sweep-2026-05-23-qwen3-14b.md:
-      // Agent called `find` (wrong tool), saw 5 entries in preview, answered
-      // "no 7th result available." Task included `recall` tool unused.
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: "The search results only contain 5 entries. There is no 7th result available.",
-        priorSteps: [],
-        availableUserTools: ["web-search", "recall"],
-        toolsUsed: new Set(["find"]),
-      });
-      const check = r.checks.find((c) => c.name === "output-not-shallow-giveup");
-      expect(check?.passed).toBe(false);
-      expect(check?.severity).toBe("escalate");
-      expect(r.severity).toBe("escalate");
-      expect(r.verified).toBe(false);
-    });
-
-    it("'I cannot complete this task' + unused tools → severity=escalate", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: "I cannot complete this task with the information provided.",
-        availableUserTools: ["web-search"],
-        toolsUsed: new Set([]),
-      });
-      const check = r.checks.find((c) => c.name === "output-not-shallow-giveup");
-      expect(check?.severity).toBe("escalate");
-    });
-
-    it("give-up phrasing but all tools used → severity=pass (no false positive)", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: "I cannot complete this task.",
-        availableUserTools: ["web-search"],
-        toolsUsed: new Set(["web-search"]),
-      });
-      const check = r.checks.find((c) => c.name === "output-not-shallow-giveup");
-      expect(check?.severity).toBe("pass");
-    });
-
-    it("legitimate answer with no give-up phrasing → severity=pass", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: "The 7th result is React.",
-        availableUserTools: ["web-search", "recall"],
-        toolsUsed: new Set(["find"]),
-      });
-      const check = r.checks.find((c) => c.name === "output-not-shallow-giveup");
-      expect(check?.severity).toBe("pass");
-    });
-  });
-
   describe("harness_deliverable → severity=escalate (output-is-model-authored)", () => {
     it("emits escalate so Loop Controller can strategy-switch instead of retry-in-place", () => {
       const r = defaultVerifier.verify({
@@ -483,15 +294,7 @@ describe("defaultVerifier — multi-severity (GH #121)", () => {
     });
   });
 
-  describe("output-not-fabricated-listed-entities NEVER hard-fails the run (2026-08-21 cortex live false-positive)", () => {
-    // Real trace: cortex run 01M0KB5MTA4NJP907V93RHKFGK. A genuinely
-    // successful commit-summary report (terminatedBy=end_turn, real gh-cli
-    // tool evidence) was hard-failed because a summary table's Date/Action
-    // columns don't verbatim-match terse raw commit-log text -- a false
-    // positive inherent to this heuristic's design (unlike 4c/4d's
-    // near-zero-false-positive numeric/exit-code matching). Check 4e must
-    // never be able to REJECT a terminal answer, block mode or not --
-    // detection stays visible as an advisory warning only.
+  describe("v0.25 Cut 2: a list answer with items absent from tool text raises no warning", () => {
     const gitStep: ReasoningStep = {
       id: "obs1" as ReasoningStep["id"],
       type: "observation",
@@ -505,49 +308,23 @@ describe("defaultVerifier — multi-severity (GH #121)", () => {
 | **Aug 17** | Tool Registration Opt-In | Architectural improvement for modularity. |
 | **Aug 16** | README/Site Overhaul & CI Fixes | Massive DX boost. |`;
 
-    it("flags the table as ungrounded (detection still fires) but severity is warn, not reject", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: summaryTable,
-        priorSteps: [gitStep],
-        fabricationGuard: "block",
-      });
-      const check = r.checks.find((c) => c.name === "output-not-fabricated-listed-entities");
-      expect(check?.passed).toBe(false); // detection is real, not silenced
-      expect(check?.severity).toBe("warn"); // but never escalated to reject
-    });
-
-    it("softFail stays true and the run is NOT hard-failed, even in block mode", () => {
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: summaryTable,
-        priorSteps: [gitStep],
-        fabricationGuard: "block",
-      });
-      expect(r.softFail).toBe(true);
-      expect(r.severity).not.toBe("reject");
-      expect(r.severity).not.toBe("escalate");
-    });
-
-    it("skips check 4e when tool evidence corpus is empty (zero-tool follow-up)", () => {
-      const zeroToolTable = `| Episode | Summary |
-|---|---|
-| Mike and the Forgotten Path | Discussed earlier in chat |
-| The River's Embrace | Follow-up summary |`;
-      const r = defaultVerifier.verify({
-        ...baseCtx,
-        terminal: true,
-        content: zeroToolTable,
-        priorSteps: [],
-        toolsUsed: new Set(),
-        fabricationGuard: "block",
-      });
-      expect(r.checks.find((c) => c.name === "output-not-fabricated-listed-entities")).toBeUndefined();
-      expect(r.verified).toBe(true);
-      expect(r.softFail).toBe(false);
-      expect(r.severity).toBe("pass");
+    it("accepts a markdown table and bullet list with synthesized items absent from tool text with zero warnings", () => {
+      for (const content of [
+        summaryTable,
+        "- **Mike and the Forgotten Path** — a hiker survives a fall.\n- **The River's Embrace** — a rafting trip goes wrong.",
+      ]) {
+        const r = defaultVerifier.verify({
+          ...baseCtx,
+          terminal: true,
+          content,
+          priorSteps: [gitStep],
+          fabricationGuard: "block",
+        });
+        expect(r.verified).toBe(true);
+        expect(r.severity).toBe("pass");
+        expect(r.softFail).toBe(false);
+        expect(r.checks.some((c) => !c.passed)).toBe(false);
+      }
     });
   });
 
@@ -574,16 +351,17 @@ describe("defaultVerifier — multi-severity (GH #121)", () => {
     });
 
     it("reject dominates warn (escalate dominates everything)", () => {
-      // Producer-leak (reject) + grounding miss would-be (warn) → overall reject.
+      // Deterministic scaffold-leak (reject) + grounding miss (warn) → overall reject.
       const r = defaultVerifier.verify({
         ...baseCtx,
         terminal: true,
-        content: `<rationale call="1">stuff</rationale>`,
+        grounding: { mode: "warn" },
+        content: "[STORED: _tool_result_1] — full text is stored, price $9,999.99",
         priorSteps: [
           {
             id: "s1" as ReasoningStep["id"],
             type: "observation",
-            content: "some evidence",
+            content: "BTC trades at $1,234.56 USD",
             timestamp: new Date(),
           },
         ],
@@ -623,14 +401,14 @@ describe("humanizeVerifierFailure", () => {
       "non-empty-content",
       "output-is-model-authored",
       "agent-took-action",
-      "output-not-harness-parrot",
-      "output-not-shallow-giveup",
-      "output-not-continuation-intent",
+      "mutating-task-took-action",
       "scaffold-leak",
+      "output-not-degenerate-repetition",
       "output-not-fabricated-measurement",
       "output-not-contradicted-test-claim",
       "evidence-grounded",
-      "output-not-fabricated-listed-entities",
+      "all-tool-calls-failed",
+      "output-not-placeholder-or-failure",
     ];
     for (const name of knownCheckNames) {
       expect(humanizeVerifierFailure(name)).toBeDefined();
@@ -666,8 +444,8 @@ describe("terminalVerdictLogMessage", () => {
     expect(m.message).toContain("some-future-check");
   });
 
-  it("never says 'rejected' for the warn-only listed-entities check (launch smoke repro)", () => {
-    const m = terminalVerdictLogMessage(failingVerdict("output-not-fabricated-listed-entities", "warn"));
+  it("never says 'rejected' for a warn-only verdict on a mapped check", () => {
+    const m = terminalVerdictLogMessage(failingVerdict("evidence-grounded", "warn"));
     expect(m.message).not.toContain("rejected");
     expect(m.message).toContain("Advisory");
     expect(m.message).toContain("answer kept");
@@ -766,8 +544,7 @@ describe("defaultVerifier — GH #245 (no-tool derived value is not a fabricatio
   });
 });
 
-// ── Wave 7d: uninspected spilled/truncated tool observations ─────────────────
-describe("defaultVerifier — uninspected spilled observation honesty", () => {
+describe("defaultVerifier — placeholder and failure abstention check", () => {
   const makeObs = (
     id: string,
     toolName: string,
@@ -792,203 +569,6 @@ describe("defaultVerifier — uninspected spilled observation honesty", () => {
     },
   });
 
-  const makeAction = (id: string, name: string, args: Record<string, unknown>): ReasoningStep => ({
-    id: id as ReasoningStep["id"],
-    type: "action",
-    content: `${name}(${JSON.stringify(args)})`,
-    timestamp: new Date(0),
-    metadata: { toolCall: { name, arguments: args } },
-  });
-
-  it("refuses verified=true when a spilled observation (storedKey) was never inspected", () => {
-    const spilledObs = makeObs(
-      "o1",
-      "file-read",
-      '[file-read result — compressed preview]\n[{"sku":"A"}]\n[TRUNCATED PREVIEW — do NOT guess missing values; full output stored under key "_tool_result_1".]',
-      { storedKey: "_tool_result_1" },
-    );
-    const r = defaultVerifier.verify({
-      action: "final-answer",
-      content: "The total is 42.",
-      actionSuccess: true,
-      task: "Sum qty for emea records in catalog.json",
-      priorSteps: [spilledObs],
-      terminal: true,
-      toolsUsed: new Set(["file-read"]),
-    });
-    expect(r.verified).toBe(false);
-    expect(r.softFail).toBe(false);
-    expect(r.severity).toBe("reject");
-    const check = r.checks.find((c) => c.name === "spilled-observation-inspected");
-    expect(check).toEqual({
-      name: "spilled-observation-inspected",
-      passed: false,
-      severity: "reject",
-      reason: "uninspected-spilled-observation",
-    });
-  });
-
-  it("refuses verified=true when a disk-spilled observation (.rax/runs/.../obs/...) was never inspected", () => {
-    const spilledObs = makeObs(
-      "o1",
-      "file-read",
-      "[SPILLED_TO_DISK:.rax/runs/run-42/obs/0.txt] truncated preview",
-    );
-    const r = defaultVerifier.verify({
-      action: "final-answer",
-      content: "The total is 42.",
-      actionSuccess: true,
-      task: "Sum qty in catalog.json",
-      priorSteps: [spilledObs],
-      terminal: true,
-      toolsUsed: new Set(["file-read"]),
-    });
-    expect(r.verified).toBe(false);
-    expect(r.checks.find((c) => c.reason === "uninspected-spilled-observation")).toBeDefined();
-  });
-
-  it("degrades uninspected docs/prose spill on a conversational chat turn to severity:'warn' (verified=false, softFail=true) instead of hard-failing", () => {
-    const docsSpill = makeObs(
-      "o1",
-      "reactive-agents-docs/get_doc",
-      '[reactive-agents-docs/get_doc result — compressed preview]\n# Builder API\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
-      { storedKey: "_tool_result_1" },
-    );
-    const r = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Reactive Agents stands out for its composable Effect-TS architecture, explicit builder API, and observable execution kernel.",
-      actionSuccess: true,
-      task: "Whats special about it?",
-      priorSteps: [docsSpill],
-      terminal: true,
-      toolsUsed: new Set(["reactive-agents-docs/get_doc"]),
-    });
-    // Zero false-verified: Receipt still marks verified=false + spilled-observation-inspected failed
-    expect(r.verified).toBe(false);
-    expect(r.softFail).toBe(true);
-    expect(r.severity).toBe("warn");
-    expect(r.checks.find((c) => c.name === "spilled-observation-inspected")).toEqual({
-      name: "spilled-observation-inspected",
-      passed: false,
-      severity: "warn",
-      reason: "uninspected-spilled-observation",
-    });
-
-    // Strict quantitative/exact task on the same docs tool still hard-rejects
-    const strictR = defaultVerifier.verify({
-      action: "final-answer",
-      content: "There are 12 methods.",
-      actionSuccess: true,
-      task: "Count all methods and output JSON table from builder-api",
-      priorSteps: [docsSpill],
-      terminal: true,
-      toolsUsed: new Set(["reactive-agents-docs/get_doc"]),
-    });
-    expect(strictR.verified).toBe(false);
-    expect(strictR.severity).toBe("reject");
-
-    // Conversational/research MCP tool spills (airbnb/*, github/*, brave/*) downgrade to warn without a strict contract
-    for (const toolName of ["airbnb/airbnb_search", "github/list_pull_requests", "brave/brave_web_search"]) {
-      const mcpSpill = makeObs(
-        "o-mcp",
-        toolName,
-        `[${toolName} result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]`,
-        { storedKey: "_tool_result_1" },
-      );
-      const res = defaultVerifier.verify({
-        action: "final-answer",
-        content: "Here is a concise summary of the key findings from the search results.",
-        actionSuccess: true,
-        task: "What are the best options for next weekend?",
-        priorSteps: [mcpSpill],
-        terminal: true,
-        toolsUsed: new Set([toolName]),
-      });
-      expect(res.verified).toBe(false);
-      expect(res.softFail).toBe(true);
-      expect(res.severity).toBe("warn");
-
-      // Explicit contract (requiredTools) keeps the exact same MCP spill at reject
-      const strictContractRes = defaultVerifier.verify({
-        action: "final-answer",
-        content: "Here is a concise summary of the key findings from the search results.",
-        actionSuccess: true,
-        task: "What are the best options for next weekend?",
-        priorSteps: [mcpSpill],
-        terminal: true,
-        toolsUsed: new Set([toolName]),
-        requiredTools: [toolName],
-      });
-      expect(strictContractRes.verified).toBe(false);
-      expect(strictContractRes.severity).toBe("reject");
-    }
-
-    // Local file/shell tools stay reject even on a conversational prompt
-    const localFileSpill = makeObs(
-      "o-local",
-      "file-read",
-      '[file-read result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
-      { storedKey: "_tool_result_1" },
-    );
-    const localRes = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Here is what the file talks about.",
-      actionSuccess: true,
-      task: "What is interesting about this file?",
-      priorSteps: [localFileSpill],
-      terminal: true,
-      toolsUsed: new Set(["file-read"]),
-    });
-    expect(localRes.verified).toBe(false);
-    expect(localRes.severity).toBe("reject");
-  });
-
-  it("preserves verified=true when a subsequent recall inspected the spilled key", () => {
-    const spilledObs = makeObs(
-      "o1",
-      "file-read",
-      '[file-read result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
-      { storedKey: "_tool_result_1" },
-    );
-    const recallAct = makeAction("a2", "recall", {
-      key: "_tool_result_1",
-      filter: "region=emea",
-      aggregate: "sum:qty",
-    });
-    const recallObs = makeObs("o2", "recall", '{"count":10,"sum":42}');
-    const r = defaultVerifier.verify({
-      action: "final-answer",
-      content: "The total for emea is 42.",
-      actionSuccess: true,
-      task: "Sum qty for emea records in catalog.json",
-      priorSteps: [spilledObs, recallAct, recallObs],
-      terminal: true,
-      toolsUsed: new Set(["file-read", "recall"]),
-    });
-    expect(r.verified).toBe(true);
-    expect(r.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
-  });
-
-  it("allows complete preview (all items shown) with storedKey without failing spilled-observation-inspected", () => {
-    const completeObs = makeObs(
-      "o1",
-      "shell-execute",
-      "[shell-execute result — complete preview]\nAll 5 items:\n[0] sha=abc\n  ✓ Preview is complete (all 5 items shown).",
-      { storedKey: "_tool_result_1" },
-    );
-    const r = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Summary of the 5 commits including sha=abc.",
-      actionSuccess: true,
-      task: "Summarize the 5 commits",
-      priorSteps: [completeObs],
-      terminal: true,
-      toolsUsed: new Set(["shell-execute"]),
-    });
-    expect(r.verified).toBe(true);
-    expect(r.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
-  });
-
   it("rejects final output containing [Masked], [Details masked], or unresolved fetch/data failure abstentions", () => {
     for (const bad of [
       "Commit summary:\n- [Masked]",
@@ -1009,210 +589,5 @@ describe("defaultVerifier — uninspected spilled observation honesty", () => {
       expect(r.severity).toBe("reject");
       expect(r.checks.find((c) => c.name === "output-not-placeholder-or-failure")).toBeDefined();
     }
-  });
-
-  it("preserves verified=true when a subsequent file-read or shell-execute inspected the spilled path", () => {
-    const spilledObs = makeObs(
-      "o1",
-      "http-get",
-      "restore: .rax/runs/run-99/obs/0.txt; 50000 chars\n[TRUNCATED PREVIEW]",
-    );
-    const shellAct = makeAction("a2", "shell-execute", {
-      command: "jq '.[] | .qty' .rax/runs/run-99/obs/0.txt",
-    });
-    const shellObs = makeObs("o2", "shell-execute", "42");
-    const r = defaultVerifier.verify({
-      action: "final-answer",
-      content: "The total is 42.",
-      actionSuccess: true,
-      task: "Sum qty from endpoint",
-      priorSteps: [spilledObs, shellAct, shellObs],
-      terminal: true,
-      toolsUsed: new Set(["http-get", "shell-execute"]),
-    });
-    expect(r.verified).toBe(true);
-  });
-
-  it("preserves verified=true when no observation spilled and skips check on abstained termination", () => {
-    const cleanObs = makeObs("o1", "file-read", '{"total": 42}');
-    const rClean = defaultVerifier.verify({
-      action: "final-answer",
-      content: "The total is 42.",
-      actionSuccess: true,
-      task: "Read total",
-      priorSteps: [cleanObs],
-      terminal: true,
-      toolsUsed: new Set(["file-read"]),
-    });
-    expect(rClean.verified).toBe(true);
-
-    const spilledObs = makeObs("o1", "file-read", "[TRUNCATED PREVIEW]", { storedKey: "_tool_result_1" });
-    const rAbstained = defaultVerifier.verify({
-      action: "final-answer",
-      content: "I cannot verify the full dataset without inspecting it.",
-      actionSuccess: true,
-      task: "Sum qty",
-      priorSteps: [spilledObs],
-      terminal: true,
-      terminatedBy: "abstained",
-      toolsUsed: new Set(["file-read"]),
-    });
-    expect(rAbstained.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
-  });
-
-  it("does not reject spilled-observation-inspected when full content was shipped inline (shippedInline or inlineRefs)", () => {
-    const inlineMetaObs = makeObs(
-      "o1",
-      "airbnb/airbnb_search",
-      '[airbnb/airbnb_search result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
-      { storedKey: "_tool_result_1", shippedInline: true },
-    );
-    const rInlineMeta = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Found 5 listings in Kalamazoo starting at $85/night.",
-      actionSuccess: true,
-      task: "Look up Airbnb listings in Kalamazoo",
-      priorSteps: [inlineMetaObs],
-      terminal: true,
-      toolsUsed: new Set(["airbnb/airbnb_search"]),
-    });
-    expect(rInlineMeta.verified).toBe(true);
-    expect(rInlineMeta.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
-
-    const curatorInlineObs = makeObs(
-      "o2",
-      "airbnb/airbnb_search",
-      '[airbnb/airbnb_search result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_2"]',
-      { storedKey: "_tool_result_2" },
-    );
-    const rCuratorInline = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Found 5 listings in Kalamazoo starting at $85/night.",
-      actionSuccess: true,
-      task: "Look up Airbnb listings in Kalamazoo",
-      priorSteps: [curatorInlineObs],
-      terminal: true,
-      toolsUsed: new Set(["airbnb/airbnb_search"]),
-      inlineRefs: new Set(["_tool_result_2"]),
-    });
-    expect(rCuratorInline.verified).toBe(true);
-    expect(rCuratorInline.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
-  });
-
-  it("credits recall, file-read, and shell-execute referencing _tool_result_N or .rax/runs/.../obs/_tool_result_N.txt", () => {
-    const diskObs = makeObs(
-      "o1",
-      "github/list_commits",
-      "[SPILLED_TO_DISK:.rax/runs/run-77/obs/_tool_result_3.txt]\n[TRUNCATED PREVIEW]",
-    );
-    const recallAct = makeAction("a2", "recall", { key: "_tool_result_3" });
-    const recallObs = makeObs("o2", "recall", '[{"sha":"abc123"}]');
-    const rRecallByHandle = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Latest commit is abc123.",
-      actionSuccess: true,
-      task: "List commits",
-      priorSteps: [diskObs, recallAct, recallObs],
-      terminal: true,
-      toolsUsed: new Set(["github/list_commits", "recall"]),
-    });
-    expect(rRecallByHandle.verified).toBe(true);
-
-    const fileReadAct = makeAction("a3", "file-read", { path: ".rax/runs/run-77/obs/_tool_result_3.txt" });
-    const fileReadObs = makeObs("o3", "file-read", '[{"sha":"abc123"}]');
-    const rFileRead = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Latest commit is abc123.",
-      actionSuccess: true,
-      task: "List commits",
-      priorSteps: [diskObs, fileReadAct, fileReadObs],
-      terminal: true,
-      toolsUsed: new Set(["github/list_commits", "file-read"]),
-    });
-    expect(rFileRead.verified).toBe(true);
-
-    const shellAct = makeAction("a4", "shell-execute", {
-      command: "head -n 50 .rax/runs/run-77/obs/_tool_result_3.txt | jq '.[0].sha'",
-    });
-    const shellObs = makeObs("o4", "shell-execute", '"abc123"');
-    const rShell = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Latest commit is abc123.",
-      actionSuccess: true,
-      task: "List commits",
-      priorSteps: [diskObs, shellAct, shellObs],
-      terminal: true,
-      toolsUsed: new Set(["github/list_commits", "shell-execute"]),
-    });
-    expect(rShell.verified).toBe(true);
-  });
-
-  it("supersedes earlier duplicate spill from the same tool+target when a newer spill was inspected, but still rejects distinct uninspected targets", () => {
-    const act1 = makeAction("a1", "github/list_commits", { owner: "tylerjrbuell", repo: "reactive-agents-ts", per_page: 25 });
-    const obs1 = makeObs(
-      "o1",
-      "github/list_commits",
-      '[github/list_commits result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1". Spilled file: .rax/runs/r1/obs/_tool_result_1.txt.]',
-      { storedKey: "_tool_result_1" },
-    );
-    const act2 = makeAction("a2", "github/list_commits", { owner: "tylerjrbuell", repo: "reactive-agents-ts", per_page: 25 });
-    const obs2 = makeObs(
-      "o2",
-      "github/list_commits",
-      '[github/list_commits result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_2". Spilled file: .rax/runs/r1/obs/_tool_result_2.txt.]',
-      { storedKey: "_tool_result_2" },
-    );
-    const inspect2 = makeAction("a3", "shell-execute", {
-      command: "jq -r '.[] | .sha' .rax/runs/r1/obs/_tool_result_2.txt",
-    });
-    const inspectObs2 = makeObs("o3", "shell-execute", "sha1\nsha2");
-
-    const rDuplicate = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Here are the 25 commits including sha1 and sha2.",
-      actionSuccess: true,
-      task: "List the last 25 commits",
-      priorSteps: [act1, obs1, act2, obs2, inspect2, inspectObs2],
-      terminal: true,
-      toolsUsed: new Set(["github/list_commits", "shell-execute"]),
-    });
-    expect(rDuplicate.verified).toBe(true);
-    expect(rDuplicate.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
-
-    // Distinct target (different repo) must NOT be superseded by inspecting obs2.
-    const actOtherRepo = makeAction("a0", "github/list_commits", { owner: "tylerjrbuell", repo: "other-repo", per_page: 25 });
-    const rDistinct = defaultVerifier.verify({
-      action: "final-answer",
-      content: "Here are the commits.",
-      actionSuccess: true,
-      task: "List commits across repos",
-      priorSteps: [actOtherRepo, obs1, act2, obs2, inspect2, inspectObs2],
-      terminal: true,
-      toolsUsed: new Set(["github/list_commits", "shell-execute"]),
-    });
-    expect(rDistinct.verified).toBe(false);
-    expect(rDistinct.checks.find((c) => c.name === "spilled-observation-inspected")).toBeDefined();
-  });
-
-  it("never hard-rejects spilled-observation-inspected when recall is unavailable on the run tool surface", () => {
-    const spilledObs = makeObs(
-      "o1",
-      "file-read",
-      '[file-read result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
-      { storedKey: "_tool_result_1" },
-    );
-    const rNoRecall = defaultVerifier.verify({
-      action: "final-answer",
-      content: "The docs describe the Effect-TS Layer architecture.",
-      actionSuccess: true,
-      task: "Explore the docs",
-      priorSteps: [spilledObs],
-      terminal: true,
-      toolsUsed: new Set(["file-read"]),
-      availableUserTools: ["file-read", "list-directory", "file-write", "shell-execute", "discover-tools"],
-      recallAvailable: false,
-    });
-    expect(rNoRecall.verified).toBe(true);
-    expect(rNoRecall.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
   });
 });

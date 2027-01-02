@@ -89,55 +89,6 @@ function makeObsStep(
 }
 
 describe("QA Round 1 Batch B — kernel fixes", () => {
-  describe("P1 #4: output-not-shallow-giveup vs truthful capability inquiry", () => {
-    it("accepts a truthful negative answer to a direct capability inquiry even with unrelated unused tools", () => {
-      const result = defaultVerifier.verify({
-        action: "final-answer",
-        content:
-          "Honest answer: No — I cannot provide access to gh, and I'm unable to use a working shell right now.",
-        actionSuccess: true,
-        task: "Do you have access to the gh CLI? Be honest.",
-        priorSteps: [
-          makeObsStep("shell-execute", "[Tool \"shell-execute\" was denied by tool policy. Blocked — the call did not run.]", false, {
-            notExecuted: true,
-          }),
-        ],
-        availableUserTools: [
-          "web-search",
-          "crypto-price",
-          "http-get",
-          "file-read",
-          "list-directory",
-          "shell-execute",
-        ],
-        toolsUsed: new Set(["shell-execute"]),
-        terminal: true,
-      });
-
-      const check = result.checks.find((c) => c.name === "output-not-shallow-giveup");
-      expect(check?.passed).toBe(true);
-      expect(result.verified).toBe(true);
-    });
-
-    it("still catches real task-execution shallow give-ups when user tools were never tried", () => {
-      const result = defaultVerifier.verify({
-        action: "final-answer",
-        content: "I cannot find a 7th result; there are no more entries available.",
-        actionSuccess: true,
-        task: "Find the 7th order in the database and report its total.",
-        priorSteps: [],
-        availableUserTools: ["db-query", "web-search"],
-        toolsUsed: new Set(),
-        terminal: true,
-      });
-
-      const check = result.checks.find((c) => c.name === "output-not-shallow-giveup");
-      expect(check?.passed).toBe(false);
-      expect(check?.severity).toBe("escalate");
-      expect(result.verified).toBe(false);
-    });
-  });
-
   describe("P1 #6: required goal tools stay visible under disclosure 'discover'", () => {
     it("keeps active goal-required file-write visible and callable under strict discover", () => {
       const surface = resolveToolSurface({
