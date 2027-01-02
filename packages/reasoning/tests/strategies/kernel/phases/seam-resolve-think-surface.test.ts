@@ -20,6 +20,7 @@ import { CONTEXT_PROFILES } from "../../../../src/context/context-profile.js";
 import { TextParseDriver } from "@reactive-agents/tools";
 import { NO_TOOL_EVIDENCE } from "../../../../src/kernel/capabilities/verify/requirement-state.js";
 import { withEvidence } from "../../../kernel/tool-evidence-fixture.js";
+import { buildRunEnvelope, provideTestEnvelope } from "../../../../src/kernel/envelope/run-envelope.js";
 
 const WEB_SEARCH = {
   name: "web-search",
@@ -120,5 +121,31 @@ describe("resolveThinkToolSurface — pressure gate vs required-tools interplay"
     expect(result.pressureCritical).toBe(false);
     expect(result.toolSurface.visible.map((s) => s.name)).toContain("file-write");
     expect(result.toolSurface.callable.map((s) => s.name)).toContain("file-write");
+  });
+});
+
+// v0.25 smoke run (2027-01-02): sibling worker sub-agents ran without the lazy
+// MCP provider, so the `availableLazyServers` rail was absent, and the stage
+// read "absent" as "zero lazy servers" and hid `load_mcp_server`.
+describe("resolveThinkToolSurface — lazy MCP server rail", () => {
+  const LOAD_MCP_SERVER = {
+    name: "load_mcp_server",
+    description: "Load a lazy MCP server",
+    parameters: { type: "object", properties: {} },
+  };
+  const namesWith = (envelope: ReturnType<typeof buildRunEnvelope>): Promise<string[]> =>
+    Effect.runPromise(
+      provideTestEnvelope(
+        resolveThinkToolSurface({
+          state: makeState({ tokens: 0, messages: [{ role: "user", content: "search the web" }] }),
+          context: makeContext({ availableToolSchemas: [WEB_SEARCH, LOAD_MCP_SERVER], requiredTools: [] }),
+        }),
+        envelope,
+      ).pipe(Effect.map((r) => r.toolSurface.visible.map((s) => s.name))),
+    );
+
+  it("rail absent (unknown) keeps load_mcp_server; a rail returning [] (confirmed none) hides it", async () => {
+    expect(await namesWith(buildRunEnvelope())).toContain("load_mcp_server");
+    expect(await namesWith(buildRunEnvelope({ availableLazyServers: () => [] }))).not.toContain("load_mcp_server");
   });
 });

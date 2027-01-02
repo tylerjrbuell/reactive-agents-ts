@@ -222,6 +222,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const have = new Set(augmentedToolSchemas.map((t) => t.name));
     const midRunMcp = state.toolsUsed.has("load_mcp_server");
     const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
+    const lazyServersRail = envelope?.rails.availableLazyServers;
     const rawHydrated = liveCatalog.filter(
       (t) => !have.has(t.name) && matchesAllowedTool(t.name, loadedPatterns) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
     );
@@ -288,7 +289,9 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       iteration: state.iteration,
       withheld,
       hasActivatableSkills: hasActivatableSkills(input.skillsContext),
-      hasLazyMcpServers: (envelope?.rails.availableLazyServers?.() ?? []).length > 0,
+      // An absent rail (e.g. a sub-runtime built without the lazy MCP provider)
+      // is unknown, not none: only a rail that answers [] hides load_mcp_server.
+      hasLazyMcpServers: lazyServersRail === undefined ? undefined : lazyServersRail().length > 0,
       resultStored: hasStoredResult(state),
       ...(recallFromStart ? { recallFromStart: true } : {}),
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
