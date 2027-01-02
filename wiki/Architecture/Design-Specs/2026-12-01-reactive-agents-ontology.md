@@ -129,6 +129,11 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Events** (`EventBus`, `AgentEvent`) — the typed stream every layer publishes.
 - **Trace** — the recorded event log of one run (JSONL), replayable.
 - **Receipt** (`TrustReceipt`) — a signed summary of what a run did and why it ended.
+- **Receipt states** (added 2027-01-02) — how a view labels what backs a Receipt's answer. The stored `verdict` values do not change; these are the labels builders and users read:
+  - **Verified**: a deterministic check of the run passed (`checkVerdict: "verified"`). This is the only state that claims the result was checked.
+  - **Tool-backed**: a calm view label for a clean run that used tools and was passed only by the heuristic verifier (`verdict: "partially-grounded"`, no deterministic check configured, no evidence gap; `isCleanToolBackedReceipt` in `@reactive-agents/ui-core`). It is not a verdict value and it does not claim the answer was checked.
+  - **Partially grounded**: there is an evidence hole, or a deterministic check failed or did not verify.
+  - **Ungrounded**: no tool evidence from the run backs the answer.
 - **`rax diagnose`** — the command that explains a recorded run (`rax diagnose cause <run>`); `rax-diagnose` is the same tool as a standalone binary.
 
 ### Apps
