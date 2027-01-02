@@ -262,4 +262,77 @@ describe("completeStructured model fidelity in observable-llm", () => {
     if (st._tag !== "LLMRequestStarted") throw new Error("wrong event tag");
     expect(st.model).toBe("test-model");
   }, 15000);
+
+  it("streams incremental ThinkingEmitted live during thinking_delta without duplicating at emitLLMExchange", async () => {
+    const events: readonly StreamEvent[] = [
+      { type: "thinking_delta", thinking: "Step 1: check tools. " },
+      { type: "thinking_delta", thinking: "A".repeat(220) },
+      { type: "thinking_delta", thinking: " Done." },
+      { type: "text_delta", text: "42" },
+      { type: "content_complete", content: "42" },
+      { type: "usage", usage: { inputTokens: 5, outputTokens: 200, totalTokens: 205, estimatedCost: 0 } },
+    ];
+
+    const order: string[] = [];
+    const { thinkingEvents, exchanges } = await Effect.runPromise(
+      Effect.gen(function* () {
+        const thinkingEvents = yield* Ref.make<AgentEvent[]>([]);
+        const exchanges = yield* Ref.make<AgentEvent[]>([]);
+        const bus = yield* EventBus;
+        yield* bus.on("ThinkingEmitted", (ev) =>
+          Ref.update(thinkingEvents, (xs) => [...xs, ev]).pipe(
+            Effect.tap(() => Effect.sync(() => void order.push("ThinkingEmitted"))),
+          ),
+        );
+        yield* bus.on("LLMExchangeEmitted", (ev) =>
+          Ref.update(exchanges, (xs) => [...xs, ev]).pipe(
+            Effect.tap(() => Effect.sync(() => void order.push("LLMExchangeEmitted"))),
+          ),
+        );
+        const llm = yield* LLMService;
+        const innerStream = yield* llm.stream({ ...request, traceContext: { taskId: "stream-live", iteration: 1 } });
+        yield* Stream.runDrain(innerStream);
+        return {
+          thinkingEvents: yield* Ref.get(thinkingEvents),
+          exchanges: yield* Ref.get(exchanges),
+        };
+      }).pipe(Effect.provide(provide(makeInnerLayer(events)))),
+    );
+
+    // Live ThinkingEmitted chunks fired BEFORE LLMExchangeEmitted
+    expect(order[0]).toBe("ThinkingEmitted");
+    expect(order.at(-1)).toBe("LLMExchangeEmitted");
+    expect(thinkingEvents.length).toBeGreaterThanOrEqual(2);
+    const fullEmitted = thinkingEvents
+      .map((e) => (e._tag === "ThinkingEmitted" ? e.content : ""))
+      .join("");
+    // Exact match — zero duplication from emitLLMExchange
+    expect(fullEmitted).toBe(`Step 1: check tools. ${"A".repeat(220)} Done.`);
+    // Forensics on LLMExchangeEmitted still intact
+    expect(exchanges).toHaveLength(1);
+    expect(forensicsOf(exchanges[0]!).thinkingChars).toBe(fullEmitted.length);
+  }, 15000);
+
+  it("still emits one ThinkingEmitted when provider only reports content_complete.thinking (no deltas)", async () => {
+    const events: readonly StreamEvent[] = [
+      { type: "text_delta", text: "42" },
+      { type: "content_complete", content: "42", thinking: "final-only reasoning" },
+      { type: "usage", usage: { inputTokens: 5, outputTokens: 20, totalTokens: 25, estimatedCost: 0 } },
+    ];
+
+    const thinkingEvents = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sink = yield* Ref.make<AgentEvent[]>([]);
+        const bus = yield* EventBus;
+        yield* bus.on("ThinkingEmitted", (ev) => Ref.update(sink, (xs) => [...xs, ev]));
+        const llm = yield* LLMService;
+        const innerStream = yield* llm.stream({ ...request, traceContext: { taskId: "complete-only", iteration: 0 } });
+        yield* Stream.runDrain(innerStream);
+        return yield* Ref.get(sink);
+      }).pipe(Effect.provide(provide(makeInnerLayer(events)))),
+    );
+
+    expect(thinkingEvents).toHaveLength(1);
+    expect(thinkingEvents[0]!._tag === "ThinkingEmitted" ? thinkingEvents[0]!.content : "").toBe("final-only reasoning");
+  }, 15000);
 });

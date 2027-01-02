@@ -575,6 +575,8 @@ export function emitLLMExchange(args: ExchangeAttribution & {
     readonly error?: { readonly class: string; readonly message: string };
     /** Provider-measured load / prefill / decode split (llm-provider `ProviderTimings`). Rides the exchange verbatim. */
     readonly timings?: ProviderTimings;
+    /** True when live `thinking_delta` chunks were already streamed as `ThinkingEmitted` events for this call. */
+    readonly thinkingAlreadyEmitted?: boolean;
   };
 }): Effect.Effect<void, never> {
   return Effect.gen(function* () {
@@ -692,11 +694,9 @@ export function emitLLMExchange(args: ExchangeAttribution & {
         ),
       );
 
-    yield* emitThinking({
-      taskId: args.taskId,
-      iteration: args.iteration,
-      thinking: args.response.thinking,
-    });
+    if (args.response.thinkingAlreadyEmitted !== true) {
+      yield* emitThinking({ taskId: args.taskId, iteration: args.iteration, thinking: args.response.thinking });
+    }
 
     // LLMRequestCompleted had NINE consumers and ZERO producers before this
     // (spec finding F-1): the bench's token accumulator, both observability

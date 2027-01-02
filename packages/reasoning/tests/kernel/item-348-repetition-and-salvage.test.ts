@@ -9,6 +9,8 @@ import {
   repetitionGuard,
 } from "../../src/kernel/capabilities/act/guard.js";
 import { proposeExit, unfinishedEvidence } from "../../src/kernel/loop/exit-gate.js";
+import { hasVerifiedStallEvidence } from "../../src/kernel/capabilities/verify/honest-gap-report.js";
+import { artifactProduced } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import { recoverThinkingRunaway } from "../../src/kernel/capabilities/reason/thinking-runaway.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { NO_TOOL_EVIDENCE } from "../../src/kernel/capabilities/verify/requirement-state.js";
@@ -233,5 +235,115 @@ describe("Item 348: graceful deliverable salvage on stall_deliverable and thinki
     expect(next.output ?? "").toContain("PR #665: Wave A approval posture");
     expect(next.output ?? "").toContain("all checks green");
     expect(unfinishedEvidence(next)).toHaveLength(2);
+  });
+
+  it("01MBA5KKET pin: stall_deliverable delivers substantive (>100 char) tool-backed report cleanly instead of rejecting with RAW_ONLY loop", async () => {
+    const report =
+      "## Executive Summary\n\nBased on the gathered repository and workflow checks, PR #665 (Wave A approval posture) has all required CI and typecheck checks passing cleanly. No blockers remain for integration and no further tool calls are needed.";
+    const steps: ReasoningStep[] = [
+      ...shellSteps("c0", "gh pr list --state open", "PR #665: Wave A approval posture (passing)", true),
+      makeStep("observation", '[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]', {
+        storedKey: "_tool_result_1",
+        observationResult: {
+          toolName: "shell-execute",
+          callId: "c1",
+          success: true,
+          displayText: "ci: pass, typecheck: pass",
+        },
+      }),
+      makeStep("thought", report),
+      // Trailing system guard observation must not invalidate hasVerifiedStallEvidence
+      makeStep("observation", "system advisory check", {
+        observationResult: { toolName: "system", success: true, displayText: "system advisory check" },
+      }),
+    ];
+    const state = makeState(steps);
+    const rawDeliverable = harnessSynthesisDeliverable([
+      {
+        _validated: "tool-success",
+        toolName: "shell-execute",
+        callId: "c0",
+        content: "PR #665: Wave A approval posture (passing)",
+        invariant: { success: true, toolInState: true },
+      },
+    ]);
+
+    const disposition = await Effect.runPromise(
+      proposeExit({
+        state,
+        proposal: {
+          proposedBy: "stall_deliverable",
+          kind: "soft",
+          reason: "harness_deliverable",
+          deliverable: rawDeliverable,
+          extraMeta: { terminalSite: "stall-deliverable" },
+        },
+        input: INPUT,
+        maxIterations: 25,
+        taskId: "01MBA5KKET-pin",
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+
+    expect(disposition.decision).toBe("accept");
+    expect(disposition.state.status).toBe("done");
+    expect(disposition.state.output).toBe(report);
+    expect(disposition.state.output ?? "").not.toContain("Unfinished:");
+    expect(disposition.state.meta.terminatedBy).toBe("harness_synthesis");
+    expect(hasVerifiedStallEvidence(steps, false)).toBe(true);
+  });
+
+  it("01MBA5KKET strict contract pin: stall_deliverable still blocks when requiredTools or declared file deliverable is unmet", async () => {
+    const report =
+      "## Executive Summary\n\nI gathered the PR status and workflow results and summarized them above, but I have not yet written the required output file.";
+    const steps: ReasoningStep[] = [
+      ...shellSteps("c0", "gh pr list --state open", "PR #665: Wave A approval posture", true),
+      makeStep("thought", report),
+    ];
+    const stateWithFileContract = makeState(steps, {
+      meta: { maxIterations: 25, postConditions: [artifactProduced("./summary.md")] },
+    });
+    const rawDeliverable = harnessSynthesisDeliverable([
+      {
+        _validated: "tool-success",
+        toolName: "shell-execute",
+        callId: "c0",
+        content: "PR #665: Wave A approval posture",
+        invariant: { success: true, toolInState: true },
+      },
+    ]);
+
+    const fileDisposition = await Effect.runPromise(
+      proposeExit({
+        state: stateWithFileContract,
+        proposal: {
+          proposedBy: "stall_deliverable",
+          kind: "soft",
+          reason: "harness_deliverable",
+          deliverable: rawDeliverable,
+          extraMeta: { terminalSite: "stall-deliverable" },
+        },
+        input: INPUT,
+        maxIterations: 25,
+        taskId: "01MBA5KKET-strict-file",
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(fileDisposition.decision).toBe("deny-once");
+
+    const reqToolDisposition = await Effect.runPromise(
+      proposeExit({
+        state: makeState(steps),
+        proposal: {
+          proposedBy: "stall_deliverable",
+          kind: "soft",
+          reason: "harness_deliverable",
+          deliverable: rawDeliverable,
+          extraMeta: { terminalSite: "stall-deliverable" },
+        },
+        input: { ...INPUT, requiredTools: ["file-write"] },
+        maxIterations: 25,
+        taskId: "01MBA5KKET-strict-reqtool",
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(reqToolDisposition.decision).toBe("deny-once");
   });
 });

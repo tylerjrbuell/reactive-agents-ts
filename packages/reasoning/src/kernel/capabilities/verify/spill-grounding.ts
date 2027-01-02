@@ -21,9 +21,22 @@ const EXPLICIT_FETCH_FAILURE_RE =
 const UNRETRIEVED_DATA_RE =
   /\bdata\s+(?:has\s+)?not\s+(?:yet\s+)?been\s+retrieved\b|\bdata\s+not\s+yet\s+retrieved\b/i;
 
-const DOCS_OR_PROSE_TOOL_RE = /(?:docs?|get_doc|search_docs|wiki|web-search|http-get|fetch|browse)/i;
+const DOCS_OR_PROSE_TOOL_RE =
+  /(?:docs?|get_doc|search_docs|wiki|web-search|http-get|fetch|browse|search|query|list|read|get)/i;
+const LOCAL_FILE_OR_SHELL_TOOL_RE =
+  /(?:^|\/)(?:file-(?:read|write|edit|list|search|glob|delete)|(?:read|write|edit|patch)-file|shell-execute|code-execute|terminal|bash|exec|run-command|grep|glob|ls)$/i;
 const STRICT_EXACT_TASK_RE =
   /\b(sum|total|count|average|avg|min|max|exact|json|csv|yaml|sql|table|all \d+|every single|list all|extract all|verify all|catalog\.json|schema)\b/i;
+
+function isConversationalResearchTool(toolName: string | undefined): boolean {
+  if (toolName === undefined || toolName.length === 0) return false;
+  if (LOCAL_FILE_OR_SHELL_TOOL_RE.test(toolName)) return false;
+  return (
+    DOCS_OR_PROSE_TOOL_RE.test(toolName) ||
+    toolName.includes("/") ||
+    toolName.startsWith("mcp-")
+  );
+}
 
 interface SpilledObservation {
   readonly index: number;
@@ -285,16 +298,16 @@ export function uninspectedSpillCheck(
   if (uninspected.length === 0) return undefined;
 
   const taskText = opts?.task?.trim() ?? "";
-  const conversationalDocsTurn =
+  const conversationalResearchTurn =
     opts?.hasStrictContract !== true &&
     taskText.length > 0 &&
     !STRICT_EXACT_TASK_RE.test(taskText) &&
-    uninspected.every((s) => s.toolName !== undefined && DOCS_OR_PROSE_TOOL_RE.test(s.toolName));
+    uninspected.every((s) => isConversationalResearchTool(s.toolName));
 
   return {
     name: "spilled-observation-inspected",
     passed: false,
-    severity: conversationalDocsTurn ? "warn" : "reject",
+    severity: conversationalResearchTurn ? "warn" : "reject",
     reason: "uninspected-spilled-observation",
   };
 }

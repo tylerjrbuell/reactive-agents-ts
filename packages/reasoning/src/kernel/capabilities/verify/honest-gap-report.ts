@@ -260,7 +260,6 @@ export function hasVerifiedStallEvidence(
   for (let i = 0; i < priorSteps.length; i++) {
     const step = priorSteps[i]!;
     if (step.type !== "observation") continue;
-    lastObsIdx = i;
     if (
       isToolGateRefusal(step) ||
       step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG ||
@@ -270,7 +269,10 @@ export function hasVerifiedStallEvidence(
     if (obs?.notExecuted === true) continue;
     const name = obs?.toolName;
     if (!name || META_TOOLS.has(name) || HARNESS_PSEUDO_TOOLS.has(name)) continue;
-    if (obs.success === true) okNonMetaTools += 1;
+    if (obs.success === true) {
+      okNonMetaTools += 1;
+      lastObsIdx = i;
+    }
   }
   if (okNonMetaTools === 0) return false;
   for (let i = lastObsIdx + 1; i < priorSteps.length; i++) {

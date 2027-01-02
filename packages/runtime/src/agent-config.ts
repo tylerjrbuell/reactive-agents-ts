@@ -52,8 +52,11 @@ export const ReasoningConfigSchema = Schema.Struct({
   // 5-member duplicate that silently dropped blueprint/code-action/direct and
   // made them un-launchable through AgentConfig decode.
   defaultStrategy: Schema.optional(ReasoningStrategy),
+  /** Opt-in: switch reasoning strategy mid-run when the active strategy stalls. Default: false (always off under `withLeanHarness()`). */
   enableStrategySwitching: Schema.optional(Schema.Boolean),
+  /** Max mid-run strategy switches allowed when `enableStrategySwitching: true`. */
   maxStrategySwitches: Schema.optional(Schema.Number),
+  /** Fallback strategy used when a mid-run strategy switch triggers. */
   fallbackStrategy: Schema.optional(Schema.String),
   /** Iteration cap, as `.withReasoning({ maxIterations })`. `execution.maxIterations` wins when both are set. */
   maxIterations: ReasoningOptionsJsonSchema.fields.maxIterations,
@@ -275,6 +278,7 @@ export const ModelRoutingConfigSchema = Schema.Struct({
 export const ToolsConfigSchema = Schema.Struct({
   allowedTools: Schema.optional(Schema.Array(Schema.String)),
   focusedTools: Schema.optional(Schema.Array(Schema.String)),
+  /** Opt-in heuristic relevance filtering when more than 10 tools are registered. */
   adaptive: Schema.optional(Schema.Boolean),
   /** Shell access (`shell-execute`): `true` for defaults or the shell's data options. */
   terminal: Schema.optional(Schema.Union(Schema.Boolean, ShellConfigSchema)),
@@ -312,7 +316,7 @@ export const ToolsConfigSchema = Schema.Struct({
    * and have no effect. Each value must be a positive integer, or
    * `.withTools()` throws.
    *
-   * Enforced by the `reactive` (default) and `adaptive` strategies.
+   * Enforced across all kernel-backed strategies (shared run-envelope tool-call budget).
    *
    * @example
    * ```typescript
@@ -463,11 +467,13 @@ export const ReactiveIntelligenceConfigSchema = Schema.Struct({
   ),
   controller: Schema.optional(
     Schema.Struct({
+      /** Opt-in: early stop on converged entropy. Default: false. */
       earlyStop: Schema.optional(Schema.Boolean),
       /** @deprecated No effect: the controller has no branching evaluator. Remove it; there is no replacement. */
       branching: Schema.optional(Schema.Boolean),
-      /** @deprecated Compresses nothing: its evaluator was deleted. Setting it alone still turns the controller on (which runs the tool-failure redirect); set `earlyStop` or `strategySwitch` to turn it on instead. */
+      /** @deprecated No effect on its own: the compress evaluator was deleted. Remove it; setting it alone still enables the controller layer (which runs tool-failure redirect), so set `earlyStop: true` if you want the controller enabled explicitly. */
       contextCompression: Schema.optional(Schema.Boolean),
+      /** Opt-in: switch strategy on a stuck run. Default: false; takes effect only when `reasoning.enableStrategySwitching: true`. */
       strategySwitch: Schema.optional(Schema.Boolean),
       /** @deprecated No effect: nothing reads it. Remove it; there is no replacement. */
       causalAttribution: Schema.optional(Schema.Boolean),
