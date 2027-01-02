@@ -329,13 +329,19 @@
       class="running-pill"
       class:open
       data-testid="floating-running-pill"
+      data-tone={summary.tone}
       aria-expanded={open}
       aria-haspopup="dialog"
       aria-label="{summary.label}. Toggle active agents and background processes popover"
       use:tooltip={"Show active agents & background processes"}
       onclick={togglePopover}
     >
-      <span class="live-dot" class:idle={summary.runningCount === 0} aria-hidden="true"></span>
+      <span
+        class="live-dot"
+        class:idle={summary.tone === "done" || summary.tone === "idle"}
+        data-tone={summary.tone}
+        aria-hidden="true"
+      ></span>
       <span class="pill-text">{summary.label}</span>
       <span class="pill-chev" class:flipped={open} aria-hidden="true">
         <Icon name="chevron-up" size="sm" />
@@ -360,7 +366,10 @@
     position: relative;
     display: flex;
     justify-content: center;
-    padding-bottom: 6px;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 42px;
+    padding: 8px 0;
     pointer-events: none;
     z-index: 20;
   }

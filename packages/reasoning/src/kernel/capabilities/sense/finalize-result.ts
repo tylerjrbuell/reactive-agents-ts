@@ -61,6 +61,7 @@ import {
 import { isUserStopReason } from "../../loop/terminate-reason.js";
 import { emitStrategyTerminalDecision } from "./strategy-terminal-decision.js";
 import { filterEffectiveRequiredTools, isExcusedUpstreamRequiredTool } from "../../loop/upstream-tool-fallback.js";
+import { describeUnrecoveredFailure } from "../verify/policy-refused.js";
 import type { KernelMeta } from "../../state/kernel-state.js";
 
 declare const Judged: unique symbol;
@@ -370,9 +371,39 @@ export function finalizeStrategyResult(
         : finalBase;
 
     const resolvedText = typeof resolved.output === "string" ? resolved.output : "";
+    const unrecoveredFailureReason =
+      !paused &&
+      !auxiliary &&
+      !isUserStopReason(stopReason) &&
+      envelope.rails.posture !== "plan" &&
+      resolved.status === "completed" &&
+      rawTerminatedBy !== "abstained"
+        ? describeUnrecoveredFailure({
+            output: resolvedText,
+            ledger: params.runLedger,
+            steps: params.steps,
+          })
+        : undefined;
+    const unrecoveredResolved =
+      unrecoveredFailureReason !== undefined
+        ? buildStrategyResult({
+            ...params,
+            output: resolvedText,
+            status: "failed",
+            error: resolved.error ?? unrecoveredFailureReason,
+            extraMetadata: {
+              ...armExtraMetadata,
+              terminatedBy: "unrecovered_failure",
+              ...(params.extraMetadata?.["rawTerminatedBy"] !== undefined
+                ? { rawTerminatedBy: "unrecovered_failure" }
+                : {}),
+            },
+          })
+        : resolved;
+
     const giveUpDecision = decideGiveUpGate({
       text: resolvedText,
-      settled: resolved.status === "failed" || rawTerminatedBy === "abstained",
+      settled: unrecoveredResolved.status === "failed" || rawTerminatedBy === "abstained",
       rawTerminal,
       steps: params.steps,
       toolsVisible: params.toolsVisible,
@@ -395,7 +426,7 @@ export function finalizeStrategyResult(
             abstention: { reason: resolvedText, missing: [] as string[] },
           },
         })
-      : resolved;
+      : unrecoveredResolved;
 
     const abstained = giveUpAbstain || rawTerminatedBy === "abstained";
     const budgetStopped =
@@ -473,19 +504,21 @@ export function finalizeStrategyResult(
         ? "delegation-cap"
         : abstained
           ? undefined
-          : decisionRefused
-            ? "gate-verdict"
-            : userStopped
-              ? "user-stop"
-              : cappedStatus !== gated.status
-                ? "contract-coverage"
-                : enforced
-                  ? (action.failure !== undefined ? "action-grounding" : "fabrication-guard")
-                  : params.extraMetadata?.["rawTerminatedBy"] === STRATEGY_ERROR_TERMINATOR
-                    ? undefined
-                    : forwardedOutstanding.length > 0
-                      ? "envelope-outstanding"
-                      : undefined;
+          : unrecoveredFailureReason !== undefined
+            ? "unrecovered-failure"
+            : decisionRefused
+              ? "gate-verdict"
+              : userStopped
+                ? "user-stop"
+                : cappedStatus !== gated.status
+                  ? "contract-coverage"
+                  : enforced
+                    ? (action.failure !== undefined ? "action-grounding" : "fabrication-guard")
+                    : params.extraMetadata?.["rawTerminatedBy"] === STRATEGY_ERROR_TERMINATOR
+                      ? undefined
+                      : forwardedOutstanding.length > 0
+                        ? "envelope-outstanding"
+                        : undefined;
 
     const outstanding = [
       ...new Set([
@@ -503,7 +536,9 @@ export function finalizeStrategyResult(
     };
     const outcomeMeta: TerminalOutcomeMeta = giveUpAbstain
       ? { ...baseOutcomeMeta, terminatedBy: "abstained" }
-      : baseOutcomeMeta;
+      : unrecoveredFailureReason !== undefined
+        ? { ...baseOutcomeMeta, terminatedBy: "unrecovered_failure" }
+        : baseOutcomeMeta;
     const strategyAccepted = !abstained && typeof params.extraMetadata?.[ANSWER_ACCEPTED_MARKER] === "string";
     const outcomeArm = authorityArm ?? (strategyAccepted ? STRATEGY_ACCEPTED_AUTHORITY : undefined);
     const terminalOutcome: TerminalOutcome = {

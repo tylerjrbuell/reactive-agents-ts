@@ -4,8 +4,10 @@ import { META_TOOLS } from "@reactive-agents/reasoning";
 import {
   createToolsLayer,
   matchesAllowedTool,
+  MCPConnectionError,
   resolveToolName,
   ToolNotFoundError,
+  ToolResultCache,
   ToolService,
   type ToolInput,
 } from "@reactive-agents/tools";
@@ -31,6 +33,58 @@ import { withRiskLevelOverrides, type ToolRiskLevelOverrides } from "./tool-risk
  * passes `mcpServers: undefined` (or simply omits it via Pick) when
  * invoking from the light runtime path.
  */
+/**
+ * Isolated empty `ToolService` layer that shadows any parent fiber's
+ * `ToolService` when a nested sub-agent runs with `enableTools: false`.
+ */
+export function buildEmptyToolsLayer(): Layer.Layer<ToolService> {
+  return Layer.succeed(ToolService, {
+    execute: (input: ToolInput) =>
+      Effect.fail(
+        new ToolNotFoundError({
+          message: `Tool "${input.toolName}" is not available (tools disabled)`,
+          toolName: input.toolName,
+        }),
+      ),
+    register: () => Effect.void,
+    connectMCPServer: (config) =>
+      Effect.fail(
+        new MCPConnectionError({
+          message: `MCP server "${config.name}" cannot be connected (tools disabled)`,
+          serverName: config.name,
+          transport: config.transport ?? "stdio",
+        }),
+      ),
+    disconnectMCPServer: () => Effect.void,
+    listTools: () => Effect.succeed([]),
+    getTool: (name: string) =>
+      Effect.fail(
+        new ToolNotFoundError({
+          message: `Tool "${name}" is not available (tools disabled)`,
+          toolName: name,
+        }),
+      ),
+    toFunctionCallingFormat: () => Effect.succeed([]),
+    listMCPServers: () => Effect.succeed([]),
+    unregisterTool: () => Effect.void,
+    listLazyMCPServers: () => Effect.succeed([]),
+  });
+}
+
+/**
+ * Isolated empty `ToolResultCache` layer that shadows any parent fiber's
+ * `ToolResultCache` when a nested sub-agent runs with `enableTools: false`.
+ */
+export function buildEmptyToolResultCacheLayer(): Layer.Layer<ToolResultCache> {
+  return Layer.succeed(ToolResultCache, {
+    check: () => Effect.succeed(null),
+    store: () => Effect.void,
+    invalidate: () => Effect.void,
+    clear: () => Effect.void,
+    getStats: () => Effect.succeed({ entries: 0, totalHits: 0, totalMisses: 0 }),
+  });
+}
+
 export function buildToolsLayer(
   options: {
     readonly enableTools?: boolean;
@@ -43,13 +97,17 @@ export function buildToolsLayer(
     readonly forbiddenTools?: readonly string[];
     /** `.withTools({ riskLevels })` — applied to every definition the service hands out. */
     readonly riskLevels?: ToolRiskLevelOverrides;
+    /** When true, return an isolated empty ToolService layer instead of null so nested fibers cannot inherit parent tools. */
+    readonly isolateWhenDisabled?: boolean;
   },
   eventBusLayer: Layer.Layer<EventBus>,
 ): Layer.Layer<ToolService> | null {
   const shouldEnableTools =
     options.enableTools ||
     (options.mcpServers && options.mcpServers.length > 0);
-  if (!shouldEnableTools) return null;
+  if (!shouldEnableTools) {
+    return options.isolateWhenDisabled === true ? buildEmptyToolsLayer() : null;
+  }
 
   // ToolService requires EventBus; over-provide the runtime's shared
   // EventBus instance so the tool layer joins the runtime's singleton bus.

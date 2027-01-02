@@ -231,7 +231,12 @@
     font-family: var(--cortex-font-ui);
   }
   /* `safe`: when the empty state is taller than the pane it starts at the top instead of overflowing upward (clipped hero mark). */
-  .thread-scroll.is-empty { display: grid; align-content: safe center; }
+  .thread-scroll.is-empty {
+    display: grid;
+    align-content: safe center;
+    padding-top: 16px;
+    padding-bottom: 24px;
+  }
   /* One reading column, centred, shared with the to-do dock and composer (`--cortex-chat-col`). */
   .thread { max-width: var(--cortex-chat-col); margin: 0 auto; display: grid; gap: 32px; min-width: 0; }
   .thread > :global(*) { min-width: 0; }

@@ -1157,3 +1157,115 @@ describe("terminal_decision carries extraMetadata.statusCap", () => {
     }
   });
 });
+
+describe("Wave N-4c P1 Blocker 3: 0-ok-domain-tool explicit unrecovered failure cannot settle completed", () => {
+  const outcomeOf = (r: JudgedReasoningResult): TerminalOutcome =>
+    (r.metadata.extensions as { terminalOutcome: TerminalOutcome }).terminalOutcome;
+
+  it("flips a 0-ok-domain-tool explicit failure reply ('The worker failed to retrieve the record...') to status:'failed'", async () => {
+    const output = "The worker failed to retrieve the record from the upstream database.";
+    const r = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({
+          ...baseParams,
+          output,
+          steps: [],
+          runLedger: [],
+          extraMetadata: { terminatedBy: "end_turn", rawTerminatedBy: "end_turn" },
+        }),
+      ),
+    );
+    expect(r.status).toBe("failed");
+    expect(r.output).toBe(output);
+    expect(r.error).toContain("0 succeeded domain tool calls");
+    const meta = r.metadata as { terminatedBy?: string; rawTerminatedBy?: string };
+    expect(meta.terminatedBy).toBe("unrecovered_failure");
+    expect(meta.rawTerminatedBy).toBe("unrecovered_failure");
+    const o = outcomeOf(r);
+    expect(o.status).toBe("failed");
+    expect(o.success).toBe(false);
+    expect(o.authority).toBe("unrecovered-failure");
+    expect(o.terminatedBy).toBe("unrecovered_failure");
+  });
+
+  it("flips masked-placeholder output with only meta-tool calls to status:'failed'", async () => {
+    const metaLedger: RunLedger = [
+      { kind: "tool-invocation", seq: 0, iteration: 1, toolName: "final-answer", toolCallId: "m1" },
+      { kind: "tool-result", seq: 1, iteration: 1, toolName: "final-answer", toolCallId: "m1", success: true, preview: "done" },
+    ];
+    const r = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({
+          ...baseParams,
+          output: "Summary: [observation masked] — data not yet retrieved.",
+          steps: [],
+          runLedger: metaLedger,
+        }),
+      ),
+    );
+    expect(r.status).toBe("failed");
+    expect(outcomeOf(r).success).toBe(false);
+    expect(outcomeOf(r).authority).toBe("unrecovered-failure");
+  });
+
+  it("leaves status:'completed' untouched when a substantive domain tool succeeded", async () => {
+    const okStep = makeStep("observation", "record=42", {
+      toolUsed: "file-read",
+      observationResult: makeObservationResult("file-read", true, "record=42"),
+    });
+    const r = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({
+          ...baseParams,
+          output: "The worker failed to retrieve the record earlier, so I loaded it directly: record=42.",
+          steps: [okStep],
+          runLedger: ledgerOf([okStep]),
+        }),
+      ),
+    );
+    expect(r.status).toBe("completed");
+    expect(outcomeOf(r).success).toBe(true);
+  });
+
+  it("respects paused, auxiliaryPass, plan posture, and already-abstained fences", async () => {
+    const output = "The worker failed to retrieve the record.";
+
+    const aux = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({ ...baseParams, output }),
+        buildRunEnvelope({ auxiliaryPass: true }),
+      ),
+    );
+    expect(aux.status).toBe("completed");
+
+    const plan = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({ ...baseParams, output }),
+        buildRunEnvelope({ posture: "plan" }),
+      ),
+    );
+    expect(plan.status).toBe("completed");
+
+    const paused = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizePausedStrategyResult({
+          strategy: "reactive",
+          steps: [],
+          pause: {
+            reason: "awaiting-approval",
+            output,
+            awaitingApprovalFor: { gateId: "g1", toolName: "file-read", args: {} },
+          },
+          start: 0,
+          totalTokens: 0,
+          totalCost: 0,
+          taskId: "paused-unrecovered-fence",
+          requiredTools: [],
+          runLedger: [],
+          repairCapabilities: { perIteration: true },
+        }),
+      ),
+    );
+    expect(paused.status).toBe("completed");
+  });
+});

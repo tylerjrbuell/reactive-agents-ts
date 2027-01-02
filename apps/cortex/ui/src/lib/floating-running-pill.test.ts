@@ -428,5 +428,63 @@ describe("floating-running-pill", () => {
       expect(runStatusAfter("live", "SubAgentCompleted", { success: false })).toBe("failed");
       expect(runStatusAfter("live", "SubAgentFailed", {})).toBe("failed");
     });
+
+    test("pill tone is consistent across running, waiting-on-workers, waiting-on-you, and settled states", () => {
+      const runningOut = floatingRunningSummary({
+        autonomousRuns: [makeRun("r-live", "running")],
+        delegationBatches: [],
+      });
+      expect(runningOut.tone).toBe("running");
+
+      const waitingOut = floatingRunningSummary({
+        autonomousRuns: [],
+        delegationBatches: [],
+        workers: [worker({ id: "w-1", status: "waiting" })],
+        activeWorkerWaits: [
+          {
+            workerId: "w-1",
+            workerName: "Researcher",
+            workerSlug: "researcher",
+            waitId: "wait-1",
+            eventName: "worker.completed",
+            createdAt: 1_000,
+            deadlineAt: 9_000,
+          },
+        ],
+        now: 5_000,
+      });
+      expect(waitingOut.label).toBe("Waiting on Researcher");
+      expect(waitingOut.tone).toBe("attention");
+
+      const settledOut = floatingRunningSummary({
+        autonomousRuns: [],
+        delegationBatches: [],
+        workers: [worker({ id: "w-done", status: "completed" })],
+        now: 5_000,
+      });
+      expect(settledOut.tone).toBe("done");
+    });
+
+    test("reserves clean composer clearance and compact empty-state rhythm so starter chips never overlap at 1280x720 or 1440x900", () => {
+      const pillSrc = readFileSync(
+        resolve(import.meta.dir, "components/chat/FloatingRunningPill.svelte"),
+        "utf8",
+      );
+      const emptySrc = readFileSync(
+        resolve(import.meta.dir, "components/chat/ChatEmptyState.svelte"),
+        "utf8",
+      );
+      const threadSrc = readFileSync(
+        resolve(import.meta.dir, "components/chat/ChatThread.svelte"),
+        "utf8",
+      );
+
+      expect(pillSrc).toMatch(/\.floating-pill-wrap\s*\{[^}]*padding:\s*8px\s+0;/);
+      expect(pillSrc).toMatch(/\.floating-pill-wrap\s*\{[^}]*flex-shrink:\s*0;/);
+      expect(pillSrc).toMatch(/\.floating-pill-wrap\s*\{[^}]*min-height:\s*42px;/);
+      expect(emptySrc).toContain("@media (max-height: 780px)");
+      expect(emptySrc).toMatch(/\.empty\s*:global\(\.cx-empty\)/);
+      expect(threadSrc).toMatch(/\.thread-scroll\.is-empty\s*\{[^}]*padding-bottom:\s*24px;/);
+    });
   });
 });

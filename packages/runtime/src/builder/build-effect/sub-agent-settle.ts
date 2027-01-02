@@ -22,6 +22,7 @@ import {
   extractChildFailureReason,
   extractChildRunLedger,
   extractDelegatedToolsUsed,
+  extractUnrecoveredChildFailureReason,
   hasAllChildDomainToolsFailedOrDenied,
 } from "./sub-agent-result-extract.js";
 import { withSubAgentToolNote, type SubAgentToolResolution } from "./sub-agent-tool-names.js";
@@ -54,6 +55,8 @@ export interface SettleChildInput {
   readonly onFailureReason?: (reason: string) => void;
   /** Optional sink for the child's terminal reason (e.g. `max_iterations`, `timeout`). */
   readonly onTerminatedBy?: (terminatedBy: string) => void;
+  /** True when this child run is continuing a prior attempt that settled as `"failed"`. */
+  readonly continuedFromFailed?: boolean;
 }
 
 /** Await the child and map its exit to a `SubAgentResult`. Never fails. */
@@ -81,7 +84,13 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
       const allToolsFailedReason = allToolsFailedOrDenied
         ? extractAllToolsFailedReason(childRunLedger)
         : undefined;
-      const effectiveSuccess = result.success && !allToolsFailedOrDenied;
+      const unrecoveredFailureReason = extractUnrecoveredChildFailureReason(
+        result,
+        input.continuedFromFailed === true,
+      );
+      const failedByToolOrContinuation =
+        allToolsFailedOrDenied || unrecoveredFailureReason !== undefined;
+      const effectiveSuccess = result.success && !failedByToolOrContinuation;
 
       const reported = spendOfChildResult(result?.metadata);
       yield* spendProbe.fold(!effectiveSuccess ? failedChildSpend(reported) : reported, input.releaseReservation);
@@ -119,7 +128,7 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
         stepsCompleted: result.metadata.stepsCount ?? 0,
         delegatedToolsUsed: delegatedToolsUsed.length > 0 ? delegatedToolsUsed : undefined,
         ...(stampedChildLedger ? { childRunLedger: stampedChildLedger } : {}),
-        completionEnvelope: childCompletionEnvelope(result, allToolsFailedOrDenied),
+        completionEnvelope: childCompletionEnvelope(result, failedByToolOrContinuation),
         // NOTE: `childDashboard` deliberately does NOT ride on `raw` — the
         // registry `record()` above is its ONLY transport. `raw` becomes the
         // `SubAgentResult` the model sees serialized in its observation, so a
@@ -127,7 +136,8 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
         // straight into the LLM's context (and the tool cache) for free.
       };
 
-      const failureReason = allToolsFailedReason ?? extractChildFailureReason(result);
+      const failureReason =
+        allToolsFailedReason ?? unrecoveredFailureReason ?? extractChildFailureReason(result);
       if (failureReason !== undefined) {
         input.onFailureReason?.(failureReason);
       }
@@ -139,11 +149,12 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
         input.onTerminatedBy?.(terminatedBy);
       }
       const finalized = input.finalizeSubAgentResult({ name }, raw, input.parentScratchpadWriter);
+      const explicitReason = allToolsFailedReason ?? unrecoveredFailureReason;
       const withSummary =
         !finalized.success && finalized.summary.trim().length === 0 && failureReason !== undefined
           ? { ...finalized, summary: failureReason }
-          : allToolsFailedReason !== undefined && !finalized.summary.includes(allToolsFailedReason)
-            ? { ...finalized, summary: `${allToolsFailedReason}. ${finalized.summary}` }
+          : explicitReason !== undefined && !finalized.summary.includes(explicitReason)
+            ? { ...finalized, summary: `${explicitReason}. ${finalized.summary}` }
             : finalized;
       return withNote(withSubAgentToolNote(withSummary, toolResolution), requestNote);
     }

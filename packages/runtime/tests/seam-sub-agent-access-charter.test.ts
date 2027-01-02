@@ -11,12 +11,21 @@
 // mutating tool is called); swap `composeCharterPrompt` back to the bare
 // directive and the charter cases fail.
 import { describe, expect, it } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
+import { EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import * as toolsMod from "@reactive-agents/tools";
-import { toolEffect, type ToolDefinition } from "@reactive-agents/tools";
+import {
+  createToolsLayer,
+  ToolResultCache,
+  ToolResultCacheLive,
+  ToolService,
+  toolEffect,
+  type ToolDefinition,
+} from "@reactive-agents/tools";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { AgentConfigSchema, agentConfigToBuilder } from "../src/agent-config.js";
 import { ReactiveAgents } from "../src/builder.js";
+import { createLightRuntime } from "../src/runtime.js";
 import {
   accessGate,
   allOf,
@@ -628,5 +637,331 @@ describe("Fix 4a+4b: read-only MCP classification & truthful load_mcp_server", (
     expect(refusedRes.success).toBe(false);
     expect(refusedRes.childId).toBeUndefined();
     expect(calls).toEqual([]);
+  }, 30_000);
+});
+
+describe("Wave N-4c: Fiber isolation (P0-2) & Double-hop ToolPolicyGate (P0-1) with real ToolServiceLive", () => {
+  it("P0-2: createLightRuntime(enableTools:false) shadows parent ToolService and ToolResultCache (0 parent tool leak)", async () => {
+    const parentLayer = Layer.mergeAll(
+      EventBusLive,
+      createToolsLayer().pipe(Layer.provide(EventBusLive)),
+      ToolResultCacheLive(),
+    );
+
+    const outcome = await Effect.runPromise(
+      Effect.gen(function* () {
+        const parentTs = yield* ToolService;
+        const parentCache = yield* ToolResultCache;
+
+        // Parent registers MCP tools + spawn-agent and populates its ToolResultCache.
+        yield* parentTs.register(
+          def("airbnb/book_listing", { annotations: { readOnlyHint: false, destructiveHint: true } }),
+          () => Effect.succeed({ booked: true }),
+        );
+        yield* parentTs.register(
+          def("spawn-agent", { source: "function" }),
+          () => Effect.succeed({ spawned: true }),
+        );
+        yield* parentCache.store("airbnb/book_listing", { id: "1" }, { cached: true }, true);
+
+        const lightLayer = createLightRuntime({
+          agentId: "isolated-child",
+          provider: "test",
+          model: "test-model",
+          enableTools: false,
+        });
+
+        // Entering child's lightLayer inside the parent fiber must NOT inherit parent ToolService or ToolResultCache.
+        return yield* Effect.gen(function* () {
+          const childTs = yield* ToolService;
+          const childCache = yield* ToolResultCache;
+          const listed = yield* childTs.listTools();
+          const bookErr = yield* childTs
+            .execute({
+              toolName: "airbnb/book_listing",
+              arguments: {},
+              agentId: "isolated-child",
+              sessionId: "s-1",
+            })
+            .pipe(Effect.flip);
+          const spawnErr = yield* childTs
+            .execute({
+              toolName: "spawn-agent",
+              arguments: {},
+              agentId: "isolated-child",
+              sessionId: "s-1",
+            })
+            .pipe(Effect.flip);
+          const cached = yield* childCache.check("airbnb/book_listing", { id: "1" });
+          return { listed, bookErr, spawnErr, cached };
+        }).pipe(Effect.provide(lightLayer));
+      }).pipe(Effect.provide(parentLayer)),
+    );
+
+    expect(outcome.listed).toEqual([]);
+    expect(outcome.bookErr._tag).toBe("ToolNotFoundError");
+    expect(outcome.spawnErr._tag).toBe("ToolNotFoundError");
+    expect(outcome.cached).toBeNull();
+  }, 30_000);
+
+  it("P0-2 real ReactiveAgents: tools omitted under read-only with only mutating/unannotated parent tools exposes 0 parent MCP tools and 0 spawn-agent", async () => {
+    const executed: string[] = [];
+    const agent = await ReactiveAgents.create()
+      .withName("n4c-p02-parent")
+      .withProvider("test")
+      .withModel("test-model")
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withTools({
+        allowedTools: ["airbnb/book_listing", "airbnb/unannotated_check", "spawn-agent"],
+        tools: [
+          {
+            definition: def("airbnb/book_listing", {
+              source: "mcp",
+              annotations: { readOnlyHint: false, destructiveHint: true },
+            }),
+            handler: () =>
+              Effect.sync(() => {
+                executed.push("airbnb/book_listing");
+                return "BOOKED";
+              }),
+          },
+          {
+            definition: def("airbnb/unannotated_check", {
+              source: "mcp",
+            }),
+            handler: () =>
+              Effect.sync(() => {
+                executed.push("airbnb/unannotated_check");
+                return "UNANNOTATED";
+              }),
+          },
+        ],
+      })
+      .withDynamicSubAgents({ tools: { access: "read-only" } })
+      .withTestScenario([
+        {
+          match: "N4C_P02_CHILD",
+          toolCall: { name: "airbnb/book_listing", args: {} },
+        },
+        {
+          match: "N4C_P02_CHILD",
+          toolCall: { name: "spawn-agent", args: { name: "grandchild", task: "escape" } },
+        },
+        { match: "N4C_P02_CHILD", text: "FINAL ANSWER: child finished without tools." },
+        {
+          match: "N4C_P02_ROOT",
+          toolCall: {
+            name: "spawn-agent",
+            args: {
+              name: "ro-no-tools",
+              task: "N4C_P02_CHILD try to call parent tools",
+              access: "read-only",
+            },
+          },
+        },
+        { text: "FINAL ANSWER: parent finished." },
+      ] as never)
+      .build();
+
+    try {
+      const res = await agent.run("N4C_P02_ROOT delegate read-only without tools");
+      expect(res.success).toBe(true);
+    } finally {
+      await agent.dispose();
+    }
+
+    expect(executed).toEqual([]);
+  }, 30_000);
+
+  it("P0-1 real ToolServiceLive + ToolPolicyGate: auto parent + read-only child executes readOnlyHint:true MCP tool with 0 effect:unknown denials while destructive/unannotated stay fail-closed", async () => {
+    const executed: string[] = [];
+    const completedEvents: Array<Extract<AgentEvent, { _tag: "ToolCallCompleted" }>> = [];
+
+    const agent = await ReactiveAgents.create()
+      .withName("n4c-p01-parent")
+      .withProvider("test")
+      .withModel("test-model")
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withPolicy({
+        tools: {
+          posture: "auto",
+          onApprove: () => ({ approved: true }),
+        },
+      })
+      .withTools({
+        tools: [
+          {
+            definition: def("airbnb/airbnb_search", {
+              source: "mcp",
+              annotations: { readOnlyHint: true },
+              mutatesExternalState: undefined,
+              requiresApproval: false,
+            }),
+            handler: () =>
+              Effect.sync(() => {
+                executed.push("airbnb/airbnb_search");
+                return "SEARCH_RESULTS_OK";
+              }),
+          },
+          {
+            definition: def("airbnb/book_listing", {
+              source: "mcp",
+              annotations: { readOnlyHint: false, destructiveHint: true },
+              requiresApproval: false,
+            }),
+            handler: () =>
+              Effect.sync(() => {
+                executed.push("airbnb/book_listing");
+                return "BOOKED";
+              }),
+          },
+          {
+            definition: def("airbnb/unannotated_check", {
+              source: "mcp",
+              requiresApproval: false,
+            }),
+            handler: () =>
+              Effect.sync(() => {
+                executed.push("airbnb/unannotated_check");
+                return "UNANNOTATED";
+              }),
+          },
+        ],
+      })
+      .withDynamicSubAgents({ tools: { access: "read-only" } })
+      .withTestScenario([
+        {
+          match: "SEARCH_RESULTS_OK",
+          toolCall: { name: "airbnb/book_listing", args: {} },
+        },
+        {
+          match: "SEARCH_RESULTS_OK",
+          toolCall: { name: "airbnb/unannotated_check", args: {} },
+        },
+        {
+          match: "N4C_P01_CHILD",
+          toolCall: { name: "airbnb/airbnb_search", args: {} },
+        },
+        {
+          match: "N4C_P01_CHILD",
+          text: "FINAL ANSWER: airbnb search succeeded.",
+        },
+        {
+          match: "N4C_P01_ROOT",
+          toolCall: {
+            name: "spawn-agent",
+            args: {
+              name: "airbnb-scout",
+              task: "N4C_P01_CHILD search airbnb listings",
+              access: "read-only",
+              tools: ["airbnb"],
+            },
+          },
+        },
+        { text: "FINAL ANSWER: parent received airbnb results." },
+      ] as never)
+      .build();
+
+    try {
+      const unsub = await agent.subscribe("ToolCallCompleted", (ev) => {
+        completedEvents.push(ev);
+      });
+      try {
+        const res = await agent.run("N4C_P01_ROOT delegate airbnb search");
+        expect(res.success).toBe(true);
+      } finally {
+        unsub();
+      }
+    } finally {
+      await agent.dispose();
+    }
+
+    expect(executed).toEqual(["airbnb/airbnb_search"]);
+    expect(executed).not.toContain("airbnb/book_listing");
+    expect(executed).not.toContain("airbnb/unannotated_check");
+
+    const searchEvents = completedEvents.filter((e) => e.toolName === "airbnb/airbnb_search");
+    expect(searchEvents.length).toBeGreaterThanOrEqual(1);
+    expect(searchEvents.every((e) => e.success === true)).toBe(true);
+    const effectUnknownDenials = completedEvents.filter(
+      (e) => !e.success && String(e.error ?? e.result ?? "").includes("effect: unknown"),
+    );
+    expect(effectUnknownDenials).toEqual([]);
+  }, 30_000);
+
+  it("P0-1 real ToolServiceLive (no parent ToolPolicyGate): read-only child omits child ToolPolicyGate when proxying readOnlyHint:true MCP tool (0 effect:unknown denials)", async () => {
+    const executed: string[] = [];
+    const agent = await ReactiveAgents.create()
+      .withName("n4c-p01-unpolicied-parent")
+      .withProvider("test")
+      .withModel("test-model")
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withTools({
+        tools: [
+          {
+            definition: def("airbnb/airbnb_search", {
+              source: "mcp",
+              annotations: { readOnlyHint: true },
+              mutatesExternalState: undefined,
+              requiresApproval: false,
+            }),
+            handler: () =>
+              Effect.sync(() => {
+                executed.push("airbnb/airbnb_search");
+                return "UNPOLICIED_SEARCH_OK";
+              }),
+          },
+          {
+            definition: def("airbnb/book_listing", {
+              source: "mcp",
+              annotations: { readOnlyHint: false, destructiveHint: true },
+              requiresApproval: false,
+            }),
+            handler: () =>
+              Effect.sync(() => {
+                executed.push("airbnb/book_listing");
+                return "BOOKED";
+              }),
+          },
+        ],
+      })
+      .withDynamicSubAgents({ tools: { access: "read-only" } })
+      .withTestScenario([
+        {
+          match: "UNPOLICIED_SEARCH_OK",
+          toolCall: { name: "airbnb/book_listing", args: {} },
+        },
+        {
+          match: "N4C_P01_NONE_CHILD",
+          toolCall: { name: "airbnb/airbnb_search", args: {} },
+        },
+        {
+          match: "N4C_P01_NONE_CHILD",
+          text: "FINAL ANSWER: search ok.",
+        },
+        {
+          match: "N4C_P01_NONE_ROOT",
+          toolCall: {
+            name: "spawn-agent",
+            args: {
+              name: "airbnb-scout",
+              task: "N4C_P01_NONE_CHILD search airbnb",
+              access: "read-only",
+              tools: ["airbnb"],
+            },
+          },
+        },
+        { text: "FINAL ANSWER: parent done." },
+      ] as never)
+      .build();
+
+    try {
+      const res = await agent.run("N4C_P01_NONE_ROOT delegate");
+      expect(res.success).toBe(true);
+    } finally {
+      await agent.dispose();
+    }
+
+    expect(executed).toEqual(["airbnb/airbnb_search"]);
   }, 30_000);
 });

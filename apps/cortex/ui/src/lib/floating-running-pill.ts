@@ -185,6 +185,8 @@ export interface FloatingRunningSummary {
   readonly runningAgentCount: number;
   readonly runningProcessCount: number;
   readonly label: string;
+  /** Canonical status tone for the pill dot (`running` | `attention` | `done` | `idle`). */
+  readonly tone: PopoverStatusTone;
   readonly target: FloatingRunningTarget | null;
   /** Alias for `agentRows` kept for backward compatibility. */
   readonly rows: readonly FloatingWorkerPopoverRow[];
@@ -354,6 +356,25 @@ export function floatingRunningSummary(input: {
     });
   }
 
+  // Ensure active registered worker waits always surface in the canonical pill even if
+  // their BotWorkerRecord has not hydrated yet.
+  const renderedWorkerIds = new Set(sortedWorkers.slice(0, 8).map((w) => w.id));
+  for (const wait of activeWorkerWaits) {
+    if (renderedWorkerIds.has(wait.workerId)) continue;
+    renderedWorkerIds.add(wait.workerId);
+    agentRows.push({
+      id: `worker:${wait.workerId}`,
+      kind: "worker",
+      name: wait.workerName || wait.workerSlug,
+      status: "waiting",
+      tone: "attention",
+      active: false,
+      elapsedLabel: formatPopoverElapsed(Math.max(0, now - wait.createdAt)),
+      summary: "Waiting · Wakes parent on done",
+      target: { kind: "worker", workerId: wait.workerId },
+    });
+  }
+
   // Standalone chat sub-agents (regular Cortex Chat sessions without a BotWorkerRecord).
   let runningStandaloneSubAgents = 0;
   const standaloneSubAgents = subAgents.filter((sa) => !matchedSubAgentKeys.has(sa.key));
@@ -485,6 +506,7 @@ export function floatingRunningSummary(input: {
       runningAgentCount: 0,
       runningProcessCount: 0,
       label: "",
+      tone: "idle",
       target: null,
       rows: [],
       agentRows: [],
@@ -507,6 +529,14 @@ export function floatingRunningSummary(input: {
             : processRows.length > 0
               ? `${processRows.length} ${processRows.length === 1 ? "process" : "processes"}`
               : `${agentRows.length} ${agentRows.length === 1 ? "worker" : "workers"}`;
+  const tone: PopoverStatusTone =
+    pausedApprovalCount > 0 && runningCount === 0
+      ? "attention"
+      : runningCount > 0
+        ? "running"
+        : activeWorkerWaits.length > 0
+          ? "attention"
+          : "done";
 
   const target: FloatingRunningTarget | null =
     agentRows[0]?.target ??
@@ -523,6 +553,7 @@ export function floatingRunningSummary(input: {
     runningAgentCount,
     runningProcessCount,
     label,
+    tone,
     target,
     rows: agentRows,
     agentRows,

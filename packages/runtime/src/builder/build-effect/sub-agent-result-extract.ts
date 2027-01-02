@@ -7,6 +7,7 @@
  */
 import { META_TOOLS, type TaskResult } from "@reactive-agents/core";
 import {
+  describeUnrecoveredFailure,
   hasAllDomainToolCallsFailedOrDenied,
   summarizeLedgerToolOutcomes,
   type LedgerEntry,
@@ -212,6 +213,34 @@ export const extractAllToolsFailedReason = (
     return `Sub-agent failed: all ${outcomes.attempted} domain tool call(s) failed or were denied by policy (${outcomes.policyRefused} policy-denied, ${outcomes.failed} failed, 0 succeeded)`;
   }
   return `Sub-agent failed: all ${outcomes.attempted} domain tool call(s) failed (0 succeeded)`;
+};
+
+/**
+ * Determine whether a settled child run with 0 succeeded domain tools ended in
+ * an unrecovered failure (explicit failure prose, or a continuation from a
+ * failed prior attempt that executed 0 succeeded new domain tools).
+ */
+export const extractUnrecoveredChildFailureReason = (
+  result: TaskResult,
+  continuedFromFailed = false,
+): string | undefined => {
+  const delegatedToolsUsed = extractDelegatedToolsUsed(result);
+  if (delegatedToolsUsed.length > 0) return undefined;
+  const domainLedger = domainLedgerEntries(extractChildRunLedger(result));
+  const output = typeof result.output === "string" ? result.output : undefined;
+  const reason = describeUnrecoveredFailure({
+    output,
+    ledger: domainLedger,
+    priorRunFailed: continuedFromFailed,
+  });
+  if (reason !== undefined) return reason;
+  if (continuedFromFailed) {
+    const outcomes = summarizeLedgerToolOutcomes(domainLedger);
+    if (outcomes.succeeded === 0) {
+      return "Continuation from failed prior run executed 0 succeeded domain tool calls";
+    }
+  }
+  return undefined;
 };
 
 const HARD_FAILURE_TERMINATIONS: ReadonlySet<string> = new Set([

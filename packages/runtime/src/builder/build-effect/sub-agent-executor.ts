@@ -26,7 +26,7 @@
  * so a child failure can never cascade to fail the parent.
  */
 
-import { Effect, type Context, Scope, Schema } from "effect";
+import { Context, Effect, Scope, Schema } from "effect";
 import type { Task, RunContext } from "@reactive-agents/core";
 import {
   generateTaskId,
@@ -51,7 +51,7 @@ import type { KernelMessage } from "@reactive-agents/reasoning";
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolService } from "@reactive-agents/tools";
-import { backgroundNextStep, currentFileRoot, MANAGE_AGENTS_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME, SPAWN_AGENT_TOOL_NAME } from "@reactive-agents/tools";
+import { backgroundNextStep, currentFileRoot, MANAGE_AGENTS_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME, SPAWN_AGENT_TOOL_NAME, ToolPolicyGate } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
 
 import { buildSubAgentLogPrefix } from "./log-prefix.js";
@@ -149,6 +149,8 @@ export interface SubAgentTaskArgs {
   continueId?: string;
   /** True when invoked from `manage-agents continue` to re-evaluate tool requirements. */
   isContinuation?: boolean;
+  /** True when continuing a child whose prior settled status was `"failed"`. */
+  continuedFromFailed?: boolean;
   /** Follow-up message from `manage-agents continue`, used to drop explicitly negated tools. */
   followUpMessage?: string;
   /** Continuation only: prior thread + follow-up seeded as session messages (byte-stable prefix). */
@@ -438,23 +440,9 @@ export const startSubAgentTask = (
     const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits, t.batchSize);
     if (childBudget.refusal !== undefined) return refused(refusedSpawnResult(t.name, childBudget.refusal));
     const childCtx = childContext(spawningCtx, t.name);
-    // Lineage for the rolled-up dashboard: every descendant records into the
-    // SAME flat, root-level registry (see run-registry.ts), so without this
-    // a grandchild renders as a misleading SIBLING of its parent instead of
-    // nested underneath it. `spawningCtx` is the RunContext of the agent
-    // DOING this dispatch (resolved above); depth > 0 means that agent is
-    // itself a sub-agent (its `agentId` was set to its own `t.name` by
-    // `childContext` when IT was spawned), so its
-    // `agentId` is exactly the display name to attribute as the parent. A
-    // direct child of the root (spawningCtx.depth === 0) gets no parentName.
+    // Lineage for the rolled-up dashboard: direct children of root get no parentName.
     const spawningAgentName =
       spawningCtx.depth > 0 ? spawningCtx.agentId : undefined;
-
-    // Depth- and name-aware log prefix so a sub-agent's lines are FOLLOWABLE.
-    // The old prefix was a flat "  │ " for every child at every depth: with
-    // parallel or nested children the lines interleaved into one indistinct
-    // stream — you could not tell which agent said what, nor how deep it was.
-    // execution-engine prepends this to EVERY log line (info/debug/warn/error).
     const childLogPrefix = buildSubAgentLogPrefix(childCtx.depth, t.name);
 
     const agentId = subAgentCorrelationId(t.name, childCtx.runId);
@@ -659,36 +647,15 @@ export const startSubAgentTask = (
       reasoningOptions: childReasoning,
       enableGuardrails: parentEnableGuardrails,
       enableObservability: parentEnableObservability,
-      // Only inherit the parent's observabilityOptions (e.g. `verbosity`) when
-      // the parent actually enabled observability — `parentObservabilityOptions`
-      // is populated from the builder's default `_observabilityOptions` even
-      // when `.withObservability()` was never called, so spreading it
-      // unconditionally would leak the parent's options into sub-agents whose
-      // parent never opted in (the default once carried `verbosity: 'minimal'`
-      // and silently muted them). Mirrors the guard in runtime-construction.ts.
+      // Only inherit parent observabilityOptions when observability was enabled.
       observabilityOptions: parentEnableObservability && parentObservabilityOptions
         ? { ...parentObservabilityOptions, logPrefix: childLogPrefix, emitConsole: false }
         : { logPrefix: childLogPrefix, emitConsole: false },
       contextProfile: parentContextProfile,
       enableCostTracking: parentEnableCostTracking,
-      // Inherit the deterministic scenario so `test`-provider sub-agents are
-      // scriptable (delays for cancellation tests, nested tool calls).
       testScenario: parentTestScenario,
-      // G1: join the parent's EventBus so this sub-agent's lifecycle events
-      // are observable on the parent's bus + trace bridge.
       sharedEventBus,
-      // Thread the run's ChildDashboardRegistry down so that IF this child
-      // itself spawns a grandchild (registerChildSpawn below), the
-      // grandchild's dashboard is recorded into the SAME (root-originated)
-      // registry rather than being silently dropped. Mirrors sharedEventBus.
       sharedChildDashboardRegistry,
-      // ── Cross-cutting inheritance (2026-07-23) — a TRUE sub-agent runs under
-      //    the parent's judgment + safety constraints, not rubber-stamped. The
-      //    child builds its OWN RunEnvelope from these, so its answer is judged
-      //    against the same contract / fabrication guard / grounding, and a
-      //    gated tool it calls is refused rather than executed unattended.
-      //    Approval is coerced to block INSIDE createLightRuntime (no durable
-      //    store here → detach would strand the child).
       ...inheritedSafetyRails(deps),
       ...(childToolPolicy !== undefined ? { toolPolicy: childToolPolicy } : {}),
       ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
@@ -697,6 +664,9 @@ export const startSubAgentTask = (
 
     const proxyService = proxiedForChild.length > 0 && !childHasNoTools ? parentToolService : null;
     const registerSpawn = registerChildSpawn && !childHasNoTools;
+    // Capture parent ambient ToolPolicyGate BEFORE entering subRuntime so
+    // proxied calls enforce child policy in subTs and parent policy in proxyService.
+    const parentToolPolicyGate = yield* Effect.serviceOption(ToolPolicyGate);
 
     // D-2026-10-29-CHILD-COST: captures the child's run meter so a child
     // that FAILS (no result to read) still folds its full spend.
@@ -719,12 +689,17 @@ export const startSubAgentTask = (
           const registerProxyTool = (toolDef: ParentMcpToolDef): Effect.Effect<void, unknown> => {
             const proxyHandler = (args: Record<string, unknown>) =>
               Effect.gen(function* () {
-                const res = yield* proxyService.execute({
+                const rawExec = proxyService.execute({
                   toolName: toolDef.name,
                   arguments: args,
                   agentId,
                   sessionId: `sub-${t.name}`,
                 });
+                const res = yield* (
+                  parentToolPolicyGate._tag === "Some"
+                    ? Effect.provideService(rawExec, ToolPolicyGate, parentToolPolicyGate.value)
+                    : Effect.mapInputContext(rawExec, (ctx: Context.Context<never>) => Context.omit(ToolPolicyGate)(ctx))
+                );
                 if (toolDef.name === "load_mcp_server") {
                   const refreshed = yield* Effect.either(proxyService.listTools());
                   if (refreshed._tag === "Right") {
@@ -815,6 +790,7 @@ export const startSubAgentTask = (
             ...(continuedFrom !== undefined ? { continuedFrom } : {}),
             ...(t.continuationSeed !== undefined ? { [SESSION_MESSAGES_CONTEXT_KEY]: t.continuationSeed } : {}),
             ...(isContinuation ? { isContinuation: true } : {}),
+            ...(t.continuedFromFailed === true ? { continuedFromFailed: true } : {}),
           },
         },
         createdAt: new Date(),
@@ -864,6 +840,7 @@ export const startSubAgentTask = (
           tools: nextTools,
           continueId: continuedFrom,
           isContinuation: true,
+          ...(child.status === "failed" ? { continuedFromFailed: true } : {}),
           followUpMessage: message,
           ...(snapshot.model !== undefined ? { model: snapshot.model } : {}),
         };
@@ -958,6 +935,7 @@ export const startSubAgentTask = (
       toolResolution,
       requestNote,
       finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
+      ...(t.continuedFromFailed === true ? { continuedFromFailed: true } : {}),
       onFailureReason: (reason) => { capturedFailureReason = reason; },
       onTerminatedBy: (tb) => { capturedTerminatedBy = tb; },
     });

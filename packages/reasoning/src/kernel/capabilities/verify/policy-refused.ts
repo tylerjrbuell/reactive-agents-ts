@@ -237,3 +237,107 @@ export function isPolicyRefusedCondition(
   if (condition.kind === "TargetWritten") return isPolicyRefusedWrite(condition.entity, steps, ledger);
   return false;
 }
+
+const EXPLICIT_UNRECOVERED_FAILURE_PATTERNS: ReadonlyArray<{
+  readonly label: string;
+  readonly re: RegExp;
+}> = [
+  {
+    label: "masked placeholder",
+    re: /\[(?:details\s+|observation\s+|content\s+)?masked(?:[\s:][^\]]{0,30})?\]/i,
+  },
+  {
+    label: "explicit failed attempt",
+    re: /\battempt(?:s)?\s+to\s+(?:fetch|retrieve|read|load|access|query|get|inspect|obtain)\b[^.\n]{0,80}\bfailed\b/i,
+  },
+  {
+    label: "data not yet retrieved",
+    re: /\bdata\s+not\s+yet\s+retrieved\b/i,
+  },
+  {
+    label: "unretrieved data abstention",
+    re: /\b(?:data|content|payload|response|file|output|result|commits?|records?)\s+(?:(?:has|have)\s+)?not\s+(?:yet\s+)?been\s+(?:retrieved|fetched|loaded|inspected|obtained|read)\b/i,
+  },
+  {
+    label: "explicit fetch/retrieve failure",
+    re: /\b(?:unable\s+to|could\s+not|failed\s+to)\s+(?:fetch|retrieve|load|access|obtain|inspect)\s+(?:the\s+)?(?:data|payload|response|commits?|records?|file|endpoint|url)\b/i,
+  },
+  {
+    label: "worker/sub-agent explicit failure",
+    re: /\b(?:worker|sub-?agent|child(?:\s+(?:agent|run|worker))?|delegated\s+(?:agent|worker|run|task))\b[^.\n]{0,60}\b(?:(?:failed|was\s+unable)\s+to|could\s+not|couldn't)\s+(?:fetch|retrieve|read|load|access|query|get|inspect|obtain|complete|finish|execute|deliver|produce|recover)\b/i,
+  },
+];
+
+/**
+ * Match explicit unrecovered failure or masked-observation placeholder prose
+ * (aligned with `trace-lint`'s `false-success-masked-or-explicit-failure` rule
+ * plus worker/sub-agent failed-to-retrieve prose). Returns the matched pattern
+ * label, or `undefined` when clean.
+ */
+export function matchExplicitFailureOutput(text: string | undefined): string | undefined {
+  if (typeof text !== "string" || text.trim().length === 0) return undefined;
+  const hit = EXPLICIT_UNRECOVERED_FAILURE_PATTERNS.find((p) => p.re.test(text));
+  return hit?.label;
+}
+
+/** True when `text` contains explicit unrecovered failure or masked placeholder prose. */
+export function isExplicitFailureOutput(text: string | undefined): boolean {
+  return matchExplicitFailureOutput(text) !== undefined;
+}
+
+function hasSucceededDomainToolStep(steps: readonly ReasoningStep[] | undefined): boolean {
+  if (!steps || steps.length === 0) return false;
+  for (const step of steps) {
+    if (step.type !== "observation") continue;
+    const obs = step.metadata?.observationResult;
+    if (obs === undefined || obs.success !== true || obs.notExecuted === true) continue;
+    if (isSubstantiveDomainTool(obs.toolName)) return true;
+  }
+  return false;
+}
+
+/** Inputs for {@link describeUnrecoveredFailure} and {@link isUnrecoveredFailureRun}. */
+export interface UnrecoveredFailureInput {
+  /** Final output prose produced by the run. */
+  readonly output: string | undefined;
+  /** Run ledger entries (own or runtime-forwarded) for domain tool outcome summary. */
+  readonly ledger?: ReadonlyArray<LedgerToolOutcomeEntryLike>;
+  /** Reasoning steps fallback when a caller holds steps without a projected ledger. */
+  readonly steps?: readonly ReasoningStep[];
+  /** True when this run is continuing a prior run that settled as failed. */
+  readonly priorRunFailed?: boolean;
+}
+
+/**
+ * Determine whether a run with 0 succeeded domain tool calls ended in an
+ * unrecovered failure (either explicit failure / masked placeholder prose, or a
+ * failed-prior continuation that produced no new succeeded domain tools and
+ * either failed all attempted tools or emitted empty output).
+ *
+ * Returns a concise deterministic failure reason string, or `undefined` when
+ * the run recovered or has no unrecovered-failure signal.
+ */
+export function describeUnrecoveredFailure(input: UnrecoveredFailureInput): string | undefined {
+  const outcomes = summarizeLedgerToolOutcomes(input.ledger);
+  if (outcomes.succeeded > 0 || hasSucceededDomainToolStep(input.steps)) {
+    return undefined;
+  }
+  const matched = matchExplicitFailureOutput(input.output);
+  if (matched !== undefined) {
+    return `Unrecovered failure output (${matched}) with 0 succeeded domain tool calls`;
+  }
+  if (input.priorRunFailed === true) {
+    if (outcomes.allFailedOrDenied) {
+      return `Continuation from failed prior run did not recover: all ${outcomes.attempted} domain tool call(s) failed or were denied (0 succeeded)`;
+    }
+    if (typeof input.output !== "string" || input.output.trim().length === 0) {
+      return "Continuation from failed prior run produced no output with 0 succeeded domain tool calls";
+    }
+  }
+  return undefined;
+}
+
+/** True when {@link describeUnrecoveredFailure} classifies the run as an unrecovered failure. */
+export function isUnrecoveredFailureRun(input: UnrecoveredFailureInput): boolean {
+  return describeUnrecoveredFailure(input) !== undefined;
+}

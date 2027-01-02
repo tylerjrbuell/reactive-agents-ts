@@ -5,7 +5,7 @@
  *   Bot's Home Chat so `ChatUserTurn.svelte` renders a crisp clickable
  *   `Worker reported: <workerName>` badge and clean summary text.
  * - Formats low-profile `Waiting on <worker>` / `Waiting on N workers` labels for
- *   `BotWorkspaceHeader.svelte` and `FloatingRunningPill.svelte`.
+ *   the canonical `FloatingRunningPill.svelte` toggle pill.
  */
 
 /** Active registered WaitService entry mirrored from `GET /api/autonomics`. */

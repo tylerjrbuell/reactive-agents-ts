@@ -765,8 +765,13 @@ export {
   isPolicyRefusedLedger,
   hasAllDomainToolCallsFailedOrDenied,
   summarizeLedgerToolOutcomes,
+  matchExplicitFailureOutput,
+  isExplicitFailureOutput,
+  describeUnrecoveredFailure,
+  isUnrecoveredFailureRun,
 } from "./kernel/capabilities/verify/policy-refused.js";
 export type {
   LedgerToolOutcomeEntryLike,
   LedgerToolOutcomeSummary,
+  UnrecoveredFailureInput,
 } from "./kernel/capabilities/verify/policy-refused.js";
