@@ -1,4 +1,3 @@
-import { CONTEXT_PROFILES } from "../context/context-profile.js";
 import { resolveHarnessConfig, type ResolvedHarness } from "../harness-config.js";
 
 export type Tier = "local" | "mid" | "large" | "frontier";
@@ -8,8 +7,6 @@ export interface CapabilityInput {
   outputBudget: number;
   dialect: "native-fc" | "text-parse" | "none";
   tier: Tier;
-  /** Whether the provider/model supports prompt caching (drives observationMasking prompt-token floor). */
-  readonly supportsPromptCaching?: boolean;
   /** Resolved harness config; absent ⇒ env/default resolution (see Task 3 fallback rule). */
   readonly harness?: ResolvedHarness;
 }
@@ -19,39 +16,13 @@ export interface ResolvedCapability {
   readonly outputBudget: number;
   readonly dialect: CapabilityInput["dialect"];
   readonly tier: Tier;
-  readonly supportsPromptCaching?: boolean;
   /**
-   * Generous per-result preservation cap (chars) applied ONLY to the LATEST
-   * tool result (`projectResultsStage`), so verbatim/recall tasks keep the most
-   * recent payload in full. OLDER results use the tighter `toolResultPreserveBudget`.
-   * Derived as `window × 0.35 × 4` chars (≈35% of the window in tokens);
-   * env override `RA_RECENCY_BUDGET_CHARS`.
-   *
-   * NOTE: this does NOT drive compaction. The whole-thread bulk-truncate
-   * threshold is separate — `compactHistoryStage` fires at the full window
-   * (`window × 4` chars) as a last-resort safety valve. Proactive earlier
-   * compaction is a behavioral change tracked for the Wave-5 bench, not here.
+   * Chars one tool result may take ({@link toolResultBudget}). The projection
+   * applies it only to a result that was never sized at act time (a carried
+   * thread). It does not drive compaction: `compactHistoryStage` has its own
+   * whole-thread trigger.
    */
   readonly recencyBudgetChars: number;
-  /**
-   * Per-tool-result preservation cap (chars). Above this, `projectResultsStage`
-   * replaces the raw payload with a structural preview+ref (full content
-   * stays recoverable via `ResultStore`). Mirrors `CONTEXT_PROFILES[tier].toolResultMaxChars`:
-   *   local 3000 / mid 6000 / large 12000 / frontier 20000
-   * Env override: `RA_TOOL_RESULT_BUDGET_CHARS`.
-   *
-   * Since 2026-12-05 the tier value is a floor for context PRESSURE: an older
-   * result renders whole while the projected prompt fits the window minus the
-   * output reserve (`assembly/result-headroom.ts`), and is cut to this cap only
-   * when it would not.
-   */
-  readonly toolResultPreserveBudget: number;
-  /**
-   * `toolResultPreserveBudget` came from an explicit override
-   * (`toolResultBudgetChars` / `RA_TOOL_RESULT_BUDGET_CHARS`): it is then a fixed
-   * cap and window headroom never keeps an older result whole.
-   */
-  readonly toolResultBudgetPinned?: true;
 }
 
 const BUCKETS = [8192, 16384, 32768, 65536, 131072] as const;
@@ -74,18 +45,7 @@ export function nextNumCtx(
   return ceiling !== undefined ? Math.min(grown, ceiling) : grown;
 }
 
-// Phase 1b (2026-07-07): single source of truth — derive from CONTEXT_PROFILES
-// instead of maintaining a mirror table that can drift (sweep report 02, F4).
-// HIL R1: monotone non-decreasing fallback literals kept in sync with
-// CONTEXT_PROFILES and @reactive-agents/core TIER_TOOL_RESULT_PRESERVE.
-const TIER_TOOL_RESULT_PRESERVE: Record<Tier, number> = {
-  local: CONTEXT_PROFILES.local.toolResultMaxChars ?? 3000,
-  mid: CONTEXT_PROFILES.mid.toolResultMaxChars ?? 6000,
-  large: CONTEXT_PROFILES.large.toolResultMaxChars ?? 12000,
-  frontier: CONTEXT_PROFILES.frontier.toolResultMaxChars ?? 20000,
-};
-
-/** Fraction of input budget (`window - outputBudget`) a single recent tool result may occupy. */
+/** Share of the window a single tool result may occupy. */
 export const RECENCY_BUDGET_INPUT_FRACTION = 0.25;
 
 /** Absolute upper bound (chars) on `recencyBudgetCharsForWindow`. */
@@ -95,14 +55,12 @@ export const RECENCY_BUDGET_CAP_CHARS = 32_000;
 export const MIN_RECENCY_BUDGET_CHARS = 1_200;
 
 /**
- * Chars of recent tool evidence a prompt may carry in full: bounded to 25% of
- * `inputBudget` (`window - outputBudget`) at 4 chars/token, capped at 32,000
- * chars. Shared by the projection's `recencyBudgetChars` and plan-execute's
- * prior-step data (`strategies/planning/prior-results.ts`).
+ * Chars of tool evidence a prompt may carry in full: 25% of the window at 4
+ * chars/token, capped at 32,000 chars. Shared by {@link toolResultBudget} and
+ * plan-execute's prior-step data (`strategies/planning/prior-results.ts`).
  */
-export function recencyBudgetCharsForWindow(window: number, outputBudget = 0): number {
-  const inputBudget = Math.max(0, window - outputBudget);
-  const scaled = Math.floor(inputBudget * RECENCY_BUDGET_INPUT_FRACTION * 4);
+export function recencyBudgetCharsForWindow(window: number): number {
+  const scaled = Math.floor(window * RECENCY_BUDGET_INPUT_FRACTION * 4);
   const floor = Math.min(MIN_RECENCY_BUDGET_CHARS, Math.floor(Math.max(0, window) * 0.35 * 4));
   return Math.min(RECENCY_BUDGET_CAP_CHARS, Math.max(floor, scaled));
 }
@@ -113,29 +71,24 @@ export const DEFAULT_PROJECTION_WINDOW = 32_768;
 /** Output reserve (tokens) the projection's capability is resolved with. */
 export const PROJECTION_OUTPUT_BUDGET = 2000;
 
+/**
+ * Chars one tool result may take in the conversation. The one limit: act time
+ * sizes a result against it once, and the projection uses it for a result act
+ * time never saw. The user's `resultCompression.budget` wins, then a harness
+ * pin, then the window share. The output reserve is left out because it changes
+ * from turn to turn, and a limit that moves would rewrite history.
+ */
+export function toolResultBudget(
+  windowTokens: number = DEFAULT_PROJECTION_WINDOW,
+  userBudget?: number,
+  harness: ResolvedHarness = resolveHarnessConfig(),
+): number {
+  const set = [userBudget, harness.toolResultBudgetChars, harness.recencyBudgetChars].find(
+    (n) => n !== undefined && Number.isFinite(n) && n > 0,
+  );
+  return set ?? recencyBudgetCharsForWindow(windowTokens);
+}
+
 export function resolveCapability(input: CapabilityInput): ResolvedCapability {
-  const h = input.harness ?? resolveHarnessConfig();
-
-  // Test knob (mirrors the legacy RA_OVERFLOW_BUDGET): force the recency budget
-  // low so a normal-sized tool result deterministically exercises the
-  // summary+ref overflow branch. Unset in production → derived budget stands.
-  const envRecency = h.recencyBudgetChars;
-  const recencyBudgetChars =
-    envRecency !== undefined && Number.isFinite(envRecency) && envRecency > 0
-      ? envRecency
-      : recencyBudgetCharsForWindow(input.window, input.outputBudget);
-
-  // Per-result preservation cap. Env override for ablation; default mirrors
-  // the legacy CONTEXT_PROFILES tier table so canonical project() collapses
-  // raw tool results at the same threshold legacy curate() did.
-  const envPreserve = h.toolResultBudgetChars;
-  const pinned = envPreserve !== undefined && Number.isFinite(envPreserve) && envPreserve > 0;
-  const toolResultPreserveBudget = pinned ? envPreserve : TIER_TOOL_RESULT_PRESERVE[input.tier];
-
-  return {
-    ...input,
-    recencyBudgetChars,
-    toolResultPreserveBudget,
-    ...(pinned ? { toolResultBudgetPinned: true as const } : {}),
-  };
+  return { ...input, recencyBudgetChars: toolResultBudget(input.window, undefined, input.harness) };
 }

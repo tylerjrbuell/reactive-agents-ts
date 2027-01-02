@@ -216,52 +216,22 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     const cfg = { ...baseCfg(), toolPosture: "auto" };
     const sid = await svc.createSession({ agentConfig: cfg });
     await measure("cortex-auto", `buildChatAgentParams session agentConfig=${JSON.stringify(cfg)}`, paramsOf(sid));
-    // Wave 8c pin (zero tokens): short-horizon auto pins the 4-tool upfront coding core
-    // (`shell-execute`, `file-read`, `file-write`, `list-directory`) + `discover-tools` + `recall`
-    // (6 tools with 0 skills and 0 lazy MCP servers), keeping Turn 0 <= 10 (standard) and <= 11
-    // (with sub-agents) even when skills + lazy MCP servers are registered. Secondary built-ins
-    // (`file-edit`, `grep`, `web-search`, `crypto-price`, `http-get`) stay discoverable via `discover-tools`.
-    const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-write", "list-directory", "discover-tools", "recall"]));
-    for (const dropped of [
-      "file-edit",
-      "grep",
-      "web-search",
-      "activate-skill",
-      "load_mcp_server",
-      "crypto-price",
-      "code-execute",
-      "http-get",
-      "brief",
-      "find",
-      "todo",
-      "manage-processes",
-      "spawn-agent",
-      "spawn-agents",
-      "manage-agents",
-      "request_user_input",
-    ]) {
-      expect(names).not.toContain(dropped);
-    }
-    // 4 upfront core tools + `discover-tools` + `recall` = 6 tools on clean short-horizon Turn 0 (<= 10).
-    expect(names.length).toBeLessThanOrEqual(10);
-    expect(names).toHaveLength(6);
+    // No skills, MCP servers or Cortex tool here: the lean core alone.
+    expect([...records.at(-1)!.iterations[0]!.visibleToolNames].sort()).toEqual([
+      "file-edit", "file-read", "file-write", "grep", "list-directory", "manage-agents",
+      "shell-execute", "spawn-agents", "web-search",
+    ]);
   });
 
   it("cortex-read-only: toolPosture read-only", async () => {
     const cfg = { ...baseCfg(), toolPosture: "read-only" };
     const sid = await svc.createSession({ agentConfig: cfg });
     await measure("cortex-read-only", `buildChatAgentParams session agentConfig=${JSON.stringify(cfg)}`, paramsOf(sid));
-    // Wave 3.4 + Wave 8d pin: Read-only sees the read-only shell, minimal read core, and no write tool.
-    const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "grep", "list-directory", "discover-tools", "recall"]));
-    for (const write of ["file-write", "file-edit", "code-execute"]) expect(names).not.toContain(write);
-    for (const deferred of ["web-search", "http-get", "crypto-price", "activate-skill", "load_mcp_server", "brief", "find"]) {
-      expect(names).not.toContain(deferred);
-    }
-    // 4 upfront read-only core tools + `discover-tools` + `recall` = 6 tools on clean short-horizon Turn 0 (<= 10).
-    expect(names.length).toBeLessThanOrEqual(10);
-    expect(names).toHaveLength(6);
+    // Every read tool, the read-only shell and user questions; no write or sub-agent tool.
+    expect([...records.at(-1)!.iterations[0]!.visibleToolNames].sort()).toEqual([
+      "crypto-price", "file-read", "grep", "http-get", "list-directory", "request_user_input",
+      "shell-execute", "web-search",
+    ]);
   });
 
   it("cortex-orchestrator-home: Orchestrator Autonomic Home Chat, posture auto", async () => {

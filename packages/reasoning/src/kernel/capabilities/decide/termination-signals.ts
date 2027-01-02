@@ -231,7 +231,7 @@ export const llmEndTurnEvaluator: TerminationSignalEvaluator = {
     // zero-substantive-grounding case, so grounding is held true here).
     // 2026-08-16 root fix: resolve unconsumed stored evidence deterministically
     // (no recall() dependency) so an end_turn candidate synthesized from a
-    // compressed preview gets redirected ONCE with the real fetched content,
+    // saved-result notice gets redirected ONCE with the real fetched content,
     // instead of shipping ungrounded. Absent scratchpad (caller didn't thread
     // it) → inert, byte-identical.
     const unconsumedEvidence = ctx.scratchpad

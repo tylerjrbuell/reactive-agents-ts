@@ -5,20 +5,20 @@
 // Efficiency census 2026-12-02 (wiki/Research/Harness-Reports/2026-12-02-efficiency-waste-census.md
 // §3): on the local tiers nearly every tool-list prefix break is `recall`
 // joining the wire list after the first tool runs (cogito 124/144, gemma
-// 76/76, qwen3:14b 102/112, qwen3:4b 43/43). Their calibrations say
-// `observationHandling: "uses-recall"`, which forces the recall overflow gate
-// on, so recall joins every such run. Listing it from the first think call
-// keeps the tool list byte-stable; a recall read made before anything is
-// stored is refused with the readiness rule's own text.
+// 76/76, qwen3:14b 102/112, qwen3:4b 43/43). Since v0.25.0 the default offers
+// recall only once a result is stored, so most runs never see that break; the
+// opt-in lists it from the first think call for a model calibrated
+// `observationHandling: "uses-recall"`, and a recall read made before anything
+// is stored is refused with the readiness rule's own text.
 //
 // Pins:
 //   1. RESOLVER: on, recall is listed on turn 0 with its reason; off, hidden.
 //   2. WIRING: calibrated uses-recall + on: the FC array is identical across
-//      turns; off: recall joins on turn 1 (the census break). Uncalibrated + on:
-//      byte-identical to off (the predicate narrows to where recall joins anyway).
-//   3. CALL TIME: on, an early recall read is refused; a write, or a read after a
-//      tool ran, is not. Off: no readiness refusal.
-//   4. EVENT: one `guard-fired` (`recall-from-start`) on the turn it acts.
+//      turns; off: recall joins only after a spilled result. Uncalibrated + on:
+//      byte-identical to off.
+//   3. CALL TIME: an early recall read is refused; a write, or a read after a
+//      result is stored, is not.
+//   4. EVENT: `guard-fired` (`recall-from-start`) on the turns it acts.
 
 import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Option, Ref, Stream } from "effect";
@@ -91,15 +91,17 @@ describe("RESOLVER: recall listed from the first turn", () => {
     expect(s.reasons.get("recall")?.startsWith(RECALL_FROM_START_REASON)).toBe(true);
   });
 
-  it("default (HIL R2): recall ships stably from turn 0 even without explicit flag", () => {
-    const s = resolveToolSurface(surfaceInputs({ harness: OFF }));
-    expect(names(s.visible)).toContain("recall");
-    expect(s.reasons.get("recall")?.startsWith(RECALL_FROM_START_REASON)).toBe(true);
+  it("default: recall is hidden until something is stored, and says why", () => {
+    const s = resolveToolSurface(surfaceInputs({ harness: OFF, toolsUsed: ["file-read"] }));
+    expect(names(s.visible)).not.toContain("recall");
+    expect(s.reasons.get("recall")).toContain("nothing to recall yet");
   });
 
-  it("on: once a tool ran the surface equals the default one", () => {
-    const on = resolveToolSurface(surfaceInputs({ recallFromStart: true, toolsUsed: ["file-read"] }));
-    const off = resolveToolSurface(surfaceInputs({ harness: OFF, toolsUsed: ["file-read"] }));
+  it("on: once a result is stored the surface equals the default one", () => {
+    const stored = { toolsUsed: ["file-read"], resultStored: true };
+    const on = resolveToolSurface(surfaceInputs({ recallFromStart: true, ...stored }));
+    const off = resolveToolSurface(surfaceInputs({ harness: OFF, ...stored }));
+    expect(names(on.visible)).toContain("recall");
     expect(names(on.visible)).toEqual(names(off.visible));
     expect(on.reasons.get("recall")).toBe(off.reasons.get("recall"));
   });
@@ -193,12 +195,27 @@ const freshState = (): KernelState => ({
 const afterAct = (s: KernelState, tool: string): KernelState =>
   transitionState(s, { toolsUsed: new Set([...s.toolsUsed, tool]), iteration: s.iteration + 1, status: "thinking" });
 
+/** An act round whose result was too big to inline: stored in the scratchpad, previewed with its key. */
+const afterSpill = (s: KernelState, tool: string): KernelState => {
+  const key = "_tool_result_1";
+  return transitionState(afterAct(s, tool), {
+    scratchpad: new Map([...s.scratchpad, [key, "full text"]]),
+    messages: [
+      ...s.messages,
+      { role: "assistant", content: "", toolCalls: [{ id: "c1", name: tool, arguments: {} }] },
+      { role: "tool_result", toolCallId: "c1", toolName: tool, content: `[STORED: ${key}] preview; full text: recall("${key}")` },
+    ],
+  });
+};
+
 describe("WIRING: the tool list across turns", () => {
-  it("default (HIL R2), calibrated uses-recall: recall ships stably from turn 0 so the FC array never mutates", async () => {
+  it("default, calibrated uses-recall: a small result never brings recall; a spilled one does on the next turn", async () => {
     const t0 = await turn(freshState(), passInput(OFF));
     const t1 = await turn(afterAct(t0.state, "file-read"), passInput(OFF));
-    expect(t0.fc).toContain("recall");
+    expect(t0.fc).not.toContain("recall");
     expect(t1.fc).toEqual(t0.fc);
+    const t2 = await turn(afterSpill(t1.state, "file-read"), passInput(OFF));
+    expect(t2.fc).toEqual([...t0.fc, "recall"]);
   });
 
   it("on, calibrated uses-recall: the FC array is identical across turns", async () => {
@@ -227,12 +244,12 @@ describe("WIRING: the tool list across turns", () => {
     expect(explicit.fc).toContain("recall");
   });
 
-  it("EVENT: on records one activation on the turn recall is listed early, none after", async () => {
+  it("EVENT: on records an activation while recall is listed early, none once a result is stored", async () => {
     const t0 = await turn(freshState(), passInput());
     expect(t0.guards.filter((g) => g.guard === RECALL_FROM_START_GUARD)).toEqual([
       expect.objectContaining({ guard: RECALL_FROM_START_GUARD, outcome: "redirect" }),
     ]);
-    const t1 = await turn(afterAct(t0.state, "file-read"), passInput());
+    const t1 = await turn(afterSpill(t0.state, "file-read"), passInput());
     expect(t1.guards.filter((g) => g.guard === RECALL_FROM_START_GUARD)).toHaveLength(0);
     const off = await turn(freshState(), passInput(OFF));
     expect(off.guards.filter((g) => g.guard === RECALL_FROM_START_GUARD)).toHaveLength(0);
@@ -259,12 +276,12 @@ describe("CALL TIME: recall before anything is stored", () => {
     expect(g.refused).toHaveLength(0);
   });
 
-  it("on: after a tool ran, a recall read runs", async () => {
-    const g = await Effect.runPromise(gateTurnToolCalls(afterAct(freshState(), "file-read"), passInput(), [call("recall", { key: "x" })]));
+  it("on: after a result is stored, a recall read runs", async () => {
+    const g = await Effect.runPromise(gateTurnToolCalls(afterSpill(freshState(), "file-read"), passInput(), [call("recall", { key: "x" })]));
     expect(g.refused).toHaveLength(0);
   });
 
-  it("default (HIL R2): premature blind recall read is also refused with not-ready", async () => {
+  it("default: premature blind recall read is also refused with not-ready", async () => {
     const g = await Effect.runPromise(gateTurnToolCalls(freshState(), passInput(OFF), [call("recall", { key: "x" })]));
     expect(g.refused.map((r) => r.kind)).toEqual(["not-ready"]);
   });

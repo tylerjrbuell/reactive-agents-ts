@@ -91,8 +91,6 @@ export interface PendingGuidance {
   readonly environmentUpdate?: string;
   /** Opt-in todo reminder (V5 M3-midrun, reflect/checklist-reminder.ts). */
   readonly checklistReminder?: string;
-  /** Turn-0 Pre-Act Orientation (trailing request-only; keeps systemPrompt KV-cache prefix stable). */
-  readonly preActOrientation?: string;
   /** Pending signal refs riding alongside the fields above (2026-10-25). */
   readonly pendingSignals?: readonly PendingSignalRef[];
 }
@@ -207,7 +205,6 @@ const RENDER_RULES: { readonly [K in GuidanceKind]: RenderRule } = {
       : undefined,
   environmentUpdate: textRule("environmentUpdate"),
   checklistReminder: textRule("checklistReminder"),
-  preActOrientation: textRule("preActOrientation"),
 };
 
 /** Render order of the `Guidance:` lines (pinned; covers every kind once). */
@@ -227,7 +224,6 @@ export const GUIDANCE_RENDER_ORDER: readonly GuidanceKind[] = [
   "evidenceGap",
   "environmentUpdate",
   "checklistReminder",
-  "preActOrientation",
 ];
 
 /** One rendered `Guidance:` line and the kind that produced it. */

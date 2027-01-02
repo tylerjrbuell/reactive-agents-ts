@@ -148,7 +148,7 @@ const names = (xs: readonly ToolSchema[]) => xs.map((t) => t.name);
 
 /** Turn 1 under the allocator: the surface and the wire tokens of what ships, measured here. */
 function turnOne(prompt: string, tier: "local" | "mid" = "local", budget = DEFAULT_TOOL_SCHEMA_BUDGET) {
-  const surface = resolveToolSurface({ ...base, taskText: prompt, taskHorizon: "short", allocator: { budget, tier, cost: COST } });
+  const surface = resolveToolSurface({ ...base, taskText: prompt, allocator: { budget, tier, cost: COST } });
   return { surface, wireTokens: shippedTokens(surface), budget };
 }
 
@@ -500,40 +500,28 @@ describe("strictDiscover focusedTools & allowedTools prefix matching (Item 289 /
     expect(names(surface.callable)).not.toContain("other-mcp/delete");
   });
 
-  it("QA-R7 P2: keeps discover-tools visible on iter 0 in auto mode when unloaded lazy MCP servers exist even if all mounted domain tools fit on the floor", () => {
+  it("an unloaded lazy MCP server does not justify discover-tools: load_mcp_server reaches it", () => {
     const smallCatalog: readonly ToolSchema[] = [
       schema("file-read", "domain"),
       schema("shell-execute", "domain"),
       schema("load_mcp_server", "domain"),
       schema("discover-tools", "harness"),
     ];
-    // Without unloaded lazy MCP servers: all mounted domain tools fit on the floor -> discover-tools is hidden.
-    const withoutLazy = resolveToolSurface({
-      ...base,
-      iteration: 0,
-      augmented: smallCatalog,
-      catalog: smallCatalog,
-      harness: resolveHarnessConfig(fromDisclosureMode("auto")),
-      allowedTools: ["file-read", "shell-execute", "load_mcp_server"],
-      floorTools: ["file-read", "shell-execute", "load_mcp_server"],
-      pruneMinTools: 6,
-      taskText: "Inspect workspace",
-    });
-    expect(names(withoutLazy.visible)).not.toContain("discover-tools");
-
-    // With unloaded lazy MCP servers (`lazyLoadTools` non-empty): discover-tools MUST stay visible on iter 0.
-    const withLazy = resolveToolSurface({
-      ...base,
-      iteration: 0,
-      augmented: smallCatalog,
-      catalog: smallCatalog,
-      harness: resolveHarnessConfig(fromDisclosureMode("auto")),
-      allowedTools: ["file-read", "shell-execute", "load_mcp_server"],
-      floorTools: ["file-read", "shell-execute", "load_mcp_server"],
-      lazyLoadTools: ["load_mcp_server"],
-      pruneMinTools: 6,
-      taskText: "Inspect workspace",
-    });
-    expect(names(withLazy.visible)).toContain("discover-tools");
+    for (const hasLazyMcpServers of [false, true]) {
+      const surface = resolveToolSurface({
+        ...base,
+        iteration: 0,
+        augmented: smallCatalog,
+        catalog: smallCatalog,
+        harness: resolveHarnessConfig(fromDisclosureMode("auto")),
+        allowedTools: ["file-read", "shell-execute", "load_mcp_server"],
+        floorTools: ["file-read", "shell-execute", "load_mcp_server"],
+        hasLazyMcpServers,
+        pruneMinTools: 6,
+        taskText: "Inspect workspace",
+      });
+      expect(names(surface.visible)).not.toContain("discover-tools");
+      expect(names(surface.visible).includes("load_mcp_server")).toBe(hasLazyMcpServers);
+    }
   });
 });

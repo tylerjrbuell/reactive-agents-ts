@@ -23,17 +23,12 @@ export type ModelTier = CapabilityModelTier;
 export const ContextProfileSchema = Schema.Struct({
   tier: ModelTier,
   /**
-   * Tier default for max characters per compressed tool result. Used as the
-   * fallback for `KernelInput.resultCompression.budget` (the per-input override).
-   * Resolution order: input.resultCompression.budget → profile.toolResultMaxChars
-   * → hard-coded 800. See runner.ts:509 + tool-execution.ts:571.
+   * Tier size hint for a tool result. Does not size what the model sees since
+   * 0.25: that limit is `toolResultBudget` (`assembly/capability.ts`), set by
+   * the model's context window or an explicit `resultCompression.budget`.
    */
   toolResultMaxChars: Schema.Number,
-  /**
-   * Tier default for preview-item count in compressed tool results. Fallback for
-   * `KernelInput.resultCompression.previewItems` (per-input override). Resolution
-   * order mirrors `toolResultMaxChars`.
-   */
+  /** Accepted, no effect since 0.25: a large result has a notice, not a list of preview items. */
   toolResultPreviewItems: Schema.Number,
   /**
    * Tool verbosity of the in-prompt tool reference (text-parse and the driver
@@ -60,10 +55,10 @@ export const ContextProfileSchema = Schema.Struct({
    * `fromDisclosureMode()` in harness-config.ts):
    *
    *   "auto"     — the tool schema allocator sizes the tools array within
-   *                `toolSchemaBudget`: needed tools full, relevant tools
-   *                compact while they fit, the rest as index lines.
+   *                `toolSchemaBudget`: needed and non-MCP tools always, relevant
+   *                MCP tools compact while they fit, the rest as index lines.
    *   "full"     — every permitted tool at full schema, no budget.
-   *   "discover" — no domain schemas until the model calls discover-tools;
+   *   "discover" — no MCP schemas until the model calls discover-tools;
    *                discovered tools then ship by the allocator's pinned rule.
    *   "index"    — deprecated alias of "auto".
    *

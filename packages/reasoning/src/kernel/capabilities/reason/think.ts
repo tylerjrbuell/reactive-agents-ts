@@ -40,22 +40,22 @@
  * Imported from `react-kernel.ts` as the "thinking" phase.
  */
 import { Effect, Ref } from "effect";
-import { currentFileRoot, currentScratchpadStore } from "@reactive-agents/tools";
-import { LLMService, resolveCapability as resolveModelCapability, selectAdapter } from "@reactive-agents/llm-provider";
+import { currentScratchpadStore } from "@reactive-agents/tools";
+import { LLMService, selectAdapter } from "@reactive-agents/llm-provider";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
 import type { KernelState, KernelContext } from "../../../kernel/state/kernel-state.js";
 import { resolveEffectiveNumCtx, type ContextProfile } from "../../../context/context-profile.js";
+import { toolResultBudget } from "../../../assembly/capability.js";
 import { pinEnvironmentDate } from "../../../context/context-engine.js";
 import { transitionState, asKernelStateLike } from "../../../kernel/state/kernel-state.js";
 import { shouldInjectDriverInstructions } from "../decide/tool-gating.js";
 import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect, emitGuardFired } from "../../utils/diagnostics.js";
 import { emitCuratorDecisions } from "./curator-decisions.js";
 import { degradedParts, toLLMMessages } from "../../../assembly/to-llm-messages.js";
-import { adapterCalibrationArg, emitCalibrationEffect } from "../../utils/calibration-trace.js";
+import { adapterCalibrationArg } from "../../utils/calibration-trace.js";
 import { emitContentPartsDegraded } from "../../utils/content-part-degraded.js";
-import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
-import { recordCompactionMarker, recordCompactionNoShrink, recordObservationSpillover, recordResultTruncation } from "../../ledger/emit.js";
+import { recordCompactionMarker, recordCompactionNoShrink, recordResultTruncation } from "../../ledger/emit.js";
 import { filterRecallByOverflow, recallGateEnabled } from "./think-guards.js";
 import { LOOP_DETECTED_DEFAULT, asHarnessStatus, guidanceFieldHasText, joinRequestTail, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
 import { emitToolRecoveryRendered } from "../reflect/signal-injection.js";
@@ -68,7 +68,7 @@ import { stepEnvironmentUpdate } from "../reflect/environment-update.js";
 import { markRendered } from "../../state/signal-ledger.js";
 import { closeSignal } from "../../state/signal-ledger.js";
 import { classifySignalEffect } from "../../loop/runner-helpers/signal-effect.js";
-import { isHarnessScopedTool, OFF_NATIVE_WIRE_REASON } from "./tool-surface.js";
+import { isHarnessScopedTool, OFF_NATIVE_WIRE_REASON, recallFromStartActive } from "./tool-surface.js";
 import { buildToolIndexText, indexStubTools } from "./tool-index-disclosure.js";
 import { COMPACT_PINNED_MAX_CONTEXT_TOKENS, indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema-allocator.js";
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
@@ -80,8 +80,6 @@ import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-sc
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
-import { buildPreActOrientation } from "../attend/pre-act-orientation.js";
-import { sanitizeToolName } from "../attend/context-utils.js";
 import { normalizeThinkResponse } from "./normalize-think-response.js";
 import { dispatchThinkResponse, type ThinkTurnParams } from "./dispatch-think-response.js";
 import { evaluateThinkTermination } from "./evaluate-think-termination.js";
@@ -138,7 +136,7 @@ export function handleThinking(
     // The surface stage may pin the stable tool list on state.meta.
     state = surface.state;
     const { input, profile } = context;
-    const { toolSurface, promptSchemas, deferredBuiltins, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h, lazyServers, hasDeferredTools } = surface;
+    const { toolSurface, promptSchemas, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h } = surface;
     // Prologue local (orig line 339) — consumed by the pipeline transforms
     // below; identical value to the surface stage's own binding.
     const strategy = state.strategy;
@@ -218,23 +216,10 @@ export function handleThinking(
     // the one guidance channel renderer. Tool schemas stay intact on the wire
     // across all turns (zero `tools-withheld` schema stripping).
     const answerTurn = answerTurnPending(state);
-    const preActOrientation =
-      state.iteration === 0 &&
-      promptSchemas.length > 0 &&
-      ((lazyServers?.length ?? 0) > 0 || hasDeferredTools === true)
-        ? buildPreActOrientation({
-            schemas: promptSchemas.map((ts) => ({ name: sanitizeToolName(ts.name) })),
-            ...(lazyServers && lazyServers.length > 0 ? { lazyServers } : {}),
-            ...(hasDeferredTools ? { hasDeferredTools: true } : {}),
-            ...(deferredBuiltins.length > 0 ? { deferredBuiltins } : {}),
-            tier: profile.tier,
-          }) || undefined
-        : undefined;
     const turnGuidance: PendingGuidance = {
       ...(pending ?? {}),
       environmentUpdate: envStep.notice,
       checklistReminder,
-      ...(preActOrientation ? { preActOrientation } : {}),
     };
     const guidance = answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : turnGuidance;
     let loopDetectedMessage: string | undefined;
@@ -288,13 +273,11 @@ export function handleThinking(
     // re-projection (2d). Dialect-blindness fix (2026-08-05): pass the REAL
     // driver mode so the in-prompt tool reference is skipped on native-FC
     // (tools ride the FC `tools` array); text-parse/weak-FC still get it.
-    // Observation spillover target (default OFF): the run id from the ambient run context.
-    const spillRunId = h.observationMasking?.spillover !== undefined ? (yield* currentRunContext)?.runId : undefined;
-    const spillTarget = spillRunId !== undefined ? { runId: spillRunId, baseDir: yield* currentFileRoot } : undefined;
-    const supportsPromptCaching = resolveModelCapability(input.providerName ?? "", input.modelId ?? "").supportsPromptCaching;
+    // A carried result act time never saw is held to the same limit as a new one.
+    const sized = { ...h, toolResultBudgetChars: toolResultBudget(resolveEffectiveNumCtx(profile), input.resultCompression?.budget, h) };
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, false, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools }, supportsPromptCaching);
+        context.toolCallingDriver.mode, sized, input.remainingGoals, false, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter);
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
     const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: toolSurface.allocation?.spent });
@@ -376,10 +359,6 @@ export function handleThinking(
         ledger: recordResultTruncation(state.ledger, truncatedRefs, state.iteration + 1),
       });
     }
-    // Observation spillover (default OFF): each aged result written to disk becomes one ledger fact.
-    if (trace.spills !== undefined) {
-      state = transitionState(state, { ledger: recordObservationSpillover(state.ledger, trace.spills, state.iteration + 1) });
-    }
     // ── D1: projection-rendered trace event (the projector boundary) ──────────
     // The Projector is the last DAG node; emit its render as a replayable trace
     // line (sections + reachable refs + dropped refs + size) mirroring
@@ -433,14 +412,6 @@ export function handleThinking(
         messages: trace.messages,
         capability: trace.capability,
       });
-
-      const fullProjectedRefs = trace.messages
-        .filter((m): m is typeof m & { ref: string } => m.role === "tool_result" && m.projection === "full" && typeof m.ref === "string")
-        .map((m) => m.ref);
-      if (fullProjectedRefs.length > 0) {
-        const merged = [...new Set([...((state.meta.inlineProjectedRefs as readonly string[] | undefined) ?? []), ...fullProjectedRefs])];
-        state = transitionState(state, { meta: { ...state.meta, inlineProjectedRefs: merged } });
-      }
     }
 
     if (h.assemblyDebug) {
@@ -460,29 +431,16 @@ export function handleThinking(
     }
 
     // ── Recall overflow gate ──────────────────────────────────────────────────
-    // Hide recall on Turn 0 when spillover is file-backed and no prior recall
-    // call exists, unless explicitly opted in or calibrated `uses-recall`.
-    const fileBackedSpillover = spillTarget !== undefined || h.observationMasking?.spillover?.enabled === true;
-    const explicitRecallOptIn =
+    // The surface offers recall only once a result is stored; this gate also
+    // needs a recallable key in the window. Skipped for a user opt-in (required,
+    // recallFromStart, stableToolList) and once the run has used recall.
+    const recallOptedIn =
       input.requiredTools?.includes("recall") === true ||
-      input.relevantTools?.includes("recall") === true ||
-      h.recallFromStart === true ||
-      state.toolsUsed.has("recall");
-    const recallForceOn =
-      input.calibration?.observationHandling === "uses-recall" ||
       h.stableToolList === true ||
-      explicitRecallOptIn ||
-      (!fileBackedSpillover && filteredToolSchemas.some((ts) => ts.name === "recall"));
-    if (input.calibration?.observationHandling === "uses-recall" && state.iteration === 0) {
-      yield* emitCalibrationEffect(state.taskId, state.iteration, {
-        field: "observationHandling",
-        value: "uses-recall",
-        consumer: "recall-overflow-gate",
-        effect: "recall kept on the tool surface (force-on)",
-      });
-    }
+      recallFromStartActive(h, input.calibration?.observationHandling) ||
+      state.toolsUsed.has("recall");
     const gatedToolSchemas = recallGateEnabled()
-      ? filterRecallByOverflow(filteredToolSchemas, conversationMessages, recallForceOn)
+      ? filterRecallByOverflow(filteredToolSchemas, conversationMessages, recallOptedIn)
       : filteredToolSchemas;
 
     // ── tool-surface-resolved trace event (Overhaul Phase 2) ─────────────────
@@ -589,7 +547,11 @@ export function handleThinking(
     const indexStubs = toolSurface.callable.length === toolSurface.visible.length
       ? indexStubTools(indexListed, context.toolCallingDriver.mode === "native-fc", indexMax)
       : [];
-    const toolIndexText = indexStubs.length === 0 ? buildToolIndexText(indexListed, indexMax, h.toolDiscovery) : "";
+    // Built on the pass's first think turn and reused: a later rebuild (an MCP
+    // server loaded mid-run, an indexed tool now pinned) would change the cached
+    // system prompt. Tools that arrive later are reached through discover-tools.
+    const toolIndexText = state.meta.toolIndexText ?? (indexStubs.length === 0 ? buildToolIndexText(indexListed, indexMax, h.toolDiscovery) : "");
+    if (state.meta.toolIndexText === undefined) state = transitionState(state, { meta: { ...state.meta, toolIndexText } });
 
     const parts = [systemPromptText];
     if (driverInstructions) parts.push(driverInstructions);

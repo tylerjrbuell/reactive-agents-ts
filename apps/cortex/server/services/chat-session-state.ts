@@ -3,7 +3,7 @@
  * restart, eviction) picks up where it left off: the to-do list and plan (`chat-session-plan.ts`)
  * and the tools earlier turns discovered or used (`AgentSession.carriedTools()`,
  * `db/chat-carried-tools-queries.ts`). Without the carried tools a rebuilt session hid a tool the
- * conversation already used, and the model ran `discover-tools` again to find it. The framework owns
+ * conversation already used, and the model had to load it again. The framework owns
  * what is carried (order, the newest-20 cap, pruning names a run may not use); Cortex only stores it.
  */
 import type { PlanFinding } from "@reactive-agents/core";

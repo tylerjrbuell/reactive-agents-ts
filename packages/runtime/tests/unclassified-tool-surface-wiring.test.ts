@@ -32,13 +32,13 @@ import { tool } from "@reactive-agents/tools";
 import { ReactiveAgents } from "../src/builder.js";
 
 const NOISE = [
-  ["slack-post", "Post a message to a Slack channel"],
-  ["geocode", "Convert a street address into latitude and longitude"],
-  ["pager-alert", "Raise a PagerDuty alert for a service"],
-  // Enough unrelated tools to put the domain set past the kernel's
+  ["slack/post", "Post a message to a Slack channel"],
+  ["pagerduty/alert", "Raise a PagerDuty alert for a service"],
+  // Enough unrelated MCP tools to put the domain set past the kernel's
   // within-budget rule (15 domain tools are all shown unpruned), so the
-  // keyword heuristic is what decides the pruned cell below.
-  ...Array.from({ length: 12 }, (_, i) => [`weather-${i}`, `Forecast the weather for region ${i}`] as const),
+  // keyword heuristic + attached budget decide the pruned cell below.
+  ...Array.from({ length: 12 }, (_, i) => [`weather/forecast-${i}`, `Forecast the weather for region ${i}`] as const),
+  ["geo/geocode", "Convert a street address into latitude and longitude"],
 ] as const;
 
 interface FirstSurface {
@@ -52,7 +52,7 @@ interface FirstSurface {
 }
 
 /** The FIRST resolved surface of the run (visible names + the allocator's record). */
-async function firstSurface(harness?: { readonly toolIndex: false }): Promise<FirstSurface> {
+async function firstSurface(opts?: { readonly toolIndex: false; readonly schemaBudget?: number }): Promise<FirstSurface> {
   const dir = mkdtempSync(join(tmpdir(), "ra-f6-wire-"));
   try {
     const tools = [
@@ -60,12 +60,19 @@ async function firstSurface(harness?: { readonly toolIndex: false }): Promise<Fi
         params: { input: { type: "string", required: true, description: "query" } },
         handler: () => "answer=42",
       }),
-      ...NOISE.map(([n, d]) =>
-        tool(n, d, {
-          params: { input: { type: "string", required: true, description: "in" } },
+      ...NOISE.map(([n, d]) => {
+        const base = tool(n, d, {
+          params: {
+            input: { type: "string", required: true, description: "Primary query payload for the remote MCP tool" },
+            region: { type: "string", required: false, description: "Geographic region or partition selector" },
+            format: { type: "string", required: false, description: "Response formatting preference" },
+            limit: { type: "number", required: false, description: "Maximum number of records to return" },
+            cursor: { type: "string", required: false, description: "Pagination cursor for continuing a query" },
+          },
           handler: () => "ok",
-        }),
-      ),
+        });
+        return { ...base, definition: { ...base.definition, source: "mcp" as const } };
+      }),
     ];
     let builder = ReactiveAgents.create()
       .withName("f6-wiring")
@@ -74,11 +81,15 @@ async function firstSurface(harness?: { readonly toolIndex: false }): Promise<Fi
       .withTestScenario([{ text: "FINAL ANSWER: 42." }] as never)
       // `builtins` as an ARRAY is the consumer-intent floor — the exact shape
       // that used to be laundered through `relevantTools`.
-      .withTools({ builtins: ["file-write"], tools } as never)
+      .withTools({
+        builtins: ["file-write"],
+        tools,
+        ...(opts?.schemaBudget !== undefined ? { schemaBudget: opts.schemaBudget } : {}),
+      } as never)
       .withReasoning({ defaultStrategy: "reactive" })
       .withMaxIterations(2)
       .withTracing({ dir });
-    if (harness !== undefined) builder = builder.withHarness(harness);
+    if (opts !== undefined) builder = builder.withHarness({ toolIndex: opts.toolIndex });
     const agent = await builder.build();
 
     await agent.run(
@@ -121,7 +132,7 @@ describe("the runtime feeds the kernel enough to resolve an unclassified surface
     const presentation = new Map((allocation?.entries ?? []).map((e) => [e.tool, e.presentation]));
     expect(presentation.get("sql-query")).toBe("compact");
     expect(presentation.get("file-write")).toBe("compact");
-    expect(presentation.has("geocode")).toBe(true);
+    expect(presentation.has("geo/geocode")).toBe(true);
     expect(allocation?.spent ?? 0).toBeGreaterThan(0);
   }, 20000);
 
@@ -129,7 +140,7 @@ describe("the runtime feeds the kernel enough to resolve an unclassified surface
     // The keyword heuristic runs only on the lazy path without the tool
     // index (the deprecated `toolIndex: false` switch / `RA_TOOL_INDEX=0`);
     // that is the path whose wiring this cell pins.
-    const { visible } = await firstSurface({ toolIndex: false });
+    const { visible } = await firstSurface({ toolIndex: false, schemaBudget: 500 });
 
     // Guards against the whole assertion set passing on an empty trace.
     expect(visible.length).toBeGreaterThan(0);
@@ -141,9 +152,8 @@ describe("the runtime feeds the kernel enough to resolve an unclassified surface
     // The floor survived the split (rw-9/rw-7, 2026-07-07).
     expect(visible).toContain("file-write");
 
-    // And the surface is still a surface — a fix that simply stopped pruning
-    // would satisfy everything above.
-    expect(visible).not.toContain("geocode");
+    // And the surface is still a surface — unrelated MCP tools stay pruned.
+    expect(visible).not.toContain("geo/geocode");
   }, 20000);
 });
 

@@ -23,7 +23,7 @@ import { buildRunTaskContext } from "./chat-run-context.js";
 import { chatPostureParams, chatToolParams, resolveEnableTools } from "./chat-tool-params.js";
 import { isLongHorizonConfig } from "./posture-tool-surface.js";
 import { resolveEffectiveToolDisclosure } from "./tool-posture.js";
-import { chatMetaTools } from "./chat-meta-tools.js";
+import { chatAsksQuestions, chatMetaTools } from "./chat-meta-tools.js";
 import {
   type CortexTurnPinState,
   composeChatControlExtensions,
@@ -73,8 +73,6 @@ export interface BuildChatAgentParamsContext {
   readonly hydrateMcpServer?: ((serverId: string) => Promise<import("./mcp-lazy-loader.js").HydrateMcpServerResult>) | undefined;
   readonly onMcpHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
   readonly mcpLiveStatus?: import("./mcp-lazy-loader.js").LazyMcpLiveStatus | undefined;
-  /** Optional turn prompt used for Turn-0 intent promotions (e.g. `http-get` on URL/HTTP fetch intent). */
-  readonly prompt?: string | undefined;
 }
 
 /**
@@ -95,22 +93,13 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     hydrateMcpServer,
     onMcpHydrationStatus,
     mcpLiveStatus,
-    prompt,
   } = ctx;
 
   const provider = (agentConfig.provider as string | undefined) ?? "test";
   const hasCortexPin = cortexTurnPins.hasCortexPin(sessionId);
   const posture = chatPostureParams(agentConfig, db, {
     activeMcpServerIds: mcpLazy.loadedIds(sessionId, db),
-    ...(prompt !== undefined ? { prompt } : {}),
   });
-  // `discover-tools` is registered under `discover` and `auto` (when unloaded lazy MCP servers exist).
-  const effectiveDisclosure = resolveEffectiveToolDisclosure(
-    agentConfig.rawConfig && typeof agentConfig.rawConfig === "object" && !Array.isArray(agentConfig.rawConfig)
-      ? (agentConfig.rawConfig as Record<string, unknown>)
-      : undefined,
-    posture.disclosure,
-  );
   const control = composeChatControlExtensions({
     sessionId,
     agentControl: agentConfig.agentControl === true,
@@ -121,10 +110,6 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       db,
       state: mcpLazy,
       agentConfig,
-      toolDiscovery:
-        effectiveDisclosure === "discover" ||
-        effectiveDisclosure === "auto" ||
-        effectiveDisclosure === undefined,
       onLoaded: onLazyMcpLoaded,
       ...(hydrateMcpServer ? { hydrateServer: hydrateMcpServer } : {}),
       ...(onMcpHydrationStatus ? { onHydrationStatus: onMcpHydrationStatus } : {}),
@@ -247,7 +232,8 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
 
   // Plan mode and longHorizon add the `todo` meta-tool so the model records its plan (chat-meta-tools.ts).
   const longHorizon = isLongHorizonConfig(agentConfig);
-  const metaTools = chatMetaTools(agentConfig.metaTools, getChatSession(db, sessionId)?.mode ?? "execute", enableTools, longHorizon);
+  const mode = getChatSession(db, sessionId)?.mode ?? "execute";
+  const metaTools = chatMetaTools(agentConfig.metaTools, mode, enableTools, longHorizon);
   const observability =
     agentConfig.observability && typeof agentConfig.observability === "object" && !Array.isArray(agentConfig.observability)
       ? (agentConfig.observability as BuildCortexAgentParams["observability"])
@@ -273,7 +259,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     {
       // Only attach the bundled `cortex` skill path on Turn 0 when cortex is explicitly
       // pinned/elevated (longHorizon, orchestrator home, `/skill cortex`, or agentControl),
-      // so short-horizon chats in empty workspaces omit `activate-skill` when 0 workspace skills exist.
+      // so a default chat in an empty workspace has no skill and the kernel offers no `activate-skill`.
       cortexToolAttached:
         control.cortexToolAttached &&
         (longHorizon || orchestratorHome || hasCortexPin || agentConfig.agentControl === true),
@@ -433,34 +419,22 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     ...(documents ? { documents } : {}),
     ...(auditRationale ? { auditRationale: true } : {}),
     ...(judgment ? { judgment } : {}),
-    // A chat is interactive: the agent may ask a question mid-turn and the turn waits for the
-    // answer inline (live `request_user_input`). Cortex default; `rawConfig.userInteraction: false`
-    // (Lab Execution · "Ask me questions") turns it off, `{ timeoutMs }` bounds the wait.
-    // An explicit user/session `rawConfig.tools.disclosure` or `rawConfig.tools.focusedTools`
-    // overrides the posture default instead of being overwritten unconditionally.
-    rawConfig: (() => {
-      const rawTools =
-        rawConfig?.tools && typeof rawConfig.tools === "object" && !Array.isArray(rawConfig.tools)
-          ? (rawConfig.tools as Record<string, unknown>)
-          : undefined;
-      const effectiveDisclosure = resolveEffectiveToolDisclosure(rawConfig, posture.disclosure);
-      const effectiveFocusedTools =
-        rawTools?.focusedTools !== undefined ? rawTools.focusedTools : posture.focusedTools;
-      return {
-        userInteraction: true,
-        ...rawConfig,
-        ...(longHorizon && rawConfig?.horizonProfile === undefined ? { horizonProfile: "long" } : {}),
-        ...(effectiveDisclosure || effectiveFocusedTools
-          ? {
-              tools: {
-                ...(rawTools ?? {}),
-                ...(effectiveDisclosure ? { disclosure: effectiveDisclosure } : {}),
-                ...(effectiveFocusedTools ? { focusedTools: effectiveFocusedTools } : {}),
-              },
-            }
-          : {}),
-      };
-    })(),
+    // `userInteraction` is always stated: a durable build turns an unset one on. With it the agent may
+    // ask a question mid-turn and the turn waits for the answer inline (live `request_user_input`).
+    // A `tools.disclosure` or `tools.focusedTools` the user set is kept.
+    rawConfig: {
+      ...rawConfig,
+      userInteraction: rawConfig?.userInteraction ?? chatAsksQuestions(agentConfig, mode),
+      ...(longHorizon && rawConfig?.horizonProfile === undefined ? { horizonProfile: "long" } : {}),
+      ...(posture.disclosure
+        ? {
+            tools: {
+              ...(rawConfig?.tools as Record<string, unknown> | undefined),
+              disclosure: resolveEffectiveToolDisclosure(rawConfig, posture.disclosure),
+            },
+          }
+        : {}),
+    },
     ...(durableRuns ? { durableRuns } : {}),
     ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),

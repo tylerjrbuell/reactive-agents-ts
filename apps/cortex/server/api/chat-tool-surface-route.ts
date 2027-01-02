@@ -22,6 +22,7 @@ export const chatToolSurfaceRouter = (svc: ChatSessionService, db: CortexDb) =>
         {
           sessionId: session.sessionId,
           agentConfig: session.agentConfig as Record<string, unknown>,
+          mode: session.mode,
         },
         { ...(query.runId ? { runId: query.runId } : {}) },
       );

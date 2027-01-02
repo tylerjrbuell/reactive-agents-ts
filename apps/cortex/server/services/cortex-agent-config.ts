@@ -764,8 +764,8 @@ export function mergeCortexAllowedTools(
     if (metaTools.todo) names.add("todo");
   }
   if (extras?.spawnAgent) {
-    names.add("spawn-agent");
-    names.add("spawn-agents");
+    // A list that already names the parallel tool chose its delegation surface (`tool-posture.ts`).
+    if (!names.has("spawn-agents")) names.add("spawn-agent").add("spawn-agents");
     // The kernel's delegation companion is dropped when a non-empty allowlist omits it, yet
     // spawn-agent background results tell the model to call manage-agents to await children.
     names.add("manage-agents");

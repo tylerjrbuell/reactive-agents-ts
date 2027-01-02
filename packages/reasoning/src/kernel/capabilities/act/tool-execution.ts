@@ -20,12 +20,10 @@
 import { Effect, Option } from "effect";
 import { ObservableLogger } from "@reactive-agents/observability";
 import type { LogEvent } from "@reactive-agents/observability";
-import { LLMService } from "@reactive-agents/llm-provider";
 import type { ObservationResult } from "../../../types/observation.js";
 import { makeObservationResult } from "../../utils/observation-helpers.js";
 import { resolveEffectiveNumCtx, type ContextProfile } from "../../../context/context-profile.js";
-import { withEnvContext } from "../../../context/context-engine.js";
-import { isAlreadySizedRecallResponse, shapeRecallRead } from "../attend/recall-read.js";
+import { shapeRecallRead } from "../attend/recall-read.js";
 import {
   ToolNotFoundError,
   currentFileRoot,
@@ -34,29 +32,22 @@ import {
   subAgentChildLedgerEntries,
   subAgentChildEnvelopes,
   setScratchpadBounded,
-  runSpillRelativePath,
 } from "@reactive-agents/tools";
 import type { ResultCompressionConfig, SubAgentChildEnvelope } from "@reactive-agents/tools";
 import { evaluateTransform } from "../../utils/tool-parsing.js";
 import type { RunLedger } from "../../ledger/run-ledger.js";
-import { nextToolResultKey, toolResultBudget, truncateForDisplay, type ToolSchema } from "../attend/tool-formatting.js";
-import type { ObservationFidelitySignal } from "../attend/structured-envelope.js";
-import { emitGuardFired } from "../../utils/diagnostics.js";
-import { gatewayComplete } from "../../llm-gateway.js";
-import { extractDeliverableContent } from "../../utils/stream-parser.js";
+import { nextToolResultKey, truncateForDisplay, type ToolSchema } from "../attend/tool-formatting.js";
+import { toolResultBudget } from "../../../assembly/capability.js";
+import { boundToolResult, obsNamespace, type ScratchpadSpills } from "./bound-tool-result.js";
 import type { ToolServiceInstance } from "../../../kernel/state/kernel-state.js";
 import type { ToolCallSpec } from "@reactive-agents/tools";
-import { EXTRACTION_SKIP_META_TOOLS, emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
+import { emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
 import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
-import { compressOrDelegation, delegationChildFailed, renderChildResult } from "./delegation-result.js";
+import { delegationChildFailed, renderChildResult } from "./delegation-result.js";
 import { shellObservationText, shellResultFailed } from "./shell-observation.js";
-import { formatNativeCompressedPreview } from "./compressed-preview-footer.js";
 
 // ── Result type ──────────────────────────────────────────────────────────────
-
-/** Scratchpad entries a write moved to disk (`setScratchpadBounded`); rides the observation step as a `spilled` context change. */
-export type ScratchpadSpills = ReturnType<typeof setScratchpadBounded>["spilled"];
 
 /** The result of executing a single tool call. */
 export interface ToolExecutionResult {
@@ -80,31 +71,12 @@ export interface ToolExecutionConfig {
   readonly scratchpad?: Map<string, string>;
   readonly agentId?: string;
   readonly sessionId?: string;
-  readonly taskId?: string;
-  readonly iteration?: number;
   /**
    * The tool names EXPOSED to the model this turn (the LLM schema), not the
    * registry. A recovery hint may name a tool only if it appears here.
    */
   readonly exposedToolNames?: ReadonlySet<string>;
 }
-
-const emitObservationFidelity = (
-  fidelity: ObservationFidelitySignal | undefined,
-  toolName: string,
-  taskId: string,
-  iteration: number,
-): Effect.Effect<void, never> =>
-  fidelity
-    ? emitGuardFired({
-        taskId,
-        iteration,
-        guard: "observation_fidelity",
-        outcome: "pass",
-        reason: fidelity.reason,
-        metadata: { cause: fidelity.cause, tool: toolName },
-      })
-    : Effect.void;
 
 // ── Semantic memory persistence — REMOVED (Move 4, 2026-08) ───────────────────
 // The kernel used to fork a daemon that embedded + SQLite-wrote every successful
@@ -587,31 +559,20 @@ export function executeToolCall(
             } satisfies ToolExecutionResult;
           }
 
-          // Structured compression / auto-preview (tier-adaptive); skip already-sized recall reads.
-          const effectiveWindow = profile ? resolveEffectiveNumCtx(profile) : undefined;
-          const budget = toolResultBudget(toolRequest.tool, compressionConfig?.budget ?? profile?.toolResultMaxChars ?? 800, effectiveWindow);
-          const previewItems = compressionConfig?.previewItems ?? profile?.toolResultPreviewItems ?? 3;
-          const autoStore = compressionConfig?.autoStore ?? true;
-          const compressed = toolRequest.tool === "recall" && resultOk && isAlreadySizedRecallResponse(normalized)
-            ? { content: normalized }
-            : compressOrDelegation(r.result, normalized, toolRequest.tool, budget, previewItems, scratchpadStore, effectiveWindow);
-          if (autoStore && compressed.stored && scratchpadStore) {
-            setScratchpadBounded(
-              scratchpadStore,
-              compressed.stored.key,
-              compressed.stored.value,
-              sessionId ?? "reasoning-session",
-              undefined,
-              fileRoot,
-            );
-          }
-          const content = compressed.finish?.(compressed.content) ?? compressed.content;
-          yield* emitObservationFidelity(
-            compressed.fidelity,
-            toolRequest.tool,
-            config.taskId ?? sessionId ?? "reasoning-session",
-            config.iteration ?? 0,
-          );
+          const windowTokens = profile ? resolveEffectiveNumCtx(profile) : undefined;
+          const { content, storedKey } = boundToolResult({
+            raw: r.result,
+            content: normalized,
+            toolName: toolRequest.tool,
+            toolArgs: args,
+            budget: toolResultBudget(windowTokens, compressionConfig?.budget),
+            windowTokens,
+            scratchpad: scratchpadStore,
+            autoStore: compressionConfig?.autoStore,
+            namespace: sessionId ?? "reasoning-session",
+            fileRoot,
+            tools: config.exposedToolNames,
+          });
           return {
             content,
             observationResult: makeObservationResult(toolRequest.tool, resultOk, content, {
@@ -620,7 +581,7 @@ export function executeToolCall(
               ...(!resultOk && r.failureKind !== undefined ? { failureKind: r.failureKind } : {}),
             }),
             delegatedToolsUsed,
-            storedKey: compressed.stored?.key,
+            storedKey,
           } satisfies ToolExecutionResult;
         })),
         Effect.catchAll((e) => {
@@ -724,17 +685,17 @@ export function executeNativeToolCall(
      * Optional caller-supplied transform applied to the raw stringified tool
      * result BEFORE normalizeObservation/compression. plan-execute binds its
      * `sanitizeToolOutput` here so action-tool args/recipients are stripped
-     * from the compressed preview that feeds its tool-less downstream prompts.
+     * from the text that feeds its tool-less downstream prompts.
      * Kernel callers omit it (normalizeObservation already covers their needs).
      */
     preprocess?: (raw: string) => string;
     /** Characters the conversation already holds; bounds a full recall read (attend/recall-read.ts). */
     contextUsedChars?: number;
-    taskId?: string;
-    iteration?: number;
+    /** Tools a notice for an oversize result may name. Default {@link exposedToolNames}. */
+    readerToolNames?: ReadonlySet<string>;
   },
 ): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills; notExecuted?: boolean; failureKind?: ToolCallFailureKind }, never> {
-  return Effect.flatMap(currentFileRoot, (fileRoot) => toolService
+  return Effect.flatMap(Effect.all([currentFileRoot, obsNamespace(sessionId)]), ([fileRoot, namespace]) => toolService
     .execute({
       toolName: toolCall.name,
       arguments: toolCall.arguments,
@@ -769,9 +730,8 @@ export function executeNativeToolCall(
         // Apply tool-specific normalization (HTML stripping for http-get, etc.)
         content = normalizeObservation(toolCall.name, content, config?.exposedToolNames);
 
-        // Deterministic fact extraction on RAW (normalized) content — before compression.
-        // Captures dollar amounts, percentages, and source URLs that would otherwise be
-        // lost when the compressor truncates to ~800 chars.
+        // Deterministic fact extraction on the whole (normalized) content:
+        // dollar amounts, percentages and source URLs.
         const extractedFact = success
           ? extractFactDeterministic(
               toolCall.name,
@@ -780,8 +740,8 @@ export function executeNativeToolCall(
             )
           : undefined;
 
-        // Full normalized (post-preprocess, pre-compress) content. plan-execute's
-        // synthesis step needs the complete data, not the compressed preview.
+        // Full normalized content, before sizing. plan-execute's synthesis step
+        // needs the complete data.
         const fullContent = content;
 
         // A full recall read returns the stored content up to the remaining
@@ -796,53 +756,32 @@ export function executeNativeToolCall(
           : undefined;
         if (recallRead !== undefined) content = recallRead;
 
-        // Apply result compression for large outputs
+        // Size the result for the conversation, once.
         let storedKey: string | undefined;
         let spilled: ScratchpadSpills = [];
-        let fidelity: ObservationFidelitySignal | undefined;
-        const skipCompression = recallRead !== undefined || (toolCall.name === "recall" && success && isAlreadySizedRecallResponse(content));
-        if (config?.compression && !skipCompression) {
-          const effWin = config.profile ? resolveEffectiveNumCtx(config.profile) : undefined;
-          const budget = toolResultBudget(toolCall.name, config.compression.budget ?? config.profile?.toolResultMaxChars ?? 800, effWin);
-          const previewItems = config.compression.previewItems ?? config.profile?.toolResultPreviewItems ?? 5;
-          const spillReserve = config.scratchpad && budget > 500 && Buffer.byteLength(content, "utf8") > 16 * 1024 ? 140 : 0;
-          const compressed = compressOrDelegation(r.result, content, toolCall.name, budget - spillReserve, previewItems, config.scratchpad, effWin);
-          fidelity = compressed.fidelity;
-          content = compressed.content;
-          let spilledPath: string | undefined;
-          if (compressed.stored) {
-            storedKey = compressed.stored.key;
-            if (config.scratchpad) {
-              spilled = setScratchpadBounded(config.scratchpad, compressed.stored.key, compressed.stored.value, sessionId, undefined, fileRoot).spilled;
-              if (spilled.some((entry) => entry.key === storedKey)) {
-                spilledPath = runSpillRelativePath(sessionId, storedKey);
-              }
-            }
-          }
-
-          content = formatNativeCompressedPreview({
-            toolName: toolCall.name,
+        if (config?.compression && recallRead === undefined) {
+          const windowTokens = config.profile ? resolveEffectiveNumCtx(config.profile) : undefined;
+          ({ content, storedKey, spilled } = boundToolResult({
+            raw: r.result,
             content,
-            continuation: compressed.continuation,
-            storedKey,
-            recallExposed: config.exposedToolNames?.has("recall") === true,
-            spilledPath,
-            rawContent: storedKey !== undefined ? fullContent : undefined,
-          });
-          // Last, so a shell result still ends with its stderr section and exit code.
-          if (compressed.finish !== undefined) content = compressed.finish(content);
+            toolName: toolCall.name,
+            toolArgs: toolCall.arguments,
+            budget: toolResultBudget(windowTokens, config.compression.budget),
+            windowTokens,
+            scratchpad: config.scratchpad,
+            autoStore: config.compression.autoStore,
+            namespace,
+            fileRoot,
+            tools: config.readerToolNames ?? config.exposedToolNames,
+          }));
         }
 
         // The tool's own report that nothing ran (open-work.ts owes no work for it).
         const notExecuted = !success && payloadSaysNothingRan(r.result);
         // The tool's typed failure kind (ToolOutput.failureKind), kept only on a failed call.
         const failureKind = success ? undefined : r.failureKind;
-        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, ...(notExecuted ? { notExecuted: true } : {}), ...(failureKind !== undefined ? { failureKind } : {}), storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}), _fidelity: fidelity };
+        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, ...(notExecuted ? { notExecuted: true } : {}), ...(failureKind !== undefined ? { failureKind } : {}), storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}) };
       }),
-      Effect.tap((out) =>
-        emitObservationFidelity(out._fidelity, toolCall.name, config?.taskId ?? sessionId, config?.iteration ?? 0),
-      ),
-      Effect.map(({ _fidelity: _drop, ...out }) => out),
       Effect.catchAll((e): Effect.Effect<{ content: string; success: boolean; notExecuted?: boolean; failureKind?: ToolCallFailureKind }, never> => {
         const msg = e instanceof Error ? e.message : String(e);
         // ToolNotFoundError carries availableTools — surface them so the model can self-correct.
@@ -932,64 +871,3 @@ export function extractFactDeterministic(
   return `${toolName}${queryPart}: ${parts.join(", ")}${sourceSuffix}`;
 }
 
-// ── LLM-based observation fact extraction ─────────────────────────────────────
-
-const EXTRACTION_INPUT_LIMIT = 2000;
-
-/** Reasoning-preamble phrases that indicate leaked monologue rather than extracted facts (Item 289 / B5). */
-const EXTRACTION_PREAMBLE_RE =
-  /^(?:(?:okay|alright|sure|well)[,.\s]+)?(?:the user wants me to|let me (?:look at|check|examine|extract|read|analyze|review|see)|i need to extract|i'll extract|here(?:'s| is) my (?:thought|reasoning|analysis))\b/i;
-
-/**
- * Run a lightweight LLM pass to extract key facts from a raw tool result.
- * Returns the extracted bullet-list string, or undefined if extraction fails
- * or is skipped. Skips meta-tools whose output is already compact.
- */
-export function extractObservationFacts(
-  toolName: string,
-  rawResult: string,
-  args: Record<string, unknown>,
-  compressionBudget: number,
-  traceContext?: { taskId?: string; iteration?: number },
-  systemPrompt?: string,
-): Effect.Effect<string | undefined, never, LLMService> {
-  if (EXTRACTION_SKIP_META_TOOLS.has(toolName)) return Effect.succeed(undefined);
-  if (rawResult.length <= compressionBudget) return Effect.succeed(undefined);
-
-  const truncatedInput = rawResult.length > EXTRACTION_INPUT_LIMIT
-    ? rawResult.slice(0, EXTRACTION_INPUT_LIMIT) + `\n[...${rawResult.length - EXTRACTION_INPUT_LIMIT} chars truncated]`
-    : rawResult;
-
-  const argsStr = Object.entries(args)
-    .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
-    .join(", ");
-
-  return Effect.gen(function* () {
-    const llm = yield* LLMService;
-    const response = yield* gatewayComplete(llm, { purpose: "extract", budgetClass: "terse" }, {
-      systemPrompt: systemPrompt ?? withEnvContext(undefined),
-      messages: [{
-        role: "user",
-        content: [
-          `Extract the key data points from this tool result. Return ONLY a concise bullet list of facts (numbers, names, prices, dates, URLs). No commentary or explanation.`,
-          ``,
-          `Tool: ${toolName}(${argsStr})`,
-          `Result:`,
-          truncatedInput,
-        ].join("\n"),
-      }],
-      temperature: 0,
-      ...(traceContext ? { traceContext } : {}),
-    });
-
-    // Never rescue <think> monologue into observations (Item 289 / B5): if
-    // visible content is empty or starts with reasoning preamble, return
-    // undefined so the caller falls back to the deterministic compressed preview.
-    const extracted = extractDeliverableContent(response);
-    if (extracted.length === 0 || EXTRACTION_PREAMBLE_RE.test(extracted)) return undefined;
-
-    return extracted;
-  }).pipe(
-    Effect.catchAll(() => Effect.succeed(undefined)),
-  );
-}

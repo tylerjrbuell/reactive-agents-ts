@@ -28,7 +28,6 @@ import {
   type ReactiveAgentBuilder,
 } from "@reactive-agents/runtime";
 import type { ModelTier } from "@reactive-agents/reasoning";
-import { discoverSkills } from "@reactive-agents/reactive-intelligence";
 
 export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
@@ -47,7 +46,7 @@ import {
   CORTEX_SYSTEM_LINE,
 } from "../ops/cortex-chat-tool.js";
 import { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME } from "../ops/types.js";
-import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
+import { usesLeanCore } from "./posture-tool-surface.js";
 import { withBuiltinCortexSkills } from "./workspace-skills.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
 import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
@@ -114,8 +113,8 @@ export interface BuildCortexAgentParams {
   readonly mcpConfigs?: MCPServerConfig[];
   readonly tools?: string[];
   /**
-   * Optional provider of unloaded lazy MCP servers for `discover-tools` hints
-   * (overlay — function callback, not serializable in `AgentConfig`).
+   * Optional provider of unloaded lazy MCP servers; `load_mcp_server` is offered only while it
+   * returns one (overlay — function callback, not serializable in `AgentConfig`).
    */
   readonly availableLazyServers?: () => ReadonlyArray<AvailableLazyServer>;
   /**
@@ -308,24 +307,21 @@ export {
 
 /**
  * Determine whether the host `cortex` tool is actually callable on the Turn-0
- * tool surface: tools enabled, present in `extraTools`, permitted by non-empty
- * `allowedTools`, and permitted by `toolPolicy`.
+ * tool surface: tools enabled, present in `extraTools`, named by a non-empty
+ * `allowedTools` and a non-empty `focusedTools`, and permitted by `toolPolicy`.
  */
 export function isCortexToolCallableOnTurn0(opts: {
   readonly extraTools?: readonly DefinedTool[] | undefined;
   readonly allowedTools?: readonly string[] | undefined;
+  readonly focusedTools?: readonly string[] | undefined;
   readonly toolPolicy?: PolicyOptions | undefined;
   readonly toolsEnabled?: boolean | undefined;
 }): boolean {
   if (opts.toolsEnabled === false) return false;
   const cortexTool = opts.extraTools?.find((t) => t.definition.name === CORTEX_TOOL_NAME);
   if (!cortexTool) return false;
-  if (
-    opts.allowedTools !== undefined &&
-    opts.allowedTools.length > 0 &&
-    !opts.allowedTools.includes(CORTEX_TOOL_NAME)
-  ) {
-    return false;
+  for (const list of [opts.allowedTools, opts.focusedTools]) {
+    if (list !== undefined && list.length > 0 && !list.includes(CORTEX_TOOL_NAME)) return false;
   }
   const def = cortexTool.definition;
   const eff =
@@ -339,6 +335,21 @@ export function isCortexToolCallableOnTurn0(opts: {
         })
       : undefined;
   return isToolPermittedByPolicy(CORTEX_TOOL_NAME, opts.toolPolicy, eff);
+}
+
+/**
+ * True while a lean-core chat owns no background process: `manage-processes` has nothing to manage,
+ * so it stays off the surface. The chat is rebuilt after the turn that starts one
+ * (`ChatSessionService`). A desk run or a saved agent builds once per run, so it keeps the tool.
+ */
+export function withholdsProcessTool(params: Pick<BuildCortexAgentParams, "processOwner" | "toolPolicy">): boolean {
+  const posture = params.toolPolicy?.tools?.posture;
+  return (
+    params.processOwner?.sessionId !== undefined &&
+    posture !== undefined &&
+    usesLeanCore(posture) &&
+    getBackgroundProcessRegistry()?.owns(params.processOwner) !== true
+  );
 }
 
 /**
@@ -396,23 +407,24 @@ export async function cortexAgentBuilder(
   // Cortex tools never offer or auto-activate `cortex-orchestration` or desk skills.
   // Also guard against the server's cwd being `apps/cortex`, where default workspace
   // discovery (`<cwd>/.agents/skills`) would otherwise scan the unfiltered built-in dir.
-  const isLongHorizonRun = baseConfig.horizonProfile === "long";
   const explicitSkillPins = [...(baseConfig.skills?.activate ?? []), ...(params.builtinSkillPins ?? [])];
-  const cortexDeferredOnShortHorizon =
-    !isLongHorizonRun &&
-    baseConfig.tools?.disclosure === "discover" &&
-    !(baseConfig.tools?.focusedTools ?? []).includes(CORTEX_TOOL_NAME) &&
-    !explicitSkillPins.some((p) => p.toLowerCase() === CORTEX_SKILL_NAME);
-  const permittedBuiltinSkills = cortexDeferredOnShortHorizon
-    ? []
-    : permittedBuiltinCortexSkillNames({
-        extraTools: params.extraTools,
-        allowedTools: baseConfig.tools?.allowedTools,
-        toolPolicy: params.toolPolicy,
-        explicitPins: explicitSkillPins,
-      });
-  const builtinDir = cortexFilteredBuiltinSkillsDir(permittedBuiltinSkills);
   const effectiveSkillRoot = path.resolve(baseConfig.tools?.workspace ?? process.cwd());
+  // A lean-core or Read-only run gets the bundled skill only when its config asks for it (a pin, or
+  // the path `resolveChatCortexSkills` adds): without one, `activate-skill` has nothing to offer.
+  const wantsBuiltinSkills =
+    params.toolPolicy?.tools?.posture === undefined ||
+    explicitSkillPins.some((p) => p.toLowerCase() === CORTEX_SKILL_NAME) ||
+    (baseConfig.skills?.paths ?? []).some((p) => isCortexBuiltinSkillsViewDir(path.resolve(effectiveSkillRoot, p)));
+  const builtinDir = cortexFilteredBuiltinSkillsDir(
+    wantsBuiltinSkills
+      ? permittedBuiltinCortexSkillNames({
+          extraTools: params.extraTools,
+          allowedTools: baseConfig.tools?.allowedTools,
+          toolPolicy: params.toolPolicy,
+          explicitPins: explicitSkillPins,
+        })
+      : [],
+  );
   const rootDefaultIsCortexBuiltins =
     path.normalize(path.join(effectiveSkillRoot, ".agents", "skills")) === cortexBuiltinSkillsDir();
   const baseSkillPaths = (baseConfig.skills?.paths ?? []).filter(
@@ -443,6 +455,7 @@ export async function cortexAgentBuilder(
   const cortexCallable = isCortexToolCallableOnTurn0({
     extraTools,
     allowedTools: baseConfig.tools?.allowedTools,
+    focusedTools: baseConfig.tools?.focusedTools,
     toolPolicy: params.toolPolicy,
     toolsEnabled,
   });
@@ -557,7 +570,8 @@ export async function cortexAgentBuilder(
 
   // Background commands: the owner's view of the server's one process service (live code, so an
   // overlay). With it the framework runs `background: true` and registers `manage-processes`, which
-  // the allow-list and the posture's gate must then admit, here and nowhere else. A Read-only shell
+  // the allow-list and the posture's gate must then admit, here and nowhere else (a lean-core chat
+  // waits until it owns a process, {@link withholdsProcessTool}). A Read-only shell
   // gets none: its contract (`readOnlyShellConfig`) is that nothing outlives the call. `withLayers`
   // replaces earlier layers; Cortex adds no others.
   const processes =
@@ -577,106 +591,12 @@ export async function cortexAgentBuilder(
   } else if (trustGrantStore) {
     b = b.withLayers(Layer.succeed(TrustGrantStore, trustGrantStore));
   }
-  const toolPolicy = processes && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
+  const managesProcesses = processes !== undefined && !withholdsProcessTool(params);
+  const toolPolicy = managesProcesses && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
 
-  const { allowedTools, focusedTools } = agentConfig.tools ?? {};
-  const hasSkillsConfigured = (() => {
-    const skills = agentConfig.skills;
-    if (!skills) return false;
-    if ((skills.activate?.length ?? 0) > 0) return true;
-    const scansAnything =
-      skills.workspace !== false ||
-      skills.global === true ||
-      (skills.paths?.length ?? 0) > 0;
-    if (!scansAnything) return false;
-    const root = params.workspace ?? agentConfig.tools?.workspace ?? process.cwd();
-    return (
-      discoverSkills(root, skills.paths ?? [], {
-        ...(params.agentId ? { agentId: params.agentId } : {}),
-        global: skills.global === true,
-        ...(skills.workspace === false ? { workspace: false } : {}),
-      }).skills.length > 0
-    );
-  })();
-  let nextAllowedTools: string[] | undefined;
-  if (allowedTools) {
-    const allowedList = [...allowedTools];
-    let allowedChanged = false;
-    if (processes && !allowedList.includes(MANAGE_PROCESSES_TOOL_NAME)) {
-      allowedList.push(MANAGE_PROCESSES_TOOL_NAME);
-      allowedChanged = true;
-    }
-    if (!hasSkillsConfigured && allowedList.includes("activate-skill")) {
-      const filtered = allowedList.filter((t) => t !== "activate-skill");
-      allowedList.length = 0;
-      allowedList.push(...filtered);
-      allowedChanged = true;
-    }
-    if (allowedChanged) nextAllowedTools = allowedList;
-  }
-  let nextFocusedTools: string[] | undefined;
-  if (focusedTools && focusedTools.length > 0) {
-    const focusedSet = new Set<string>(focusedTools);
-    const isLongHorizon = agentConfig.horizonProfile === "long";
-    // Heavy/orchestration tools (`manage-processes`, `spawn-agent`, `spawn-agents`) stay
-    // permitted in `allowedTools` and discoverable via `discover-tools`, and are only pinned
-    // on Turn 0 when `horizonProfile === "long"` (or when the caller/posture explicitly
-    // included them in `focusedTools`, e.g. bot delegation config or explicit selection).
-    if (processes && focusedSet.has("shell-execute") && isLongHorizon) {
-      focusedSet.add(MANAGE_PROCESSES_TOOL_NAME);
-    }
-    if (
-      isLongHorizon &&
-      (agentConfig.dynamicSubAgents !== undefined || params.dynamicSubAgents?.enabled === true)
-    ) {
-      focusedSet.add("spawn-agent");
-      focusedSet.add("spawn-agents");
-    }
-    // Pin the host `cortex` tool on Turn 0 only for long-horizon runs or explicit `/skill cortex`
-    // pins; on short-horizon `auto` / `read-only` runs it stays permitted in `allowedTools` and
-    // discoverable via `discover-tools` so Turn 0 stays within the <= 10 (standard) / <= 11 (sub-agent) budget.
-    const cortexTool = extraTools.find((t) => t.definition.name === CORTEX_TOOL_NAME);
-    const cortexExplicitlyPinned =
-      isLongHorizon ||
-      (params.builtinSkillPins ?? []).some((p) => p.toLowerCase() === CORTEX_SKILL_NAME);
-    if (cortexTool && cortexExplicitlyPinned) {
-      const def = cortexTool.definition;
-      const eff =
-        def.mutatesExternalState !== undefined ||
-        def.destructive !== undefined ||
-        def.requiresApproval !== undefined
-          ? toolEffect({
-              mutatesExternalState: def.mutatesExternalState,
-              requiresApproval: def.requiresApproval ?? false,
-              destructive: def.destructive,
-            })
-          : undefined;
-      if (isToolPermittedByPolicy(CORTEX_TOOL_NAME, toolPolicy, eff)) {
-        focusedSet.add(CORTEX_TOOL_NAME);
-      }
-    }
-    // Never pin `load_mcp_server` when 0 lazy MCP servers are configured/unloaded or attached.
-    const hasLazyMcpServers =
-      extraTools.some((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME) &&
-      (params.availableLazyServers === undefined || params.availableLazyServers().length > 0);
-    if (!hasLazyMcpServers) {
-      focusedSet.delete(LOAD_MCP_SERVER_TOOL_NAME);
-    }
-    if (!hasSkillsConfigured) {
-      focusedSet.delete("activate-skill");
-    }
-    if (
-      focusedSet.size !== focusedTools.length ||
-      focusedTools.some((t) => !focusedSet.has(t))
-    ) {
-      nextFocusedTools = [...focusedSet];
-    }
-  }
-  if (nextAllowedTools || nextFocusedTools) {
-    b = b.withTools({
-      ...(nextAllowedTools ? { allowedTools: nextAllowedTools } : {}),
-      ...(nextFocusedTools ? { focusedTools: nextFocusedTools } : {}),
-    });
+  const allowedTools = agentConfig.tools?.allowedTools;
+  if (managesProcesses && allowedTools && !allowedTools.includes(MANAGE_PROCESSES_TOOL_NAME)) {
+    b = b.withTools({ allowedTools: [...allowedTools, MANAGE_PROCESSES_TOOL_NAME] });
   }
 
   if (toolPolicy || params.egress) {

@@ -50,7 +50,7 @@ export function missingRequiredToolsForInput(
 }
 
 /**
- * When an observation is a compressed preview, replace it with full text from the kernel
+ * When an observation is a saved-result notice, replace it with full text from the kernel
  * scratchpad so harness / output-gate paths do not hallucinate from ASCII banners only.
  */
 export function resolveStoredToolObservation(

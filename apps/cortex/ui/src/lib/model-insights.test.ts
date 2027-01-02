@@ -33,7 +33,7 @@ const view = (over: Partial<ModelCalibrationView> = {}): ModelCalibrationView =>
   status: "prior",
   prior: { calibratedAt: "2026-10-15T01:30:14.880Z", runsAveraged: 10, probeVersion: 2 },
   settings: [
-    { key: "optimalToolResultChars", value: 2000, source: "shipped" },
+    { key: "observationHandling", value: "hallucinate-risk", source: "shipped" },
     { key: "parallelCallCapability", value: "sequential-only", priorValue: "reliable", source: "learned" },
     { key: "actOrAnswer", value: "retry", source: "shipped" },
   ],
@@ -62,7 +62,7 @@ describe("model calibration rows", () => {
   it("names each setting in plain words and says where it came from", () => {
     const rows = calibrationRows(view());
     expect(rows.map((r) => [r.label, r.value, r.sourceLabel])).toEqual([
-      ["Tool result size", "2,000 characters", "Shipped calibration"],
+      ["Shortened results", "May guess", "Shipped calibration"],
       ["Parallel tool calls", "One at a time", "Learned from your runs, applied only when learned calibration is on (shipped: Batches calls)"],
       ["Act or answer", "Ask for a tool call after a miss", "Shipped calibration"],
     ]);

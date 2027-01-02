@@ -26,6 +26,12 @@ export type AgentEvent =
       readonly ref: string;
       readonly shape: string;
       /**
+       * The message's own text, set when act time already sized the result. The
+       * projection renders it byte for byte on every iteration. Absent (a
+       * carried thread): the stored value is rendered and may be cut.
+       */
+      readonly text?: string;
+      /**
        * `preserveOnCompaction` (C4, audit 03-F4): carried from the observation
        * step so the compaction path can protect this result from being dropped.
        * Absent ⇒ not preserved.

@@ -6,8 +6,10 @@
 // 3 -> 83 tool blowup noted in tool-capabilities.ts). Permission is unchanged:
 // allow-list, deny-list, and disconnected/errored servers grant nothing.
 import { describe, it, expect } from "bun:test";
-import { Effect } from "effect";
-import { ToolService, createToolsLayer, TextParseDriver } from "@reactive-agents/tools";
+import { Effect, Layer } from "effect";
+import { LLMService, TestLLMService, type CompletionRequest } from "@reactive-agents/llm-provider";
+import { ToolService, createToolsLayer, NativeFCDriver, TextParseDriver } from "@reactive-agents/tools";
+import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
 import { resolveThinkToolSurface } from "../../src/kernel/capabilities/reason/resolve-think-surface.js";
 import { ATTACHED_TOOL_TOKENS } from "../../src/kernel/capabilities/reason/tool-schema-allocator.js";
 import { noopHooks, type KernelContext, type KernelState } from "../../src/kernel/state/kernel-state.js";
@@ -17,6 +19,7 @@ import { withEvidence } from "./tool-evidence-fixture.js";
 
 const BUILTIN = { name: "file-read", description: "Read a file", parameters: [] };
 const LOAD = { name: "load_mcp_server", description: "Connect an MCP server", parameters: [] };
+const DISCOVER = { name: "discover-tools", description: "Search for more tools", parameters: [], scope: "domain" as const };
 const FILLER = ["web-search", "file-write", "file-edit", "grep", "list-directory", "cortex", "shell-execute", "request_user_input"].map((name) => ({
   name,
   description: `${name}: ` + "does a useful thing with many words. ".repeat(40),
@@ -176,6 +179,48 @@ describe("hydrated server tools reach the surface through the allocator", () => 
   });
 });
 
+describe("an MCP server loaded mid-run leaves the system prompt alone", () => {
+  it("the system prompt stays byte-identical while the overflow becomes reachable through discover-tools", async () => {
+    const offered = [BUILTIN, LOAD, DISCOVER];
+    const requests: CompletionRequest[] = [];
+    const inner = TestLLMService([{ text: "Loading the server next." }, { text: "Still thinking." }]);
+    const llm = Layer.succeed(LLMService, LLMService.of({
+      ...inner,
+      stream: (request) => {
+        requests.push(request);
+        return inner.stream(request);
+      },
+    }));
+    const context: KernelContext = {
+      ...ctx({ availableToolSchemas: offered, allToolSchemas: offered, harness: { lazyDisclosure: true, toolDiscovery: true, toolIndex: true, disclosureMode: "auto" } }),
+      toolCallingDriver: new NativeFCDriver(),
+    };
+    let connected = false;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const ts = yield* ToolService;
+        for (const def of serverTools(150)) yield* ts.register(def, () => Effect.succeed("ok"));
+        const live = {
+          ...ts,
+          listMCPServers: () =>
+            Effect.succeed([{ name: "qaecho", version: "1.0.0", transport: "stdio" as const, tools: [], status: connected ? "connected" as const : "disconnected" as const }]),
+        };
+        const think = (s: KernelState) => handleThinking(s, context).pipe(Effect.provideService(ToolService, live));
+        const after = yield* think(stateWith({ iteration: 0, toolsUsed: new Set<string>(), llmCalls: 0 }));
+        connected = true;
+        yield* think({ ...after, status: "thinking", iteration: 1, toolsUsed: new Set(["load_mcp_server"]) });
+      }).pipe(Effect.provide(Layer.merge(createToolsLayer(), llm))),
+    );
+    const wire = requests.map((r) => (r.tools ?? []).map((t) => t.name));
+    expect(wire.length).toBe(2);
+    expect(wire[0]).not.toContain("discover-tools");
+    expect(wire[1]!.some((n) => n.startsWith("qaecho_"))).toBe(true);
+    expect(wire[1]!.filter((n) => n.startsWith("qaecho_")).length).toBeLessThan(150);
+    expect(wire[1]).toContain("discover-tools");
+    expect(requests[1]!.systemPrompt).toBe(requests[0]!.systemPrompt);
+  });
+});
+
 describe("session idle-turn LRU eviction for hydrated MCP servers on Turn 0", () => {
   const sessionTurnMessages = (usedServersByTurn: readonly (string | null)[]) =>
     usedServersByTurn.flatMap((server, idx) =>
@@ -208,7 +253,7 @@ describe("session idle-turn LRU eviction for hydrated MCP servers on Turn 0", ()
     const messages = sessionTurnMessages(["airbnb", null, null, null]);
     const r = await run(
       [{ name: "airbnb", status: "connected" }],
-      { task: "Write a short haiku about mountain clouds." },
+      { task: "Write a short haiku about mountain clouds.", availableToolSchemas: [BUILTIN, LOAD, DISCOVER, ...FILLER] },
       serverTools(12, "airbnb"),
       { iteration: 0, toolsUsed: new Set<string>(), llmCalls: 0, messages },
     );
@@ -216,8 +261,8 @@ describe("session idle-turn LRU eviction for hydrated MCP servers on Turn 0", ()
     expect(callableOf(r).some((n) => n.startsWith("airbnb/"))).toBe(false);
     expect(universeOf(r).some((n) => n.startsWith("airbnb/"))).toBe(false);
     expect(r.toolSurface.reasons.get("airbnb/tool_0")).toContain("idle MCP server evicted by session LRU");
-    expect(r.hasDeferredTools).toBe(true);
-    expect(r.promptSchemas.length).toBeLessThanOrEqual(11);
+    expect(callableOf(r)).toContain("discover-tools");
+    expect(r.promptSchemas.length).toBeLessThanOrEqual(12);
   });
 
   it("keeps a connected MCP server hydrated on Turn 0 when used within the last 3 turns", async () => {

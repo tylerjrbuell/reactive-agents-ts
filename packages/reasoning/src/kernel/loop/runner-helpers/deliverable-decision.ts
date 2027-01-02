@@ -109,21 +109,6 @@ export function deliverableEvidenceVerified(ledger: RunLedger | undefined): bool
 }
 
 /**
- * Verifier checks that judge only how the answer TEXT reads, never the work or
- * its evidence: a text that asks permission to continue ("Would you like me to
- * proceed?"). Once every declared artifact landed, such a text is no reason to
- * fail the run (H3 v0.20 HEAD, cogito:8b h3-todo-heavy run
- * 01M8TS27HEM5Q0A6B8EWJP6R7E: six correct files, run failed on the preamble).
- */
-export const ANSWER_SHAPE_CHECKS: ReadonlySet<string> = new Set(["output-not-continuation-intent"]);
-
-/** True when the verdict failed and every failed check is an {@link ANSWER_SHAPE_CHECKS} check. */
-export function onlyAnswerShapeFailed(verdict: Pick<VerificationResult, "verified" | "checks">): boolean {
-  const failed = verdict.checks.filter((c) => !c.passed);
-  return !verdict.verified && failed.length > 0 && failed.every((c) => ANSWER_SHAPE_CHECKS.has(c.name));
-}
-
-/**
  * The answer of finished artifact work (owner rule: the harness never holds a
  * model back). Undefined unless every declared artifact verifiably landed
  * ({@link deliverableEvidenceVerified}). Then the model's `freshDraft` (a draft

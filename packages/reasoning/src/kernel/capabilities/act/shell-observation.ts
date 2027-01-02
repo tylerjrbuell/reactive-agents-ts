@@ -2,18 +2,13 @@
 //
 // The kernel side of the shell result contract (`ShellResult` and
 // `renderShellResult`, @reactive-agents/core): reading a tool payload as a
-// `ShellResult`, its observation text, and the compressed form of that text.
+// `ShellResult`, its observation text, and the notice for an oversize one.
 //
 // No marker (`stderr`, `note`, exit code) is written here. Every form goes
-// through `renderShellResult`, so a parser reads a compressed observation by
-// the same rule as a whole one.
+// through `renderShellResult`, so a parser reads a notice by the same rule as a
+// whole observation.
 import { renderShellResult, type ShellResult } from "@reactive-agents/core";
-import {
-  nextToolResultKey,
-  previewPlainText,
-  truncateForDisplay,
-  type CompressResult,
-} from "../attend/tool-formatting.js";
+import { truncateForDisplay } from "../attend/tool-formatting.js";
 
 const textField = (payload: object, key: string): string | undefined => {
   const value: unknown = Reflect.get(payload, key);
@@ -85,62 +80,24 @@ export function shellObservationText(payload: object): string | undefined {
   return streams.length === 1 ? streams[0] : undefined;
 }
 
-/** Characters kept free for the preview header, the omission markers and the "preview only" line. */
-const PREVIEW_LINES_RESERVE = 320;
-/** Smallest share a cut stream gets, however small the budget is. */
-const MIN_STREAM_CHARS = 40;
-
 /**
- * Compress an over-budget shell observation per stream, so that the stderr
- * section, the note and the exit code survive. `undefined` when `content` fits,
- * is not the rendered text of `raw`, or is stdout alone: the ordinary compressor
- * handles those (and keeps its structured previews of JSON output).
- *
- * `stored.value` is the whole rendered text. `content` holds the header and
- * stdout only; `finish` adds the other sections after the caller's own lines.
- * The finished text stays within `budget` at every tier's budget: local and mid
- * tiers replace a longer observation with extracted facts (`tool-observe.ts`),
- * which drops the exit code.
+ * The text that stands in for an oversize result: `notice`, or the head and
+ * tail of the result when there is none. A shell observation also keeps its
+ * stderr section, note and exit code, which the model needs to judge the
+ * command. Stderr keeps its head and tail: a test runner prints its summary
+ * last, a compiler its first error first.
  */
-export function compressShellObservation(
-  raw: unknown,
-  content: string,
-  toolName: string,
-  budget: number,
-  previewItems: number,
-  scratchpad?: ReadonlyMap<string, string>,
-): CompressResult | undefined {
-  if (content.length <= budget) return undefined;
+export function oversizeStandIn(raw: unknown, content: string, notice: string | undefined, budget: number): string {
   const shell = asShellResult(raw);
-  if (shell === undefined || renderShellResult(shell) !== content) return undefined;
-  const stdout = shell.fullOutput ?? shell.output;
-  const stderr = shell.fullStderr ?? shell.stderr;
-  if (content === stdout) return undefined;
-  // Only the note and the exit code: nothing to cut.
-  if (stdout.trim().length === 0 && stderr.trim().length === 0) return { content };
-
-  const sections = (output: string, err: string): string =>
-    renderShellResult({
-      output,
-      stderr: err,
-      exitCode: shell.exitCode,
-      truncated: true,
-      ...(shell.note !== undefined ? { note: shell.note } : {}),
-    });
-  const room = Math.max(2 * MIN_STREAM_CHARS, budget - PREVIEW_LINES_RESERVE - sections("-", "-").length);
-  // A short stream stays whole and leaves its slack to the other one.
-  const stderrRoom = Math.min(stderr.length, Math.max(room - stdout.length, Math.floor(room / 2)));
-  const stdoutRoom = room - stderrRoom;
-
-  const key = nextToolResultKey(scratchpad);
-  const cut =
-    stdout.length > stdoutRoom ? previewPlainText(stdout, toolName, key, previewItems, stdoutRoom) : undefined;
-  // Head and tail: a test runner prints its summary last, a compiler its first error first.
-  const shownStderr = truncateForDisplay(stderr, stderrRoom);
-  return {
-    content: cut?.content ?? `[STORED: ${key} | ${toolName}]\n${stdout}`,
-    stored: { key, value: content },
-    continuation: cut?.continuation ?? `recall("${key}", full: true)`,
-    finish: (head) => sections(head, shownStderr),
-  };
+  const stdout = shell?.fullOutput ?? shell?.output ?? content;
+  if (shell === undefined || content === stdout || renderShellResult(shell) !== content) {
+    return notice ?? truncateForDisplay(content, budget);
+  }
+  return renderShellResult({
+    output: notice ?? truncateForDisplay(stdout, Math.floor(budget / 3)),
+    stderr: truncateForDisplay(shell.fullStderr ?? shell.stderr, Math.floor(budget / 2)),
+    exitCode: shell.exitCode,
+    truncated: true,
+    ...(shell.note !== undefined ? { note: shell.note } : {}),
+  });
 }

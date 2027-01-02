@@ -198,7 +198,7 @@ describe("ToolCallCompleted.replaced on the act path", () => {
         toolService({ success: true, result: "should not run" }),
         { toolName: "web-search", args: { query: "effect ts" } },
         { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "pe-policy" },
-        { extractFactsLLM: false, emitToolCallEvents: true, eventBus: recordingBus(published) as never, taskId: "pe-task", forbiddenTools: ["web-search"] },
+        { emitToolCallEvents: true, eventBus: recordingBus(published) as never, taskId: "pe-task", forbiddenTools: ["web-search"] },
       ),
     );
     expect(published.filter((e) => e._tag === "ToolCallStarted")).toHaveLength(1);

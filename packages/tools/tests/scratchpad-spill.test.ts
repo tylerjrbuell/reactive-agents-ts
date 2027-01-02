@@ -20,7 +20,7 @@ import { makeRecallHandler } from "../src/skills/recall.js";
 
 // #47 + Wave C-1: the scratchpad's in-memory Map spills past a byte threshold
 // onto the single canonical run-scoped store (`<baseDir>/.rax/runs/<runId>/obs/`),
-// shared with observation masking, and `resolveScratchpadValue` / `recall()`
+// shared with oversize tool results, and `resolveScratchpadValue` / `recall()`
 // read spilled entries back transparently.
 
 const NAMESPACE = "test-scratchpad-spill";
@@ -291,25 +291,34 @@ describe("default spill base = active fileRoot; single entries over 16 KB spill"
     expect(scratchpad.get("_tool_result_3")).toBe(payload);
   });
 
-  it("pretty-prints valid minified JSON on spill and skips pretty-printing past the 2 MB size guard", () => {
-    const minified = JSON.stringify({
-      deployments: Array.from({ length: 20 }, (_, i) => ({ id: i, status: i % 2 === 0 ? "ok" : "failed", duration: 10 + i })),
-    });
-    expect(minified.includes("\n")).toBe(false);
+  it("writes exactly the bytes it was given, JSON included", () => {
+    // Raw text on purpose: a JSON.parse round trip turns 9007199254740993 into
+    // ...992, so comparing parsed values would not notice a changed id.
+    const samples: Readonly<Record<string, string>> = {
+      minified: `{"rows":[{"id":9007199254740993,"price":1.0,"name":"caf\u00e9"},{"id":-9007199254740995,"price":1e3}]}`,
+      duplicateKeys: `{"a":1,"a":2}`,
+      outerWhitespace: ` \n[1, 2,3]\r\n\n`,
+      indented: `{\n\t"id": 9007199254740993\n}\n`,
+      plainText: "line 1\r\nline 2\n",
+      over2MB: `{"id":9007199254740993,"blob":"${"a".repeat(2 * 1024 * 1024)}"}`,
+    };
+    for (const [name, text] of Object.entries(samples)) {
+      const expected = Buffer.from(text, "utf8");
+      const written = writeRunSpillFile("run-exact", name, text, { baseDir });
+      expect(written?.bytes).toBe(expected.byteLength);
+      expect({ name, same: readFileSync(written!.absPath).equals(expected) }).toEqual({ name, same: true });
+    }
+  });
 
-    const written = writeRunSpillFile("run-json-pretty", "_tool_result_json", minified, { baseDir });
-    expect(written).toBeDefined();
-    const onDisk = readFileSync(written!.absPath, "utf8");
-    expect(onDisk.includes("\n")).toBe(true);
-    expect(onDisk.split("\n").length).toBeGreaterThan(40);
-    expect(JSON.parse(onDisk)).toEqual(JSON.parse(minified));
+  it("a minified JSON result spilled from the scratchpad comes back as the same string", () => {
+    const rows = Array.from({ length: 800 }, (_, i) => `{"id":${9007199254740993n + BigInt(2 * i)},"n":"row-${i}"}`);
+    const payload = `{"rows":[${rows.join(",")}]}`;
+    const scratchpad = new Map<string, string>();
+    const res = setScratchpadBounded(scratchpad, "_tool_result_1", payload, NAMESPACE, undefined, baseDir);
+    expect(res.spilled).toEqual([{ key: "_tool_result_1", chars: payload.length }]);
 
-    // Huge JSON > 2 MB skips pretty-printing safely and stays intact on disk.
-    const huge = `{"blob":"${"a".repeat(2 * 1024 * 1024 + 64)}"}`;
-    const hugeWritten = writeRunSpillFile("run-json-huge", "_tool_result_huge", huge, { baseDir });
-    expect(hugeWritten).toBeDefined();
-    const hugeOnDisk = readFileSync(hugeWritten!.absPath, "utf8");
-    expect(hugeOnDisk.includes("\n")).toBe(false);
-    expect(hugeOnDisk.length).toBe(huge.length);
+    const onDisk = readFileSync(resolveRunSpillPath(NAMESPACE, "_tool_result_1", baseDir)!);
+    expect(onDisk.equals(Buffer.from(payload, "utf8"))).toBe(true);
+    expect(resolveScratchpadValueFrom(scratchpad.get("_tool_result_1")!, baseDir) === payload).toBe(true);
   });
 });

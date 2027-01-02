@@ -14,16 +14,13 @@ import type { ToolEffect } from "@reactive-agents/tools";
 import { listMcpServers, parseMcpConfig } from "../db/mcp-queries.js";
 import type { CortexDb } from "../db/toolset-queries.js";
 import { makeSqliteTrustGrantStore } from "./sqlite-trust-grant-store.js";
+import { findCallerBotIdForSession } from "./bot-worker-lookup.js";
 import { buildToolCatalog, type CortexToolCatalogEntry } from "./tool-catalog.js";
-import {
-  LAZY_DISCOVERABLE_BUILTINS,
-  SHELL_TOOL_NAME,
-  builtinFocusedUpFront,
-  builtinOnSurface,
-  isLongHorizonConfig,
-  offersShell,
-} from "./posture-tool-surface.js";
-import type { ToolPosture } from "./tool-posture.js";
+import { chatAsksQuestions, chatMetaTools } from "./chat-meta-tools.js";
+import { resolveEnableTools } from "./chat-tool-params.js";
+import { isLongHorizonConfig, OPT_IN_TOOLS, SHELL_TOOL_NAME, usesLeanCore, wantsCortexTool } from "./posture-tool-surface.js";
+import { resolveToolPostureBundle, type ToolPosture } from "./tool-posture.js";
+import { CORTEX_TOOL_NAME } from "../ops/types.js";
 
 /** Display status of a tool on the Chat Inspector Tool Surface. */
 export type ChatToolSurfaceStatus = "active" | "lazy" | "owed" | "excluded";
@@ -74,6 +71,8 @@ export interface ChatToolSurfaceResponse {
 export interface ChatSessionLike {
   readonly sessionId: string;
   readonly agentConfig?: Record<string, unknown>;
+  /** Plan mode adds tools to the next agent; absent reads as `execute`. */
+  readonly mode?: "plan" | "execute";
 }
 
 const VALID_POSTURES: ReadonlySet<string> = new Set([
@@ -82,6 +81,7 @@ const VALID_POSTURES: ReadonlySet<string> = new Set([
   "require-approval",
   "edits-only",
   "answer-for-me",
+  "explicit",
 ]);
 
 const MCP_AUTO_DEFAULT_NOTE = "MCP read-only hints auto-run";
@@ -280,7 +280,7 @@ const STATUS_SORT: Readonly<Record<ChatToolSurfaceStatus, number>> = {
 export function resolveChatToolSurface(
   db: CortexDb,
   session: ChatSessionLike,
-  opts: { readonly runId?: string; readonly prompt?: string } = {},
+  opts: { readonly runId?: string } = {},
 ): ChatToolSurfaceResponse {
   const cfg = session.agentConfig;
   const posture = resolveSessionPosture(cfg);
@@ -337,53 +337,54 @@ export function resolveChatToolSurface(
       });
     }
   } else {
-    // Graceful pre-run state: compute effective configured tool surface from session config + catalog.
-    for (const entry of catalog) {
-      if (entry.disabled) continue;
-      const { source, isMcp, mcpServerName } = deriveSource(entry.name, entry);
-      let status: ChatToolSurfaceStatus;
-      let reason: string;
-
-      if (entry.name === SHELL_TOOL_NAME) {
-        status = offersShell(posture) ? "active" : "excluded";
-        reason =
-          status === "active"
-            ? "Available upfront under this session's posture."
-            : "Excluded by this session's posture.";
-      } else if (entry.kind === "built-in") {
-        if (!builtinOnSurface(posture, entry.name)) {
-          status = "excluded";
-          reason = `Excluded by "${posture}" posture.`;
-        } else if (posture === "read-only" && entry.effect !== "read") {
-          status = "excluded";
-          reason = "Excluded in read-only posture.";
-        } else if (builtinFocusedUpFront(posture, entry.name, { longHorizon: isLongHorizonConfig(cfg), prompt: opts.prompt })) {
-          status = "active";
-          reason = "Pinned upfront on iteration 0.";
-        } else if (LAZY_DISCOVERABLE_BUILTINS.has(entry.name)) {
-          status = "lazy";
-          reason = "Deferred until loaded via discover-tools.";
-        } else {
-          status = "lazy";
-          reason = "Available on demand.";
-        }
-      } else if (entry.kind === "meta") {
-        status = entry.name === "discover-tools" || entry.name === "final-answer" ? "active" : "lazy";
-        reason =
-          status === "active"
-            ? "Available for tool discovery and completion."
-            : "Offered when harness preconditions are met.";
-      } else if (isMcp) {
-        status = "lazy";
-        reason = "MCP tool indexed lazily until needed or discovered.";
-      } else {
-        status = "active";
-        reason = "Configured custom tool.";
+    // Graceful pre-run state: what the session's next agent is permitted, which the kernel shows whole
+    // unless the session set `focusedTools`.
+    const sessionCfg = { ...cfg, toolPosture: posture };
+    const permitted = new Set<string>();
+    if (resolveEnableTools(sessionCfg)) {
+      const focused = (cfg?.rawConfig as { tools?: { focusedTools?: unknown } } | undefined)?.tools?.focusedTools;
+      const shown = (name: string): boolean => !Array.isArray(focused) || focused.length === 0 || focused.includes(name);
+      const own = resolveToolPostureBundle(sessionCfg, db).mergedTools.filter((n) => !n.endsWith("/*"));
+      // A `/skill cortex` pin is per turn, so the pre-run view cannot know it.
+      const cortex = wantsCortexTool({
+        posture,
+        agentControl: cfg?.agentControl === true,
+        botHome:
+          cfg?.isBotHomeChat === true ||
+          cfg?.isBotWorkerChat === true ||
+          findCallerBotIdForSession(db, session.sessionId) !== null,
+        hasCortexPin: false,
+        agentConfig: cfg,
+      });
+      if (cortex) own.push(CORTEX_TOOL_NAME);
+      for (const name of own) if (shown(name)) permitted.add(name);
+      permitted.add("final-answer");
+      const mode = session.mode ?? "execute";
+      const meta = chatMetaTools(cfg?.metaTools, mode, true, isLongHorizonConfig(cfg));
+      for (const name of ["brief", "find", "pulse", "recall", "todo"] as const) {
+        if (meta?.enabled !== false && meta?.[name] === true) permitted.add(name);
       }
+      if (chatAsksQuestions(sessionCfg, mode)) permitted.add("request_user_input");
+    }
+    for (const name of new Set([...catalog.map((e) => e.name), ...permitted])) {
+      const entry = catalogByName.get(name);
+      if (entry?.disabled) continue;
+      const { source, isMcp, mcpServerName } = deriveSource(name, entry);
+      const status: ChatToolSurfaceStatus = permitted.has(name) ? "active" : isMcp ? "lazy" : "excluded";
+      const reason =
+        status === "active"
+          ? "Shown to the model from its first call."
+          : isMcp
+            ? "Joins the tool list when its MCP server loads."
+            : entry?.kind === "meta"
+              ? "Off until this session turns it on."
+              : usesLeanCore(posture) && OPT_IN_TOOLS.has(name)
+                ? "Off until this session's tools name it."
+                : "Off for this session: its posture, tools setting or focusedTools leaves it out.";
 
       const annotation = deriveAnnotation(entry, isMcp);
       const governingRule = deriveGoverningRule(
-        entry.name,
+        name,
         isMcp,
         mcpServerName,
         grants,
@@ -394,10 +395,10 @@ export function resolveChatToolSurface(
       );
 
       rows.push({
-        name: entry.name,
+        name,
         source,
         status,
-        effect: entry.effect,
+        effect: entry?.effect ?? "unknown",
         ...(annotation !== undefined ? { annotation } : {}),
         reason,
         governingRule,

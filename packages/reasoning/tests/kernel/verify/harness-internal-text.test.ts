@@ -5,8 +5,6 @@ import {
   looksLikeHarnessInternalText,
   CARRIED_OBSERVATION_PREFIX,
 } from "../../../src/kernel/capabilities/verify/harness-internal-text.js";
-import { defaultVerifier } from "../../../src/kernel/capabilities/verify/verifier.js";
-import type { VerificationContext } from "../../../src/kernel/capabilities/verify/verifier.js";
 import { finalizeStrategyResult } from "../../../src/kernel/capabilities/sense/finalize-result.js";
 import { provideTestEnvelope } from "../../../src/kernel/envelope/run-envelope.js";
 
@@ -60,31 +58,6 @@ describe("looksLikeHarnessInternalText", () => {
     // two coincidental labels at line start (a CI-style report) stay below the bar
     expect(looksLikeHarnessInternalText("Steps completed: 3\nFailure reason: timeout")).toBe(false);
     expect(looksLikeHarnessInternalText("Tools called: none were needed; the tool is not permanently unavailable.")).toBe(false);
-  });
-});
-
-describe("verifier output-not-harness-parrot — handoff echo", () => {
-  const ctx: VerificationContext = {
-    action: "final-answer",
-    content: "",
-    actionSuccess: true,
-    task: "Say hello in one word.",
-    terminal: true,
-    priorSteps: [],
-  };
-  it("rejects output echoing the handoff summary", () => {
-    const r = defaultVerifier.verify({
-      ...ctx,
-      content: buildHandoffSummary({ ...fields, permanentlyFailedTools: ["web-search"] }),
-    });
-    expect(r.checks.find((c) => c.name === "output-not-harness-parrot")?.passed).toBe(false);
-  });
-  it("passes a legit answer mentioning the words", () => {
-    const r = defaultVerifier.verify({
-      ...ctx,
-      content: "Hello — and no, the failure reason was not a strategy switch handoff.",
-    });
-    expect(r.checks.find((c) => c.name === "output-not-harness-parrot")?.passed).toBe(true);
   });
 });
 

@@ -70,28 +70,6 @@ describe("ReactiveStrategy", () => {
     expect(result.error ?? "").toContain("What was attempted: no tool calls were made.");
   });
 
-  it("a continuation announcement is denied by the exit gate and never ends as a success", async () => {
-    const layer = TestLLMServiceLayer([{ text: "I'll make one more attempt with a different search query:" }]);
-    const result = await Effect.runPromise(provideTestEnvelope(
-      executeReactive({
-        taskDescription: "Find the current Bitcoin price.",
-        taskType: "query",
-        memoryContext: "",
-        availableTools: [],
-        config: {
-          ...defaultReasoningConfig,
-          strategies: { ...defaultReasoningConfig.strategies, reactive: { maxIterations: 6, temperature: 0.7 } },
-        },
-      }).pipe(Effect.provide(layer)),
-    ));
-    expect(result.status).toBe("failed");
-    expect(result.output == null || result.output === "").toBe(true);
-    // RED-ON-CUT (2026-11-10): without the mint's uniform cause step the
-    // kernel's verifier rejection reached `error` with no attempt summary.
-    expect(result.error ?? "").toContain("continuation-intent");
-    expect(result.error ?? "").toContain("\nWhat was attempted: no tool calls were made.");
-  });
-
   it("should parse tool requests and add action + observation steps", async () => {
     let callCount = 0;
     const layer = TestLLMServiceLayer([

@@ -3,9 +3,9 @@
  * path `userInteraction`, carried in `rawConfig` like any framework option. Without
  * durable runs a question is LIVE: the run waits in process for the answer.
  *
- * Unset means the surface's default: a chat asks (Cortex default, server
- * `chat-session-service.ts`), a desk run or saved agent does not, and durable runs always
- * can (they pause for the answer). Pure.
+ * Unset means the surface's default: an Auto or Answer-for-me chat asks only in Plan mode, a chat
+ * under another posture asks (server `chat-meta-tools.ts`), a saved agent does not, and a durable
+ * desk run can (it pauses for the answer). Pure.
  */
 
 /** `default` = unset; `yes`/`no` are explicit. */
@@ -13,7 +13,7 @@ export type AskMode = "default" | "yes" | "no";
 
 /** Options the setting offers. */
 export const ASK_MODES: readonly { readonly value: AskMode; readonly label: string }[] = [
-  { value: "default", label: "Default (chats ask, runs do not)" },
+  { value: "default", label: "Default (Auto chats ask only in Plan mode)" },
   { value: "yes", label: "Yes, the agent may ask me" },
   { value: "no", label: "No, never ask" },
 ];

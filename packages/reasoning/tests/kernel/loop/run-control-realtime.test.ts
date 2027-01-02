@@ -283,7 +283,7 @@ const toolKernel = (tools: Option.Option<ToolServiceInstance>, onAct: () => void
             callId: "call_1",
             effectId: mintToolEffectId("rt-control", state.iteration, 0),
           },
-          { extractFactsLLM: false },
+          {},
         ),
       ),
       Effect.map((r) =>

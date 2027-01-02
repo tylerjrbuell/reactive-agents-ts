@@ -16,8 +16,8 @@
  *   `preserveOnCompaction` and an activation is staged on the round (the round
  *   commits it as a `skill-activated` fact on every exit path, and publishes
  *   one core `SkillActivated` event per fact via {@link emitSkillsActivated}).
- * - `{ name, file }`: an ordinary result, through `compressToolResult` (stored
- *   with a recall ref when over budget). Never preserved, no fact.
+ * - `{ name, file }`: an ordinary result, sized by `boundToolResult` (saved
+ *   and replaced by a notice when over budget). Never preserved, no fact.
  *
  * The handler only runs when the run has activatable skills; act.ts gates the
  * intercept on {@link hasActivatableSkills}, so a run without skills never
@@ -25,16 +25,16 @@
  */
 import { Effect, Ref } from "effect";
 import {
+  currentFileRoot,
   currentScratchpadStore,
   makeActivateSkillHandler,
-  setScratchpadBounded,
   type ResolvedSkills,
   type ToolCallSpec,
 } from "@reactive-agents/tools";
 import type { KernelContext, KernelState } from "../../state/kernel-state.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
 import { entriesOfKind, type RunLedger } from "../../ledger/run-ledger.js";
-import { compressToolResult } from "../attend/tool-formatting.js";
+import { boundToolResult, obsNamespace, resultSizingOf } from "./bound-tool-result.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { EventBus, emitErrorSwallowed, errorTag, type SkillActivated } from "@reactive-agents/core";
 import type { ChecklistRound, StagedSkillActivation } from "./checklist-round.js";
@@ -192,19 +192,19 @@ export function handleActivateSkillTool(
       return { content: result.content, success: true, preserveOnCompaction: true };
     }
     if (result.kind === "file") {
-      const budgetChars = context.compression.budget ?? context.profile.toolResultMaxChars ?? 800;
-      const previewItems = context.compression.previewItems ?? context.profile.toolResultPreviewItems ?? 3;
-      const scratchpad = yield* Ref.get(yield* currentScratchpadStore);
-      const compressed = compressToolResult(result.content, tc.name, budgetChars, previewItems, scratchpad);
-      const spilled = (context.compression.autoStore ?? true) && compressed.stored
-        ? setScratchpadBounded(
-            scratchpad,
-            compressed.stored.key,
-            compressed.stored.value,
-            context.input.sessionId ?? "reasoning-session",
-          ).spilled
-        : [];
-      return { content: compressed.content, success: true, ...(spilled.length > 0 ? { spilled } : {}) };
+      const { compression, readerToolNames } = resultSizingOf(context);
+      const { content, spilled } = boundToolResult({
+        raw: result.content,
+        content: result.content,
+        toolName: tc.name,
+        budget: compression.budget,
+        scratchpad: yield* Ref.get(yield* currentScratchpadStore),
+        autoStore: compression.autoStore,
+        namespace: yield* obsNamespace(context.input.sessionId ?? "reasoning-session"),
+        fileRoot: yield* currentFileRoot,
+        tools: readerToolNames,
+      });
+      return { content, success: true, ...(spilled.length > 0 ? { spilled } : {}) };
     }
     return { content: result.content, success: result.success };
   });

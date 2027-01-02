@@ -74,7 +74,7 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   },
   availableLazyServers: {
     paths: [],
-    why: "chat-only overlay callback listing unloaded lazy MCP servers for discover-tools in auto/read-only postures; legacy maximal fixture resolves to explicit",
+    why: "chat-only overlay callback listing unloaded lazy MCP servers, which keeps load_mcp_server on the surface, in auto/read-only postures; legacy maximal fixture resolves to explicit",
   },
   testScenario: {
     paths: ["chat"],

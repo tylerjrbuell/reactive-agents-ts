@@ -3,6 +3,7 @@ import { fromKernelState } from "../../src/assembly/from-kernel-state.js";
 import { project } from "../../src/assembly/project.js";
 import type { KernelState } from "../../src/kernel/state/kernel-state.js";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
+import { oversizeNotice } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 
 /**
  * Golden-trace proof. Experiment (b) (wiki/Research/Debriefs/2026-05-31-steering-
@@ -42,6 +43,13 @@ const BIG_COMMITS = Array.from({ length: 300 }, (_, i) => ({
   commit: { message: `commit message ${i} ${"detail ".repeat(40)}` },
 }));
 const STORED_KEY = "_tool_result_1";
+// What the act step put in the thread for it.
+const NOTICE = oversizeNotice({
+  text: JSON.stringify(BIG_COMMITS),
+  toolName: "github/list_commits",
+  key: STORED_KEY,
+  tools: new Set(["recall"]),
+})!;
 
 const overflowState = makeState({
   messages: [
@@ -55,7 +63,7 @@ const overflowState = makeState({
       role: "tool_result",
       toolCallId: "c1",
       toolName: "github/list_commits",
-      content: `[STORED:${STORED_KEY}]`,
+      content: NOTICE,
       storedKey: STORED_KEY,
     },
   ],
@@ -68,26 +76,19 @@ const tools = { schemas: [{ name: "write_result_to_file" }, { name: "github/list
 const profile = CONTEXT_PROFILES.mid;
 
 describe("golden trace — deterministic overflow projection", () => {
-  it("a 126k-char overflow result projects to preview+ref (recall hint in gate vocabulary)", () => {
+  it("a 126k-char overflow result projects as its notice (recall hint in gate vocabulary)", () => {
     const { request, trace } = project(fromKernelState(overflowState, profile, persona, tools));
 
-    // The big result is the failure that experiment (b) chased: it MUST be projected
-    // to a bounded preview+ref, never inlined whole. (#1: bounded content preview +
-    // ref, replacing the bare shape-only summarize that regressed Phase-4.)
+    // The big result is the failure that experiment (b) chased: it is never
+    // inlined whole, and the notice written at act time goes out unchanged.
     const summarized = trace.messages.filter((m) => m.projection === "preview+ref");
     expect(summarized.length).toBe(1);
 
     const tr = request.messages.find((m) => m.role === "tool_result")!;
-    expect(tr.content).toContain(`result_ref="${STORED_KEY}"`);
-    expect(tr.content).not.toContain("[STORED:");
-    // H2 (2026-07-08, audit 03-F2): scratchpad-backed overflow previews now
-    // ADVERTISE the read path in the recall gate's exact vocabulary. The old
-    // pin ("no recall hint") froze the disease: the gate scanned for
-    // `recall("` while previews only ever emitted result_ref= — the
-    // stored-evidence read path was structurally dead.
+    expect(tr.content).toBe(NOTICE);
+    // H2 (2026-07-08, audit 03-F2): the notice advertises the read path in the
+    // recall gate's exact vocabulary.
     expect(tr.content).toContain(`recall({"key": "${STORED_KEY}"`);
-    // Bounded: a 126k-char result must not inline whole.
-    expect(tr.content.length).toBeLessThan(126_000 / 2);
 
     // Provider-valid thread: opens user(goal), assistant(tool_use), then the summary.
     expect(request.messages[0]!.role).toBe("user");
@@ -115,9 +116,8 @@ describe("golden trace — deterministic overflow projection", () => {
       messages: [
         { role: "user", content: "ping once" },
         { role: "assistant", content: "", toolCalls: [{ id: "c9", name: "ping", arguments: {} }] },
-        { role: "tool_result", toolCallId: "c9", toolName: "ping", content: "pong", storedKey: "_tool_result_9" },
+        { role: "tool_result", toolCallId: "c9", toolName: "ping", content: "pong" },
       ],
-      scratchpad: new Map([["_tool_result_9", JSON.stringify({ ok: true })]]),
     });
     const { trace } = project(fromKernelState(smallState, profile, persona, tools));
     expect(trace.messages.some((m) => m.projection === "full")).toBe(true);

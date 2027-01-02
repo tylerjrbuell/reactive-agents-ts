@@ -131,7 +131,7 @@ import {
   isMeta, isWriter, sameTool, HARNESS_STOP, OBJECT_LITERAL_FRAGMENT, LOCATOR_ARG, RECORDER_MESSAGE_CAP,
   str, strArr, ev1, clip, oneLine, gatherFacts, baseName, artifactRef, isTemplate, refMatcher,
   argPath, pickTargets, exchangeBefore, divergenceFor, requestView, ALREADY_DONE, resultText,
-  ELIDED_LINES, presence, curatedPresence, isHarnessNotice, evidenceBefore, nativeCalls, executedOk,
+  elisionMarker, presence, curatedPresence, isHarnessNotice, evidenceBefore, nativeCalls, executedOk,
   type Meta, type Facts, type Divergence, type RequestView, type Presence, type Ctx, type Hit, type Rule,
 } from "./attribution-facts.js";
 import {
@@ -561,7 +561,7 @@ const ruleEvidenceTruncated: Rule = ({ f, first }) => {
     reason: "harness:evidence-truncated",
     divergence: first,
     evidence: [
-      ...chk.elided.slice(0, 2).map((r) => ev1(r, `the divergence turn's request carried only a compressed preview of this ${r.toolName} result (${ELIDED_LINES.exec(resultText(r))?.[0].trim() ?? "compressed by the projection"})`)),
+      ...chk.elided.slice(0, 2).map((r) => ev1(r, `the divergence turn's request carried only a preview of this ${r.toolName} result (${elisionMarker(r) ?? "compressed by the projection"})`)),
       ...drops.slice(-3),
       ...(chk.absent.length > 0 && drops.length > 0 ? chk.absent.slice(0, 2).map((r) => ev1(r, `${r.toolName} result absent from the divergence turn's request`)) : []),
       ev1(first.exchange, `divergence turn (${first.target.ref})${c.tokens.length > 0 ? `; ${containmentLine(c)}` : ""}`),

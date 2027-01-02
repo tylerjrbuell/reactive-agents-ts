@@ -36,7 +36,7 @@ import { healBriefArgs, healPulseArgs } from "./meta-tool-arg-healing.js";
 import { applyPulseConfig } from "./pulse-config.js";
 import { changedCallIds, stageChanges, viewItems, viewOps, type ChecklistRound } from "./checklist-round.js";
 import { handleActivateSkillTool } from "./skill-activation.js";
-import type { ScratchpadSpills } from "./tool-execution.js";
+import type { ScratchpadSpills } from "./bound-tool-result.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
 import { emitPlanTodoChurn, judgePlanTodoCall } from "../../policy/plan-todo-churn.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";

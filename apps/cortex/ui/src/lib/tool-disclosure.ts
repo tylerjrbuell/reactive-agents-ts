@@ -35,9 +35,9 @@ export function disclosureDefaultOf(models: readonly { readonly value: string; r
 
 /** Short description of each choice (picker rows, Select descriptions, the summary line). */
 export const disclosureLabel: Readonly<Record<DisclosureChoice, string>> = {
-  auto: "fits tool schemas into a token budget, the rest as a name index",
+  auto: "every permitted tool, with MCP schemas fitted into a token budget",
   all: "every permitted tool's full schema, no budget",
-  discover: "no schemas until the model calls discover-tools",
+  discover: "every permitted tool, except MCP tools until the model looks for them",
 };
 
 /**

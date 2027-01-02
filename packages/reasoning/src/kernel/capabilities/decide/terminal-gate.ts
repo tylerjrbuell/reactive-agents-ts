@@ -337,7 +337,7 @@ export function evaluateTerminalGate(input: TerminalGateInput): TerminalGateDeci
   }
 
   // 2.5) Evidence grounding (2026-08-16 root fix): unconsumed stored evidence
-  // exists — the candidate may be synthesized from a compressed preview
+  // exists — the candidate may be synthesized from a saved-result notice
   // rather than the real fetched content. One-shot: fires only while
   // `evidenceRedirectsSpent` is 0, so the model is shown the evidence exactly
   // once and can never be trapped in a retry loop over this check.

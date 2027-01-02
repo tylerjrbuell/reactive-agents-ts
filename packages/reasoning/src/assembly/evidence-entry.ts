@@ -9,7 +9,7 @@
 //      step's `metadata.storedKey` / `metadata.extractedFact` (types/step.ts).
 //   2. `ResultStore` refs           — a StoredResult {ref, value} rendered into
 //      `full` (materialize) / `preview` on demand (assembly/result-store.ts).
-//   3. `from_step` values           — a PlanStep's `result` (compressed preview)
+//   3. `from_step` values           — a PlanStep's `result` (bounded)
 //      vs `fullResult` (whole payload) spliced by the from_step resolver.
 //
 // EvidenceEntry unifies them: full content, a bounded preview, a distilled
@@ -55,7 +55,7 @@ interface StepEvidenceMeta {
 /**
  * Rep #1/#3 (scratchpad `_tool_result_*` + step-carried facts): build an
  * EvidenceEntry from a ReasoningStep. `full` is the step content (or the
- * supplied resolved full text when the content is a compressed preview);
+ * supplied resolved full text when the content is a saved-result notice);
  * `preview` is a bounded head. Reuses `metadata.storedKey` / `extractedFact`.
  */
 export function evidenceFromStep(

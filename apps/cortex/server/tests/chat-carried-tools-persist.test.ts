@@ -35,7 +35,7 @@ afterAll(async () => {
   db.close();
 });
 
-/** Hidden at iteration 0 under `disclosure: "discover"`; turn 1 discovers it, then calls it. */
+/** Hidden at iteration 0 by an explicit `focusedTools` without it; turn 1 discovers it, then calls it. */
 const HIDDEN = "file-read";
 
 const config = {
@@ -45,7 +45,7 @@ const config = {
   strategy: "reactive",
   maxIterations: 4,
   tools: [HIDDEN, "file-write"],
-  rawConfig: { tools: { disclosure: "discover" } },
+  rawConfig: { tools: { disclosure: "discover", focusedTools: ["file-write"] } },
   testScenario: [
     { toolCall: { name: "discover-tools", args: { query: "read a file" } } },
     { toolCall: { name: HIDDEN, args: { path: "/definitely/not/here.txt" } } },

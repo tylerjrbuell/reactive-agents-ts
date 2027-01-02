@@ -3,14 +3,14 @@
 // Turn-0 lazy disclosure ships keyword matches only, never a whole tool family.
 //
 // Ablation 2026-11-10 (family-disclosure-compact-facts, ledger 41/42): a
-// family disclosure (every `umami_*` tool the task named, capped at 12) was
+// family disclosure (every `umami/*` tool the task named, capped at 12) was
 // REJECTED. grok-4 scored -30pp: with 13 tools on turn 0 it listed the tools
 // back and asked the user what to do in 10 of 10 runs. The mechanism was
 // deleted (wire-or-delete). This pins the restored behavior: the unclassified
-// umami task sees the keyword match (`umami_get_websites`) and
+// umami task sees the keyword match (`umami/get_metrics`) and
 // `discover-tools`, and the rest stays behind disclosure.
 //
-// RED-ON-CUT: union every task-named `umami_*` tool into `heuristicRelevant`
+// RED-ON-CUT: union every task-named `umami/*` tool into `heuristicRelevant`
 // in `resolveToolSurface` and the first cell fails.
 import { describe, it, expect } from "bun:test";
 import { resolveToolSurface } from "./tool-surface.js";
@@ -40,7 +40,7 @@ const UMAMI: readonly ToolSchema[] = [
   ["get_share_url", "Get a public share URL for a website."],
   ["get_event_data", "Get properties of a custom event."],
   ["get_utm", "UTM campaign breakdown."],
-].map(([n, d]) => mk(`umami_${n}`, d ?? ""));
+].map(([n, d]) => mk(`umami/${n}`, d ?? ""));
 
 const OTHERS: readonly ToolSchema[] = [
   mk("slack_post_message", "Post a message to a Slack channel."),
@@ -70,16 +70,17 @@ const base = {
 };
 
 const visible = (r: { visible: readonly ToolSchema[] }) => r.visible.map((t) => t.name);
-const TASK = "Help me explore analytics for my docs site in umami.";
+// The scorer matches an MCP tool by its own slug words ("metrics"), never by its server name.
+const TASK = "Help me explore metrics for my docs site in umami.";
 
 describe("turn-0 lazy disclosure does not widen to a named tool family", () => {
   it("the umami task sees the keyword match and discover-tools, not the family", () => {
     const r = resolveToolSurface({ ...base, taskText: TASK });
-    const umami = visible(r).filter((n) => n.startsWith("umami_"));
-    expect(umami).toEqual(["umami_get_websites"]);
+    const umami = visible(r).filter((n) => n.startsWith("umami/"));
+    expect(umami).toEqual(["umami/get_metrics"]);
     expect(visible(r)).toContain("discover-tools");
-    expect(r.reasons.get("umami_get_websites")).toBe("visible: heuristic-relevant (unclassified run)");
-    expect(r.reasons.get("umami_get_metrics")).toContain("hidden: lazy-undisclosed");
+    expect(r.reasons.get("umami/get_metrics")).toBe("visible: heuristic-relevant (unclassified run)");
+    expect(r.reasons.get("umami/get_websites")).toContain("hidden: lazy-undisclosed");
   });
 
   it("no reason ever names a tool family", () => {
@@ -92,8 +93,8 @@ describe("turn-0 lazy disclosure does not widen to a named tool family", () => {
       ...base,
       taskText: TASK,
       hasClassification: true,
-      relevantTools: ["umami_get_website_stats"],
+      relevantTools: ["umami/get_website_stats"],
     });
-    expect(visible(r).filter((n) => n.startsWith("umami_"))).toEqual(["umami_get_website_stats"]);
+    expect(visible(r).filter((n) => n.startsWith("umami/"))).toEqual(["umami/get_website_stats"]);
   });
 });

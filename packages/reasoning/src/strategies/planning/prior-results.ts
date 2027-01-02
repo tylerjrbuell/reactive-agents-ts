@@ -2,9 +2,9 @@
 //
 // The data from earlier plan steps that a later step's prompt carries.
 //
-// A tool step keeps two forms of its output: `result`, a compressed preview
-// (`[file-read result — compressed preview]` + a few lines + `...N more
-// lines`), and `fullResult`, the complete payload. Step prompts used the
+// A tool step keeps two forms of its output: `result`, the bounded text (the
+// whole output when it fits, else a saved-result notice with its first
+// characters), and `fullResult`, the complete payload. Step prompts used the
 // preview, so an analysis step that had to summarize a 46-row CSV saw 3 rows
 // and wrote its report from them (H3 rw-3, 8 failures on 2026-11-04, both
 // tiers, attributed `harness:evidence-truncated`).

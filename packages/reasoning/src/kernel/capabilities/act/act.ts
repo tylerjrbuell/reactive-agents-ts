@@ -34,6 +34,7 @@ import { runBeforeActHooks } from "./before-act-gate.js";
 import { makeStep } from "../sense/step-utils.js";
 import { recordRepairedCall } from "./repair-discovery.js";
 import { executeToolAndObserve,executeToolAndObserveBatch, evaluateToolPolicy, toolPolicyFromInput } from "./tool-observe.js";
+import { resultSizingOf } from "./bound-tool-result.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { blockedCallSteps, makeObservationResult, NOT_EXECUTED_OUTCOME, TOOL_POLICY_OUTCOME } from "../../utils/observation-helpers.js";
 // Every effector output flows through defaultVerifier.verify() (attached to the
@@ -150,7 +151,7 @@ export function handleActing(
   context: KernelContext,
 ): Effect.Effect<KernelState, never, LLMService> {
   return Effect.gen(function* () {
-    const { input, profile, compression, toolService, hooks } = context;
+    const { input, profile, toolService, hooks } = context;
     // profileOverrides already merged into `profile` by kernel-runner; only the adapter is needed (calibration mode honored).
     const { adapter } = selectAdapter({ supportsToolCalling: true }, profile.tier, input.modelId, adapterCalibrationArg(input));
     // Compose pipeline — used by the dead-tag emit sites below
@@ -159,9 +160,7 @@ export function handleActing(
     // every emit shares the same handle.
     const pipeline = input.harnessPipeline;
 
-    // Opt-in only (Wave 7b): default-on LLM extraction froze local/mid runs
-    // and wiped structured output; deterministic preview + spill ref is default.
-    const shouldExtract = input.observationSummary === true;
+    const sizing = resultSizingOf(context);
 
     // ── ACTING BRANCH ──────────────────────────────────────────────────────────
     // For text-parse mode: extract tool calls from the last assistant message text
@@ -625,7 +624,7 @@ export function handleActing(
           // single-call path uses (`executeToolAndObserve`, via its batch
           // entry point `executeToolAndObserveBatch`). The primitive owns:
           // emitLog(tool_call/tool_result), block-mode approval, execute,
-          // errorRecovery guidance, LLM fact-extraction, obsStep construction,
+          // errorRecovery guidance, obsStep construction,
           // and the observation.tool-result / lifecycle.failure Compose tags
           // — byte-identical to what this loop used to hand-build. Verifier
           // is attached unconditionally on the batch path (parity with the
@@ -661,10 +660,9 @@ export function handleActing(
               schemas: filteredToolSchemas, kernelGated: true,
             },
             {
-              compression,
+              ...sizing,
               profile,
               scratchpad: sharedScratchpad,
-              extractFactsLLM: shouldExtract,
               pipeline,
               errorRecovery: (toolName, errorContent) =>
                 adapter.errorRecovery?.({
@@ -673,8 +671,8 @@ export function handleActing(
                   missingTools: missingRequiredToolsForBatch,
                   tier: profile.tier ?? "mid",
                 }),
-              agentId: input.agentId, taskId: state.taskId, iteration: state.iteration,
-              sessionId: input.sessionId, systemPrompt: state.meta.lastSystemPrompt,
+              agentId: input.agentId, taskId: state.taskId,
+              sessionId: input.sessionId,
               emitLog,
               ...(turnApprovals ? { preResolvedApprovals: turnApprovals } : {}),
               // Sprint 3.2 — Verifier promotion (always attached on the batch path).
@@ -784,8 +782,7 @@ export function handleActing(
         // Canonical execute-and-observe primitive. Healing already ran upstream
         // (act.ts HealingPipeline block); the precomputed `healed` flag is passed
         // via ctx. The primitive owns: emitLog(tool_call/tool_result),
-        // executeNativeToolCall, errorRecovery guidance, LLM fact-extraction,
-        // obsStep construction, and the observation.tool-result / lifecycle.failure
+        // executeNativeToolCall, errorRecovery guidance, obsStep construction, and the observation.tool-result / lifecycle.failure
         // Compose tags — byte-identical to the prior inline block. Verifier/memory
         // are intentionally NOT attached on the single path (Phase E).
         const observe = yield* executeToolAndObserve(
@@ -812,10 +809,9 @@ export function handleActing(
             schemas: filteredToolSchemas, kernelGated: true,
           },
           {
-            compression,
+            ...sizing,
             profile,
             scratchpad: sharedScratchpad,
-            extractFactsLLM: shouldExtract,
             pipeline,
             errorRecovery: (toolName, errorContent) =>
               adapter.errorRecovery?.({
@@ -824,8 +820,8 @@ export function handleActing(
                 missingTools: missingRequiredTools,
                 tier: profile.tier ?? "mid",
               }),
-            agentId: input.agentId, taskId: state.taskId, iteration: state.iteration,
-            sessionId: input.sessionId, systemPrompt: state.meta.lastSystemPrompt,
+            agentId: input.agentId, taskId: state.taskId,
+            sessionId: input.sessionId,
             emitLog,
             ...(turnApprovals ? { preResolvedApprovals: turnApprovals } : {}),
           },
@@ -877,7 +873,6 @@ export function handleActing(
         allSteps,
         normalizedPendingCalls,
         newToolsUsed,
-        sharedScratchpad,
       });
 
       let newConversationHistory = conversationAssembly.messages;

@@ -291,19 +291,6 @@ export function resolveAssistantTurn(params: ResolveAssistantTurnParams): Effect
       };
     }
     if (params.provedNative === true && nativeCalls.length === 0 && isCleanEnd(params.stopReason) && params.content.trim() !== "") {
-      const mangled = detectMangledSlashToolCalls(params.content, params.surface);
-      if (mangled.length > 0) {
-        const hint = mangledToolRepairHint(mangled)!;
-        const upgraded: AssistantTurnResolution = {
-          result: {
-            _tag: "thinking",
-            content: [params.content, hint].filter((s) => s.trim().length > 0).join("\n\n"),
-            reason: "unresolved-tool-call",
-          },
-          dialect: "none",
-        };
-        return { meta: describeResolution(upgraded, params), resolution: upgraded };
-      }
       // The resolver is bypassed (its text tiers would read fenced examples as
       // calls); the verdict is the one it gives a plain prose end of turn.
       return {

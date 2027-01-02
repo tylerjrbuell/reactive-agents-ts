@@ -297,6 +297,8 @@ describe("runStream — ChecklistUpdated (e2e)", () => {
       .withTools()
       .withDynamicSubAgents({ maxIterations: 3 })
       .withTestScenario([
+        { match: "do a", text: "FINAL ANSWER: a done" },
+        { match: "do b", text: "FINAL ANSWER: b done" },
         { toolCall: { name: "spawn-agents", args: { tasks: [{ task: "do a", name: "alpha" }, { task: "do b", name: "beta" }] } } },
         { text: "FINAL ANSWER: child done" },
       ])

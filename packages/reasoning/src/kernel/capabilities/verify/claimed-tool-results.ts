@@ -4,9 +4,7 @@
  *
  * QA R4 lane C (run 01MAM8JF): the model never reached `qaecho/echo_stamp`, then
  * answered "The qaecho/echo_stamp tool was called ... The exact stamp returned
- * is ...", and the run shipped `success`. The action-verb claims in
- * claimed-actions.ts ("I've filed a report") do not see it: the verb is "called"
- * or "returned", and the tool is named, not implied.
+ * is ...", and the run shipped `success`.
  *
  * A sentence counts only when it names a known tool (the live catalog, the
  * surface and the attempted calls; never a hardcoded list) AND asserts, in the
@@ -23,7 +21,8 @@
  */
 import { NOT_A_CLAIM } from "@reactive-agents/core";
 import { extractJsonBlock, repairJson } from "../../../structured-output/json-repair.js";
-import { HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
+import type { ReasoningStep } from "../../../types/index.js";
+import { GUARD_OBSERVATION_TAG, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
 import { EXAMPLE_WORDING } from "./claimed-identifiers.js";
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -254,4 +253,31 @@ export function unbackedToolResultClaims(
   }
   if (grounding !== undefined) claims.push(...ungroundedToolValues(answer, names, new Set([...known, ...succeeded]), grounding));
   return claims.filter((c, i) => claims.findIndex((o) => o.phrase === c.phrase) === i);
+}
+
+/** The exit gate's outstanding item for one {@link UnbackedToolResultClaim}. */
+export const describeUnbackedToolResultClaim = (c: UnbackedToolResultClaim): string =>
+  `the answer says "${c.phrase}" but \`${c.tool}\` never ran successfully in this run: call \`${c.tool}\` and report what it returns, or say plainly that it was not called`;
+
+/** Tool names with a successful, executed result in `steps` (guard warnings excluded). */
+export function succeededToolNames(steps: readonly ReasoningStep[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const s of steps) {
+    if (s.type !== "observation" || s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) continue;
+    const r = s.metadata?.observationResult;
+    if (r?.success !== true) continue;
+    out.add(r.toolName);
+    for (const d of r.delegatedToolsUsed ?? []) out.add(d);
+  }
+  return out;
+}
+
+/** Tool names the run attempted (ran, failed, or refused before running), from the step record. */
+export function attemptedToolNames(steps: readonly ReasoningStep[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const s of steps) {
+    const name = s.type === "observation" ? s.metadata?.observationResult?.toolName : undefined;
+    if (name !== undefined) out.add(name);
+  }
+  return out;
 }

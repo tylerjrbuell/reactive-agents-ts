@@ -162,7 +162,7 @@ describe("ToolCallCompleted notExecuted / failureKind", () => {
         toolService({ success: false, result: { executed: false, success: false, error: "shell input refused" } }),
         { toolName: "web-search", args: { query: "effect ts" } },
         { iteration: 2, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "pe-1" },
-        { extractFactsLLM: false, emitToolCallEvents: true, eventBus: recordingBus(published) as never, taskId: "ne-task" },
+        { emitToolCallEvents: true, eventBus: recordingBus(published) as never, taskId: "ne-task" },
       ),
     );
     const completed = published.filter((e) => e._tag === "ToolCallCompleted");

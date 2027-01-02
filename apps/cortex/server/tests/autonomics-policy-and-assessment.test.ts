@@ -107,6 +107,8 @@ describe("Item 167: Strategy / Tier Profile, Egress / Audit Policy, SkillGuard, 
       expect(summary?.tier).toBe("local");
       expect(typeof summary?.maxIterations).toBe("number");
       expect(typeof summary?.toolSchemaBudget).toBe("number");
+      // The tier no longer sizes a tool result, so the summary must not say it does.
+      expect(summary).not.toHaveProperty("toolResultMaxChars");
       expect(summarizeTierProfile(null)).toBeNull();
     });
 

@@ -23,6 +23,7 @@ import type { ReasoningStep } from "../../../types/index.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { isPostureBlockedObservation } from "../../policy/run-posture.js";
 import { isToolGateRefusal } from "../../utils/observation-helpers.js";
+import { isPolicyRefusalText } from "./policy-refused.js";
 
 const PLUMBING_TOOLS: ReadonlySet<string> = new Set([
   "system",
@@ -206,11 +207,12 @@ export function detectHonestToolGapReport(input: HonestToolGapInput): boolean {
 }
 
 /**
- * Check whether an `end_turn` terminal answer ran after at least one executed
- * non-meta tool call failed and ZERO executed non-meta tool calls succeeded.
+ * Check whether a terminal answer ran after at least one executed non-meta
+ * tool call failed and ZERO executed non-meta tool calls succeeded.
  * Returns a rejecting check (`verified: false`, `severity: "reject"`) so
  * `verifier-verdict` never emits `status: "success"` / `verified: true` on
- * 0-ok tool runs, while safety/policy refusals (`safetyRefusal === true`) and
+ * 0-ok tool runs (whether the model exited via `end_turn`, `final_answer`,
+ * `final_answer_tool`, etc.), while abstentions, safety/policy refusals, and
  * zero-tool direct answers (`failedTools === 0 && okTools === 0`) stay untouched.
  */
 export function allToolCallsFailedCheck(
@@ -218,7 +220,7 @@ export function allToolCallsFailedCheck(
   terminatedBy: string | undefined,
   safetyRefusal: boolean,
 ): { readonly name: "all-tool-calls-failed"; readonly passed: false; readonly severity: "reject"; readonly reason: string } | undefined {
-  if (terminatedBy !== "end_turn" || safetyRefusal) return undefined;
+  if (terminatedBy === "abstained" || safetyRefusal) return undefined;
   let okTools = 0;
   let failedTools = 0;
   for (const step of priorSteps) {
@@ -228,19 +230,21 @@ export function allToolCallsFailedCheck(
       step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG ||
       isPostureBlockedObservation(step.content ?? "")
     ) continue;
-    const obs = step.metadata?.observationResult as { toolName?: string; success?: boolean; notExecuted?: boolean } | undefined;
-    if (obs?.notExecuted === true) continue;
+    const obs = step.metadata?.observationResult as
+      | { toolName?: string; success?: boolean; notExecuted?: boolean; failureKind?: string }
+      | undefined;
+    if (obs?.notExecuted === true || obs?.failureKind === "refused") continue;
     const name = obs?.toolName;
     if (!name || META_TOOLS.has(name) || HARNESS_PSEUDO_TOOLS.has(name)) continue;
     if (obs.success === true) okTools += 1;
-    else if (obs.success === false) failedTools += 1;
+    else if (obs.success === false && !isPolicyRefusalText(step.content)) failedTools += 1;
   }
   if (failedTools === 0 || okTools > 0) return undefined;
   return {
     name: "all-tool-calls-failed",
     passed: false,
     severity: "reject",
-    reason: `all ${failedTools} executed tool call(s) failed (0 succeeded) before end_turn`,
+    reason: `all ${failedTools} executed tool call(s) failed (0 succeeded)`,
   };
 }
 

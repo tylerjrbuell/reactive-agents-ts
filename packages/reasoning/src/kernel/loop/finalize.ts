@@ -61,7 +61,7 @@ export function decideSynthesisInput(
 ): { needsSynthesis: boolean; rawForSynthesis: string } {
   // Compression-marker echo is a structural failure regardless of format —
   // the model shipped framework internal scaffolding ([STORED: _tool_result_N],
-  // "Type: Object(...)", "compressed preview", etc.) as the final answer
+  // "Type: Object(...)", etc.) as the final answer
   // instead of synthesizing real content. This was the MCP probe M4 failure
   // mode on plan-execute: model echoed the github/search_repositories preview
   // verbatim. Force synthesis-from-tool-data when detected.

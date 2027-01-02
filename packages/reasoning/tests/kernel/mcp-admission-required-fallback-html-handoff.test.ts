@@ -6,10 +6,8 @@ import {
   expandAllowedWithConnectedMcp,
   type LiveToolSource,
 } from "../../src/kernel/capabilities/act/live-tool-catalog.js";
-import {
-  compressOrDelegation,
-  delegationResultForDisplay,
-} from "../../src/kernel/capabilities/act/delegation-result.js";
+import { boundToolResult } from "../../src/kernel/capabilities/act/bound-tool-result.js";
+import { delegationResultForDisplay } from "../../src/kernel/capabilities/act/delegation-result.js";
 import { executeNativeToolCall } from "../../src/kernel/capabilities/act/tool-execution.js";
 import { gateNativeToolCallsForRequiredTools } from "../../src/kernel/capabilities/decide/tool-gating.js";
 import { finalizeStrategyResult } from "../../src/kernel/capabilities/sense/finalize-result.js";
@@ -176,18 +174,18 @@ describe("3. delegation-result — preserves 1.5-2KB manage-agents continue/hand
     expect(displayed).not.toContain("childRunLedger");
     expect(displayed).not.toContain("[truncated:");
 
-    const viaCompress = compressOrDelegation(
-      continuePayload,
-      JSON.stringify(continuePayload),
-      "manage-agents",
-      800,
-      3,
-      new Map<string, string>(),
-      32_768,
-    );
-    expect(viaCompress.stored).toBeUndefined();
-    expect(viaCompress.content).toContain(summary);
-    expect(viaCompress.content).not.toContain("childRunLedger");
+    const bounded = boundToolResult({
+      raw: continuePayload,
+      content: JSON.stringify(continuePayload),
+      toolName: "manage-agents",
+      budget: 800,
+      windowTokens: 32_768,
+      scratchpad: new Map<string, string>(),
+      namespace: "run",
+    });
+    expect(bounded.storedKey).toBeUndefined();
+    expect(bounded.content).toContain(summary);
+    expect(bounded.content).not.toContain("childRunLedger");
   });
 
   it("clips at a word boundary (never mid-word) when a continued summary genuinely exceeds cap", () => {

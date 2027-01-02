@@ -260,15 +260,15 @@ describe("Sprint 1C: Tool result summarization", () => {
     }
   });
 
-  it("large tool results are truncated with omission marker", async () => {
+  it("a tool result over the window's limit does not arrive whole", async () => {
     const testLLMLayer = TestLLMServiceLayer([
       { toolCall: { name: "big-data", args: { query: "all" } } },
       { text: "FINAL ANSWER: Got compressed data." },
     ]);
 
     const toolsLayer = createToolsLayer();
-    // Generate a result larger than the mid-tier compression budget (6000 chars)
-    const largeResult = "A".repeat(7000);
+    // Larger than the most any window gives one result (32,000 chars).
+    const largeResult = "A".repeat(33_000);
 
     const program = Effect.gen(function* () {
       const tools = yield* ToolService;
@@ -300,8 +300,7 @@ describe("Sprint 1C: Tool result summarization", () => {
 
     const observations = result.steps.filter((s) => s.type === "observation");
     expect(observations.length).toBeGreaterThanOrEqual(1);
-    // Large result should be compressed — either stored (STORED:) or previewed ([...compressed preview])
-    // Full raw data should NOT appear verbatim in the observation
+    expect(observations[0]!.content.length).toBeLessThanOrEqual(33_000);
     expect(observations[0]!.content).not.toContain(largeResult);
   });
 });

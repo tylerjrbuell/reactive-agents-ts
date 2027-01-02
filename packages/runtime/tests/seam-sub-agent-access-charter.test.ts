@@ -765,7 +765,10 @@ describe("Wave N-4c: Fiber isolation (P0-2) & Double-hop ToolPolicyGate (P0-1) w
 
     try {
       const res = await agent.run("N4C_P02_ROOT delegate read-only without tools");
-      expect(res.success).toBe(true);
+      // The child's only attempted tool calls were blocked/unavailable, so its
+      // spawn-agent call failed truthfully and the parent's all-tool-calls-failed
+      // check rejects a false success.
+      expect(res.success).toBe(false);
     } finally {
       await agent.dispose();
     }

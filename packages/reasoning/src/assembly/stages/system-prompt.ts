@@ -71,10 +71,7 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
         : schemas;
   // Persona: custom prompt if set, else tier-adaptive default (incl. CoT).
   // F6: pass real tool availability so a zero-tool run does not receive tool
-  // doctrine it cannot act on. Pre-Act Orientation rides in the trailing
-  // request-only guidance tail (think.ts, iter 0) — never here — so the cached
-  // systemPrompt prefix and promptPrefixHash stay 100% byte-identical across
-  // iterations even when lazy MCP servers load or deferred tools change.
+  // doctrine it cannot act on.
   add(
     "persona",
     buildSystemPrompt("", c.persona.system || undefined, c.capability.tier, personaSchemas.length > 0),

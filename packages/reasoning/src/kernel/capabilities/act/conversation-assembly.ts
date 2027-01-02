@@ -8,7 +8,7 @@
  * guidance message.
  *
  * Pure with respect to caller state: it reads `state`, `allSteps`,
- * `newToolsUsed`, `normalizedPendingCalls`, and the shared scratchpad, and
+ * `newToolsUsed` and `normalizedPendingCalls`, and
  * returns a single `ConversationAssembly` record. No mutation, no carrier
  * write-back. `handleActing` decides what to do with the result (hooks,
  * pipeline transform, transitionState).
@@ -26,8 +26,7 @@
  * exists to capture.
  */
 import type { ProviderAdapter } from "@reactive-agents/llm-provider";
-import { contentText } from "@reactive-agents/core";
-import { looksLikeSpillMarker, type ToolCallSpec } from "@reactive-agents/tools";
+import type { ToolCallSpec } from "@reactive-agents/tools";
 import type {
   KernelState,
   KernelContext,
@@ -41,17 +40,6 @@ import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { toolResultMessageContent } from "./tool-result-content.js";
 import { ownRowsOpen } from "../reflect/checklist-reminder.js";
 const REQUIRED_TOOLS_SATISFIED_PREFIX = "Required tool calls are satisfied";
-
-/** Observation is a compressed preview that points at scratchpad storage — model must recall before synthesizing. */
-function observationReferencesStoredOverflow(content: string): boolean {
-  return (
-    content.includes("[STORED:") &&
-    content.includes("_tool_result_") &&
-    (content.includes("full text is stored") ||
-      content.includes("full data is stored") ||
-      content.includes("full object is stored"))
-  );
-}
 
 export interface ConversationAssembly {
   readonly messages: readonly KernelMessage[];
@@ -82,9 +70,8 @@ function assembleConversationBase(args: {
   readonly allSteps: readonly KernelState["steps"][number][];
   readonly normalizedPendingCalls: readonly ToolCallSpec[];
   readonly newToolsUsed: ReadonlySet<string>;
-  readonly sharedScratchpad: ReadonlyMap<string, string>;
 }): ConversationAssembly {
-  const { state, context, adapter, allSteps, normalizedPendingCalls, newToolsUsed, sharedScratchpad } = args;
+  const { state, context, adapter, allSteps, normalizedPendingCalls, newToolsUsed } = args;
   const { input, profile } = context;
 
   const prior = state.messages as readonly KernelMessage[];
@@ -107,44 +94,20 @@ function assembleConversationBase(args: {
 
   // Build tool result messages — match each tool call to its observation by toolCallId.
   // Parallel batches layout steps as [a1,a2,a3,o1,o2,o3] so positional +1 adjacency
-  // doesn't work; toolCallId metadata is the stable link.
-  //
-  // Sprint 3.4 (G-4 closure) — when an observation has a storedKey, look up
-  // the FULL content from the shared scratchpad and use that instead of the
-  // compressed [STORED:] marker that obsStep.content carries. This is the
-  // critical fix: the model's conversation thread now sees real tool data,
-  // not a compression marker forcing it to call recall(). Per-tool cap
-  // prevents context blowup; older observations get their natural context-
-  // window decay via applyMessageWindowWithCompact.
-  const TOOL_RESULT_INLINE_CAP = 4000;
+  // doesn't work; toolCallId metadata is the stable link. The message carries the
+  // observation's text as it is: act time already sized it (bound-tool-result.ts).
   const toolResultMessages: KernelMessage[] = normalizedPendingCalls.flatMap((tc) => {
     const obsStep = newStepsThisTurn.find(
       (s) => s.type === "observation" && s.metadata?.toolCallId === tc.id,
     );
     if (!obsStep) return [];
     const storedKey = obsStep.metadata?.storedKey as string | undefined;
-    const fullFromScratchpad = storedKey ? sharedScratchpad.get(storedKey) : undefined;
-    // When the full result doesn't fit the inline cap, fall back to
-    // `obsStep.content` — the ALREADY-computed structured compressToolResult
-    // preview — instead of blind-slicing the raw full text. A character slice
-    // has no notion of item/line boundaries: it can cut mid-record (breaking
-    // valid JSON) and silently drops whatever fell past the cut with only a
-    // generic "...truncated (N chars)" note, no signal of how many real items
-    // were lost. The compressed preview already carries an honest "M of N
-    // shown" count and a working recall() hint (2026-07-30 — root cause of a
-    // live run silently losing 21 of 25 requested commits mid-string).
-    const resolvedContent =
-      fullFromScratchpad &&
-      !looksLikeSpillMarker(fullFromScratchpad) &&
-      fullFromScratchpad.length <= TOOL_RESULT_INLINE_CAP
-        ? fullFromScratchpad
-        : obsStep.content;
     const msg: KernelMessage = {
       role: "tool_result" as const,
       toolCallId: tc.id,
       toolName: tc.name,
       // Typed tool content (Plan 9 Phase 4 stage E): media parts travel with the text.
-      content: toolResultMessageContent(resolvedContent, obsStep.metadata?.contentParts),
+      content: toolResultMessageContent(obsStep.content, obsStep.metadata?.contentParts),
       ...(storedKey ? { storedKey } : {}),
       // A real failure (observationResult.success === false) is an error
       // result, so reflect/tool-failure-streak.ts can count it. Refusals are
@@ -263,22 +226,16 @@ function assembleConversationBase(args: {
     const alreadySentCompletion = state.meta.completionNudgeSent === true;
 
     if (!alreadySentCompletion && !rowsOpen) {
-      const overflowPreview = toolResultMessages.some(
-        (m) => observationReferencesStoredOverflow(contentText(m.content)),
-      );
-      const recallAvailable = (input.allToolSchemas ?? input.availableToolSchemas ?? []).some(
-        (s) => s.name === "recall",
-      );
+      // A stored result shows only its notice, which names the call that reads it.
+      const readFirst = toolResultMessages.some((m) => m.role === "tool_result" && m.storedKey !== undefined)
+        ? " A result above is a preview only: read it first with the call it names if you need its data."
+        : "";
       const satisfiedPrefix = hasNoContractButUsedTools
         ? "You have tool results above"
         : REQUIRED_TOOLS_SATISFIED_PREFIX;
       const finishText = hasMultiQuantity
-        ? (overflowPreview && recallAvailable
-          ? `${satisfiedPrefix}. The observations above are compressed previews; the real command output is stored under keys like _tool_result_1. Before summarizing, call recall("<that-key>", full: true) for each key shown in the [STORED: …] header. Do not invent CLI flags, subcommands, or options — only report text you retrieved via recall.`
-          : `${satisfiedPrefix}. Review ALL of the tool results above carefully — extract the specific data points you need from each one. Then give your FINAL ANSWER using only data from these results.`)
-        : (overflowPreview && recallAvailable
-          ? `${satisfiedPrefix}. The observations above are compressed previews; call recall("<that-key>", full: true) for the stored keys shown in the [STORED: …] header if you need the full content. If you have what you need, give your final answer now — otherwise continue.`
-          : `${satisfiedPrefix}. If you have what you need from the results above, give your final answer now — you don't need to call anything else unless more information is genuinely required.`);
+        ? `${satisfiedPrefix}.${readFirst} Review ALL of the tool results above carefully — extract the specific data points you need from each one. Then give your FINAL ANSWER using only data from these results.`
+        : `${satisfiedPrefix}.${readFirst} If you have what you need from the results above, give your final answer now — you don't need to call anything else unless more information is genuinely required.`;
       return { messages: baseMessages, actReminder: finishText, errorRecovery: undefined, completionNudgeSent: true };
     }
 

@@ -43,7 +43,8 @@ const input = (extra: Partial<KernelInput> = {}): KernelInput =>
     task: "Which pages get the most traffic?",
     availableToolSchemas: SCHEMAS,
     allToolSchemas: SCHEMAS,
-    contextProfile: { tier: "local", toolResultMaxChars: 600 },
+    contextProfile: { tier: "local" },
+    resultCompression: { budget: 600 },
     ...extra,
   }) as KernelInput;
 

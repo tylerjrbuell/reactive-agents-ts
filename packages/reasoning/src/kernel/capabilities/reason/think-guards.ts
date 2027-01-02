@@ -634,9 +634,16 @@ export function recallKeyVisibleInWindow(
 }
 
 /**
+ * True once `recall` has something to read: the run's scratchpad holds an entry
+ * (a spilled tool result or a saved note), or a carried thread names a stored key.
+ */
+export const hasStoredResult = (state: Pick<KernelState, "scratchpad" | "messages">): boolean =>
+  state.scratchpad.size > 0 || recallKeyVisibleInWindow(state.messages);
+
+/**
  * Remove `recall` from a model-visible tool schema set unless it is actually
- * usable this iteration — i.e. a usable key is surfaced in the window, or
- * calibration force-enables it (`observationHandling === "uses-recall"`).
+ * usable this iteration — i.e. a usable key is surfaced in the window, or the
+ * caller forces it (required, already called, or an explicit opt-in).
  * No-op when recall is not present.
  */
 export function filterRecallByOverflow<T extends { readonly name: string }>(

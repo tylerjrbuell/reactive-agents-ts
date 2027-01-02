@@ -4,8 +4,7 @@ import type { ResolvedCapability } from "./capability.js";
 export interface MessageTrace {
   readonly role: string;
   readonly chars: number;
-  /** `masked`: an older result replaced by a one-line pointer or a head+tail preview (`observationMasking`). */
-  readonly projection?: "full" | "preview+ref" | "cleared" | "masked";
+  readonly projection?: "full" | "preview+ref" | "cleared";
   /** R4: tool name for a tool_result message (drives the compression report). */
   readonly tool?: string;
   /** R4: full pre-projection size, so a preview+ref carries the "X→Y" it hid. */
@@ -14,11 +13,6 @@ export interface MessageTrace {
   readonly budget?: number;
   /** R4: the result_ref this message projects — the curator-decision target. */
   readonly ref?: string;
-  /**
-   * Rendered whole although it exceeds `budget`: the window had room for it
-   * (`result-headroom.ts`). `budget` is then the pressure floor, not a limit.
-   */
-  readonly headroom?: true;
 }
 
 /**
@@ -77,7 +71,7 @@ export interface ContextPartTrace {
   readonly items?: number;
 }
 
-/** One aged observation written to disk by `observationMasking.spillover`. Recorded only when the file exists. */
+/** One tool result of a carried session written to disk (`session-projector.ts`). Recorded only when the file exists. */
 export interface ObservationSpillTrace {
   /** Zero-based index among executed tool results in thread order. */
   readonly obsSeq: number;
@@ -92,8 +86,6 @@ export interface ObservationSpillTrace {
 
 export interface AssemblyTrace {
   readonly capability: ResolvedCapability;
-  /** Observations spilled to disk this projection (`observationMasking.spillover`). Absent when none. */
-  readonly spills?: readonly ObservationSpillTrace[];
   /** System-prompt and standing-frame parts, in build order. Absent when no stage recorded one. */
   readonly contextParts?: readonly ContextPartTrace[];
   readonly stages: ReadonlyArray<{ name: string; note: string }>;

@@ -1,5 +1,5 @@
 import { parseShellResultText } from "@reactive-agents/ui-core";
-import { splitToolName, stripResultWrapper, withCleanResults } from "./tool-result-display.js";
+import { isOversizeNotice, splitToolName, stripResultWrapper, withCleanResults } from "./tool-result-display.js";
 
 /**
  * Parsed view of a `shell-execute` tool result for chat steps, ReAct rows, and trace cards.
@@ -65,8 +65,14 @@ export function parseShellResult(toolName: string, result: string | undefined): 
   if (!isShellExecuteTool(toolName) || !result) return null;
   // The text as it arrived comes first: trimming it can turn a line of stdout into an exit code.
   // `stripResultWrapper` trims, so it only runs for an older preview, where hints follow the exit code.
+  // An oversize notice is never an older turn's stored object: the start of a JSON output it shows
+  // is the command's own, so no exit code is read from it.
   const clean = stripResultWrapper(result);
-  return readRendered(result) ?? (clean === result ? null : readRendered(clean)) ?? readStoredJson(clean);
+  return (
+    readRendered(result) ??
+    (clean === result ? null : readRendered(clean)) ??
+    (isOversizeNotice(result) ? null : readStoredJson(clean))
+  );
 }
 
 /** True when a shell result was cut at the end, so an exit code or stderr section may be missing from it. */

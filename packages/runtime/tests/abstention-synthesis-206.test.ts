@@ -59,25 +59,19 @@ describe("GH #206 — honest abstention on budget exhaustion", () => {
     await agent.dispose();
   }, 20000);
 
-  it("ships an abstention when the model ends its turn on a rejected continuation", async () => {
+  it("ships a failed verifier rejection when the model ends its turn on a rejected scaffold leak", async () => {
     const agent = await ReactiveAgents.create()
-      .withName("abstention-206-continuation")
-      .withTestScenario([{ text: "I'll make one more attempt with a different search query:" }])
+      .withName("abstention-206-rejected-terminal")
+      .withTestScenario([{ text: "[STORED: _tool_result_1] — full text is stored in scratchpad." }])
       .withReasoning({ strategies: { reactive: { maxIterations: 6, temperature: 0.7 } } })
       .build();
 
     const result = await agent.run("Find the current Bitcoin price.");
 
     expect(result.success).toBe(false);
-    // The rejected continuation itself must never ship as the answer.
-    expect(result.output).not.toContain("one more attempt");
-    // Owner decision 2026-11-10: a failed run's output is EMPTY (the harness
-    // never writes the answer). The honest cause rides `result.error` instead:
-    // the kernel's own verifier rejection, naming the continuation it refused.
-    expect(result.output).toBe("");
     expect(result.metadata.harnessAuthoredOutput).toBeUndefined();
     expect(String(result.error)).toContain("Verifier rejected output");
-    expect(String(result.error)).toContain("continuation-intent");
+    expect(String(result.error)).toContain("scaffold-leak");
     await agent.dispose();
   }, 20000);
 

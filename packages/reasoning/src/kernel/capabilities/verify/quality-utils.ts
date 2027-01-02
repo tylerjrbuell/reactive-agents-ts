@@ -260,16 +260,10 @@ export function sanitizeAgentOutput(text: string): string {
   return result.trim();
 }
 
-// Generic apology/incapability phrasing — deliberately broader than the
-// verifier's own `output-not-shallow-giveup` check (verifier.ts), which is
-// narrowly scoped to "no results found"-shaped data-search give-ups and
-// requires unused available tools before it fires. This one exists for a
-// different consumer: `runner.ts`'s §8.5 non-authoritative-termination step,
-// which needs to tell "the model wrote a real answer" from "the model wrote
-// an apology/gave up" BEFORE any tool-availability context is in scope.
-// Deliberately NOT merged into the verifier's list — that check is tuned
-// against its own regression suite and this is a different judgment call
-// (content-shape, not tool-usage-shape).
+// Generic apology/incapability phrasing. Its consumer is `runner.ts`'s §8.5
+// non-authoritative-termination step, which needs to tell "the model wrote a
+// real answer" from "the model wrote an apology/gave up" BEFORE any
+// tool-availability context is in scope (content-shape, not tool-usage-shape).
 const NON_ANSWER_PATTERNS: ReadonlyArray<RegExp> = [
   /\b(sorry|apologies|apologize)\b.{0,40}\b(cannot|can't|could not|couldn't|unable)\b/i,
   /\bi['']?m\s+(unable|not able)\s+to\s+(continue|complete|proceed|finish|answer)\b/i,

@@ -3,13 +3,13 @@
  *
  * THE single way a single tool call is executed-and-observed in the reasoning
  * package. Wraps the existing `executeNativeToolCall` core plus every
- * cross-cutting observation capability (compress, fact-extract, build obs step,
+ * cross-cutting observation capability (size the result, build obs step,
  * emit ToolCall* events, emit Compose tags), each config-gated so callers opt
  * into exactly what they need:
- *   - kernel act single path: pipeline (compose) + errorRecovery + LLM-facts,
+ *   - kernel act single path: pipeline (compose) + errorRecovery,
  *     pre-healed upstream, hooks emit ToolCall* events (NOT this primitive).
  *   - plan-execute tool_call: pipeline (compose) + heal-internally + preprocess
- *     (sanitize) + emitToolCallEvents; no LLM-facts, no verifier/memory.
+ *     (sanitize) + emitToolCallEvents; no verifier/memory.
  *
  * Verifier + semantic-memory are intentionally NOT here yet — see Phase E of
  * the canonical-tool-execution plan (they unify a pre-existing kernel
@@ -34,7 +34,7 @@ import {
 } from "@reactive-agents/core";
 import { getRunSlot, recoveredToolEffectsSlot, runControllerSlot } from "@reactive-agents/core/internal/run-scope";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { executeNativeToolCall, extractObservationFacts, truncateForStatusLine } from "./tool-execution.js";
+import { executeNativeToolCall, truncateForStatusLine } from "./tool-execution.js";
 import { preflightGatedCall, resolveBlockApproval, type BlockApprovalOutcome } from "./approval-gate.js";
 import { expandAllowedWithConnectedMcp } from "./live-tool-catalog.js";
 import { resolveBatchBlockApprovals } from "./batch-approval.js";
@@ -116,14 +116,12 @@ export interface ToolObserveHealConfig {
 export interface ToolObserveConfig {
   readonly compression?: ResultCompressionConfig;
   readonly profile?: ContextProfile;
-  /** Present ⇒ compressed result auto-stored under its key; absent ⇒ no store. */
+  /** Present ⇒ an oversize result is saved and replaced by a notice; absent ⇒ it is cut in the middle. */
   readonly scratchpad?: Map<string, string>;
   /** plan-execute's sanitizeToolOutput, applied pre-normalize/compress. */
   readonly preprocess?: (raw: string) => string;
-  /** Strip [STORED:]/recall() dead pointers from compressed display content. */
-  readonly stripDeadStorageHints?: (content: string, toolName: string) => string;
-  /** Run the LLM fact-extraction pass (kernel shouldExtract); off for plan-execute. */
-  readonly extractFactsLLM?: boolean;
+  /** Tools a notice for an oversize result may name. Absent ⇒ the names in `ctx.schemas`. */
+  readonly readerToolNames?: ReadonlySet<string>;
   /** Compose pipeline. Absent ⇒ tag emission is a no-op (obs step still built). */
   readonly pipeline?: HarnessPipeline;
   /** Adapter error-recovery (kernel binds adapter+missingTools; plan-execute omits). */
@@ -134,8 +132,6 @@ export interface ToolObserveConfig {
   readonly emitToolCallEvents?: boolean;
   readonly eventBus?: StrategyServices["eventBus"];
   readonly taskId?: string;
-  readonly iteration?: number;
-  readonly systemPrompt?: string;
   readonly kernelPass?: string;
   readonly agentId?: string;
   readonly sessionId?: string;
@@ -362,15 +358,15 @@ export interface ToolObserveBatchResult extends ToolObserveResult {
 /**
  * Batch-capable entry point (one execution boundary, 2026-08-18). Runs N calls
  * through the SAME per-call pipeline `executeToolAndObserve` runs for one call
- * (heal/tool-policy/approval/execute/errorRecovery/fact-extraction/verification,
+ * (heal/tool-policy/approval/execute/errorRecovery/verification,
  * each still config-gated exactly as before) — the single-call path is the
  * degenerate `calls.length === 1` case of this same primitive, not a second
  * implementation. Concurrency lets a caller keep today's "all members race in
  * parallel" behavior (kernel parallel-batch loop) or force sequential (1).
  *
  * Consolidates the kernel act.ts parallel-batch loop's hand-duplicated
- * `resolveBlockApproval` / `adapter.errorRecovery?.()` / `extractObservationFacts`
- * / `defaultVerifier.verify()` call sites — see
+ * `resolveBlockApproval` / `adapter.errorRecovery?.()` /
+ * `defaultVerifier.verify()` call sites — see
  * wiki/Planning/Implementation-Plans/2026-08-18-step-3-one-execution-boundary.md §3b.
  *
  * NOTE on verification ordering: when `config.verifierContext.priorSteps` is a
@@ -764,13 +760,12 @@ export function executeToolAndObserve(
         ...(config.scratchpad ? { scratchpad: config.scratchpad } : {}),
         ...(config.profile ? { profile: config.profile } : {}),
         ...(config.preprocess ? { preprocess: config.preprocess } : {}),
-        // Prefer actual projected context utilization (post masking/compaction) over cumulative raw messages.
+        ...(config.readerToolNames ? { readerToolNames: config.readerToolNames } : {}),
+        // Prefer actual projected context utilization (post compaction) over cumulative raw messages.
         contextUsedChars: resolveRecallUsedChars(ctx.state),
         // Recovery hints may only name tools exposed to the model this turn.
         exposedToolNames: new Set((ctx.schemas ?? []).map((s) => s.name)),
         ...(calledSchema !== undefined ? { toolSchema: calledSchema } : {}),
-        taskId: config.taskId ?? ("taskId" in ctx.state && typeof ctx.state.taskId === "string" ? ctx.state.taskId : "reasoning"),
-        iteration: ctx.iteration,
       },
     );
     const exec = yield* (approval.gated && approval.approved ? withPreApprovedToolCall(toolName, args)(rawExec) : rawExec).pipe(
@@ -833,40 +828,8 @@ export function executeToolAndObserve(
       if (recovery) obsContent = `${exec.content}\n\n[Recovery guidance: ${recovery}]`;
     }
 
-    // ── 7. LLM fact extraction (kernel shouldExtract path) ───────────────────
-    // discover-tools exemption (2026-08-19, same root cause as
-    // compressToolResult's exemption in tool-formatting.ts — see
-    // wiki/Planning/Implementation-Plans/2026-08-19-lightweight-tool-index-progressive-disclosure.md
-    // §6e root cause 2). Fixing the length-based preview compressor
-    // uncovered a SECOND, independent compression path: with the raw dump
-    // now reaching here, LLM fact-extraction paraphrased discover-tools'
-    // exact name→description directory listing into a lossy "key facts"
-    // summary — confirmed live to fabricate an answer (echoed the query's
-    // own transaction ID back as if it were the looked-up value; the real
-    // target tool's exact name never survived the paraphrase). A directory
-    // listing where exact names matter for subsequent tool-calling must
-    // never go through an LLM summarization pass — there is nothing to
-    // "extract," every line is already the payload.
-    // `recall` too: it returns stored evidence the model asked for in full.
-    if (exec.success && config.extractFactsLLM && toolName !== "discover-tools" && toolName !== "recall") {
-      const extracted = yield* extractObservationFacts(
-        toolName,
-        exec.content,
-        args,
-        config.compression?.budget ?? 800,
-        { ...(config.taskId !== undefined ? { taskId: config.taskId } : {}), iteration: config.iteration ?? ctx.iteration },
-        config.systemPrompt,
-      );
-      if (extracted) obsContent = `[${toolName} result — key facts]\n${extracted}`;
-    }
-
-    // ── 8. strip dead storage hints (plan-execute display path) ──────────────
-    const displayContent = config.stripDeadStorageHints
-      ? config.stripDeadStorageHints(obsContent, toolName)
-      : obsContent;
-
-    // ── 9. Build the observation step — metadata guaranteed ──────────────────
-    const obsResult = makeObservationResult(toolName, exec.success, displayContent, {
+    // ── 7. Build the observation step — metadata guaranteed ──────────────────
+    const obsResult = makeObservationResult(toolName, exec.success, obsContent, {
       ...(exec.delegatedToolsUsed ? { delegatedToolsUsed: exec.delegatedToolsUsed } : {}),
       // Wave 5.3 — child completion envelopes ride the observation (NOT the
       // display text) so the parent terminal can join them worst-of. Set only
@@ -895,7 +858,7 @@ export function executeToolAndObserve(
             }),
           )
         : undefined;
-    const obsStep = makeStep("observation", displayContent, {
+    const obsStep = makeStep("observation", obsContent, {
       toolCallId: ctx.callId,
       ...(exec.storedKey ? { storedKey: exec.storedKey } : {}),
       ...(exec.extractedFact ? { extractedFact: exec.extractedFact } : {}),
@@ -916,7 +879,7 @@ export function executeToolAndObserve(
       ...(approval.gated && approval.judgment ? { approvalJudged: approval.judgment } : {}),
     });
 
-    // ── 9b. RunLedger mint (C8) — config-gated sink ──────────────────────────
+    // ── 7b. RunLedger mint (C8) — config-gated sink ──────────────────────────
     // Append the canonical tool-invocation + tool-result pair for this executed
     // call. The tool-result is derived from `obsStep` via `stepToEntries`, so
     // preview / storedKey / extractedFact are IDENTICAL to the kernel's
@@ -945,7 +908,7 @@ export function executeToolAndObserve(
       );
     }
 
-    // ── 10. Compose tags ─────────────────────────────────────────────────────
+    // ── 8. Compose tags ─────────────────────────────────────────────────────
     yield* emitToCompose(config.pipeline, "observation.tool-result", obsStep, {
       iteration: ctx.iteration,
       phase: "act",
@@ -973,7 +936,7 @@ export function executeToolAndObserve(
 
     return {
       obsStep,
-      content: displayContent,
+      content: obsContent,
       ...(exec.fullContent !== undefined ? { fullResult: exec.fullContent } : {}),
       success: exec.success,
       ...(exec.storedKey ? { storedKey: exec.storedKey } : {}),

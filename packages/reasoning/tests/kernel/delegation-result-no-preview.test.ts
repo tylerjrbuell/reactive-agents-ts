@@ -33,6 +33,9 @@ const serviceReturning = (result: unknown): ToolServiceInstance =>
 
 const batch = { results: [child("a", 1200), child("b", 1200), child("c", 1200)], summary: "3 ok" };
 
+/** The mark `truncateForDisplay` leaves in an over-budget result without a reader. */
+const CUT = "chars omitted";
+
 const runNative = (name: string, result: unknown) =>
   Effect.runPromise(
     executeNativeToolCall(
@@ -48,7 +51,7 @@ describe("delegation results are not previewed", () => {
   it("native path: 3 x 1.2KB children reach the parent whole, ledger stripped", async () => {
     const r = await runNative("spawn-agents", batch);
     for (const c of batch.results) expect(r.content).toContain(c.summary);
-    expect(r.content).not.toContain("compressed preview");
+    expect(r.content).not.toContain(CUT);
     expect(r.content).not.toContain("childRunLedger");
     expect(r.storedKey).toBeUndefined();
   });
@@ -62,7 +65,7 @@ describe("delegation results are not previewed", () => {
       ),
     );
     for (const c of batch.results) expect(out.content).toContain(c.summary);
-    expect(out.content).not.toContain("compressed preview");
+    expect(out.content).not.toContain(CUT);
   });
 
   it("single spawn-agent result is whole too", async () => {
@@ -86,10 +89,10 @@ describe("delegation results are not previewed", () => {
     expect(delegationResultForDisplay([child("a", 10)], 6000)).toBeUndefined();
   });
 
-  it("no-change pin: an ordinary large result is still compressed", async () => {
+  it("no-change pin: an ordinary large result is still cut to the budget", async () => {
     const big = Array.from({ length: 80 }, (_, i) => `line ${i} ${"x".repeat(40)}`).join("\n");
     const r = await runNative("web-search", big);
-    expect(r.content).toContain("compressed preview");
+    expect(r.content).toContain(CUT);
     expect(r.storedKey).toBe("_tool_result_1");
   });
 });

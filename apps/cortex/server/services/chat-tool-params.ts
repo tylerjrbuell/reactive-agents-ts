@@ -96,16 +96,12 @@ export type ChatPostureParams = ToolPostureBundle;
 export function chatPostureParams(
   agentConfig: Record<string, unknown>,
   db: ToolCatalogDb,
-  options?: {
-    readonly activeMcpServerIds?: readonly string[] | undefined;
-    readonly prompt?: string | undefined;
-  },
+  options?: { readonly activeMcpServerIds?: readonly string[] | undefined },
 ): ChatPostureParams {
   return resolveToolPostureBundle(agentConfig, db, {
     activeMcpServerIds: options?.activeMcpServerIds,
     headless: false,
     includeLazyMcpLoader: true,
     enableTools: resolveEnableTools(agentConfig),
-    ...(options?.prompt !== undefined ? { prompt: options.prompt } : {}),
   });
 }

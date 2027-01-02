@@ -38,6 +38,7 @@ describe("sub-agent dispatch logging", () => {
       .withTools()
       .withObservability({ live: true, verbosity: "verbose" })
       .withTestScenario([
+        { match: "research the subject thoroughly", text: "Done." },
         { toolCall: { name: "spawn-agent", args: { task: "research the subject thoroughly", name: "researcher" } } },
         { text: "Done." },
       ])

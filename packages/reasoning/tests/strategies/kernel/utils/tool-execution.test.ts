@@ -343,8 +343,7 @@ describe("executeToolCall", () => {
     );
 
     expect(result.storedKey).toBeDefined();
-    expect(result.content).toContain("Array(5)");
-    expect(result.content).toContain("[4]");
+    expect(result.content).not.toBe(fullJson);
     expect(scratchpad.has(result.storedKey!)).toBe(true);
     expect(scratchpad.get(result.storedKey!)!).toContain('"sha":"sha-4"');
   });
@@ -446,17 +445,13 @@ describe("executeNativeToolCall recall store alignment", () => {
   });
 });
 
-// ── Bug 1 (2026-08-16 superseded): FC path stores the full result under
-// `storedKey`/`fullContent` WITHOUT an inline recall-hint nudge — grounding is
-// now enforced deterministically by the exit gate's unconsumed-evidence
-// redirect (decide/termination-signals.ts), which resolves `storedKey` → full
-// scratchpad content itself before an answer is accepted, rather than depending on the
-// model choosing to call recall() off a text hint (measured unreliable:
-// fired correctly 5/5 times in a live run, ignored 5/5 times). The FC
-// message content stays a clean compressed preview with no hint text.
+// The full result is recoverable through `storedKey`/`fullContent` whether or
+// not the model reads the notice: the exit gate's unconsumed-evidence redirect
+// (decide/termination-signals.ts) resolves `storedKey` itself before an answer
+// is accepted. A model without `recall` or `file-read` is told of neither.
 
-describe("executeNativeToolCall FC compression (no recall-hint dependency)", () => {
-  it("stores the full result under storedKey and keeps the FC message content hint-free", async () => {
+describe("executeNativeToolCall oversize result without a reader", () => {
+  it("stores the full result under storedKey and names no tool the model lacks", async () => {
     const longResult = "Line " + Array.from({ length: 60 }, (_, i) => `Result line ${i}: data-${i}`).join("\n");
     const mockToolService: ToolServiceInstance = {
       execute: () => Effect.succeed({ result: longResult, success: true }),
@@ -484,192 +479,6 @@ describe("executeNativeToolCall FC compression (no recall-hint dependency)", () 
     expect(execResult.fullContent).toBe(longResult);
     expect(execResult.content).not.toContain("full text is stored");
     expect(execResult.content).not.toContain("recall(");
-  });
-});
-
-// ── extractObservationFacts ─────────────────────────────────────────────────
-
-import { extractObservationFacts } from "../../../../src/kernel/capabilities/act/tool-execution.js";
-import { LLMService } from "@reactive-agents/llm-provider";
-import { Layer } from "effect";
-
-describe("extractObservationFacts", () => {
-  it("returns undefined for meta-tools (brief, pulse, recall, find)", async () => {
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: () => Effect.succeed({ content: "should not be called" }),
-    } as any);
-
-    for (const metaTool of ["brief", "pulse", "recall", "find", "final-answer"]) {
-      const result = await Effect.runPromise(
-        extractObservationFacts(metaTool, "x".repeat(2000), {}, 800).pipe(
-          Effect.provide(mockLLMLayer),
-        ),
-      );
-      expect(result).toBeUndefined();
-    }
-  });
-
-  it("returns undefined for results within compression budget", async () => {
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: () => Effect.succeed({ content: "should not be called" }),
-    } as any);
-
-    const result = await Effect.runPromise(
-      extractObservationFacts("web-search", "short result", { query: "test" }, 800).pipe(
-        Effect.provide(mockLLMLayer),
-      ),
-    );
-    expect(result).toBeUndefined();
-  });
-
-  it("calls LLM and returns extracted facts for large results", async () => {
-    const largeResult = "XRP price is $1.34 according to CoinGecko. " + "x".repeat(1000);
-    let capturedPrompt = "";
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: (params: any) => {
-        capturedPrompt = params.messages[0]?.content ?? "";
-        return Effect.succeed({
-          content: "- XRP: $1.34 (CoinGecko)\n- 24h volume: $1.9B",
-        });
-      },
-    } as any);
-
-    const result = await Effect.runPromise(
-      extractObservationFacts("web-search", largeResult, { query: "XRP price" }, 100).pipe(
-        Effect.provide(mockLLMLayer),
-      ),
-    );
-
-    expect(result).toBeDefined();
-    expect(result).toContain("XRP");
-    expect(result).toContain("$1.34");
-    expect(capturedPrompt).toContain("web-search");
-    expect(capturedPrompt).toContain("XRP price");
-  });
-
-  it("returns undefined when LLM extraction fails", async () => {
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: () => Effect.fail(new Error("LLM unavailable")),
-    } as any);
-
-    const result = await Effect.runPromise(
-      extractObservationFacts("web-search", "x".repeat(1000), { query: "test" }, 100).pipe(
-        Effect.provide(mockLLMLayer),
-      ),
-    );
-    expect(result).toBeUndefined();
-  });
-
-  // Item 289 / B5: reject <think>-only monologue and reasoning preambles.
-  it("returns undefined when visible content is empty and only provider thinking is present (B5)", async () => {
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: () =>
-        Effect.succeed({
-          content: "",
-          thinking: "The user wants me to extract key data points from this tool result. Let me look at what's here.",
-        }),
-    } as any);
-    const result = await Effect.runPromise(
-      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
-        Effect.provide(mockLLMLayer),
-      ),
-    );
-    expect(result).toBeUndefined();
-  });
-
-  it("returns undefined when response.content contains only a <think> block (B5)", async () => {
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: () =>
-        Effect.succeed({
-          content: "<think>The user wants me to extract key data points. Let me read the JSON.</think>",
-        }),
-    } as any);
-    const result = await Effect.runPromise(
-      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
-        Effect.provide(mockLLMLayer),
-      ),
-    );
-    expect(result).toBeUndefined();
-  });
-
-  it("returns undefined when visible content is an un-tagged reasoning preamble (B5)", async () => {
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: () =>
-        Effect.succeed({
-          content: "The user wants me to extract key data points from this tool result. Let me look at what's here.",
-        }),
-    } as any);
-    const result = await Effect.runPromise(
-      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
-        Effect.provide(mockLLMLayer),
-      ),
-    );
-    expect(result).toBeUndefined();
-  });
-
-  it("returns clean visible bullet facts when <think> precedes real visible output (B5)", async () => {
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: () =>
-        Effect.succeed({
-          content: "<think>Let me pull the key fields.</think>\n- status: ok\n- items: 1, 2, 3",
-        }),
-    } as any);
-    const result = await Effect.runPromise(
-      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
-        Effect.provide(mockLLMLayer),
-      ),
-    );
-    expect(result).toBe("- status: ok\n- items: 1, 2, 3");
-  });
-
-  // W6b-B: systemPrompt and traceContext forwarding into gatewayComplete
-  it("forwards explicit systemPrompt and traceContext (taskId + iteration) to LLMService.complete", async () => {
-    let capturedReq: { systemPrompt?: string; traceContext?: { taskId?: string; iteration?: number } } | undefined;
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: (params: { systemPrompt?: string; traceContext?: { taskId?: string; iteration?: number } }) => {
-        capturedReq = params;
-        return Effect.succeed({ content: "- price: $1.34" });
-      },
-    } as any);
-
-    const result = await Effect.runPromise(
-      extractObservationFacts(
-        "web-search",
-        "XRP price is $1.34. " + "x".repeat(1000),
-        { query: "XRP" },
-        100,
-        { taskId: "task-w6b", iteration: 3 },
-        "Pinned system prompt prefix",
-      ).pipe(Effect.provide(mockLLMLayer)),
-    );
-
-    expect(result).toBe("- price: $1.34");
-    expect(capturedReq?.systemPrompt).toBe("Pinned system prompt prefix");
-    expect(capturedReq?.traceContext).toEqual({ taskId: "task-w6b", iteration: 3 });
-  });
-
-  it("falls back to withEnvContext(undefined) when systemPrompt is omitted", async () => {
-    let capturedSystemPrompt: string | undefined;
-    const mockLLMLayer = Layer.succeed(LLMService, {
-      complete: (params: { systemPrompt?: string }) => {
-        capturedSystemPrompt = params.systemPrompt;
-        return Effect.succeed({ content: "- ok: true" });
-      },
-    } as any);
-
-    const result = await Effect.runPromise(
-      extractObservationFacts(
-        "web-search",
-        "status ok " + "x".repeat(1000),
-        { query: "status" },
-        100,
-        { taskId: "task-fallback", iteration: 1 },
-      ).pipe(Effect.provide(mockLLMLayer)),
-    );
-
-    expect(result).toBe("- ok: true");
-    expect(typeof capturedSystemPrompt).toBe("string");
-    expect((capturedSystemPrompt ?? "").length).toBeGreaterThan(0);
   });
 });
 

@@ -39,9 +39,13 @@ const step = (title: string, type: string, extra: Record<string, unknown> = {}) 
   rationale: { why: "needed", confidence: 0.9 },
   ...extra,
 });
-/** Plan whose tool step names an unknown tool: kernel reports `partial`, output stays substantive. */
+/** Plan with one succeeded tool step and one unknown tool step: kernel reports `partial`, output stays substantive. */
 const PARTIAL_PLAN = JSON.stringify({
-  steps: [step("Gather", "tool_call", { toolName: "nope", toolArgs: {} }), step("Analyze", "analysis")],
+  steps: [
+    step("Gather", "tool_call", { toolName: "gather", toolArgs: { q: "a" } }),
+    step("Extra", "tool_call", { toolName: "nope", toolArgs: {} }),
+    step("Analyze", "analysis"),
+  ],
 });
 const loop = Array.from({ length: 8 }, () => ({ toolCall: { name: "gather", args: { q: "a" } } }));
 

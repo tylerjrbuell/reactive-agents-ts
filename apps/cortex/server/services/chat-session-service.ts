@@ -31,7 +31,7 @@ import type { AttachmentMeta } from "@reactive-agents/ui-core";
 import type { StoredCompaction, StoredTurnTrace } from "./chat-turn-trace.js";
 import { Effect, type Layer } from "effect";
 import { cortexLog } from "../cortex-log.js";
-import { buildCortexAgent, type BuildCortexAgentParams } from "./build-cortex-agent.js";
+import { buildCortexAgent, withholdsProcessTool, type BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { durableApprovals } from "./durable-approvals.js";
 import { attachChatIngest, type ChatIngestSink } from "./chat-ingest.js";
 import { CortexIngestService } from "./ingest-service.js";
@@ -301,8 +301,9 @@ export class ChatSessionService {
     return () => {
       this.inFlight.delete(sessionId);
       released();
-      // A config PATCH during the turn deferred its eviction (updateSessionConfig): rebuild now.
-      if (this.evictAfterTurn.delete(sessionId)) {
+      // A config PATCH during the turn deferred its eviction (updateSessionConfig), or the turn started
+      // the chat's first background process (its next agent gets `manage-processes`): rebuild now.
+      if (this.evictAfterTurn.delete(sessionId) || this.sessions.get(sessionId)?.gainedProcessTool?.()) {
         void this.evictSession(sessionId).catch((e: unknown) =>
           cortexLog("warn", "chat", "deferred session eviction failed", { sessionId, error: String(e) }),
         );
@@ -314,7 +315,6 @@ export class ChatSessionService {
     sessionId: string,
     cfg: Record<string, unknown>,
     stableAgentId: string | undefined,
-    prompt?: string,
   ): Promise<CachedChatSession> {
     const cached = this.sessions.get(sessionId);
     if (cached) {
@@ -327,7 +327,7 @@ export class ChatSessionService {
     }
     let pending = this.building.get(sessionId);
     if (!pending) {
-      pending = this.buildSession(sessionId, cfg, stableAgentId, prompt)
+      pending = this.buildSession(sessionId, cfg, stableAgentId)
         .then(async (built) => {
           this.sessions.set(sessionId, built);
           await this.evictOverflow(sessionId);
@@ -416,7 +416,7 @@ export class ChatSessionService {
   getCacheTelemetry(sessionId: string): SessionCacheTelemetry { return this.durable.getCacheTelemetry(sessionId); }
   markRead(sessionId: string): void { this.durable.markRead(sessionId); }
 
-  /** Switch the session mode (persisted, applied to the live session; chat-session-mode.ts). Entering Plan rebuilds an agent lacking the `todo` tool (after a running turn). */
+  /** Switch the session mode (persisted, applied to the live session; chat-session-mode.ts). Entering Plan rebuilds an agent lacking a Plan-mode tool (after a running turn). */
   async setMode(sessionId: string, mode: RunPosture): Promise<void> {
     const before = getChatSession(this.db, sessionId);
     applyChatMode(this.db, this.sessions, sessionId, mode);
@@ -481,7 +481,7 @@ export class ChatSessionService {
       turnAttachments: this.turnAttachments,
       acquireTurn: (id) => this.acquireTurn(id),
       prepareCortexPins: (id, cfg, pins) => this.prepareCortexPins(id, cfg, pins),
-      getOrBuildSession: (id, cfg, stable, prompt) => this.getOrBuildSession(id, cfg, stable, prompt),
+      getOrBuildSession: (id, cfg, stable) => this.getOrBuildSession(id, cfg, stable),
       persistTurn: (...args) => this.persistTurn(...args),
       durableStore: this.durable,
       maybeAutoCompact: (id, cfg) =>
@@ -612,7 +612,6 @@ export class ChatSessionService {
     sessionId: string,
     agentConfig: Record<string, unknown>,
     stableAgentId?: string,
-    prompt?: string,
   ): Promise<CachedChatSession> {
     const mcpBridge = createChatSessionMcp({
       db: this.db,
@@ -623,7 +622,7 @@ export class ChatSessionService {
       durable: this.durable,
     });
     const { params: built, warnings } = templateChatParams(
-      this.buildChatAgentParams(sessionId, agentConfig, stableAgentId, mcpBridge.callbacks, prompt),
+      this.buildChatAgentParams(sessionId, agentConfig, stableAgentId, mcpBridge.callbacks),
       sessionId,
       agentConfig,
     );
@@ -642,9 +641,10 @@ export class ChatSessionService {
       posture: resolveToolPosture(agentConfig),
       botId: findCallerBotIdForSession(this.db, sessionId) ?? undefined,
     });
+    const owned = { ...params, processOwner: { sessionId, ...(stableAgentId ? { botId: stableAgentId } : {}) } };
+    const withheldProcessTool = withholdsProcessTool(owned);
     const agent = await buildCortexAgent({
-      ...params,
-      processOwner: { sessionId, ...(stableAgentId ? { botId: stableAgentId } : {}) },
+      ...owned,
       ...(shellLease ? { terminalShellEnv: shellLease.env } : {}),
     });
     const boundMcp = await mcpBridge.bind((eff) =>
@@ -704,6 +704,7 @@ export class ChatSessionService {
       variableWarnings: warnings,
       preHydrateMcpForTurn: boundMcp.preHydrateMcpForTurn,
       evictIdleMcpAfterTurn: boundMcp.evictIdleMcpAfterTurn,
+      ...(withheldProcessTool ? { gainedProcessTool: () => !withholdsProcessTool(owned) } : {}),
     };
   }
 
@@ -727,7 +728,6 @@ export class ChatSessionService {
     agentConfig: Record<string, unknown>,
     stableAgentId: string | undefined,
     liveMcp?: ChatSessionMcpCallbacks,
-    prompt?: string,
   ): BuildCortexAgentParams {
     return buildChatAgentParams({
       db: this.db,
@@ -740,7 +740,6 @@ export class ChatSessionService {
       cortexOps: this.cortexOps,
       onLazyMcpLoaded: () => { this.evictAfterTurn.add(sessionId); },
       ...(liveMcp ?? {}),
-      ...(prompt !== undefined ? { prompt } : {}),
     });
   }
 }

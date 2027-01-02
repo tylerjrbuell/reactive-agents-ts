@@ -16,11 +16,13 @@ import {
 import { CORTEX_OPS } from "../ops/registry.js";
 import {
   CORTEX_SKILL_CATALOG_MAX_TOKENS,
+  CortexTurnPinState,
   composeChatControlExtensions,
   cortexSkillFile,
   loadCortexSkillCatalog,
   resolveChatCortexSkills,
 } from "../services/cortex-chat-extensions.js";
+import { McpLazyTurnState } from "../services/mcp-lazy-loader.js";
 import { ensureBotHomeSession } from "../services/bot-home-chat.js";
 import { spawnBotWorker } from "../services/bot-workers.js";
 import { buildGatewayFleetTool } from "../services/gateway-fleet-tool.js";
@@ -459,26 +461,76 @@ describe("Wave 2.4 — brace-free cortex SKILL.md & truthful read-only gating", 
     expect(autoSkills.paths.length).toBe(1);
   });
 
-  it("composeChatControlExtensions attaches ONE cortex tool in auto/read-only and omits it in explicit without opt-in", () => {
+  it("composeChatControlExtensions omits cortex on plain auto/answer-for-me/explicit and attaches it for read-only, agentControl, Bot Home, /skill cortex, and explicit tools", async () => {
     const { deps } = fixture();
-    const autoExt = composeChatControlExtensions({
-      sessionId: "s-auto",
+
+    // Plain auto & answer-for-me chats omit cortex so Turn 0 stays lean and keeps spawn-agents unobstructed.
+    for (const posture of ["auto", "answer-for-me", "explicit"] as const) {
+      const ext = composeChatControlExtensions({
+        sessionId: `s-${posture}`,
+        agentControl: false,
+        posture,
+        sessionControl: undefined,
+        cortexOps: deps,
+      });
+      expect(ext.cortexToolAttached).toBe(false);
+      expect(ext.extraTools).toEqual([]);
+    }
+
+    // Read-only keeps the read-only cortex tool (without cortex SKILL.md).
+    const roExt = composeChatControlExtensions({
+      sessionId: "s-ro",
       agentControl: false,
+      posture: "read-only",
+      sessionControl: undefined,
+      cortexOps: deps,
+    });
+    expect(roExt.cortexToolAttached).toBe(true);
+    expect(roExt.extraTools.map((t) => t.definition.name)).toEqual([CORTEX_TOOL_NAME]);
+
+    // Forge / agent-control attaches cortex even in auto.
+    const forgeExt = composeChatControlExtensions({
+      sessionId: "s-forge",
+      agentControl: true,
       posture: "auto",
       sessionControl: undefined,
       cortexOps: deps,
     });
-    expect(autoExt.cortexToolAttached).toBe(true);
-    expect(autoExt.extraTools.map((t) => t.definition.name)).toEqual([CORTEX_TOOL_NAME]);
+    expect(forgeExt.cortexToolAttached).toBe(true);
+    expect(forgeExt.extraTools.map((t) => t.definition.name)).toEqual([CORTEX_TOOL_NAME]);
 
-    const explicitExt = composeChatControlExtensions({
-      sessionId: "s-exp",
+    // Explicit /skill cortex pin attaches cortex in auto.
+    const pinState = new CortexTurnPinState();
+    await pinState.prepare("s-pin", { toolPosture: "auto" }, {
+      pins: [CORTEX_SKILL_NAME],
+      attached: true,
+      evict: async () => {},
+    });
+    const pinnedExt = composeChatControlExtensions({
+      sessionId: "s-pin",
       agentControl: false,
-      posture: "explicit",
+      posture: "auto",
+      pinState,
       sessionControl: undefined,
       cortexOps: deps,
     });
-    expect(explicitExt.cortexToolAttached).toBe(false);
-    expect(explicitExt.extraTools).toEqual([]);
+    expect(pinnedExt.cortexToolAttached).toBe(true);
+    expect(pinnedExt.extraTools.map((t) => t.definition.name)).toEqual([CORTEX_TOOL_NAME]);
+
+    // Explicit tools entry naming cortex attaches it in auto.
+    const toolsExt = composeChatControlExtensions({
+      sessionId: "s-tools",
+      agentControl: false,
+      posture: "auto",
+      sessionControl: undefined,
+      cortexOps: deps,
+      lazyMcp: {
+        db: deps.db,
+        state: new McpLazyTurnState(),
+        agentConfig: { toolPosture: "auto", tools: [CORTEX_TOOL_NAME] },
+      },
+    });
+    expect(toolsExt.cortexToolAttached).toBe(true);
+    expect(toolsExt.extraTools.some((t) => t.definition.name === CORTEX_TOOL_NAME)).toBe(true);
   });
 });

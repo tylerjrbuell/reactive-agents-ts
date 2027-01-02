@@ -50,8 +50,8 @@ import {
   planToolCatalogEnabled,
   planBudgetEnabled,
 } from "./harness-flags.js";
-import { resolveObservationMasking, type ObservationMaskingConfig, type ObservationSpilloverConfig, type ResolvedObservationMasking, type ResolvedObservationSpillover } from "./harness-observation-masking.js";
-export type { ObservationMaskingConfig, ObservationSpilloverConfig, ResolvedObservationMasking, ResolvedObservationSpillover };
+import type { ObservationMaskingConfig, ObservationSpilloverConfig } from "./harness-observation-masking.js";
+export type { ObservationMaskingConfig, ObservationSpilloverConfig };
 
 /** Default tools-array budget in wire tokens per turn (`schemaBudget` default; tool-schema-allocator.ts). */
 export const DEFAULT_TOOL_SCHEMA_BUDGET = 4000;
@@ -103,9 +103,9 @@ export interface HarnessConfig {
   readonly disclosureMode?: ToolDisclosureMode;
   /** Inject the verbose ReAct RULES block. Default OFF. (`RA_VERBOSE_RULES`) */
   readonly verboseRules?: boolean;
-  /** Character budget for recent observations. Unset ⇒ derived from the window. (`RA_RECENCY_BUDGET_CHARS`) */
+  /** Older name of `toolResultBudgetChars`, used when that one is unset. (`RA_RECENCY_BUDGET_CHARS`) */
   readonly recencyBudgetChars?: number;
-  /** Per-tool-result preservation cap. Unset ⇒ the tier table decides. (`RA_TOOL_RESULT_BUDGET_CHARS`) */
+  /** Characters one tool result may take in the conversation. Unset ⇒ derived from the window. (`RA_TOOL_RESULT_BUDGET_CHARS`) */
   readonly toolResultBudgetChars?: number;
   /** Emit a per-tool-call rationale block for audit. Default OFF — an AUDIT
    *  feature, measured as a pure speed/token tax. (`RA_RATIONALE_AUDIT`) */
@@ -246,13 +246,7 @@ export interface HarnessConfig {
    * cross-tier ablation. (`RA_RESOURCE_METER=1`)
    */
   readonly resourceMeter?: boolean;
-  /**
-   * Observation masking. Default ON (`batched`, stride 6, keep 4, minChars 400;
-   * prompt-token floor 0 local / 12,000 when prompt caching is supported).
-   * Replaces aged tool results with a one-line pointer while keeping the cached
-   * prefix stable between batch boundaries. Control/meta tools, failures and
-   * media are never masked; pass `{ enabled: false }` to disable.
-   */
+  /** No-op since 0.25: a tool result in the conversation is never rewritten. */
   readonly observationMasking?: ObservationMaskingConfig;
   /** No-op since 0.22: retired by the Path C lever proof. */
   readonly finalTurnThinking?: "adaptive" | "off";
@@ -280,12 +274,12 @@ export interface HarnessConfig {
    */
   readonly inputPrefetch?: boolean;
   /**
-   * Recall from start. When calibration keeps `recall` on the tool list once a
-   * tool has run (`observationHandling: "uses-recall"`), `recall` is listed
-   * from the first think call instead of joining after the first tool, so the
-   * tool list (the head of every request) stays byte-stable for prompt and KV
-   * caching. A `recall` call made before anything is stored is refused with
-   * what to do first, the rule that hid it before. Other models are untouched.
+   * Recall from start. By default `recall` joins the tool list only once a
+   * result or note is stored. With this on, a model calibrated
+   * `observationHandling: "uses-recall"` has it listed from the first think
+   * call, so the tool list (the head of every request) stays byte-stable for
+   * prompt and KV caching. A `recall` call made before anything is stored is
+   * refused with what to do first. Other models are untouched.
    * Default OFF pending the adaptive gate. (`RA_RECALL_FROM_START=1`)
    */
   readonly recallFromStart?: boolean;
@@ -634,8 +628,8 @@ export interface ResolvedHarness {
   readonly leanThinking?: true;
   /** Resource meter (see `HarnessConfig.resourceMeter`). Present only when on. */
   readonly resourceMeter?: true;
-  /** Observation masking (see `HarnessConfig.observationMasking`), defaults filled. Present only when enabled. */
-  readonly observationMasking?: ResolvedObservationMasking;
+  /** Never set since 0.25 (see `HarnessConfig.observationMasking`); the runtime's run record still reads it. */
+  readonly observationMasking?: ObservationMaskingConfig;
   /** Full tool schema fill (see `HarnessConfig.fullToolSchemaFill`). Present only when `"adaptive"`. */
   readonly fullToolSchemaFill?: "adaptive";
   /** Input prefetch (see `HarnessConfig.inputPrefetch`). Present only when on. */
@@ -727,7 +721,6 @@ export function resolveHarnessConfig(
   const toolSchemaBudget = clampToolSchemaBudget(config.toolSchemaBudget);
   const repetitionBackstop = clampRepetitionBackstop(config.repetitionBackstop);
   const guardIds = splitGuardIds(config.disabledGuards);
-  const observationMasking = resolveObservationMasking(config.observationMasking, toolResultBudgetChars);
   // Finding 5 (harness-control-surface final fix wave): `harness-flags.ts`
   // couples `toolDiscovery`'s and `verboseRules`' env-layer DEFAULTS to
   // `RA_LAZY_TOOLS` (see toolDiscoveryEnabled()/verboseRulesEnabled() there),
@@ -779,7 +772,6 @@ export function resolveHarnessConfig(
       : {}),
     ...(pick(config.leanThinking, leanThinkingEnabled()) ? { leanThinking: true as const } : {}),
     ...(pick(config.resourceMeter, resourceMeterEnabled()) ? { resourceMeter: true as const } : {}),
-    ...(observationMasking !== undefined ? { observationMasking } : {}),
     ...((config.fullToolSchemaFill ?? fullToolSchemaFillMode()) === "adaptive" ? { fullToolSchemaFill: "adaptive" as const } : {}),
     ...(pick(config.inputPrefetch, inputPrefetchEnabled()) ? { inputPrefetch: true as const } : {}),
     ...(pick(config.recallFromStart, recallFromStartEnabled()) ? { recallFromStart: true as const } : {}),
@@ -821,8 +813,9 @@ export function thinHarness(): HarnessConfig {
  *     and mid tiers; opt-in on large and frontier (ablation gate OPT-IN,
  *     2026-12-01, ledger entry 04f171eb).
  *   - `"full"` (public `"all"`): every permitted tool at full schema, no budget.
- *   - `"discover"`: no domain schemas until the model calls `discover-tools`;
- *     discovered tools then ship by the allocator's pinned rule. The default on
+ *   - `"discover"`: no MCP schemas until the model calls `discover-tools`;
+ *     discovered tools then ship by the allocator's pinned rule. Every other
+ *     permitted tool ships from the first call, as in `"auto"`. The default on
  *     large and frontier, as a tier default in its non-strict form (lazy
  *     disclosure with `discover-tools`).
  *   - `"index"`: deprecated alias of `"auto"`.

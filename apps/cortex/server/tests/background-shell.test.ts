@@ -225,13 +225,15 @@ describe("tool posture", () => {
     provider: "test", model: "test-model", maxIterations: 6, enableTools: true, toolPosture, workspace: dir, testScenario,
   });
 
-  it("Auto starts one and manages it without a pause for approval", async () => {
-    const sessionId = await svc.createSession({ agentConfig: postureConfig("auto", [FOLLOW, manage({ action: "list" }), DONE]) });
+  it("Auto starts one and manages it from the next turn without a pause for approval", async () => {
+    const sessionId = await svc.createSession({ agentConfig: postureConfig("auto", [FOLLOW, DONE]) });
     const events = await turn(sessionId);
     const [record] = await listed(`?sessionId=${sessionId}`);
     expect(record, events).toMatchObject({ status: "running", command: "tail -f log.txt" });
     await pidOf(record!.id, { sessionId });
     expect(events).not.toContain("awaiting-approval");
+    // The agent built before the process existed has no process tool, so the next turn rebuilds it.
+    expect(svc.hasCachedAgent(sessionId)).toBe(false);
 
     await rescript(sessionId, [manage({ action: "stop", processId: record!.id }), DONE]);
     expect(await turn(sessionId, "stop it")).not.toContain("awaiting-approval");
@@ -263,10 +265,8 @@ describe("which agents get the process tool", () => {
     expect(await allowed(base)).toBe(false);
   });
 
-  it("a chat in Auto shows it to the model beside the shell on the first call, and focuses both", async () => {
-    const sessionId = await svc.createSession({
-      agentConfig: { provider: "test", model: "test-model", enableTools: true, toolPosture: "auto", workspace: dir },
-    });
+  /** The tool names on the first model call of the agent the chat would be rebuilt with now. */
+  const firstCallTools = async (sessionId: string): Promise<string[]> => {
     const { agentConfig, stableAgentId } = getChatSession(rt.rawDb, sessionId)!;
     const params = (
       svc as unknown as { buildChatAgentParams: (id: string, cfg: Record<string, unknown>, stable: string | undefined) => BuildCortexAgentParams }
@@ -287,22 +287,24 @@ describe("which agents get the process tool", () => {
     } finally {
       await agent.dispose();
     }
-    const names = (requests[0]?.tools ?? []).map((t) => t.name);
-    // Default short-horizon Auto keeps `shell-execute` on Turn 0 and defers `manage-processes`
-    // off Turn 0 while keeping it permitted in `allowedTools` (discoverable via `discover-tools`).
-    expect(names).toContain("shell-execute");
-    expect(names).not.toContain("manage-processes");
-    const defaultCfg = await configOf({ ...params, processOwner: { sessionId } });
-    expect(defaultCfg.tools?.allowedTools).toEqual(expect.arrayContaining(["shell-execute", "manage-processes"]));
-    expect(defaultCfg.tools?.focusedTools).toContain("shell-execute");
-    expect(defaultCfg.tools?.focusedTools).not.toContain("manage-processes");
-    // In `longHorizon`, `manage-processes` is focused beside `shell-execute` on Turn 0.
-    const longHorizonCfg = await configOf({
-      ...params,
-      rawConfig: { ...(params.rawConfig ?? {}), horizonProfile: "long" },
-      processOwner: { sessionId },
+    return (requests[0]?.tools ?? []).map((t) => t.name);
+  };
+
+  it("a chat in Auto sees it beside the shell only once the chat owns a process", async () => {
+    const sessionId = await svc.createSession({
+      agentConfig: {
+        provider: "test", model: "test-model", enableTools: true, toolPosture: "auto", workspace: dir,
+        testScenario: [shell({ command: "tail -f log.txt", background: true }), DONE],
+      },
     });
-    expect(longHorizonCfg.tools?.focusedTools).toEqual(expect.arrayContaining(["shell-execute", "manage-processes"]));
+    const before = await firstCallTools(sessionId);
+    expect(before).toContain("shell-execute");
+    expect(before).not.toContain("manage-processes");
+
+    await turn(sessionId);
+    const [record] = await listed(`?sessionId=${sessionId}`);
+    await pidOf(record!.id, { sessionId });
+    expect(await firstCallTools(sessionId)).toEqual(expect.arrayContaining(["shell-execute", "manage-processes"]));
   }, 30_000);
 
   it("an export contains neither the service nor its tool, and says so", () => {

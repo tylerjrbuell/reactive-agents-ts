@@ -9,7 +9,6 @@ import type { RunLedger } from "../kernel/ledger/run-ledger.js";
 import type { SkillsContext } from "../kernel/state/kernel-state.js";
 import type { RunAssessment } from "../kernel/assessment/assess.js";
 import type { ResolvedHarness } from "../harness-config.js";
-import type { AvailableLazyServer } from "@reactive-agents/tools";
 
 export interface AssemblyInput {
   readonly log: EventLog;
@@ -85,13 +84,6 @@ export interface AssemblyInput {
    */
   readonly pendingApproval?: boolean;
   /**
-   * Where `observationMasking.spillover` writes aged tool results
-   * (`<baseDir>/.rax/runs/<runId>/obs/<seq>.txt`). Filled by think.ts only when
-   * the harness spillover is enabled and a run id exists; absent ⇒ the stage
-   * renders a preview with no path claim.
-   */
-  readonly spillover?: { readonly runId: string; readonly baseDir: string };
-  /**
    * Pre-rendered skill XML. Skills are procedural instructions (SKILL.md
    * files), distinct from tools (callable functions). Rendered by
    * systemPromptStage in a labeled section separate from the tool reference.
@@ -116,10 +108,6 @@ export interface AssemblyInput {
      * this; absent ⇒ no tools array is billed (a request with no allocator).
      */
     schemaTokens?: number;
-    /** Unloaded lazy MCP servers for Turn-0 Pre-Act Orientation (absent = none). */
-    lazyServers?: readonly AvailableLazyServer[];
-    /** True when additional tools exist beyond the visible surface (deferred / indexed). */
-    hasDeferredTools?: boolean;
     /** Run-level tool schemas carried when `toolsWithheld` empties `schemas` so `systemPromptStage` preserves the cached system prefix. */
     withheldFromSchemas?: readonly unknown[];
   };

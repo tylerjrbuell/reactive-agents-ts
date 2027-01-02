@@ -501,14 +501,30 @@ export const resultText = (t: ToolCallEvent): string =>
 export const ELIDED_LINES = /^\s*\.\.\.\s*(\d+) more lines\s*$/m;
 
 /**
+ * First line of the notice that stands in for an oversize result since 0.25
+ * (`oversizeNotice`, packages/reasoning/src/kernel/capabilities/attend/tool-formatting.ts).
+ * Anchored to the start of the result: tool output that quotes a notice is not one.
+ */
+export const OVERSIZE_NOTICE = /^\[[^\n]+ result: \d+ bytes, too large to show here \(preview only\)\. Saved in full as [^\n]+\.\]/;
+
+/** The text that shows a recorded result is a stand-in: the oversize notice's first line, or an older preview's elision marker. */
+export const elisionMarker = (t: ToolCallEvent): string | undefined => {
+  const raw = resultText(t);
+  return (OVERSIZE_NOTICE.exec(raw) ?? ELIDED_LINES.exec(raw))?.[0].trim();
+};
+
+/**
  * `present`: the result's content is in the request. `elided`: the request carries
- * only the harness's compressed preview of it (the `...N more lines` marker is in
- * the request). `absent`: not there. `unverifiable`: hidden behind the recorder cap.
+ * only the harness's stand-in for it (the oversize notice, or an older compressed
+ * preview with its `...N more lines` marker). `absent`: not there. `unverifiable`:
+ * hidden behind the recorder cap.
  */
 export type Presence = "present" | "elided" | "absent" | "unverifiable";
 /** Is a tool result's content in the request? Line-level for long results, boundary match for short ones. */
 export function presence(t: ToolCallEvent, req: RequestView): Presence {
   const raw = resultText(t).replace(ALREADY_DONE, "");
+  const notice = OVERSIZE_NOTICE.exec(raw);
+  if (notice) return req.text.includes(notice[0]) ? "elided" : req.clipped ? "unverifiable" : "absent";
   const marker = ELIDED_LINES.exec(raw);
   if (marker && req.text.includes(marker[0].trim())) {
     const firstData = raw.split("\n").map((l) => l.trim()).find((l) => l.length >= 4 && !WRAPPER_LINE.test(l));

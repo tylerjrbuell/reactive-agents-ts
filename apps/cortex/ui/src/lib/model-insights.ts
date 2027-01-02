@@ -98,10 +98,6 @@ export interface ModelCost {
 
 /** What each calibration field is called and what it does, in plain words. */
 const SETTINGS: Readonly<Record<string, { label: string; help: string; values?: Readonly<Record<string, string>> }>> = {
-  optimalToolResultChars: {
-    label: "Tool result size",
-    help: "Tool results longer than this are shortened before the model reads them.",
-  },
   systemPromptAttention: {
     label: "Attention to instructions",
     help: "How well the model keeps following the system prompt after several turns. Measured only: no harness behavior reads it yet.",
@@ -128,11 +124,11 @@ const SETTINGS: Readonly<Record<string, { label: string; help: string; values?: 
   },
   observationHandling: {
     label: "Shortened results",
-    help: "What the model does with a shortened tool result; the harness keeps recall on when it needs the facts inline.",
+    help: "What the model does with a tool result too large to show, which it gets as a short notice: read the saved result back, or guess. A model that may guess gets more scaffolding.",
     values: {
       "uses-recall": "Recalls the full result",
       "needs-inline-facts": "Needs facts inline",
-      "hallucinate-risk": "May guess (facts kept inline)",
+      "hallucinate-risk": "May guess",
     },
   },
   toolCallDialect: {
@@ -142,10 +138,7 @@ const SETTINGS: Readonly<Record<string, { label: string; help: string; values?: 
   },
 };
 
-const plain = (key: string, v: string | number): string => {
-  if (key === "optimalToolResultChars" && typeof v === "number") return `${v.toLocaleString("en-US")} characters`;
-  return SETTINGS[key]?.values?.[String(v)] ?? String(v);
-};
+const plain = (key: string, v: string | number): string => SETTINGS[key]?.values?.[String(v)] ?? String(v);
 
 /** One calibration row for the page. */
 export interface CalibrationRow {

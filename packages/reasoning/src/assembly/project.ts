@@ -2,7 +2,6 @@ import { emptyTrace } from "./trace.js";
 import { systemPromptStage } from "./stages/system-prompt.js";
 import { selectToolsStage } from "./stages/select-tools.js";
 import { projectResultsStage } from "./stages/project-results.js";
-import { observationMaskingStage } from "./stages/observation-masking.js";
 import { compactHistoryStage } from "./stages/compact-history.js";
 import { volatileTailStage } from "./stages/volatile-tail.js";
 import { finalizeStage } from "./stages/finalize.js";
@@ -14,7 +13,6 @@ const STAGES = [
   systemPromptStage,
   selectToolsStage,
   projectResultsStage,
-  observationMaskingStage,
   compactHistoryStage,
   // F10: volatile content goes AFTER history compaction (so it is never
   // compacted away) and BEFORE finalize (which reads standingSections for the
@@ -36,7 +34,7 @@ export function project(input: AssemblyInput): Projection {
   for (const m of ctx.trace.messages) {
     if (
       m.role === "tool_result" &&
-      (m.projection === "preview+ref" || m.projection === "masked") &&
+      m.projection === "preview+ref" &&
       m.ref !== undefined &&
       m.ref.startsWith("res_")
     ) {

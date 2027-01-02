@@ -100,20 +100,20 @@ describe("configGroups", () => {
 
 describe("disclosureSummary", () => {
   test("no stored mode: Auto with the framework's default budget", () => {
-    expect(disclosureSummary({}).text).toBe("Disclosure: auto, fits tool schemas into a token budget, the rest as a name index · budget 4000 tokens (default)");
+    expect(disclosureSummary({}).text).toBe("Disclosure: auto, every permitted tool, with MCP schemas fitted into a token budget · budget 4000 tokens (default)");
   });
 
   test("the tier default is marked: auto on a mid model, discover on a frontier model", () => {
-    expect(disclosureSummary({}, "auto").text).toStartWith("Disclosure: auto (default), fits");
-    expect(disclosureSummary({}, "discover").text).toStartWith("Disclosure: discover (default), no schemas");
-    expect(disclosureSummary({ rawConfig: { tools: { disclosure: "auto" } } }, "discover").text).toStartWith("Disclosure: auto, fits");
+    expect(disclosureSummary({}, "auto").text).toStartWith("Disclosure: auto (default), every permitted tool, with");
+    expect(disclosureSummary({}, "discover").text).toStartWith("Disclosure: discover (default), every permitted tool, except");
+    expect(disclosureSummary({ rawConfig: { tools: { disclosure: "auto" } } }, "discover").text).toStartWith("Disclosure: auto, every");
     expect(disclosureSummary({}).explain).toContain("auto on local and mid models, discover on large and frontier ones");
     expect(disclosureSummary({}).explain).not.toContain("Auto (default)");
   });
 
   test("a stored mode is named with what it does and how many tools are picked", () => {
     const s = disclosureSummary({ tools: ["web-search", "http-get"], rawConfig: { tools: { disclosure: "discover" } } });
-    expect(s.text).toStartWith("Disclosure: discover (2 tools picked), no schemas until the model calls discover-tools");
+    expect(s.text).toStartWith("Disclosure: discover (2 tools picked), every permitted tool, except MCP tools until the model looks for them");
     expect(s.explain).toContain("never changes which tools are permitted");
   });
 

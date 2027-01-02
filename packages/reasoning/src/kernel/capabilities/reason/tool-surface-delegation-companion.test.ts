@@ -39,11 +39,14 @@ const base = {
   missingRequiredTools: [] as readonly string[],
   pruneMinTools: 15,
   harness: resolveHarnessConfig({ toolIndex: false }),
+  // Permitted but not offered (the caller narrowed the offered set): the one way
+  // a non-MCP tool is missing from the surface, so the rule has work to do.
+  catalog: [MANAGE] as readonly ToolSchema[],
 };
 
 const names = (r: { visible: readonly ToolSchema[] }) => r.visible.map((t) => t.name);
 // A large surface so the within-budget rule does not short-circuit the prune.
-const BIG = [SPAWN, MANAGE, ...filler(20), ...META];
+const BIG = [SPAWN, ...filler(20), ...META];
 
 describe("isDelegationTool", () => {
   it("matches spawn-agent, spawn-agents and agent-*, not manage-agents", () => {
@@ -135,17 +138,19 @@ describe("delegation companion per prune path", () => {
 
 describe("delegation companion stays honest", () => {
   it("no spawn tool on the surface: manage-agents is not offered", () => {
-    const r = resolveToolSurface({ ...base, augmented: BIG, hasClassification: true, relevantTools: ["filler-0"] });
+    const noSpawn = BIG.filter((t) => t !== SPAWN);
+    const r = resolveToolSurface({ ...base, augmented: noSpawn, hasClassification: true, relevantTools: ["filler-0"] });
     expect(names(r)).not.toContain("spawn-agent");
     expect(names(r)).not.toContain("manage-agents");
-    const nonLazy = resolveToolSurface({ ...base, augmented: BIG, lazyMode: false, hasClassification: true, relevantTools: ["filler-0"] });
+    const nonLazy = resolveToolSurface({ ...base, augmented: noSpawn, lazyMode: false, hasClassification: true, relevantTools: ["filler-0"] });
     expect(names(nonLazy)).not.toContain("manage-agents");
   });
 
   it("manage-agents not registered: it is not invented", () => {
     const r = resolveToolSurface({
       ...base,
-      augmented: [SPAWN, ...filler(20), ...META],
+      augmented: BIG,
+      catalog: [],
       hasClassification: true,
       relevantTools: ["spawn-agent"],
     });
@@ -164,10 +169,10 @@ describe("delegation companion stays honest", () => {
     expect(names(r)).not.toContain("manage-agents");
   });
 
-  it("a non-empty allowlist without manage-agents does not gain it", () => {
+  it("a non-empty allowlist without manage-agents does not gain it, offered or not", () => {
     const r = resolveToolSurface({
       ...base,
-      augmented: BIG,
+      augmented: [MANAGE, ...BIG],
       hasClassification: true,
       relevantTools: ["spawn-agent"],
       allowedTools: ["spawn-agent"],

@@ -9,7 +9,8 @@
 // Rule pinned here: lazy disclosure applies only when the permitted domain set
 // is LARGE (more than `pruneMinTools`, the one existing budget constant, 15).
 // Within budget every configured domain tool is visible. Explicit
-// `disclosure: "discover"` stays strict at any size.
+// `disclosure: "discover"` stays strict at any size. Only an MCP tool can be
+// hidden at all, so `crypto-price` stands for one here (`coins/crypto-price`).
 //
 // RED-ON-CUT: delete the `smallSet` short-circuit in `resolveToolSurface`
 // (tool-surface.ts) -> the "visible on turn 1" cells fail.
@@ -21,7 +22,7 @@ import { resolveHarnessConfig, fromDisclosureMode } from "../../../harness-confi
 const mk = (name: string, description: string): ToolSchema =>
   ({ name, description, parameters: [] }) as ToolSchema;
 
-const CRYPTO = mk("crypto-price", "Retrieves cryptocurrency valuations");
+const CRYPTO = mk("coins/crypto-price", "Retrieves cryptocurrency valuations");
 const filler = (n: number): ToolSchema[] =>
   Array.from({ length: n }, (_, i) => mk(`filler-${i}`, `zzq${i}`));
 const META = [
@@ -57,9 +58,9 @@ describe("small configured tool set is visible on turn 1", () => {
         augmented: [mk("web-search", "Search the web for bitcoin news"), CRYPTO, ...META],
         taskText,
       });
-      expect(names(r)).toContain("crypto-price");
-      expect(r.callable.map((t) => t.name)).toContain("crypto-price");
-      expect(r.reasons.get("crypto-price")).toMatch(/^visible/);
+      expect(names(r)).toContain("coins/crypto-price");
+      expect(r.callable.map((t) => t.name)).toContain("coins/crypto-price");
+      expect(r.reasons.get("coins/crypto-price")).toMatch(/^visible/);
     });
   }
 
@@ -69,7 +70,7 @@ describe("small configured tool set is visible on turn 1", () => {
       augmented: [mk("web-search", "Search the web for bitcoin news"), CRYPTO, ...META],
       taskText: "what is bitcoin worth",
     });
-    expect(names(r)).toEqual(expect.arrayContaining(["web-search", "crypto-price"]));
+    expect(names(r)).toEqual(expect.arrayContaining(["web-search", "coins/crypto-price"]));
   });
 
   it("a large set (> pruneMinTools domain tools) still discloses lazily", () => {
@@ -78,8 +79,8 @@ describe("small configured tool set is visible on turn 1", () => {
       augmented: [mk("web-search", "Search the web for bitcoin news"), CRYPTO, ...filler(14), ...META],
       taskText: "what is bitcoin worth",
     });
-    expect(names(r)).not.toContain("crypto-price");
-    expect(r.reasons.get("crypto-price")).toMatch(/^hidden: lazy-undisclosed/);
+    expect(names(r)).not.toContain("coins/crypto-price");
+    expect(r.reasons.get("coins/crypto-price")).toMatch(/^hidden: lazy-undisclosed/);
   });
 
   it("exactly pruneMinTools domain tools is still within budget", () => {
@@ -88,8 +89,8 @@ describe("small configured tool set is visible on turn 1", () => {
       augmented: [CRYPTO, ...filler(14), ...META],
       taskText: "what is bitcoin worth",
     });
-    expect(names(r)).toContain("crypto-price");
-    expect(r.reasons.get("crypto-price")).toMatch(/^visible: within-budget/);
+    expect(names(r)).toContain("coins/crypto-price");
+    expect(r.reasons.get("coins/crypto-price")).toMatch(/^visible: within-budget/);
   });
 
   it("explicit disclosure: discover stays strict on a small set", () => {
@@ -99,7 +100,7 @@ describe("small configured tool set is visible on turn 1", () => {
       taskText: "what is bitcoin worth",
       harness: resolveHarnessConfig(fromDisclosureMode("discover")),
     });
-    expect(names(r)).not.toContain("crypto-price");
+    expect(names(r)).not.toContain("coins/crypto-price");
   });
 
   it("a call to a registered-but-undisclosed tool still resolves (universe is whole)", () => {
@@ -108,6 +109,6 @@ describe("small configured tool set is visible on turn 1", () => {
       augmented: [CRYPTO, ...filler(15), ...META],
       taskText: "what is bitcoin worth",
     });
-    expect(r.universe.map((t) => t.name)).toContain("crypto-price");
+    expect(r.universe.map((t) => t.name)).toContain("coins/crypto-price");
   });
 });

@@ -1,6 +1,4 @@
 import { subAgentResultForDisplay } from "@reactive-agents/tools";
-import { compressToolResult, type CompressResult } from "../attend/tool-formatting.js";
-import { compressShellObservation } from "./shell-observation.js";
 
 /**
  * True when a delegation result says its child run failed: a `SubAgentResult`
@@ -38,33 +36,6 @@ const DEFAULT_WINDOW_TOKENS = 32_768;
 export function delegationResultBudget(budget: number, windowTokens?: number): number {
   const window = windowTokens !== undefined && windowTokens > 0 ? windowTokens : DEFAULT_WINDOW_TOKENS;
   return Math.max(budget, Math.floor(window * CHARS_PER_TOKEN * DELEGATION_WINDOW_SHARE));
-}
-
-/**
- * The act-time compression step for one tool result: a delegation payload
- * (`raw`) goes through {@link delegationResultForDisplay}, never the preview
- * compressor; a rendered shell result is cut per stream
- * ({@link compressShellObservation}); any other result is `compressToolResult`.
- * Blank text of any length passes through: a preview header over it would hide
- * that the tool returned nothing.
- * A caller must apply `CompressResult.finish` to the text it shows.
- */
-export function compressOrDelegation(
-  raw: unknown,
-  content: string,
-  toolName: string,
-  budget: number,
-  previewItems: number,
-  scratchpad: ReadonlyMap<string, string> | undefined,
-  windowTokens?: number,
-): CompressResult {
-  const delegated = delegationResultForDisplay(raw, delegationResultBudget(budget, windowTokens));
-  if (delegated !== undefined) return { content: delegated };
-  if (content.trim() === "") return { content };
-  return (
-    compressShellObservation(raw, content, toolName, budget, previewItems, scratchpad) ??
-    compressToolResult(content, toolName, budget, previewItems, scratchpad)
-  );
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -192,7 +163,7 @@ function boundControlValue(value: unknown, maxFieldChars: number): unknown {
 
 /**
  * Serialize `manage-agents` / `manage-processes` control payloads as valid JSON
- * so `compressToolResult` never truncates live status fields (`status`,
+ * so an oversize notice never hides live status fields (`status`,
  * `childState`, `activeCount`, `elapsedMs`, `done`, `next`). When the payload
  * exceeds `cap`, only large free-text fields (`summary`, `output`, `tail`,
  * `task`, etc.) are bounded; control keys stay intact.

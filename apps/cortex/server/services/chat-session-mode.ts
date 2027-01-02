@@ -1,7 +1,7 @@
 import type { RunPosture } from "@reactive-agents/core";
 import { setChatMode } from "../db/chat-queries.js";
 import { CortexNotFoundError } from "../errors.js";
-import { planModeAddsTodo } from "./chat-meta-tools.js";
+import { planModeAddsTools } from "./chat-meta-tools.js";
 import { resolveEnableTools } from "./chat-tool-params.js";
 
 /**
@@ -19,15 +19,15 @@ export function applyChatMode(
 }
 
 /**
- * True when entering Plan mode needs the cached agent rebuilt: Plan mode adds the `todo`
- * meta-tool (`chat-meta-tools.ts`) and an agent built in Execute mode has none. Without it the
- * plan turn still works (the harness derives the checklist from the reply), but the model could not
- * record the plan itself.
+ * True when entering Plan mode needs the cached agent rebuilt: Plan mode adds the `todo` and
+ * `request_user_input` tools (`chat-meta-tools.ts`) an agent built in Execute mode may lack. Without
+ * them the plan turn still works (the harness derives the checklist from the reply), but the model
+ * could neither record the plan itself nor ask about it.
  */
 export function modeSwitchNeedsRebuild(
   before: { readonly mode: RunPosture; readonly agentConfig: Record<string, unknown> } | null,
   next: RunPosture,
   cached: boolean,
 ): boolean {
-  return cached && before !== null && next === "plan" && before.mode !== "plan" && planModeAddsTodo(before.agentConfig.metaTools, resolveEnableTools(before.agentConfig));
+  return cached && before !== null && next === "plan" && before.mode !== "plan" && planModeAddsTools(before.agentConfig, resolveEnableTools(before.agentConfig));
 }
