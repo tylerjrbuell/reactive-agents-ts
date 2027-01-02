@@ -61,7 +61,14 @@ async function makeAgent(turns: readonly TestTurn[], captured: CompletionRequest
     .withName("discovered-carry")
     .withProvider("test")
     .withModel("test-model")
-    .withTools({ builtins: ["file-write"], tools, adaptive: false, disclosure: "discover", ...extra } as never)
+    .withTools({
+      builtins: ["file-write"],
+      tools,
+      adaptive: false,
+      disclosure: "discover",
+      focusedTools: ["file-write", "sql-query", "slack-post", "geocode"],
+      ...extra,
+    } as never)
     .withReasoning({ defaultStrategy: "reactive" })
     .withMaxIterations(4)
     .withReplayLLM(capturing(turns, captured))

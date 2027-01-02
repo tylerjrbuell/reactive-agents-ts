@@ -242,6 +242,9 @@ export const buildToolMcpRegistrations = (
                 agentToolNames: deps.agentTools.map((a) => a.name),
                 focusedTools: deps.toolsOptions?.focusedTools,
               },
+              ...(deps.toolsOptions?.availableLazyServers !== undefined
+                ? { parentAvailableLazyServers: deps.toolsOptions.availableLazyServers }
+                : {}),
               parentReasoningOptions: deps.parentReasoningOptions,
               parentEnableGuardrails: deps.parentEnableGuardrails,
               parentEnableObservability: deps.parentEnableObservability,

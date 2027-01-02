@@ -87,8 +87,11 @@ async function runArm(todoGuidance?: { reminder?: boolean; systemLine?: boolean 
   }
 }
 
-// `_tool_result_<n>` refs come from a process-global counter; normalise them.
-const text = (reqs: readonly unknown[]) => JSON.stringify(reqs).replace(/_tool_result_\d+/g, "_tool_result_N");
+// `_tool_result_<n>` refs and per-run `.rax/runs/<runId>/` spill paths vary per run; normalise them.
+const text = (reqs: readonly unknown[]) =>
+  JSON.stringify(reqs)
+    .replace(/_tool_result_\d+/g, "_tool_result_N")
+    .replace(/\.rax\/runs\/[^/]+\//g, ".rax/runs/<RUN_ID>/");
 
 describe("todoGuidance reaches the kernel (default off)", () => {
   test("absent / empty / all-false => byte-identical requests; on => reminder + system line", async () => {

@@ -24,6 +24,7 @@ describe("sub-agent cross-cutting inheritance — live dispatch", () => {
       .withFabricationGuard("block")
       .withApprovalPolicy({ tools: ["danger_tool"], mode: "block" })
       .withTestScenario([
+        { match: "summarize the topic", text: "Done." },
         { toolCall: { name: "spawn-agent", args: { task: "summarize the topic", name: "worker" } } },
         { text: "Done." },
       ])
@@ -62,6 +63,7 @@ describe("sub-agent cross-cutting inheritance — live dispatch", () => {
       .withDurableRuns({ dir })
       .withApprovalPolicy({ tools: ["danger_tool"], mode: "detach" })
       .withTestScenario([
+        { match: "summarize", text: "Done." },
         { toolCall: { name: "spawn-agent", args: { task: "summarize", name: "worker" } } },
         { text: "Done." },
       ])

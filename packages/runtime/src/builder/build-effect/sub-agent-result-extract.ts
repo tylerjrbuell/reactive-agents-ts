@@ -101,7 +101,6 @@ const LEDGER_KINDS: Readonly<Record<LedgerEntryKind, true>> = {
   "plan-finding": true,
   "user-steering": true,
   "approval-judged": true,
-  "observation-spillover": true,
   "model-escalation": true,
   "grant-created": true,
   "grant-matched": true,

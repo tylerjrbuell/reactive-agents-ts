@@ -866,7 +866,7 @@ export const buildLightRuntimeConfig = (options: LightRuntimeOptions): ReactiveA
           maxRetries: options.requiredTools.maxRetries,
         }
       : undefined,
-    allowedTools: options.allowedTools, focusedTools: options.focusedTools,
+    allowedTools: options.allowedTools, focusedTools: options.focusedTools, availableLazyServers: options.availableLazyServers,
     maxCallsPerTool: options.maxCallsPerTool, // parent's caps, or the sub-agent's own merged over them
     enableMemory: options.enableMemory ?? false,
     reasoningOptions: options.reasoningOptions,

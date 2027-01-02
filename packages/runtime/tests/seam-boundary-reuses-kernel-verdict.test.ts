@@ -32,11 +32,7 @@ import { EventBus, type AgentEvent } from "@reactive-agents/core";
 import { verifyResultBoundary } from "../src/engine/finalize/result-verification.js";
 import { boundaryRunArgs } from "../src/engine/finalize/run-finalize.js";
 
-const OUTPUT = `| Episode | Description |
-|---|---|
-| Mike and the Forgotten Path | A hiker survives a fall in the Rockies. |
-| The River's Embrace | A rafting trip goes wrong on a remote river. |
-| Silent Ridge | A climber is stranded overnight in a storm. |`;
+const OUTPUT = "Latency dropped to 12 ms (45% faster) across all 3 endpoints after the cache fix.";
 
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 
@@ -46,7 +42,7 @@ const stamped = (outputHash: string, severity: "pass" | "reject" = "pass") => ({
   summary: severity === "pass" ? "12/12 checks passed" : "1 check failed",
   checks:
     severity === "pass"
-      ? [{ name: "output-not-fabricated-listed-entities", passed: true, severity: "pass" as const }]
+      ? [{ name: "output-not-fabricated-measurement", passed: true, severity: "pass" as const }]
       : [{ name: "scaffold-leak", passed: false, severity: "reject" as const, reason: "leak" }],
   outputHash,
 });
@@ -67,9 +63,9 @@ const run = async (extra: Record<string, unknown>) => {
   const published: AgentEvent[] = [];
   const outcome = await Effect.runPromise(
     verifyResultBoundary({
-      config: {} as never,
+      config: { fabricationGuard: "warn" } as never,
       taskId: "t-reuse",
-      task: "List the episodes",
+      task: "Report benchmark latency",
       output: OUTPUT,
       success: true,
       steps: LOSSY_STEPS,
@@ -106,7 +102,7 @@ describe("result boundary reuses the kernel's stamped verdict", () => {
     }
   });
 
-  it("R2: hash mismatch -> recompute (the lossy ledger flags the listed-entities warn)", async () => {
+  it("R2: hash mismatch -> recompute (the lossy ledger flags the measurement warn)", async () => {
     const spy = spyOn(defaultVerifier, "verify");
     try {
       const { event } = await run({ kernelVerdict: stamped(sha("a different, sanitized answer")) });
@@ -129,9 +125,9 @@ describe("result boundary reuses the kernel's stamped verdict", () => {
       expect(outcome?.warning).toBeUndefined();
       expect(event?._tag === "VerifierVerdictEmitted" && event.severity).toBe("warn");
       if (event?._tag === "VerifierVerdictEmitted") {
-        const listed = event.checks.find((c) => c.name === "output-not-fabricated-listed-entities");
-        expect(listed?.passed).toBe(false);
-        expect(listed?.severity).toBe("warn");
+        const fab = event.checks.find((c) => c.name === "output-not-fabricated-measurement");
+        expect(fab?.passed).toBe(false);
+        expect(fab?.severity).toBe("warn");
       }
     } finally {
       spy.mockRestore();

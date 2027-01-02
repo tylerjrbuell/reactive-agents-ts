@@ -135,7 +135,7 @@ export const W2_FIELD_CENSUS: Readonly<Record<string, Census>> = {
   },
   toolResultMaxChars: {
     status: "PROVEN",
-    test: "../../reasoning/tests/assembly/capability.test.ts",
+    test: "../../reasoning/tests/context/context-profile-ratchet.test.ts",
     consumer: "toolResultMaxChars",
   },
   toolResultPreviewItems: {

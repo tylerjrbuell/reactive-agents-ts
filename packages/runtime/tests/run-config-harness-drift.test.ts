@@ -162,15 +162,9 @@ describe("run-started.config harness drift", () => {
     expect(envOn.mechanisms.resourceMeter).toBe(true);
   });
 
-  test("observationMasking records default batched stride-2 switch, false when disabled, and overrides when configured", () => {
+  test("observationMasking records false by default (retired no-op since 0.25) and false when explicitly disabled", () => {
     const byDefault = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
-    expect(byDefault.mechanisms.observationMasking).toEqual({
-      enabled: true,
-      keepRecentToolResults: 2,
-      minCharsToMask: 1500,
-      cadence: "batched",
-      batchStride: 2,
-    });
+    expect(byDefault.mechanisms.observationMasking).toBe(false);
     const disabled = buildRunConfigSnapshot({
       config: makeRuntimeConfig({
         reasoningOptions: { harness: { observationMasking: { enabled: false } } },
@@ -186,23 +180,7 @@ describe("run-started.config harness drift", () => {
       } as Partial<ReactiveAgentsConfig>),
       provider: "test", model: "m", lean: false, env: {},
     });
-    expect(on.mechanisms.observationMasking).toEqual({
-      enabled: true,
-      keepRecentToolResults: 4,
-      minCharsToMask: 1500,
-      cadence: "batched",
-      batchStride: 2,
-      minPromptTokensToMask: 8_000,
-    });
-    const spill = buildRunConfigSnapshot({
-      config: makeRuntimeConfig({
-        reasoningOptions: { harness: { observationMasking: { enabled: true, spillover: { enabled: true } } } },
-      } as Partial<ReactiveAgentsConfig>),
-      provider: "test", model: "m", lean: false, env: {},
-    });
-    expect(spill.mechanisms.observationMasking).toMatchObject({
-      spillover: { enabled: true, minChars: 2000, previewChars: 300 },
-    });
+    expect(on.mechanisms.observationMasking).toBe(false);
   });
 
   // The retired flags stay accepted as no-ops and are not recorded as mechanisms.

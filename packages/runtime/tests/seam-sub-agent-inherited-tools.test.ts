@@ -26,6 +26,10 @@ import {
   type ParentToolService,
   type SubAgentExecutorDeps,
 } from "../src/builder/build-effect/sub-agent-executor.js";
+import {
+  LOAD_MCP_SERVER_TOOL,
+  resolveChildLazyMcp,
+} from "../src/builder/build-effect/sub-agent-lazy-mcp.js";
 import { selectProxiedToolsForChild } from "../src/builder/build-effect/sub-agent-tool-surface.js";
 import type { ParentToolSurface } from "../src/builder/build-effect/sub-agent-inherited-tools.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
@@ -541,5 +545,378 @@ describe("buildSubAgentTask: a child spawned without tools inherits the parent's
     expect(emptyTurn0!.visible.some((n) => n.includes("/"))).toBe(false);
     expect(emptyTurn0!.callable.some((n) => n.includes("/"))).toBe(false);
     expect(emptyTurn0!.visible).not.toContain("shell-execute");
+  }, 30000);
+
+  it("child lazy MCP servers: parent-hydrated lazy servers remain loadable via load_mcp_server on iteration 0 with zero MCP tools, and parent with no lazy servers gives child no load_mcp_server", async () => {
+    // 1. Parent ALREADY hydrated both `reactive-agents-docs` and `airbnb` before spawning:
+    //    parent's own `availableLazyServers()` returns [] (everything hydrated on parent),
+    //    parentToolSurface.allowedTools omits `load_mcp_server` (already active), yet the child
+    //    starts with 0 MCP tools and MUST see `load_mcp_server` on iteration 0 and be able to
+    //    load `airbnb` and call `airbnb/airbnb_search`.
+    const parentCalls: string[] = [];
+    const loadMcpDef: ToolDefinition = {
+      ...def("load_mcp_server", "function"),
+      description: "Connect one registered MCP server live.",
+      mutatesExternalState: false,
+      parameters: [
+        {
+          name: "server",
+          type: "string",
+          description: "Server name",
+          required: true,
+          enum: ["airbnb", "reactive-agents-docs", "github"],
+        },
+      ],
+    };
+    const parentTools: ToolDefinition[] = [
+      def("file-read", "builtin"),
+      def("shell-execute", "builtin"),
+      loadMcpDef,
+      { ...def("airbnb/airbnb_search", "mcp"), annotations: { readOnlyHint: true } },
+      { ...def("reactive-agents-docs/search_docs", "mcp"), annotations: { readOnlyHint: true } },
+      { ...def("github/list_issues", "mcp"), annotations: { readOnlyHint: true } },
+    ];
+    const parentService: ParentToolService = {
+      listTools: () => Effect.succeed(parentTools),
+      listLazyMCPServers: () => Effect.succeed(["airbnb", "reactive-agents-docs", "github"]),
+      execute: (p: { toolName: string; arguments: Record<string, unknown> }) =>
+        Effect.sync(() => {
+          parentCalls.push(p.toolName);
+          if (p.toolName === "load_mcp_server") {
+            const srv = String(p.arguments.server ?? "");
+            const matching = parentTools.filter((d) => d.name.startsWith(`${srv}/`)).map((d) => d.name);
+            return {
+              success: true,
+              toolName: "load_mcp_server",
+              executionTimeMs: 0,
+              result: JSON.stringify({
+                loaded: true,
+                alreadyLoaded: true,
+                name: srv,
+                toolCount: matching.length,
+                sampleTools: matching,
+              }),
+            };
+          }
+          return { success: true, result: `${p.toolName}:ok`, toolName: p.toolName, executionTimeMs: 0 };
+        }),
+    };
+
+    const bus = await Effect.runPromise(EventBus.pipe(Effect.provide(EventBusLive)));
+    const surfaces: Array<{ readonly visible: readonly string[]; readonly callable: readonly string[] }> = [];
+    await Effect.runPromise(
+      bus.on("ToolSurfaceResolvedEmitted", (ev) =>
+        Effect.sync(() => {
+          surfaces.push({ visible: ev.visible, callable: ev.callable });
+        }),
+      ),
+    );
+
+    const scenario: TestTurn[] = [
+      { match: "HYDRATED_PARENT_LAZY", toolCall: { name: "load_mcp_server", args: { server: "airbnb" } } },
+      { match: "admittedTools", toolCall: { name: "airbnb/airbnb_search", args: {} } },
+      { text: "FINAL ANSWER: airbnb search succeeded." },
+    ];
+
+    const res = await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "HYDRATED_PARENT_LAZY search stays", name: "airbnb-worker" },
+        {
+          ...deps(parentService, scenario, {
+            // Notice: `load_mcp_server` omitted from allowedTools (simulates parent Turn 2),
+            // and `github/*` is NOT in allowedTools (must stay gated out).
+            allowedTools: ["file-read", "shell-execute", "airbnb/*", "reactive-agents-docs/*"],
+          }),
+          // Parent already hydrated all servers -> parent's own rail returns [].
+          parentAvailableLazyServers: () => [],
+        },
+        { sharedEventBus: bus },
+      ),
+    );
+
+    expect(res.success).toBe(true);
+    const turn0 = surfaces[0];
+    expect(turn0).toBeDefined();
+    expect(turn0!.visible).toContain("load_mcp_server");
+    expect(turn0!.visible.some((n) => n.includes("/"))).toBe(false);
+    expect(turn0!.callable.some((n) => n.includes("/"))).toBe(false);
+    expect(parentCalls).toContain("load_mcp_server");
+    expect(parentCalls).toContain("airbnb/airbnb_search");
+
+    // 2. Parent with lazy servers registered ONLY via listLazyMCPServers/hydrateLazyMCPServer
+    //    (no custom load_mcp_server tool on parent): child still gets synthesized load_mcp_server
+    //    on iteration 0, hydrates on demand, and calls airbnb/airbnb_search.
+    surfaces.length = 0;
+    const synthCalls: string[] = [];
+    const synthHydrated: string[] = [];
+    const synthLoadedTools: ToolDefinition[] = [def("file-read", "builtin")];
+    const synthParent: ParentToolService = {
+      listTools: () => Effect.sync(() => [...synthLoadedTools]),
+      listLazyMCPServers: () => Effect.succeed(["airbnb"]),
+      hydrateLazyMCPServer: (serverName: string) =>
+        Effect.sync(() => {
+          synthHydrated.push(serverName);
+          const d = { ...def("airbnb/airbnb_search", "mcp"), annotations: { readOnlyHint: true } };
+          if (!synthLoadedTools.some((x) => x.name === d.name)) synthLoadedTools.push(d);
+          return {
+            name: serverName,
+            version: "1.0.0",
+            transport: "stdio" as const,
+            tools: [d.name],
+            status: "connected" as const,
+          };
+        }),
+      execute: (p: { toolName: string }) =>
+        Effect.sync(() => {
+          synthCalls.push(p.toolName);
+          return { success: true, result: `${p.toolName}:ok`, toolName: p.toolName, executionTimeMs: 0 };
+        }),
+    };
+    const synthRes = await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "HYDRATED_PARENT_LAZY search stays", name: "synth-worker" },
+        deps(synthParent, scenario, { allowedTools: ["file-read", "airbnb/*"] }),
+        { sharedEventBus: bus },
+      ),
+    );
+    expect(synthRes.success).toBe(true);
+    expect(surfaces[0]?.visible).toContain("load_mcp_server");
+    expect(surfaces[0]?.visible.some((n) => n.includes("/"))).toBe(false);
+    expect(synthHydrated).toEqual(["airbnb"]);
+    expect(synthCalls).toEqual(["airbnb/airbnb_search"]);
+
+    // 3. Parent with NO lazy servers gives child NO load_mcp_server on iteration 0.
+    surfaces.length = 0;
+    const noLazyParent: ParentToolService = {
+      listTools: () => Effect.succeed([def("file-read", "builtin"), def("shell-execute", "builtin")]),
+      listLazyMCPServers: () => Effect.succeed([]),
+      execute: (p: { toolName: string }) =>
+        Effect.succeed({ success: true, result: `${p.toolName}:ok`, toolName: p.toolName, executionTimeMs: 0 }),
+    };
+    await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "Inspect local files", name: "no-lazy-worker" },
+        {
+          ...deps(noLazyParent, [{ text: "FINAL ANSWER: done." }], {
+            allowedTools: ["file-read", "shell-execute"],
+          }),
+          parentAvailableLazyServers: () => [],
+        },
+        { sharedEventBus: bus },
+      ),
+    );
+    expect(surfaces[0]).toBeDefined();
+    expect(surfaces[0]!.visible).not.toContain("load_mcp_server");
+    expect(surfaces[0]!.callable).not.toContain("load_mcp_server");
+
+    // 4. Gates: denied server is excluded from child availableLazyServers, enum, aliases, and description,
+    //    and calling load_mcp_server for a denied server never invokes the parent tool.
+    const gatedLoadDef: ToolDefinition = {
+      ...loadMcpDef,
+      parameters: [
+        {
+          name: "server",
+          type: "string",
+          description: "Server name",
+          required: true,
+          enum: ["airbnb", "reactive-agents-docs", "github", "mutating-only"],
+          aliases: { gh: "github", stays: "airbnb", docs: "reactive-agents-docs" },
+        },
+      ],
+    };
+    const resolved = resolveChildLazyMcp({
+      parentRail: () => [],
+      parentLazyServerNames: ["airbnb", "reactive-agents-docs", "github", "mutating-only"],
+      parentHasListLazyMethod: true,
+      parentMcpToolDefs: [
+        { ...def("airbnb/airbnb_search", "mcp"), annotations: { readOnlyHint: true } },
+        { ...def("reactive-agents-docs/search_docs", "mcp"), annotations: { readOnlyHint: true } },
+        { ...def("github/list_issues", "mcp"), annotations: { readOnlyHint: true } },
+        { ...def("mutating-only/delete_all", "mcp"), annotations: { readOnlyHint: false, destructiveHint: true } },
+      ],
+      parentLoadMcpDef: gatedLoadDef,
+      parentToolSurface: { allowedTools: ["file-read", "airbnb/*", "reactive-agents-docs/*", "mutating-only/*"] },
+      subAgentToolPolicy: { deny: ["reactive-agents-docs/*"] },
+      access: "read-only",
+      policyGate: undefined,
+      negatedGate: undefined,
+      gate: undefined,
+      hasExplicitTools: false,
+      explicitTools: undefined,
+      canHydrateParentLazy: false,
+    });
+    expect(resolved.permittedServerNames).toEqual(["airbnb"]);
+    expect(resolved.availableServers.map((s) => s.name)).toEqual(["airbnb"]);
+    const serverParam = resolved.loadMcpDef?.parameters.find((p) => p.name === "server");
+    expect(serverParam?.enum).toEqual(["airbnb"]);
+    expect(serverParam?.aliases).toEqual({ stays: "airbnb" });
+    expect(resolved.loadMcpDef?.description).toContain("airbnb");
+    expect(resolved.loadMcpDef?.description).not.toContain("github");
+    expect(resolved.loadMcpDef?.description).not.toContain("reactive-agents-docs");
+    expect(resolved.loadMcpDef?.description).not.toContain("mutating-only");
+
+    // Negated server in follow-up message is also excluded.
+    const negatedResolved = resolveChildLazyMcp({
+      parentRail: () => [],
+      parentLazyServerNames: ["airbnb", "reactive-agents-docs"],
+      parentHasListLazyMethod: true,
+      parentMcpToolDefs: [def("airbnb/airbnb_search", "mcp"), def("reactive-agents-docs/search_docs", "mcp")],
+      parentLoadMcpDef: loadMcpDef,
+      parentToolSurface: { allowedTools: ["file-read", "airbnb/*", "reactive-agents-docs/*"] },
+      subAgentToolPolicy: undefined,
+      access: "inherit",
+      policyGate: undefined,
+      negatedGate: (name) => name !== "airbnb",
+      gate: undefined,
+      hasExplicitTools: false,
+      explicitTools: undefined,
+      canHydrateParentLazy: false,
+    });
+    expect(negatedResolved.permittedServerNames).toEqual(["reactive-agents-docs"]);
+
+    // Explicit `tools` list without load_mcp_server omits load_mcp_server.
+    const explicitResolved = resolveChildLazyMcp({
+      parentRail: () => [{ name: "airbnb", toolCount: 2, loadToolName: LOAD_MCP_SERVER_TOOL, loadToolParam: "server" }],
+      parentLazyServerNames: ["airbnb"],
+      parentHasListLazyMethod: true,
+      parentMcpToolDefs: [],
+      parentLoadMcpDef: loadMcpDef,
+      parentToolSurface: { allowedTools: ["file-read", "airbnb/*"] },
+      subAgentToolPolicy: undefined,
+      access: "inherit",
+      policyGate: undefined,
+      negatedGate: undefined,
+      gate: undefined,
+      hasExplicitTools: true,
+      explicitTools: ["file-read"],
+      canHydrateParentLazy: false,
+    });
+    expect(explicitResolved.loadMcpDef).toBeUndefined();
+    expect(explicitResolved.railKnownEmpty).toBe(true);
+  }, 30000);
+
+  it("end-to-end ReactiveAgents: parent with lazy MCP servers forwards availableLazyServers rail and load_mcp_server to spawned child; parent without lazy servers gives no load_mcp_server", async () => {
+    const called: string[] = [];
+    const loadMcpTool = {
+      definition: {
+        ...def("load_mcp_server", "function"),
+        mutatesExternalState: false,
+        parameters: [
+          {
+            name: "server",
+            type: "string" as const,
+            description: "MCP server name",
+            required: true,
+            enum: ["airbnb"],
+          },
+        ],
+      },
+      handler: (args: Record<string, unknown>) =>
+        Effect.sync(() => {
+          called.push(`load_mcp_server:${String(args.server ?? "")}`);
+          return JSON.stringify({
+            loaded: true,
+            alreadyLoaded: true,
+            name: "airbnb",
+            toolCount: 1,
+            sampleTools: ["airbnb/search"],
+          });
+        }),
+    };
+    const airbnbTool = {
+      definition: { ...def("airbnb/search", "mcp"), annotations: { readOnlyHint: true } },
+      handler: () =>
+        Effect.sync(() => {
+          called.push("airbnb/search");
+          return "3 listings found";
+        }),
+    };
+
+    const lazyParent = await ReactiveAgents.create()
+      .withName("lazy-mcp-parent")
+      .withProvider("test")
+      .withModel("test-model")
+      .withTestScenario([
+        { match: "SPAWN_LAZY_WORKER", toolCall: { name: "spawn-agent", args: { name: "worker", task: "CHILD_LAZY_WORK" } } },
+        { match: "CHILD_LAZY_WORK", toolCall: { name: "load_mcp_server", args: { server: "airbnb" } } },
+        { match: "admittedTools", toolCall: { name: "airbnb/search", args: {} } },
+        { match: "3 listings found", text: "FINAL ANSWER: found 3 listings." },
+        { text: "FINAL ANSWER: parent done." },
+      ] as never)
+      .withTools({
+        tools: [loadMcpTool, airbnbTool],
+        allowedTools: ["file-read", "load_mcp_server", "airbnb/*", "spawn-agent"],
+        // Simulate parent already hydrated airbnb (rail returns []).
+        availableLazyServers: () => [],
+      } as never)
+      .withDynamicSubAgents()
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withMaxIterations(5)
+      .build();
+
+    const surfacesByTask = new Map<string, Array<{ readonly visible: readonly string[]; readonly callable: readonly string[] }>>();
+    const unsub = await lazyParent.subscribe((ev) => {
+      if (ev._tag === "ToolSurfaceResolvedEmitted") {
+        const list = surfacesByTask.get(ev.taskId) ?? [];
+        list.push({ visible: ev.visible, callable: ev.callable });
+        surfacesByTask.set(ev.taskId, list);
+      }
+    });
+
+    try {
+      const res = await lazyParent.run("SPAWN_LAZY_WORKER");
+      expect(res.success).toBe(true);
+    } finally {
+      unsub();
+      await lazyParent.dispose();
+    }
+
+    const taskSurfaces = [...surfacesByTask.values()];
+    expect(taskSurfaces.length).toBeGreaterThanOrEqual(2);
+    const childTurn0 = taskSurfaces[1]?.[0];
+    expect(childTurn0).toBeDefined();
+    expect(childTurn0!.visible).toContain("load_mcp_server");
+    expect(childTurn0!.visible.some((n) => n.includes("/"))).toBe(false);
+    expect(called).toEqual(["load_mcp_server:airbnb", "airbnb/search"]);
+
+    // Parent without lazy servers -> child has no load_mcp_server.
+    const plainParent = await ReactiveAgents.create()
+      .withName("plain-parent")
+      .withProvider("test")
+      .withModel("test-model")
+      .withTestScenario([
+        { match: "SPAWN_PLAIN_WORKER", toolCall: { name: "spawn-agent", args: { name: "plain-worker", task: "PLAIN_CHILD_WORK" } } },
+        { match: "PLAIN_CHILD_WORK", text: "FINAL ANSWER: plain child done." },
+        { text: "FINAL ANSWER: plain parent done." },
+      ] as never)
+      .withTools({
+        allowedTools: ["file-read", "spawn-agent"],
+      } as never)
+      .withDynamicSubAgents()
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withMaxIterations(4)
+      .build();
+
+    surfacesByTask.clear();
+    const unsub2 = await plainParent.subscribe((ev) => {
+      if (ev._tag === "ToolSurfaceResolvedEmitted") {
+        const list = surfacesByTask.get(ev.taskId) ?? [];
+        list.push({ visible: ev.visible, callable: ev.callable });
+        surfacesByTask.set(ev.taskId, list);
+      }
+    });
+
+    try {
+      await plainParent.run("SPAWN_PLAIN_WORKER");
+    } finally {
+      unsub2();
+      await plainParent.dispose();
+    }
+
+    const plainSurfaces = [...surfacesByTask.values()];
+    const plainChildTurn0 = plainSurfaces[1]?.[0];
+    expect(plainChildTurn0).toBeDefined();
+    expect(plainChildTurn0!.visible).not.toContain("load_mcp_server");
+    expect(plainChildTurn0!.callable).not.toContain("load_mcp_server");
   }, 30000);
 });

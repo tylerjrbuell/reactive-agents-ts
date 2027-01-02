@@ -47,7 +47,7 @@ import {
   type ContinueChildResult,
 } from "../../child-agents.js";
 import { SESSION_MESSAGES_CONTEXT_KEY } from "../../agent/session-run-options.js";
-import type { KernelMessage } from "@reactive-agents/reasoning";
+import { RunEnvelope, type KernelMessage } from "@reactive-agents/reasoning";
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolService } from "@reactive-agents/tools";
@@ -62,12 +62,9 @@ import {
   inheritableParentTools,
   inheritedChildFocusedTools,
   mcpAwarePolicyGate,
-  parentAllowsMcpServer,
   parentAllowsMcpTool,
-  policyAllowsMcpServer,
   type ParentToolSurface,
 } from "./sub-agent-inherited-tools.js";
-import { matchLazyMCPServers, subAgentToolUniverse } from "./sub-agent-tool-names.js";
 import {
   isToolNegatedInText,
   resolveChildToolSurface,
@@ -101,10 +98,15 @@ import {
   allOf,
   composeCharterPrompt,
   effectiveProxiedToolDef,
-  isReadOnlyAccessDef,
-  rewriteLoadMcpServerResult,
   tightenAccess,
 } from "./sub-agent-access.js";
+import {
+  LOAD_MCP_SERVER_TOOL,
+  executeChildLoadMcpServer,
+  hydrateExplicitLazyServers,
+  makeChildAvailableLazyServersRail,
+  resolveChildLazyMcp,
+} from "./sub-agent-lazy-mcp.js";
 import { childHasDiscoverableTools, childReasoningOptions } from "./child-tool-discovery.js";
 import { createLightRuntime } from "../../runtime.js";
 import type { MCPServerConfig, LightRuntimeOptions } from "../../runtime.js";
@@ -256,6 +258,8 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
    * call and proxied MCP tools reach the child.
    */
   readonly parentToolSurface?: ParentToolSurface;
+  /** Parent `.withTools({ availableLazyServers })` rail, narrowed onto spawned children. */
+  readonly parentAvailableLazyServers?: import("../types.js").ToolsOptions["availableLazyServers"];
   /** Inherited reasoning options. */
   readonly parentReasoningOptions: ReasoningOptions | undefined;
   /** Inherited guardrails toggle. */
@@ -467,6 +471,7 @@ export const startSubAgentTask = (
     // listed: names are then passed through, never dropped as unknown.
     let childToolNamesKnown = mcpServers.length === 0;
     let parentListedDefs: ReadonlyArray<ParentMcpToolDef> = [];
+    let parentLazyServerNames: readonly string[] = [];
     const parentToolService = getParentToolService();
     const applyListedTools = (defs: ReadonlyArray<ParentMcpToolDef>): void => {
       parentListedDefs = defs;
@@ -478,13 +483,18 @@ export const startSubAgentTask = (
       if (parentToolSurface !== undefined) {
         parentOwnToolDefs = inheritableParentTools(defs, parentToolSurface);
       } else {
-        parentOwnToolDefs = defs.filter((d) => d.name === "load_mcp_server");
+        parentOwnToolDefs = defs.filter((d) => d.name === LOAD_MCP_SERVER_TOOL);
       }
     };
+    const parentEnvOpt = yield* Effect.serviceOption(RunEnvelope);
+    const parentLazyRail =
+      deps.parentAvailableLazyServers ??
+      (parentEnvOpt._tag === "Some" ? parentEnvOpt.value.rails.availableLazyServers : undefined);
     if (
       parentToolService &&
       (mcpServers.length > 0 ||
         parentToolSurface !== undefined ||
+        parentLazyRail !== undefined ||
         parentToolService.listLazyMCPServers !== undefined)
     ) {
       const listed = yield* Effect.either(parentToolService.listTools());
@@ -492,70 +502,66 @@ export const startSubAgentTask = (
         applyListedTools(listed.right);
         childToolNamesKnown = true;
 
-        // Auto-hydrate registered lazy MCP servers referenced in `t.tools`,
-        // strictly within parent allowedTools and subAgentToolPolicy ceilings.
-        if (
-          t.tools !== undefined &&
-          t.tools.length > 0 &&
-          parentToolService.listLazyMCPServers !== undefined &&
-          parentToolService.hydrateLazyMCPServer !== undefined
-        ) {
+        if (parentToolService.listLazyMCPServers !== undefined) {
           const lazyListed = yield* Effect.either(parentToolService.listLazyMCPServers());
-          if (lazyListed._tag === "Right" && lazyListed.right.length > 0) {
-            const loadedServers = new Set<string>();
-            for (const def of parentMcpToolDefs) {
-              const slash = def.name.indexOf("/");
-              if (slash > 0) loadedServers.add(def.name.slice(0, slash));
-            }
-            const currentUniverse = subAgentToolUniverse([
-              ...parentMcpToolDefs.map((m) => m.name),
-              ...parentOwnToolDefs.map((m) => m.name),
-            ]);
-            const toHydrate = matchLazyMCPServers(
-              t.tools,
-              lazyListed.right,
-              loadedServers,
-              currentUniverse,
-            ).filter((m) =>
-              m.isServerScope
-                ? parentAllowsMcpServer(m.serverName, parentToolSurface) &&
-                  policyAllowsMcpServer(m.serverName, subAgentToolPolicy)
-                : m.explicitToolNames.some(
-                    (tn) =>
-                      parentAllowsMcpTool(tn, parentToolSurface) &&
-                      (policyGate === undefined || policyGate(tn)),
-                  ),
-            );
-            let hydratedAny = false;
-            for (const match of toHydrate) {
-              const res = yield* Effect.either(
-                parentToolService.hydrateLazyMCPServer(match.serverName, {
-                  agentId,
-                  sessionId: `sub-${t.name}`,
-                }),
-              );
-              if (res._tag === "Right") hydratedAny = true;
-            }
-            if (hydratedAny) {
-              const refreshed = yield* Effect.either(parentToolService.listTools());
-              if (refreshed._tag === "Right") applyListedTools(refreshed.right);
-            }
-          }
+          if (lazyListed._tag === "Right") parentLazyServerNames = lazyListed.right;
+        }
+
+        const hydratedAny = yield* hydrateExplicitLazyServers({
+          requestedTools: t.tools,
+          parentLazyServerNames,
+          parentMcpToolDefs,
+          parentOwnToolDefs,
+          parentToolSurface,
+          subAgentToolPolicy,
+          policyGate,
+          hydrateLazyMCPServer: parentToolService.hydrateLazyMCPServer,
+          agentId,
+          sessionId: `sub-${t.name}`,
+        });
+        if (hydratedAny) {
+          const refreshed = yield* Effect.either(parentToolService.listTools());
+          if (refreshed._tag === "Right") applyListedTools(refreshed.right);
         }
       }
       // Left ⇒ parent tools unavailable — sub-agent gets built-ins only.
     }
-    const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
 
     // Tool access (`tools.access`, tightened by the spawn call) combined with
     // `policyGate`: `undefined` when neither restricts. A denied tool is not
     // registered in the child at all.
     const access = tightenAccess(subAgentToolPolicy?.access, t.access);
-    const readOnlyGate = accessGate(access, parentListedDefs);
     const negatedGate =
       t.followUpMessage !== undefined
         ? (name: string) => !isToolNegatedInText(t.followUpMessage!, name)
         : undefined;
+    const baseReadOnlyGate = accessGate(access, parentListedDefs);
+    const baseGate = allOf(allOf(policyGate, baseReadOnlyGate), negatedGate);
+    const lazyMcp = resolveChildLazyMcp({
+      parentRail: parentLazyRail,
+      parentLazyServerNames,
+      parentHasListLazyMethod: parentToolService?.listLazyMCPServers !== undefined,
+      parentMcpToolDefs,
+      parentLoadMcpDef: parentListedDefs.find((d) => d.name === LOAD_MCP_SERVER_TOOL),
+      parentToolSurface,
+      subAgentToolPolicy,
+      access,
+      policyGate,
+      negatedGate,
+      gate: baseGate,
+      hasExplicitTools: t.tools !== undefined && t.tools.length > 0,
+      explicitTools: t.tools,
+      canHydrateParentLazy: parentToolService?.hydrateLazyMCPServer !== undefined,
+    });
+    parentOwnToolDefs = [
+      ...parentOwnToolDefs.filter((d) => d.name !== LOAD_MCP_SERVER_TOOL),
+      ...(lazyMcp.loadMcpDef !== undefined ? [lazyMcp.loadMcpDef] : []),
+    ];
+    const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
+    const readOnlyGate =
+      lazyMcp.loadMcpDef !== undefined && lazyMcp.isSynthesized
+        ? accessGate(access, [...parentListedDefs, lazyMcp.loadMcpDef])
+        : baseReadOnlyGate;
     const gate = allOf(allOf(policyGate, readOnlyGate), negatedGate);
     const permits = (name: string): boolean => gate === undefined || gate(name);
     const proxyToRegister = proxiedToolDefs.filter((m) => permits(m.name));
@@ -623,6 +629,13 @@ export const startSubAgentTask = (
     );
     const childToolPolicy = yield* deriveChildToolPolicy(deps.parentToolPolicy, access, permits);
 
+    const childLoadedLazyServers = new Set<string>();
+    const childAvailableLazyServers =
+      childHasNoTools || lazyMcp.railKnownEmpty
+        ? () => [] as const
+        : lazyMcp.availableServers.length > 0
+          ? makeChildAvailableLazyServersRail(lazyMcp.availableServers, childLoadedLazyServers)
+          : undefined;
     const subRuntime = createLightRuntime({
       agentId,
       // `agentId` is uniquified for correlation (`sub-<name>-<8 hex>`), which is
@@ -643,6 +656,7 @@ export const startSubAgentTask = (
       enableTools: !childHasNoTools,
       allowedTools: childHasNoTools ? undefined : childAllowed,
       focusedTools: childHasNoTools ? undefined : inheritedChildFocusedTools({ parentSurface: parentToolSurface, childAllowed, explicitTools: t.tools }),
+      ...(childAvailableLazyServers !== undefined ? { availableLazyServers: childAvailableLazyServers } : {}),
       requiredTools: subRequiredTools,
       reasoningOptions: childReasoning,
       enableGuardrails: parentEnableGuardrails,
@@ -688,39 +702,33 @@ export const startSubAgentTask = (
           const registeredProxyNames = new Set(proxiedForChild.map((d) => d.name));
           const registerProxyTool = (toolDef: ParentMcpToolDef): Effect.Effect<void, unknown> => {
             const proxyHandler = (args: Record<string, unknown>) =>
-              Effect.gen(function* () {
-                const rawExec = proxyService.execute({
-                  toolName: toolDef.name,
-                  arguments: args,
-                  agentId,
-                  sessionId: `sub-${t.name}`,
-                });
-                const res = yield* (
-                  parentToolPolicyGate._tag === "Some"
-                    ? Effect.provideService(rawExec, ToolPolicyGate, parentToolPolicyGate.value)
-                    : Effect.mapInputContext(rawExec, (ctx: Context.Context<never>) => Context.omit(ToolPolicyGate)(ctx))
-                );
-                if (toolDef.name === "load_mcp_server") {
-                  const refreshed = yield* Effect.either(proxyService.listTools());
-                  if (refreshed._tag === "Right") {
-                    const rewritten = rewriteLoadMcpServerResult(res, args, refreshed.right, (candidate) =>
-                      parentAllowsMcpTool(candidate.name, parentToolSurface) &&
-                      (policyGate === undefined || policyGate(candidate.name)) &&
-                      (negatedGate === undefined || negatedGate(candidate.name)) &&
-                      (access !== "read-only" || isReadOnlyAccessDef(candidate)),
-                    );
-                    const admittedNames = new Set(rewritten.admittedTools);
-                    for (const candidate of rewritten.admittedDefs) {
-                      if (admittedNames.has(candidate.name) && !registeredProxyNames.has(candidate.name)) {
-                        registeredProxyNames.add(candidate.name);
-                        yield* Effect.either(registerProxyTool(candidate));
-                      }
-                    }
-                    return rewritten.rewrittenResult;
-                  }
-                }
-                return res;
-              });
+              toolDef.name === LOAD_MCP_SERVER_TOOL
+                ? executeChildLoadMcpServer({
+                    args,
+                    agentId,
+                    sessionId: `sub-${t.name}`,
+                    proxyService,
+                    parentToolPolicyGate,
+                    lazyMcp,
+                    parentToolSurface,
+                    policyGate,
+                    negatedGate,
+                    access,
+                    registeredProxyNames,
+                    childLoadedLazyServers,
+                    registerProxyTool,
+                  })
+                : (() => {
+                    const rawExec = proxyService.execute({
+                      toolName: toolDef.name,
+                      arguments: args,
+                      agentId,
+                      sessionId: `sub-${t.name}`,
+                    });
+                    return parentToolPolicyGate._tag === "Some"
+                      ? Effect.provideService(rawExec, ToolPolicyGate, parentToolPolicyGate.value)
+                      : Effect.mapInputContext(rawExec, (ctx: Context.Context<never>) => Context.omit(ToolPolicyGate)(ctx));
+                  })();
             const effectiveDef = effectiveProxiedToolDef(toolDef, access);
             return subTs.register(effectiveDef, adaptToolHandler(proxyHandler));
           };

@@ -429,7 +429,7 @@ describe("seam: dispatcher_early_stop & verifier reject fail cleanly with popula
 
   it("boundary verifier reject (severity:'reject') on controller_early_stop:dispatcher_early_stop flips to failure even with >=1 ok tool call", async () => {
     const { result, completed, boundaryVerification } = await makeEarlyStopRun({
-      output: "Let me inspect the remaining configuration files next.",
+      output: "[STORED: _tool_result_1] — full text is stored in scratchpad.",
       toolCallLog: [
         { toolName: "shell-execute", success: true, durationMs: 10, iteration: 1 },
         { toolName: "shell-execute", success: false, durationMs: 10, iteration: 2 },
@@ -444,7 +444,7 @@ describe("seam: dispatcher_early_stop & verifier reject fail cleanly with popula
     expect(completed?.runOutcome).toBe("failed");
     expect(completed?.outcome?.verifierVerdict).not.toBeNull();
     expect(completed?.outcome?.verifierVerdict?.verified).toBe(false);
-    expect(completed?.outcome?.verifierVerdict?.failedChecks).toContain("output-not-continuation-intent");
+    expect(completed?.outcome?.verifierVerdict?.failedChecks).toContain("scaffold-leak");
   });
 
   it(">= 1 ok tool calls with valid final answer preserves success and populates outcome.verifierVerdict", async () => {
