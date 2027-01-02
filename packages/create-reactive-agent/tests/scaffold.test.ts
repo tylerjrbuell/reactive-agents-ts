@@ -276,7 +276,12 @@ describe("template-specific output", () => {
     const pkg = JSON.parse(files.find((f) => f.path === "package.json")!.content) as {
       dependencies: Record<string, string>;
     };
-    expect(pkg.dependencies.effect).toBeDefined();
+    // The pin must match what the facade requires, or a scaffolded app can
+    // resolve an effect version the framework does not support.
+    const facade = JSON.parse(
+      readFileSync(new URL("../../reactive-agents/package.json", import.meta.url), "utf8"),
+    ) as { peerDependencies: { effect: string } };
+    expect(pkg.dependencies.effect).toBe(facade.peerDependencies.effect);
   });
 
   test("with-approval-gates template wires durable runs + approval policy + onApproval", () => {

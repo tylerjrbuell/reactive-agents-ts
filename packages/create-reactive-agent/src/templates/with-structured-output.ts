@@ -5,7 +5,7 @@ import { renderEnvGuard, renderFailHelper } from "./shared.js";
 export const withStructuredOutputTemplate: Template = {
   name: "with-structured-output",
   description: "Typed structured output — declare a schema, read result.object.",
-  extraDependencies: { effect: "^3.10.0" },
+  extraDependencies: { effect: "^3.15.0" },
   render: (opts: ScaffoldOptions): readonly TemplateFile[] => {
     return [{ path: "src/index.ts", content: renderIndex(opts) }];
   },
