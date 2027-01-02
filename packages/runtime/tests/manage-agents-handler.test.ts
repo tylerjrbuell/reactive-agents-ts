@@ -672,4 +672,57 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
       ),
     ).toBe("partial");
   }, 15_000);
+
+  it("Fix 8: failed/partial child with empty summary surfaces concise error and terminatedBy in both background_auto_join and manage-agents list", async () => {
+    const reg = makeChildAgents();
+    const ctl = makeController();
+    reg.register({ id: "p.exhausted-1", name: "deep-researcher", task: "Audit 50 files", controller: ctl });
+    reg.expectBackground("p.exhausted-1");
+    reg.finish({
+      id: "p.exhausted-1",
+      name: "deep-researcher",
+      task: "Audit 50 files",
+      status: "failed",
+      terminatedBy: "max_iterations",
+      result: {
+        subAgentName: "deep-researcher",
+        success: false,
+        summary: "",
+        tokensUsed: 320,
+        stepsCompleted: 10,
+        completionStatus: "failed",
+      },
+      startedAt: Date.now() - 3_000,
+      finishedAt: Date.now(),
+    });
+
+    // manage-agents list surfaces both concise error and terminatedBy
+    const rows = (await runWithRegistry(reg, { action: "list" })) as Array<{
+      id: string;
+      status: string;
+      error?: string;
+      terminatedBy?: string;
+    }>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: "p.exhausted-1",
+      status: "failed",
+      terminatedBy: "max_iterations",
+    });
+    expect(rows[0]?.error).toContain("max_iterations");
+
+    // background_auto_join (joinAllBackground) surfaces both concise error and terminatedBy
+    const joined = await Effect.runPromise(reg.joinAllBackground());
+    expect(joined).not.toBeNull();
+    expect(joined!.finished).toHaveLength(1);
+    expect(joined!.finished[0]).toMatchObject({
+      id: "p.exhausted-1",
+      name: "deep-researcher",
+      status: "failed",
+      success: false,
+      terminatedBy: "max_iterations",
+    });
+    expect(joined!.finished[0]?.error).toContain("max_iterations");
+    expect(joined!.finished[0]?.summary).toContain("max_iterations");
+  }, 15_000);
 });

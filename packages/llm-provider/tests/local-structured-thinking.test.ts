@@ -11,7 +11,7 @@
 // `structured-thinking-suppressed`.
 
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
-import { Effect, HashMap, Layer, Logger, LogLevel, Option, Schema } from "effect";
+import { Effect, HashMap, Layer, Logger, LogLevel, Option, Schema, Stream } from "effect";
 
 const realOllamaModule = { ...(await import("ollama")) };
 afterAll(() => {
@@ -25,6 +25,17 @@ mock.module("ollama", () => ({
     constructor(_opts?: { host?: string; fetch?: typeof fetch }) {}
     chat = async (opts: Record<string, unknown>) => {
       chatCalls.push(opts);
+      if (opts.stream === true) {
+        return (async function* () {
+          yield {
+            done: true,
+            done_reason: "stop",
+            message: { role: "assistant", content: "ok" },
+            prompt_eval_count: 10,
+            eval_count: 5,
+          };
+        })();
+      }
       return {
         done: true,
         done_reason: "stop",
@@ -62,7 +73,12 @@ const Answer = Schema.Struct({ answer: Schema.String });
 type LogRecord = { readonly message: string; readonly event: string | undefined };
 
 const runStructured = async (
-  request: { readonly model: string; readonly maxTokens?: number; readonly thinking?: boolean },
+  request: {
+    readonly model: string;
+    readonly maxTokens?: number;
+    readonly thinking?: boolean;
+    readonly purpose?: "think" | "plan" | "synthesize" | "extract" | "classify" | "verify";
+  },
   configLayer = makeConfig(),
 ): Promise<LogRecord[]> => {
   chatCalls.length = 0;
@@ -130,6 +146,19 @@ describe("local completeStructured — thinking cap (H3 2026-11-06)", () => {
     expect(Object.keys(chatCalls[0] ?? {})).not.toContain("think");
     expect(optionsOf(chatCalls[0])?.num_predict).toBe(4096);
     expect(suppressed(logs).length).toBe(0);
+  }, 15000);
+
+  it("utility purposes (extract/classify/verify) suppress thinking + allowance even when config.thinking is true", async () => {
+    for (const purpose of ["extract", "classify", "verify"] as const) {
+      await runStructured({ model: "qwen3:4b", maxTokens: 512, purpose }, makeConfig({ thinking: true }));
+      expect(chatCalls.length).toBe(1);
+      expect(chatCalls[0]?.think).toBe(false);
+      expect(optionsOf(chatCalls[0])?.num_predict).toBe(512);
+    }
+    // Explicit per-call thinking:true still overrides.
+    await runStructured({ model: "qwen3:4b", maxTokens: 512, purpose: "extract", thinking: true }, makeConfig({ thinking: true }));
+    expect(chatCalls[0]?.think).toBe(true);
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(512 + THINKING_NUM_PREDICT_ALLOWANCE);
   }, 15000);
 });
 
@@ -215,5 +244,41 @@ describe("local complete — utility thinking cap (Wave 7b)", () => {
     await runComplete({ model: "qwen3:4b", maxTokens: 2048, purpose: "think" }, makeConfig({ thinking: true }));
     expect(chatCalls[0]?.think).toBe(true);
     expect(optionsOf(chatCalls[0])?.num_predict).toBe(2048 + THINKING_NUM_PREDICT_ALLOWANCE);
+  }, 15000);
+});
+
+describe("local stream — utility thinking suppression", () => {
+  const runStream = async (
+    request: {
+      readonly model: string;
+      readonly maxTokens?: number;
+      readonly thinking?: boolean;
+      readonly purpose?: "think" | "plan" | "synthesize" | "extract" | "classify" | "verify";
+    },
+    configLayer = makeConfig(),
+  ): Promise<void> => {
+    chatCalls.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const stream = yield* llm.stream({
+          messages: [{ role: "user", content: "hi" }],
+          ...request,
+        });
+        yield* Stream.runCollect(stream);
+      }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(configLayer)))),
+    );
+  };
+
+  it("utility purposes (extract/classify/verify) and explicit thinking:false send think:false and bounded num_predict", async () => {
+    for (const purpose of ["extract", "classify", "verify"] as const) {
+      await runStream({ model: "qwen3:4b", maxTokens: 512, purpose }, makeConfig({ thinking: true }));
+      expect(chatCalls.length).toBe(1);
+      expect(chatCalls[0]?.think).toBe(false);
+      expect(optionsOf(chatCalls[0])?.num_predict).toBe(512);
+    }
+    await runStream({ model: "qwen3:4b", maxTokens: 512, purpose: "think", thinking: false }, makeConfig({ thinking: true }));
+    expect(chatCalls[0]?.think).toBe(false);
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(512);
   }, 15000);
 });

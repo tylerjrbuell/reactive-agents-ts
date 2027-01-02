@@ -432,6 +432,35 @@ function safeBoundBraceExpansionEnd(command: string, braceIdx: number, bound: Re
   return -1;
 }
 
+const URL_COMMAND_PREFIX_RE = /(?:^|[;|&\n])\s*(?:gh\s+api|curl|https?)\b/i;
+
+/**
+ * Build the refusal message for an unquoted `&` (which is always denied).
+ * Distinguishes unquoted URL/query-string `&` (repair by quoting), genuine
+ * trailing background `&` (suggest `background: true`), and mid-string `&`.
+ */
+function unquotedAmpersandDenial(command: string, index: number): string {
+  let tokStart = index;
+  while (tokStart > 0 && !/\s/.test(command[tokStart - 1]!)) tokStart--;
+  let tokEnd = index + 1;
+  while (tokEnd < command.length && !/\s/.test(command[tokEnd]!)) tokEnd++;
+  const token = command.slice(tokStart, tokEnd);
+  const beforeToken = command.slice(0, tokStart);
+  const isUrlLikeToken =
+    token.length > 1 &&
+    (token.includes("?") ||
+      token.includes("://") ||
+      token.includes("=") ||
+      (URL_COMMAND_PREFIX_RE.test(beforeToken) && token.includes("/")));
+  if (isUrlLikeToken) {
+    return "unquoted '&' in URL/query string is treated as a shell background operator and is not supported by shell-execute — quote the URL/path in single or double quotes (e.g. '...')";
+  }
+  const isTrailing = command.slice(index + 1).trim().length === 0;
+  return isTrailing
+    ? "background operator '&' is not supported by shell-execute (use background: true instead)"
+    : "background operator '&' is not supported by shell-execute";
+}
+
 /**
  * Detect shell expansion / substitution that this tool does not support.
  *
@@ -658,7 +687,7 @@ function detectShellExpansion(
         continue;
       }
       if (!isRedirectAmpersand(command, i)) {
-        return "background operator '&' is not supported by shell-execute (use background: true instead)";
+        return unquotedAmpersandDenial(command, i);
       }
     }
 

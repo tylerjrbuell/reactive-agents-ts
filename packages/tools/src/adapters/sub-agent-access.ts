@@ -6,29 +6,53 @@
  * owns the wording and the read-only rule so both have one home.
  */
 import { isReadOnlyTool } from "../read-only.js";
+import { isReadOnlyMCPTool } from "../mcp/read-only-classification.js";
 import type { ToolDefinition } from "../types.js";
 
 /**
  * Tool access for a delegated child.
  * - `"inherit"`: the child keeps every tool it was offered (default).
- * - `"read-only"`: only tools positively declared read-only; fails closed.
+ * - `"read-only"`: only tools positively declared read-only or provably read-only MCP tools; fails closed.
  */
 export type SubAgentToolAccess = "inherit" | "read-only";
 
-type AccessDef = Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval">;
+type AccessDef = Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval"> &
+  Partial<Pick<ToolDefinition, "name" | "source" | "annotations" | "destructive">>;
+
+const isReadOnlyEligibleTool = (def: AccessDef): boolean => {
+  if (def.requiresApproval === true || def.destructive === true || def.mutatesExternalState === true) {
+    return false;
+  }
+  if (def.annotations?.destructiveHint === true || def.annotations?.readOnlyHint === false) {
+    return false;
+  }
+  if (isReadOnlyTool(def)) return true;
+  const isMcp =
+    def.source === "mcp" ||
+    (def.source === undefined && typeof def.name === "string" && def.name.includes("/"));
+  if (isMcp && typeof def.name === "string") {
+    return isReadOnlyMCPTool({
+      name: def.name,
+      annotations: def.annotations,
+      destructive: def.destructive,
+      mutatesExternalState: def.mutatesExternalState,
+      requiresApproval: def.requiresApproval,
+    });
+  }
+  return false;
+};
 
 /**
  * Filter tool definitions by sub-agent access. `"inherit"` returns all.
- * `"read-only"` keeps a tool only when {@link isReadOnlyTool} says it is
- * positively declared read-only (`mutatesExternalState: false`, no approval).
- * MCP tools get that declaration only from the operator (`readOnly`) or a
- * trusted `readOnlyHint: true` that is not contradicted by `destructiveHint`;
- * an unannotated tool is excluded, never guessed.
+ * `"read-only"` keeps a tool when {@link isReadOnlyTool} says it is positively
+ * declared read-only (`mutatesExternalState: false`, no approval), or when an
+ * MCP tool passes {@link isReadOnlyMCPTool} (read-only annotation or read-only
+ * verb name without any mutating/destructive signal). Fails closed otherwise.
  */
 export const filterToolsByAccess = <T extends AccessDef>(
   defs: ReadonlyArray<T>,
   access: SubAgentToolAccess,
-): ReadonlyArray<T> => (access === "read-only" ? defs.filter(isReadOnlyTool) : defs);
+): ReadonlyArray<T> => (access === "read-only" ? defs.filter(isReadOnlyEligibleTool) : defs);
 
 /** Inputs to {@link buildSubAgentCharter}. */
 export interface SubAgentCharterInput {

@@ -6,6 +6,7 @@
  * discovered, or requested by task intent. Deferred tools stay in `universe`
  * and `permittedDomain` so `discover-tools` can load them on demand.
  */
+import { matchesAllowedTool } from "@reactive-agents/tools";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { toolsNamedInTask } from "./named-tools.js";
 import { DELEGATION_COMPANION, isDelegationTool } from "../../state/kernel-constants.js";
@@ -22,11 +23,34 @@ export const SHORT_HORIZON_DEFERRED_BUILTINS: ReadonlySet<string> = new Set([
 /** Domain-tool count above which short-horizon auto mode defers delegation tools. */
 export const SHORT_HORIZON_DELEGATION_DEFER_THRESHOLD = 10;
 
+/** Turn-0 tool-count budget when promoting delegation tools on explicit delegation prompts. */
+export const TURN0_DELEGATION_TOOL_BUDGET = 11;
+
 const PROCESS_INTENT_RE =
   /\b(?:background\s+process(?:es)?|manage[-\s]processes|long[-\s]running\s+(?:process|server|command)|daemon)\b/i;
 
 const DELEGATION_INTENT_RE =
-  /\b(?:sub-?agents?|delegate|delegation|spawn[-\s]agents?|manage[-\s]agents?|parallel\s+agents?)\b/i;
+  /\b(?:sub-?agents?|delegate|delegation|spawn[-\s]agents?|manage[-\s]agents?|parallel\s+(?:agents?|workers?))\b/i;
+
+const DELEGATION_VERB_TARGET_RE =
+  /\b(?:dispatch|spawn|delegate|launch|spin\s+up|fan\s+out|assign)\b(?:\s+\w+){0,3}\s+\b(?:workers?|sub-?agents?|agents?)\b/i;
+
+const DELEGATION_COUNT_TARGET_RE =
+  /\b(?:\d+|two|three|four|five|multiple|several)\s+(?:parallel\s+|background\s+)?(?:workers?|sub-?agents?)\b/i;
+
+/**
+ * True when the task explicitly asks to delegate/dispatch work to workers or
+ * sub-agents (e.g. "Dispatch 2 workers...", "spawn a worker", "3 sub-agents").
+ * Conservative: bare mentions like "web workers" or "reactive agents" return false.
+ */
+export function hasExplicitDelegationIntent(taskText: string | undefined): boolean {
+  if (typeof taskText !== "string" || taskText.length === 0) return false;
+  return (
+    DELEGATION_INTENT_RE.test(taskText) ||
+    DELEGATION_VERB_TARGET_RE.test(taskText) ||
+    DELEGATION_COUNT_TARGET_RE.test(taskText)
+  );
+}
 
 const USER_INPUT_INTENT_RE =
   /\b(?:ask\s+(?:me|the\s+user)|clarify\s+with\s+(?:me|the\s+user)|request_user_input|interview\s+me|confirm\s+with\s+(?:me|the\s+user))\b/i;
@@ -117,21 +141,50 @@ export function computeShortHorizonExcludedTools(
     }
 
     if (input.domainCount > SHORT_HORIZON_DELEGATION_DEFER_THRESHOLD) {
-      const delegationIntent = DELEGATION_INTENT_RE.test(task);
-      for (const name of ["spawn-agent", "spawn-agents"] as const) {
-        if (!delegationIntent && !isExplicitlyPinned(name, input)) {
-          excluded.add(name);
+      const delegationIntent = hasExplicitDelegationIntent(task);
+      const isAllowedByPolicy = (name: string): boolean =>
+        input.allowedTools.length === 0 ||
+        matchesAllowedTool(name, input.allowedTools) ||
+        input.requiredTools.includes(name);
+      if (!delegationIntent) {
+        for (const name of ["spawn-agent", "spawn-agents"] as const) {
+          if (!isExplicitlyPinned(name, input)) {
+            excluded.add(name);
+          }
         }
-      }
-      const anyEagerDelegation = input.effectiveSchemas.some(
-        (ts) => isDelegationTool(ts.name) && !excluded.has(ts.name),
-      );
-      if (
-        !anyEagerDelegation &&
-        !delegationIntent &&
-        !isExplicitlyPinned(DELEGATION_COMPANION, input)
-      ) {
-        excluded.add(DELEGATION_COMPANION);
+        const anyEagerDelegation = input.effectiveSchemas.some(
+          (ts) => isDelegationTool(ts.name) && !excluded.has(ts.name),
+        );
+        if (!anyEagerDelegation && !isExplicitlyPinned(DELEGATION_COMPANION, input)) {
+          excluded.add(DELEGATION_COMPANION);
+        }
+      } else {
+        const delegationSet = new Set(["spawn-agents", "spawn-agent", DELEGATION_COMPANION]);
+        const baseKeptCount = input.effectiveSchemas.filter(
+          (ts) => !excluded.has(ts.name) && !delegationSet.has(ts.name) && !ts.name.includes("/"),
+        ).length;
+        const present = new Set(input.effectiveSchemas.map((ts) => ts.name));
+        let promoted = 0;
+        const keepOrDefer = (name: string, forceWhenAllowed: boolean): void => {
+          if (!present.has(name)) return;
+          if (isExplicitlyPinned(name, input)) {
+            promoted++;
+            return;
+          }
+          if (!isAllowedByPolicy(name)) {
+            excluded.add(name);
+            return;
+          }
+          if (forceWhenAllowed || baseKeptCount + promoted + 1 <= TURN0_DELEGATION_TOOL_BUDGET) {
+            promoted++;
+          } else {
+            excluded.add(name);
+          }
+        };
+        const hasSpawnAgents = present.has("spawn-agents") && isAllowedByPolicy("spawn-agents");
+        keepOrDefer("spawn-agents", true);
+        keepOrDefer(DELEGATION_COMPANION, false);
+        keepOrDefer("spawn-agent", !hasSpawnAgents);
       }
     }
   }

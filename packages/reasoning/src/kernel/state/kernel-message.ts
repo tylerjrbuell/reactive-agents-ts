@@ -60,6 +60,12 @@ export type KernelMessage =
        * after the goal, and compaction never drops them.
        */
       readonly steeringId?: string;
+      /**
+       * Marks a durable harness-authored report appended mid-run (e.g. settled
+       * `background_auto_join` sub-agent results). Never treated as the goal;
+       * projected chronologically in both non-session and session turns.
+       */
+      readonly durableReport?: true;
       /** Marks a carried prior session user turn in a multi-turn thread. */
       readonly sessionTurn?: true;
     };

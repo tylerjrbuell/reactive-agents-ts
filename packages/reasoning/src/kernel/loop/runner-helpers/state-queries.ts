@@ -11,6 +11,7 @@ import {
   type KernelInput,
 } from "../../../kernel/state/kernel-state.js";
 import { effectiveMissingRequired } from "../../../kernel/capabilities/verify/requirement-state.js";
+import { isCallerExplicitRequiredTool } from "../upstream-tool-fallback.js";
 import { scratchpadRecallRefRe } from "../../../assembly/ref-grammar.js";
 import { resolveScratchpadValue } from "@reactive-agents/tools";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
@@ -30,14 +31,22 @@ export const RECALL_TOOL_KEY_RE = scratchpadRecallRefRe();
  * tools excluded.
  */
 export function missingRequiredToolsForInput(
-  state: Pick<KernelState, "evidence">,
+  state: Pick<KernelState, "evidence"> & Partial<Pick<KernelState, "meta">>,
   input: KernelInput,
 ): readonly string[] {
-  return effectiveMissingRequired(
+  const missing = effectiveMissingRequired(
     state.evidence,
     input.requiredTools ?? [],
     input.requiredToolQuantities,
   );
+  if (!missing.includes("discover-tools")) return missing;
+  if (isCallerExplicitRequiredTool("discover-tools", input.taskContract, state.meta?.runContract)) {
+    return missing;
+  }
+  if (state.evidence.substantive) {
+    return missing.filter((t) => t !== "discover-tools");
+  }
+  return missing;
 }
 
 /**

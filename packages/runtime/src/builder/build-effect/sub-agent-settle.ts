@@ -50,6 +50,8 @@ export interface SettleChildInput {
   readonly parentScratchpadWriter?: (key: string, value: string) => void;
   /** Optional sink for a concise failure reason when the child settles unsuccessfully. */
   readonly onFailureReason?: (reason: string) => void;
+  /** Optional sink for the child's terminal reason (e.g. `max_iterations`, `timeout`). */
+  readonly onTerminatedBy?: (terminatedBy: string) => void;
 }
 
 /** Await the child and map its exit to a `SubAgentResult`. Never fails. */
@@ -121,6 +123,13 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
       if (failureReason !== undefined) {
         input.onFailureReason?.(failureReason);
       }
+      const terminatedBy =
+        "terminatedBy" in result && typeof result.terminatedBy === "string" && result.terminatedBy.trim().length > 0
+          ? result.terminatedBy.trim()
+          : undefined;
+      if (terminatedBy !== undefined) {
+        input.onTerminatedBy?.(terminatedBy);
+      }
       const finalized = input.finalizeSubAgentResult({ name }, raw, input.parentScratchpadWriter);
       const withSummary =
         !finalized.success && finalized.summary.trim().length === 0 && failureReason !== undefined
@@ -139,6 +148,7 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
       ? "Sub-agent was interrupted before completion"
       : `Sub-agent failed: ${String(cause)}`;
     input.onFailureReason?.(summary);
+    input.onTerminatedBy?.(Exit.isInterrupted(exit) ? "aborted" : "error");
     // D-2026-10-29-CHILD-COST: fold the failed child's full meter (tokens,
     // cost, in/out, llmCalls) through the same fold as the success branch.
     const failedSpend = yield* spendProbe.fold(failedChildSpend(spendProbe.read()), input.releaseReservation);

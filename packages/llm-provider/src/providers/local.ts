@@ -31,10 +31,10 @@ import { selectAdapter } from '../adapter.js'
 import { deepClone } from '../schema-utils.js'
 import {
     inlineProbeCache,
+    isUtilityPurpose,
     logStructuredThinkingSuppressed,
     resolveCompleteThinking,
     resolveStructuredThinking,
-    resolveThinking,
     widenNumPredictForThinking,
 } from './ollama-thinking.js'
 import { markCutOffToolCalls, resolveStopReason } from '../params/stop-reason.js'
@@ -619,10 +619,10 @@ export const LocalProviderLive = Layer.effect(
                                     msgs.unshift({ role: 'system', content: request.systemPrompt })
                                 }
 
-                                const think = await resolveThinking(
+                                const think = await resolveCompleteThinking(
                                     client,
                                     model,
-                                    request.thinking ?? config.thinking,
+                                    request, config.thinking,
                                     capability
                                 )
 
@@ -947,7 +947,7 @@ export const LocalProviderLive = Layer.effect(
                         }
 
                         // Thinking defaults OFF for structured output (H3 2026-11-06); see resolveStructuredThinking.
-                        const want = request.thinking ?? config.thinking
+                        const want = request.thinking ?? (isUtilityPurpose(request.purpose) ? false : config.thinking)
                         const { response, think, numPredict } = yield* Effect.tryPromise({
                             try: async () => {
                                 const client = await getClient()

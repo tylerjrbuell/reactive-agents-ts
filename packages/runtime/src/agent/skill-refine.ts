@@ -58,6 +58,13 @@ export const toSkillRefinementResult = (r: DistillationResult): SkillRefinementR
 const memoryRole = (role: string): "system" | "assistant" | "user" =>
   role === "system" ? "system" : role === "assistant" ? "assistant" : "user";
 
+const SKILL_UTILITY_MAX_TOKENS = 512;
+
+const clampSkillUtilityMaxTokens = (requested?: number): number =>
+  requested !== undefined && Number.isFinite(requested) && requested > 0
+    ? Math.min(Math.floor(requested), SKILL_UTILITY_MAX_TOKENS)
+    : SKILL_UTILITY_MAX_TOKENS;
+
 /** Bridge the agent's LLMService into the memory package's `MemoryLLM`. */
 const bridgeLlm = (llm: Context.Tag.Service<typeof LLMService>): MemoryLLM => ({
   complete: (req) =>
@@ -65,7 +72,9 @@ const bridgeLlm = (llm: Context.Tag.Service<typeof LLMService>): MemoryLLM => ({
       .complete({
         messages: req.messages.map((m) => ({ role: memoryRole(m.role), content: m.content })),
         temperature: req.temperature,
-        maxTokens: req.maxTokens,
+        maxTokens: clampSkillUtilityMaxTokens(req.maxTokens),
+        purpose: req.purpose ?? "extract",
+        thinking: req.thinking ?? false,
       })
       .pipe(
         Effect.map((r) => ({

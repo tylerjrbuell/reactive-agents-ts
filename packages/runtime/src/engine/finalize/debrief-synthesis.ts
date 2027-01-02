@@ -235,12 +235,12 @@ export const prepareDebrief = (
       outputForSuccess.length < 100 &&
       errorsFromLoop.length === 0;
 
-    // Cost honesty (v0.12) — tier-aware debrief skip. The rich LLM synthesis is
-    // the single largest per-run overhead; on the local tier it failed ~52% of
-    // the time (max_tokens / empty content) while burning ~825 tok + ~6s per
-    // task (GH #143). Local runs keep the deterministic fallback record but skip
-    // the LLM call entirely. Mid/large tiers retain full synthesis.
+    // Cost honesty (v0.12) & Ollama post-turn latency guard — skip LLM debrief
+    // synthesis on local tier AND on default Ollama runs (where mid/large context
+    // models like gemma4/qwen3 otherwise incur 13-42s post-turn latency).
+    // Explicit `.withDebrief()` (`config.debrief === true`) preserves LLM synthesis.
     const isLocalTier = config.contextProfile?.tier === "local";
+    const isOllamaDefault = config.provider?.toLowerCase() === "ollama" && config.debrief !== true;
 
     // Gated on BOTH: rr !== undefined (reasoning path was used) AND the debrief
     // setting (`.withDebrief()`; unset it follows `.withMemory()`, see
@@ -248,7 +248,7 @@ export const prepareDebrief = (
     // direct-LLM path tests and configurations that did not ask for a debrief.
     // A paused run has not ended: no debrief until the resumed run ends.
     const shouldFinalize = rr !== undefined && isDebriefEnabled(config) && !paused;
-    const shouldSynthesizeLLM = shouldFinalize && !isTrivialForDebrief && !isLocalTier;
+    const shouldSynthesizeLLM = shouldFinalize && !isTrivialForDebrief && !isLocalTier && !isOllamaDefault;
 
     const fallbackDebrief = shouldFinalize ? buildFallbackDebrief(debriefInput) : undefined;
 
@@ -301,16 +301,27 @@ export const finalizeDebriefBackground = (
               if (llmOpt._tag !== "Some") {
                 return Effect.succeed(noCall);
               }
-              return synthesizeDebrief(debriefInput).pipe(
-                Effect.provideService(LLMService, llmOpt.value),
-                Effect.map((result): DebriefFiberValue => {
-                  const synthesized = result.debrief as AgentDebrief | undefined;
-                  return { debrief: synthesized ?? fallbackDebrief, tokensUsed: result.tokensUsed, synthesisCost: synthesisCostOf(synthesized) };
-                }),
-                // On LLM failure fall back to the deterministic debrief so the
-                // store + event always see a record (was `undefined` pre-split).
-                Effect.catchAll(() => Effect.succeed({ ...noCall, synthesisCost: synthesisCostOf(undefined) })),
-              );
+              return Effect.gen(function* () {
+                const rawCfg: unknown = llmOpt.value.getModelConfig?.();
+                const modelCfg = Effect.isEffect(rawCfg)
+                  ? yield* (rawCfg as Effect.Effect<{ readonly provider?: string }, unknown>).pipe(
+                      Effect.catchAll(() => Effect.succeed(undefined)),
+                    )
+                  : (rawCfg as { readonly provider?: string } | undefined);
+                if (modelCfg?.provider?.toLowerCase() === "ollama" && deps.config.debrief !== true) {
+                  return noCall;
+                }
+                return yield* synthesizeDebrief(debriefInput).pipe(
+                  Effect.provideService(LLMService, llmOpt.value),
+                  Effect.map((result): DebriefFiberValue => {
+                    const synthesized = result.debrief as AgentDebrief | undefined;
+                    return { debrief: synthesized ?? fallbackDebrief, tokensUsed: result.tokensUsed, synthesisCost: synthesisCostOf(synthesized) };
+                  }),
+                  // On LLM failure fall back to the deterministic debrief so the
+                  // store + event always see a record (was `undefined` pre-split).
+                  Effect.catchAll(() => Effect.succeed({ ...noCall, synthesisCost: synthesisCostOf(undefined) })),
+                );
+              });
             }),
             Effect.catchAll(() => Effect.succeed(noCall)),
           )

@@ -184,7 +184,7 @@ describe("resolveCapability - Tier 2.5 (provider-reported metadata)", () => {
   });
 
   it("an id with no reported metadata falls back, whatever its name looks like", () => {
-    expect(resolveCapability("openai", "gpt-5.6-sol").source).toBe("fallback");
+    expect(resolveCapability("openai", "gpt-9-sol").source).toBe("fallback");
     expect(resolveCapability("anthropic", "claude-opus-9").source).toBe("fallback");
   });
 
@@ -205,17 +205,22 @@ describe("resolveCapability - Tier 2.5 (provider-reported metadata)", () => {
 
 describe("resolveCapability - chat tool rules", () => {
   it.each([
+    ["openai", "gpt-5.6", { noReasoning: true, responses: false }],
+    ["openai", "gpt-5.6-sol", { noReasoning: true, responses: false }],
+    ["openai", "gpt-5.6-luna", { noReasoning: true, responses: false }],
+    ["openai", "gpt-5.6-luna-2026-08-01", { noReasoning: true, responses: false }],
     ["openai", "gpt-6-sol", { noReasoning: true, responses: false }],
     ["openai", "gpt-6-luna", { noReasoning: true, responses: false }],
     ["openai", "gpt-6-sol-2026-08-01", { noReasoning: true, responses: false }],
     ["openai", "gpt-6-astra", { noReasoning: false, responses: true }],
     ["openai", "gpt-6.1-sol", { noReasoning: false, responses: true }],
     ["openai", "gpt-6.1-terra", { noReasoning: false, responses: true }],
+    ["litellm", "openai/gpt-5.6-luna", { noReasoning: true, responses: false }],
     ["litellm", "openai/gpt-6-luna", { noReasoning: true, responses: false }],
     ["litellm", "openai/gpt-6.1-sol", { noReasoning: false, responses: true }],
     // near misses must NOT be flagged
     ["openai", "gpt-4o-mini", { noReasoning: false, responses: false }],
-    ["openai", "gpt-5.6-sol", { noReasoning: false, responses: false }],
+    ["openai", "gpt-5.5", { noReasoning: false, responses: false }],
     ["openai", "ft:gpt-4o:acme::123", { noReasoning: false, responses: false }],
     ["openai", "gpt-6-solar", { noReasoning: false, responses: false }],
     ["anthropic", "gpt-6-sol", { noReasoning: false, responses: false }],
@@ -386,6 +391,8 @@ describe("resolveCapability — OpenAI gpt-6* chat-tools models", () => {
   });
 
   it.each([
+    ["gpt-5.6-sol-2026-08-01", "noReasoning"],
+    ["gpt-5.6-luna-2026-08-01", "noReasoning"],
     ["gpt-6-sol-2026-08-01", "noReasoning"],
     ["gpt-6-luna-2026-08-01", "noReasoning"],
     ["gpt-6-astra-2026-08-01", "responses"],

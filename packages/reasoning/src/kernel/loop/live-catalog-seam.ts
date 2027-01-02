@@ -19,6 +19,7 @@ import { Effect, Option } from "effect";
 import { matchesAllowedTool } from "@reactive-agents/tools";
 import {
   connectedMcpServerPatterns,
+  expandAllowedWithConnectedMcp,
   liveToolCatalog,
   type LiveToolSource,
 } from "../capabilities/act/live-tool-catalog.js";
@@ -31,7 +32,7 @@ interface CatalogScope {
   currentContext: KernelContext;
 }
 
-/** Append the live MCP tools the pass input's catalog snapshot lacks. */
+/** Append the policy-permitted live MCP tools the pass input's catalog snapshot lacks. */
 export const refreshLiveCatalog = (
   t: CatalogScope,
   cfg: { readonly services: { readonly toolService: Option.Option<LiveToolSource> } },
@@ -41,10 +42,26 @@ export const refreshLiveCatalog = (
     if (base === undefined) return;
     if (!t.state.toolsUsed.has("load_mcp_server")) return;
     const toolService = Option.getOrUndefined(cfg.services.toolService);
-    const live = yield* liveToolCatalog(base, toolService);
+    const connected = yield* connectedMcpServerPatterns(toolService);
+    const forbidden = (t.currentInput.taskContract?.tools ?? [])
+      .filter((x) => x.kind === "forbidden")
+      .map((x) => x.name);
+    const forbiddenSet = new Set(forbidden);
+    const allowedNow = expandAllowedWithConnectedMcp(t.currentInput.allowedTools, connected);
+    const live = yield* liveToolCatalog(base, toolService, {
+      ...(t.currentInput.allowedTools !== undefined ? { allowedTools: t.currentInput.allowedTools } : {}),
+      ...(forbidden.length > 0 ? { forbiddenTools: forbidden } : {}),
+      connectedPatterns: connected,
+    });
     const known = new Set(base.map((s) => s.name));
-    const loaded = [...(yield* connectedMcpServerPatterns(toolService))];
-    const added = live.filter((s) => !known.has(s.name) && matchesAllowedTool(s.name, loaded));
+    const loaded = [...connected];
+    const added = live.filter(
+      (s) =>
+        !known.has(s.name) &&
+        !forbiddenSet.has(s.name) &&
+        matchesAllowedTool(s.name, loaded) &&
+        (allowedNow === undefined || allowedNow.length === 0 || matchesAllowedTool(s.name, allowedNow)),
+    );
     if (added.length === 0) return;
     const allToolSchemas = [...base, ...added];
     t.currentInput = { ...t.currentInput, allToolSchemas };

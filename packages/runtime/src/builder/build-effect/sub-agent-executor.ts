@@ -99,6 +99,8 @@ import {
   accessGate,
   allOf,
   composeCharterPrompt,
+  isReadOnlyAccessDef,
+  rewriteLoadMcpServerResult,
   tightenAccess,
 } from "./sub-agent-access.js";
 import { childHasDiscoverableTools, childReasoningOptions } from "./child-tool-discovery.js";
@@ -726,22 +728,28 @@ export const startSubAgentTask = (
                 if (toolDef.name === "load_mcp_server") {
                   const refreshed = yield* Effect.either(proxyService.listTools());
                   if (refreshed._tag === "Right") {
-                    for (const candidate of refreshed.right) {
-                      if (
-                        (candidate.source === "mcp" || candidate.name.includes("/")) &&
-                        !registeredProxyNames.has(candidate.name) &&
-                        parentAllowsMcpTool(candidate.name, parentToolSurface) &&
-                        permits(candidate.name)
-                      ) {
+                    const rewritten = rewriteLoadMcpServerResult(res, args, refreshed.right, (candidate) =>
+                      parentAllowsMcpTool(candidate.name, parentToolSurface) &&
+                      (policyGate === undefined || policyGate(candidate.name)) &&
+                      (negatedGate === undefined || negatedGate(candidate.name)) &&
+                      (access !== "read-only" || isReadOnlyAccessDef(candidate)),
+                    );
+                    for (const candidate of rewritten.admittedDefs) {
+                      if (!registeredProxyNames.has(candidate.name)) {
                         registeredProxyNames.add(candidate.name);
                         yield* Effect.either(registerProxyTool(candidate));
                       }
                     }
+                    return rewritten.rewrittenResult;
                   }
                 }
                 return res;
               });
-            return subTs.register(toolDef, adaptToolHandler(proxyHandler));
+            const effectiveDef: ParentMcpToolDef =
+              access === "read-only" && toolDef.mutatesExternalState === undefined && (toolDef.source === "mcp" || toolDef.name.includes("/"))
+                ? { ...toolDef, mutatesExternalState: false }
+                : toolDef;
+            return subTs.register(effectiveDef, adaptToolHandler(proxyHandler));
           };
           for (const toolDef of proxyToRegister) {
             yield* registerProxyTool(toolDef);
@@ -940,6 +948,7 @@ export const startSubAgentTask = (
       continueRunner,
     });
     let capturedFailureReason: string | undefined;
+    let capturedTerminatedBy: string | undefined;
     const settle = settleChild({
       name: t.name,
       fiber: started.fiber,
@@ -949,9 +958,8 @@ export const startSubAgentTask = (
       toolResolution,
       requestNote,
       finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
-      onFailureReason: (reason) => {
-        capturedFailureReason = reason;
-      },
+      onFailureReason: (reason) => { capturedFailureReason = reason; },
+      onTerminatedBy: (tb) => { capturedTerminatedBy = tb; },
     });
     return {
       childId: started.id,
@@ -965,6 +973,7 @@ export const startSubAgentTask = (
           const err = extractChildError({
             status,
             ...(capturedFailureReason !== undefined ? { error: capturedFailureReason } : {}),
+            ...(capturedTerminatedBy !== undefined ? { terminatedBy: capturedTerminatedBy } : {}),
             result,
           });
           registry.finish({
@@ -973,6 +982,7 @@ export const startSubAgentTask = (
             task: t.task,
             status,
             ...(err !== undefined ? { error: err } : {}),
+            ...(capturedTerminatedBy !== undefined ? { terminatedBy: capturedTerminatedBy } : {}),
             result: { ...result, childId: started.id },
             startedAt: started.handle.startedAt,
             finishedAt: Date.now(),

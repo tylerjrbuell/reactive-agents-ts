@@ -221,8 +221,10 @@ export function fromKernelState(
   const hasSessionTurns = state.messages.some((m) => m.sessionTurn === true);
 
   if (!hasSessionTurns) {
-    // A steering message is never the goal, even when it is the first user turn.
-    const firstUser = state.messages.find((m) => m.role === "user" && m.steeringId === undefined);
+    // A steering or durable report message is never the goal, even when it is the first user turn.
+    const firstUser = state.messages.find(
+      (m) => m.role === "user" && m.steeringId === undefined && m.durableReport !== true,
+    );
     // Typed parts (Plan 9 Phase 4): the goal keeps its text for the system prompt
     // and carries the parts only when a non-text part is present.
     // Plan posture frames the goal the model SEES (system-prompt goal + user turn); state.messages and input.task stay raw.
@@ -246,6 +248,8 @@ export function fromKernelState(
       } else if (msg.role === "user") {
         if (msg.steeringId !== undefined) {
           log = log.append({ kind: "user_steering", id: msg.steeringId, text: contentText(msg.content) });
+        } else if (msg.durableReport === true) {
+          log = log.append({ kind: "durable_report", text: contentText(msg.content) });
         }
       } else if (msg.role === "tool_result") {
         appendToolResultMessage(msg);
@@ -255,7 +259,7 @@ export function fromKernelState(
     let currentGoalMsgIdx = -1;
     for (let i = state.messages.length - 1; i >= 0; i--) {
       const m = state.messages[i]!;
-      if (m.role === "user" && m.steeringId === undefined && m.sessionTurn !== true) {
+      if (m.role === "user" && m.steeringId === undefined && m.durableReport !== true && m.sessionTurn !== true) {
         currentGoalMsgIdx = i;
         break;
       }
@@ -283,6 +287,8 @@ export function fromKernelState(
       } else if (msg.role === "user") {
         if (msg.steeringId !== undefined) {
           log = log.append({ kind: "user_steering", id: msg.steeringId, text: contentText(msg.content) });
+        } else if (msg.durableReport === true) {
+          log = log.append({ kind: "durable_report", text: contentText(msg.content) });
         } else if (msg.sessionTurn === true) {
           const norm = normalizeContent(msg.content);
           const text = contentText(norm);

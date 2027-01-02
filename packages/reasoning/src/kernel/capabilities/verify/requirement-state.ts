@@ -21,6 +21,12 @@ export interface ToolEvidence {
   /** Successful executed calls per tool (meta tools excluded; delegated child tools credited). */
   readonly successfulCounts: Readonly<Record<string, number>>;
   /**
+   * Successful executed calls per meta-tool (e.g. `discover-tools`), tracked
+   * separately so meta-tools never inflate `successfulCounts` or `substantive`
+   * while still satisfying an explicit meta-tool requirement.
+   */
+  readonly metaSuccessfulCounts?: Readonly<Record<string, number>>;
+  /**
    * Executed calls per tool, success or not (meta tools excluded). A call a
    * harness guard blocked never ran and is not an attempt; a delegated child's
    * tools are credited on success only, never as attempts.
@@ -66,6 +72,7 @@ export function foldToolEvidence(
   entries: readonly LedgerEntry[],
 ): ToolEvidence {
   let counts: Record<string, number> | undefined;
+  let metaCounts: Record<string, number> | undefined;
   let attempts: Record<string, number> | undefined;
   let substantive = prior.substantive;
   for (const entry of executedToolResults(entries)) {
@@ -79,17 +86,24 @@ export function foldToolEvidence(
     if (typeof entry.toolName === "string") tools.add(entry.toolName);
     for (const delegated of entry.delegatedToolsUsed ?? []) tools.add(delegated);
     for (const toolName of tools) {
+      if (META_TOOL_NAMES.has(toolName) && !HARNESS_PSEUDO_TOOLS.has(toolName)) {
+        metaCounts ??= { ...(prior.metaSuccessfulCounts ?? {}) };
+        metaCounts[toolName] = (metaCounts[toolName] ?? 0) + 1;
+        continue;
+      }
       if (!isCountableToolName(toolName)) continue;
       counts ??= { ...prior.successfulCounts };
       counts[toolName] = (counts[toolName] ?? 0) + 1;
       if (!HARNESS_PSEUDO_TOOLS.has(toolName)) substantive = true;
     }
   }
-  if (counts === undefined && attempts === undefined) return prior;
+  if (counts === undefined && metaCounts === undefined && attempts === undefined) return prior;
   const successfulCounts = counts ?? prior.successfulCounts;
   const attemptedCounts = attempts ?? prior.attemptedCounts;
+  const metaSuccessfulCounts = metaCounts ?? prior.metaSuccessfulCounts;
   return {
     successfulCounts,
+    ...(metaSuccessfulCounts !== undefined ? { metaSuccessfulCounts } : {}),
     attemptedCounts,
     permanentlyFailed: Object.keys(attemptedCounts).filter((t) => (successfulCounts[t] ?? 0) === 0),
     substantive,
@@ -124,9 +138,12 @@ export function missingRequired(
   requiredToolQuantities?: Readonly<Record<string, number>>,
 ): readonly string[] {
   const quantities = requiredToolQuantities ?? {};
-  return requiredTools.filter(
-    (toolName) => (evidence.successfulCounts[toolName] ?? 0) < (quantities[toolName] ?? 1),
-  );
+  return requiredTools.filter((toolName) => {
+    const count = META_TOOL_NAMES.has(toolName)
+      ? (evidence.metaSuccessfulCounts?.[toolName] ?? 0)
+      : (evidence.successfulCounts[toolName] ?? 0);
+    return count < (quantities[toolName] ?? 1);
+  });
 }
 
 /** The required tools that were attempted at least once and never succeeded. */

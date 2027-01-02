@@ -42,11 +42,21 @@ const finishedIdsSuffix = (reg: ChildAgents): string => {
   return ended.length === 0 ? "" : ` Finished sub-agents: ${ended.map((f) => `${f.id} (${f.status})`).join(", ")}.`;
 };
 
-/** What a blocking spawn returns for the child: the result without the `childId` carrier, plus concise `error` on failure. */
-const asBlockingResult = (f: FinishedChild): SubAgentResult & { readonly error?: string } => {
+/** What a blocking spawn returns for the child: the result without the `childId` carrier, plus concise `error`/`terminatedBy` on failure. */
+const asBlockingResult = (
+  f: FinishedChild,
+): SubAgentResult & { readonly error?: string; readonly terminatedBy?: string } => {
   const { childId: _carrier, ...rest } = f.result;
   const err = extractChildError(f);
-  return err !== undefined ? { ...rest, error: err } : rest;
+  const terminatedBy =
+    !f.result.success && typeof f.terminatedBy === "string" && f.terminatedBy.trim().length > 0
+      ? f.terminatedBy.trim()
+      : undefined;
+  return {
+    ...rest,
+    ...(err !== undefined ? { error: err } : {}),
+    ...(terminatedBy !== undefined ? { terminatedBy } : {}),
+  };
 };
 
 const steerOutcome = (name: string, id: string, receipt: SteeringReceipt): string => {
@@ -154,6 +164,10 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
           }));
         const ended = endedList.map((f) => {
           const err = extractChildError(f);
+          const terminatedBy =
+            !f.result.success && typeof f.terminatedBy === "string" && f.terminatedBy.trim().length > 0
+              ? f.terminatedBy.trim()
+              : undefined;
           return {
             id: f.id,
             name: f.name,
@@ -164,6 +178,7 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
             elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
             done: true,
             ...(err !== undefined ? { error: err } : {}),
+            ...(terminatedBy !== undefined ? { terminatedBy } : {}),
             next:
               f.status === "stopped"
                 ? `Finished (${f.status}). Its result is reported back automatically; do not steer, stop, or continue a stopped sub-agent.`

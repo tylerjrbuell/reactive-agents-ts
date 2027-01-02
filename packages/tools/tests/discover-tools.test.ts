@@ -1337,4 +1337,85 @@ describe("discover-tools — ranking, visibility honesty, and unlisted built-ins
     expect(singularizeToken("pass")).toBe("pass");
     expect(singularizeToken("process")).toBe("process");
   });
+
+  it("surfaces load_mcp_server and notes matching hyphenated lazy server for MCP queries (01MBAAMG9W)", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const catalog: DiscoverableTool[] = [
+      {
+        name: "web-search",
+        description: "Search and browse web documentation.",
+        parameters: [{ name: "query", type: "string", required: true }],
+      },
+      {
+        name: "http-get",
+        description: "Fetch documentation pages over HTTP.",
+        parameters: [{ name: "url", type: "string", required: true }],
+      },
+      {
+        name: "load_mcp_server",
+        description: "Connect an MCP server.",
+        parameters: [{ name: "server", type: "string", required: true }],
+      },
+    ];
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => catalog,
+      discoveredRef,
+      availableLazyServers: () => [
+        {
+          name: "reactive-agents-docs",
+          toolCount: 6,
+          loadToolName: "load_mcp_server",
+          loadToolParam: "server",
+        },
+        {
+          name: "airbnb",
+          toolCount: 4,
+          loadToolName: "load_mcp_server",
+          loadToolParam: "server",
+        },
+      ],
+    });
+
+    const out = String(
+      await Effect.runPromise(
+        handler({ query: "reactive-agents-docs MCP documentation search browse" }),
+      ),
+    );
+    const discovered = await Effect.runPromise(Ref.get(discoveredRef));
+    expect(out).toContain("load_mcp_server");
+    expect(out).toContain("reactive-agents-docs");
+    expect(out).not.toContain("Lazy MCP server 'airbnb'");
+    expect(discovered.has("load_mcp_server")).toBe(true);
+
+    // Underscore wire variant of a hyphenated lazy server name without 'mcp' also surfaces load_mcp_server.
+    const ref2 = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler2 = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => catalog,
+      discoveredRef: ref2,
+      availableLazyServers: () => [
+        {
+          name: "reactive-agents-docs",
+          toolCount: 6,
+          loadToolName: "load_mcp_server",
+          loadToolParam: "server",
+        },
+      ],
+    });
+    const out2 = String(await Effect.runPromise(handler2({ query: "reactive_agents_docs" })));
+    expect(out2).toContain("load_mcp_server");
+    expect(out2).toContain("reactive-agents-docs");
+    expect((await Effect.runPromise(Ref.get(ref2))).has("load_mcp_server")).toBe(true);
+
+    // MCP terms ('mcp', 'server', 'connect', 'load') reliably surface load_mcp_server when offered.
+    for (const term of ["mcp", "server", "connect", "load"]) {
+      const refTerm = await Effect.runPromise(Ref.make(new Set<string>()));
+      const h = makeDiscoverToolsHandler({
+        getAllToolDefinitions: () => catalog,
+        discoveredRef: refTerm,
+      });
+      const res = String(await Effect.runPromise(h({ query: `${term} documentation` })));
+      expect(res).toContain("load_mcp_server");
+      expect((await Effect.runPromise(Ref.get(refTerm))).has("load_mcp_server")).toBe(true);
+    }
+  });
 });

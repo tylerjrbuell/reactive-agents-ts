@@ -88,8 +88,11 @@ export function hasSuccessfulRequiredToolCall(
 ): boolean {
   if (requiredTools.length === 0) return evidence.substantive;
   const succeeded = evidence.successfulCounts;
+  const metaSucceeded = evidence.metaSuccessfulCounts;
   return requiredTools.some(
-    (toolName) => !HARNESS_PSEUDO_TOOLS.has(toolName) && (succeeded[toolName] ?? 0) > 0,
+    (toolName) =>
+      !HARNESS_PSEUDO_TOOLS.has(toolName) &&
+      ((succeeded[toolName] ?? 0) > 0 || (metaSucceeded?.[toolName] ?? 0) > 0),
   );
 }
 

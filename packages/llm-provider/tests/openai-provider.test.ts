@@ -5,7 +5,7 @@
 // Run: bun test packages/llm-provider/tests/openai-provider.test.ts --timeout 15000
 
 import { describe, it, expect, mock, beforeAll, afterAll } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 
 // ─── Mock openai SDK BEFORE the provider module is imported ───
 // Uses mock.module to intercept dynamic import("openai") in openai.ts.
@@ -467,6 +467,112 @@ describe("openai Chat Completions tools: reasoning_effort must be none", () => {
       expect(body).not.toBeNull();
       expect(body!.reasoning_effort).toBe("high");
       expect(body!.max_completion_tokens).toBe(20_000);
+    },
+    15000,
+  );
+
+  it(
+    "gpt-5.6-luna + tools, thinking off → tools kept, reasoning_effort none, max_completion_tokens",
+    async () => {
+      const body = await captureToolBody({
+        model: "gpt-5.6-luna",
+        withTools: true,
+        maxTokens: 4000,
+      });
+      expect(body).not.toBeNull();
+      expect(body!.tools).toBeDefined();
+      expect(body!.reasoning_effort).toBe("none");
+      expect(body!.max_completion_tokens).toBe(4000);
+      expect(body!.max_tokens).toBeUndefined();
+    },
+    15000,
+  );
+
+  it(
+    "gpt-5.6-luna WITHOUT tools, thinking off → reasoning_effort omitted, max_completion_tokens",
+    async () => {
+      const body = await captureToolBody({
+        model: "gpt-5.6-luna",
+        withTools: false,
+        maxTokens: 4000,
+      });
+      expect(body).not.toBeNull();
+      expect(body!.tools).toBeUndefined();
+      expect(body!.reasoning_effort).toBeUndefined();
+      expect(body!.max_completion_tokens).toBe(4000);
+      expect(body!.max_tokens).toBeUndefined();
+    },
+    15000,
+  );
+
+  it(
+    "gpt-5.6-luna WITHOUT tools + thinking true effort high → reasoning_effort high + reserve",
+    async () => {
+      const body = await captureToolBody({
+        model: "gpt-5.6-luna",
+        withTools: false,
+        thinking: true,
+        thinkingOptions: { enabled: true, effort: "high" },
+        maxTokens: 4000,
+      });
+      expect(body).not.toBeNull();
+      expect(body!.reasoning_effort).toBe("high");
+      expect(body!.max_completion_tokens).toBe(20_000);
+      expect(body!.max_tokens).toBeUndefined();
+    },
+    15000,
+  );
+
+  it(
+    "gpt-5.6-luna + tools + thinking true effort high → effort overridden to none (reserve kept)",
+    async () => {
+      const body = await captureToolBody({
+        model: "gpt-5.6-luna",
+        withTools: true,
+        thinking: true,
+        thinkingOptions: { enabled: true, effort: "high" },
+        maxTokens: 4000,
+      });
+      expect(body).not.toBeNull();
+      expect(body!.tools).toBeDefined();
+      expect(body!.reasoning_effort).toBe("none");
+      expect(body!.max_completion_tokens).toBe(20_000);
+      expect(body!.max_tokens).toBeUndefined();
+    },
+    15000,
+  );
+
+  it(
+    "gpt-5.6-luna + tools on stream() → sends reasoning_effort none and max_completion_tokens",
+    async () => {
+      capturedCreateOpts = null;
+      mockCreate.mockImplementationOnce(async (body: unknown) => {
+        capturedCreateOpts = body as Record<string, unknown>;
+        return (async function* () {
+          yield {
+            choices: [{ delta: { content: "ok" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 5, completion_tokens: 3 },
+          };
+        })();
+      });
+      const events = await Effect.runPromise(
+        Effect.gen(function* () {
+          const llm = yield* LLMService;
+          const stream = yield* llm.stream({
+            model: "gpt-5.6-luna",
+            messages: [{ role: "user", content: "hello" }],
+            maxTokens: 4000,
+            tools: [pingTool],
+          });
+          return yield* Stream.runCollect(stream);
+        }).pipe(Effect.provide(makeLayer({ model: "gpt-5.6-luna", maxTokens: 4000 }))),
+      );
+      expect(events.length).toBeGreaterThan(0);
+      expect(capturedCreateOpts).not.toBeNull();
+      expect(capturedCreateOpts!.tools).toBeDefined();
+      expect(capturedCreateOpts!.reasoning_effort).toBe("none");
+      expect(capturedCreateOpts!.max_completion_tokens).toBe(4000);
+      expect(capturedCreateOpts!.max_tokens).toBeUndefined();
     },
     15000,
   );

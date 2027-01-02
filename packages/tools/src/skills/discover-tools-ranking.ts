@@ -133,6 +133,57 @@ const QUERY_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
   ticker: ["price", "market", "quote"],
 };
 
+export interface RankByQueryOptions {
+  /** Extra MCP loader tool names (beyond default `load_mcp_server`) to boost on MCP queries. */
+  readonly mcpLoaderNames?: ReadonlySet<string>;
+  /** Registered unloaded lazy MCP server names; matching one in the query boosts the loader tool. */
+  readonly lazyServerNames?: readonly string[];
+}
+
+/** Query terms that indicate intent to connect or load an MCP server. */
+const MCP_QUERY_TERMS = new Set(["mcp", "server", "connect", "load"]);
+
+/** True when any query subtoken (raw or singularized) is an MCP server-loading term. */
+export function hasMcpQueryTerm(query: string): boolean {
+  for (const tok of splitQuerySubtokens(query)) {
+    if (MCP_QUERY_TERMS.has(tok) || MCP_QUERY_TERMS.has(singularizeToken(tok))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** True when a tool name is the MCP server loader (`load_mcp_server` or a configured loader name). */
+export function isMcpLoaderToolName(name: string, extraLoaderNames?: ReadonlySet<string>): boolean {
+  if (extraLoaderNames?.has(name)) return true;
+  return normalizeSep(name) === "load-mcp-server";
+}
+
+/** True when the query references any registered lazy MCP server name (exact, prefix, or separator-normalized). */
+export function queryMatchesLazyServerName(
+  query: string,
+  lazyServerNames: readonly string[] | undefined,
+): boolean {
+  if (!lazyServerNames || lazyServerNames.length === 0) return false;
+  const normalizedNeedles = new Set<string>();
+  const lower = query.toLowerCase().trim();
+  if (lower.length > 0) {
+    normalizedNeedles.add(normalizeSep(lower));
+    for (const raw of lower.split(/[\s,]+/)) {
+      const cleaned = raw.replace(/^[*'"`(\[]+|[*'"`)\]]+$/g, "");
+      if (cleaned.length < 2) continue;
+      normalizedNeedles.add(normalizeSep(cleaned));
+      const slash = cleaned.indexOf("/");
+      if (slash > 0) normalizedNeedles.add(normalizeSep(cleaned.slice(0, slash)));
+    }
+  }
+  for (const serverName of lazyServerNames) {
+    const norm = normalizeSep(serverName);
+    if (norm.length >= 2 && normalizedNeedles.has(norm)) return true;
+  }
+  return false;
+}
+
 /**
  * Rank tools by query relevance. Cheap deterministic scorer:
  *   +5 query is substring of name (raw or separator-normalized), or a raw query
@@ -140,6 +191,7 @@ const QUERY_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
  *   +3 query is substring of description (case-insensitive)
  *   +1 per split/singularized/synonym query token that appears in name+description
  *   +2 bonus when 2+ query tokens match in the tool name/namespace
+ *   +6 boost for MCP loader tool when query contains MCP terms or a lazy server name
  * Tie-break: more name/namespace token hits first, then shorter name first.
  *
  * Returns the score alongside each tool so the handler can apply a relevance
@@ -148,12 +200,15 @@ const QUERY_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
 export function rankByQuery<T extends RankableTool>(
   tools: readonly T[],
   query: string,
+  options?: RankByQueryOptions,
 ): readonly ScoredTool<T>[] {
   const q = query.toLowerCase();
   const queryNorm = normalizeSep(q);
   const rawTokens = queryTokens(query).filter((t) => t.length >= 2);
   const subtokens = splitQuerySubtokens(query);
   const queryNormKeys = new Set([q, ...tokenMatchKeys(q), ...rawTokens.flatMap(tokenMatchKeys)]);
+  const boostMcpLoader =
+    hasMcpQueryTerm(query) || queryMatchesLazyServerName(query, options?.lazyServerNames);
   const scored = tools.map((t) => {
     const name = t.name.toLowerCase();
     const nameNorm = normalizeSep(t.name);
@@ -167,6 +222,10 @@ export function rankByQuery<T extends RankableTool>(
     else if (rawTokens.includes(wireName(name)) || q === wireName(name)) score += 5;
     else if ([...matchKeys].some((k) => queryNormKeys.has(k))) score += 5;
     if (desc.includes(q)) score += 3;
+    if (boostMcpLoader && isMcpLoaderToolName(t.name, options?.mcpLoaderNames)) {
+      score += 6;
+      nameHits += 2;
+    }
     for (const tok of subtokens) {
       const singular = singularizeToken(tok);
       const forms = singular !== tok ? [tok, singular] : [tok];

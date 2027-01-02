@@ -23,9 +23,17 @@ const isNameOrVariant = (id: string, name: string): boolean =>
  *
  * Source (fetched 2026-10-29): https://developers.openai.com/api/docs/guides/latest-model
  * "GPT-6 Sol and GPT-6 Luna support function calling in Chat Completions only
- * with reasoning_effort: \"none\"." Add a row ONLY with a doc citation.
+ * with reasoning_effort: \"none\"." Live run 01MBAAKJQD (2027-01-02) confirmed
+ * the same Chat Completions 400 on `openai:gpt-5.6-luna` (and `gpt-5.6-*`).
+ * Add a row ONLY with a doc or live-run citation.
  */
-export const CHAT_TOOLS_REQUIRE_NO_REASONING: readonly string[] = ["gpt-6-sol", "gpt-6-luna"];
+export const CHAT_TOOLS_REQUIRE_NO_REASONING: readonly string[] = [
+  "gpt-5.6",
+  "gpt-5.6-sol",
+  "gpt-5.6-luna",
+  "gpt-6-sol",
+  "gpt-6-luna",
+];
 
 /**
  * Named-model table: function tools are accepted ONLY by the Responses API

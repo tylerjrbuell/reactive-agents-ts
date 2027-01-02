@@ -525,9 +525,20 @@ export function compileRunContract(
       ?.filter((t) => t.kind === "required")
       .map((t) => t.name) ?? [];
   const planPosture = opts.posture === "plan";
+  const rawRequired = [...(opts.requiredTools ?? []), ...declaredRequired];
+  const hasOtherDomainRequired = rawRequired.some(
+    (t) => typeof t === "string" && t.length > 0 && t !== "discover-tools",
+  );
   const requiredTools: string[] = [];
-  for (const tool of [...(opts.requiredTools ?? []), ...declaredRequired]) {
+  for (const tool of rawRequired) {
     if (planPosture && !PLAN_POSTURE_TOOLS.has(tool)) continue; // withheld by plan posture
+    if (
+      tool === "discover-tools" &&
+      !declaredRequired.includes("discover-tools") &&
+      hasOtherDomainRequired
+    ) {
+      continue;
+    }
     if (typeof tool === "string" && tool.length > 0 && !requiredTools.includes(tool)) {
       requiredTools.push(tool);
     }

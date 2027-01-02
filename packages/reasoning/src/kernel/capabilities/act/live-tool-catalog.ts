@@ -102,29 +102,66 @@ export const expandAllowedWithConnectedMcp = (
   return [...merged];
 };
 
+/** Optional policy bounds applied to newly discovered live MCP tools in {@link liveToolCatalog}. */
+export interface LiveCatalogPolicy {
+  readonly allowedTools?: readonly string[];
+  readonly forbiddenTools?: readonly string[];
+  readonly connectedPatterns?: ReadonlySet<string>;
+}
+
 /**
  * `base` merged with the live `source: "mcp"` tools, deduped by name (a live
  * entry wins). Without a ToolService, or when listing fails, returns `base`.
+ * When `policy` is supplied, only policy-permitted live MCP tools are admitted.
  */
 export const liveToolCatalog = (
   base: readonly ToolSchema[],
   toolService: LiveToolSource | undefined,
+  policy?: LiveCatalogPolicy,
 ): Effect.Effect<readonly ToolSchema[]> =>
   toolService === undefined
     ? Effect.succeed(base)
     : toolService.listTools({ source: "mcp" }).pipe(
-        Effect.map((live) =>
-          live.length === 0
-            ? base
-            : [
-                ...new Map<string, ToolSchema>(
-                  [
-                    ...base,
-                    ...live.map((t) => ({ name: t.name, description: t.description ?? "", parameters: t.parameters ?? [] })),
-                  ].map((s) => [s.name, s]),
-                ).values(),
-              ],
-        ),
+        Effect.map((live) => {
+          if (live.length === 0) return base;
+          const forbidden =
+            policy?.forbiddenTools && policy.forbiddenTools.length > 0
+              ? new Set(policy.forbiddenTools)
+              : undefined;
+          const connected = policy?.connectedPatterns;
+          const connectedList = connected !== undefined ? [...connected] : undefined;
+          const effectiveAllowed =
+            policy !== undefined
+              ? expandAllowedWithConnectedMcp(policy.allowedTools, connected)
+              : undefined;
+          const permittedLive = live.filter((t) => {
+            if (forbidden?.has(t.name)) return false;
+            if (connectedList !== undefined && !matchesAllowedTool(t.name, connectedList)) {
+              return false;
+            }
+            if (
+              effectiveAllowed !== undefined &&
+              effectiveAllowed.length > 0 &&
+              !matchesAllowedTool(t.name, effectiveAllowed)
+            ) {
+              return false;
+            }
+            return true;
+          });
+          if (permittedLive.length === 0) return base;
+          return [
+            ...new Map<string, ToolSchema>(
+              [
+                ...base,
+                ...permittedLive.map((t) => ({
+                  name: t.name,
+                  description: t.description ?? "",
+                  parameters: t.parameters ?? [],
+                })),
+              ].map((s) => [s.name, s]),
+            ).values(),
+          ];
+        }),
         Effect.catchAllDefect(() => Effect.succeed(base)),
       );
 

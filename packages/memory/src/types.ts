@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { Schema } from "effect";
-import { resolveReactiveAgentsHome } from "@reactive-agents/core";
+import { resolveReactiveAgentsHome, type LlmCallPurpose } from "@reactive-agents/core";
 import { safeAgentPathSegment } from "./path-safety.js";
 
 // ─── Memory ID (branded string) ───
@@ -568,6 +568,10 @@ export type MemoryLLM = {
     messages: readonly { role: string; content: string }[];
     temperature?: number;
     maxTokens?: number;
+    /** Utility call purpose for trace attribution and provider routing (e.g. `"extract"`). */
+    purpose?: LlmCallPurpose;
+    /** Per-call thinking override (`false` suppresses reasoning tokens on utility calls). */
+    thinking?: boolean;
   }) => import("effect").Effect.Effect<
     { content: string; usage?: { totalTokens?: number } },
     unknown

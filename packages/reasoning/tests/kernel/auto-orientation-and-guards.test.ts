@@ -1067,4 +1067,90 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       expect(planPosture.decision).not.toBe("deny");
     });
   });
+
+  describe("10. Turn-0 explicit delegation surface promotion within <=11 tool budget", () => {
+    const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
+    const wideSurfaceSchemas: ToolSchema[] = [
+      tool("web-search"),
+      tool("http-get"),
+      tool("file-read"),
+      tool("file-write"),
+      tool("shell-execute"),
+      tool("code-execute"),
+      tool("load_mcp_server"),
+      tool("discover-tools"),
+      tool("final-answer"),
+      tool("todo"),
+      tool("brief"),
+      tool("find"),
+      tool("manage-processes"),
+      tool("request_user_input"),
+      tool("spawn-agents"),
+      tool("spawn-agent"),
+      tool("manage-agents"),
+    ];
+
+    const resolveDelegation = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
+      resolveToolSurface({
+        augmented: wideSurfaceSchemas,
+        catalog: wideSurfaceSchemas,
+        finalAnswerSchema: tool("final-answer"),
+        lazyMode: true,
+        pressureCritical: false,
+        hasClassification: false,
+        requiredTools: [],
+        relevantTools: [],
+        allowedTools: [],
+        toolsUsed: new Set(),
+        discovered: new Set(),
+        gateBlockedTools: [],
+        missingRequiredTools: [],
+        pruneMinTools: 15,
+        harness: autoHarness,
+        iteration: 0,
+        taskHorizon: "short",
+        hasLazyMcpServers: true,
+        ...overrides,
+      });
+
+    it("promotes spawn-agents onto Turn 0 for 'Dispatch 2 workers...' within <= 11 tools", () => {
+      const surface = resolveDelegation({
+        taskText:
+          "Dispatch 2 workers, one to explore the reactive agents docs and the other to lookup airbnbs in kalamazoo mi",
+      });
+      const visibleNames = surface.visible.map((t) => t.name);
+      expect(visibleNames).toContain("spawn-agents");
+      expect(visibleNames).toContain("manage-agents");
+      expect(visibleNames.length).toBeLessThanOrEqual(11);
+      // Redundant spawn-agent stays deferred when promoting it would exceed the 11-tool budget
+      expect(visibleNames).not.toContain("spawn-agent");
+      expect(surface.universe.map((t) => t.name)).toContain("spawn-agent");
+    });
+
+    it("leaves non-delegation prompts unchanged (delegation tools remain deferred)", () => {
+      for (const taskText of [
+        "What is the current Node LTS version?",
+        "How do web workers work in JavaScript?",
+        "Explain reactive agents architecture",
+      ]) {
+        const surface = resolveDelegation({ taskText });
+        const visibleNames = surface.visible.map((t) => t.name);
+        expect(visibleNames).not.toContain("spawn-agents");
+        expect(visibleNames).not.toContain("spawn-agent");
+        expect(visibleNames).not.toContain("manage-agents");
+      }
+    });
+
+    it("never promotes delegation tools when disallowed by allowedTools policy", () => {
+      const surface = resolveDelegation({
+        taskText:
+          "Dispatch 2 workers, one to explore the reactive agents docs and the other to lookup airbnbs in kalamazoo mi",
+        allowedTools: ["web-search", "file-read", "discover-tools"],
+      });
+      const visibleNames = surface.visible.map((t) => t.name);
+      expect(visibleNames).not.toContain("spawn-agents");
+      expect(visibleNames).not.toContain("spawn-agent");
+      expect(visibleNames).not.toContain("manage-agents");
+    });
+  });
 });

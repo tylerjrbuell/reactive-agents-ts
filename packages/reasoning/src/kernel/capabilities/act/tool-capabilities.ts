@@ -1,4 +1,5 @@
 import { Effect, Option, Ref } from "effect";
+import type { TaskContract } from "@reactive-agents/core";
 import {
   ToolService,
   briefTool,
@@ -20,7 +21,7 @@ import {
 } from "@reactive-agents/tools";
 import type { KernelMetaToolsConfig } from "../../../types/kernel-meta-tools.js";
 import { filterToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
-import { liveToolCatalog } from "./live-tool-catalog.js";
+import { connectedMcpServerPatterns, liveToolCatalog } from "./live-tool-catalog.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
 import { hasActivatableSkills, type SkillsContext } from "../../state/skills-context.js";
 import { emitErrorSwallowed, errorTag, AgentMemory } from "@reactive-agents/core";
@@ -96,6 +97,10 @@ export const resolveExecutableToolCapabilities = (input: {
   readonly task?: string;
   /** The run's skills; `activate-skill` is offered when it holds any. */
   readonly skillsContext?: SkillsContext;
+  /** Optional allow-list policy for live MCP catalog admission in discover-tools. */
+  readonly allowedTools?: readonly string[];
+  /** Optional task contract carrying forbidden tools. */
+  readonly taskContract?: TaskContract;
 }): Effect.Effect<ToolCapabilitySnapshot, never> =>
   Effect.gen(function* () {
     const h = input.harness ?? resolveHarnessConfig();
@@ -230,7 +235,18 @@ export const resolveExecutableToolCapabilities = (input: {
         // meta floor (tool-surface.ts) whether or not they are marked
         // discovered; the task-relevance scorer still excludes them.
         const catalog = dedupeToolSchemas([...(input.allToolSchemas ?? []), ...offeredMeta]);
-        const getDynamicToolDefinitions = () => liveToolCatalog(catalog, toolService);
+        const forbidden = (input.taskContract?.tools ?? [])
+          .filter((t) => t.kind === "forbidden")
+          .map((t) => t.name);
+        const getDynamicToolDefinitions = () =>
+          Effect.gen(function* () {
+            const connectedPatterns = yield* connectedMcpServerPatterns(toolService);
+            return yield* liveToolCatalog(catalog, toolService, {
+              ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),
+              ...(forbidden.length > 0 ? { forbiddenTools: forbidden } : {}),
+              connectedPatterns,
+            });
+          });
         const visibleNames = new Set(available.map((t) => t.name));
         const catalogNames = new Set(catalog.map((t) => t.name));
         const registeredTools = yield* toolService

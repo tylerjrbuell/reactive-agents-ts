@@ -15,6 +15,9 @@ import {
 } from "../../../src/kernel/utils/background-children.js";
 import { makeObservationResult } from "../../../src/kernel/utils/observation-helpers.js";
 import { makeKernelInput } from "../../../src/testing/kernel-fixtures.js";
+import { fromKernelState } from "../../../src/assembly/from-kernel-state.js";
+import { project } from "../../../src/assembly/project.js";
+import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
 import type { ReasoningStep } from "../../../src/types/index.js";
 
 function makeState(steps: ReasoningStep[] = []): KernelState {
@@ -161,5 +164,243 @@ describe("Item 221 Slice A — steering wakeup during auto-join & live status gu
     expect(formatted).toContain("Found 3 matching files.");
     expect(formatted).not.toContain("Still running");
     expect(formatted).not.toContain("(no summary; status: failed)");
+  });
+
+  it("surfaces concise terminatedBy when a failed/partial child has empty summary", () => {
+    const formatted = formatJoinedBackgroundChildren({
+      finished: [
+        {
+          id: "c-iter",
+          name: "airbnb-scout",
+          status: "failed",
+          success: false,
+          summary: "",
+          terminatedBy: "max_iterations",
+        },
+        {
+          id: "c-both",
+          name: "docs-scout",
+          status: "stopped",
+          success: false,
+          summary: "",
+          error: "Timed out waiting for MCP response",
+          terminatedBy: "timeout",
+        },
+      ],
+      stillRunning: [],
+      timedOut: false,
+    });
+
+    expect(formatted).toContain("Error: terminatedBy: max_iterations");
+    expect(formatted).toContain("Error: Timed out waiting for MCP response (terminatedBy: timeout)");
+  });
+
+  it("persists settled background_auto_join results durably in state.messages across follow-up manage-agents turns", async () => {
+    const priorPrefix = [
+      { role: "user" as const, content: "Dispatch 2 workers to research docs and airbnbs." },
+      {
+        role: "assistant" as const,
+        content: "",
+        toolCalls: [{ id: "tc-spawn", name: "spawn-agents", arguments: { tasks: [] } }],
+      },
+      { role: "tool_result" as const, toolCallId: "tc-spawn", toolName: "spawn-agents", content: '{"spawned":2}' },
+    ];
+    const stateBeforeJoin: KernelState = {
+      ...makeState(),
+      messages: priorPrefix,
+    };
+    const joiner: BackgroundChildrenJoiner = {
+      pendingCount: () => 2,
+      joinAll: () =>
+        Effect.succeed({
+          finished: [
+            { id: "c1", name: "docs-worker", status: "completed", success: true, summary: "Docs findings: 42 sections." },
+            { id: "c2", name: "airbnb-worker", status: "failed", success: false, summary: "", terminatedBy: "max_iterations" },
+          ],
+          stillRunning: [],
+          timedOut: false,
+        }),
+    };
+
+    const afterJoin = await Effect.runPromise(
+      tryAutoJoinBackgroundChildren(stateBeforeJoin, "t-durable-join").pipe(
+        withRunScope(
+          rootContext("t-durable-join", "parent"),
+          bindRun(backgroundChildrenSlot, joiner),
+        ),
+      ),
+    );
+
+    expect(afterJoin).not.toBeNull();
+    // Prefix stability: prior messages are preserved verbatim at indices 0..2
+    expect(afterJoin!.messages.slice(0, priorPrefix.length)).toEqual(priorPrefix);
+    // Durable child report is appended to state.messages, NOT only volatile pendingGuidance
+    expect(afterJoin!.messages.length).toBe(priorPrefix.length + 1);
+    const appendedMsg = afterJoin!.messages[priorPrefix.length]!;
+    expect(appendedMsg.role).toBe("user");
+    expect("durableReport" in appendedMsg && appendedMsg.durableReport).toBe(true);
+    expect(appendedMsg.content).toContain("Docs findings: 42 sections.");
+    expect(appendedMsg.content).toContain("Error: terminatedBy: max_iterations");
+    expect(afterJoin!.pendingGuidance?.qualityGateHint).toBeUndefined();
+
+    // Immediate turn projection (non-session): durable report appears in projected LLM messages
+    // without clobbering the user goal or mutating the cached prefix.
+    const immediateProjected = project(
+      fromKernelState(
+        afterJoin!,
+        CONTEXT_PROFILES.frontier,
+        { system: "You are a coordinator." },
+        { schemas: [] },
+        "Dispatch 2 workers to research docs and airbnbs.",
+        undefined,
+        "native-fc",
+      ),
+    );
+    expect(immediateProjected.request.messages[0]).toEqual({
+      role: "user",
+      content: "Dispatch 2 workers to research docs and airbnbs.",
+    });
+    const immediateJoinMsg = immediateProjected.request.messages[3];
+    expect(immediateJoinMsg?.role).toBe("user");
+    expect(typeof immediateJoinMsg?.content === "string" && immediateJoinMsg.content.includes("Docs findings: 42 sections.")).toBe(true);
+    expect(typeof immediateJoinMsg?.content === "string" && immediateJoinMsg.content.includes("Error: terminatedBy: max_iterations")).toBe(true);
+
+    // Simulate a follow-up manage-agents tool turn appending to state.messages;
+    // the durable child results block remains projected and prefix 0..3 stays byte-identical.
+    const afterFollowUpState: KernelState = {
+      ...afterJoin!,
+      iteration: afterJoin!.iteration + 1,
+      messages: [
+        ...afterJoin!.messages,
+        {
+          role: "assistant" as const,
+          content: "",
+          toolCalls: [{ id: "tc-manage", name: "manage-agents", arguments: { action: "list" } }],
+        },
+        { role: "tool_result" as const, toolCallId: "tc-manage", toolName: "manage-agents", content: "[]" },
+      ],
+    };
+    const followUpProjected = project(
+      fromKernelState(
+        afterFollowUpState,
+        CONTEXT_PROFILES.frontier,
+        { system: "You are a coordinator." },
+        { schemas: [] },
+        "Dispatch 2 workers to research docs and airbnbs.",
+        undefined,
+        "native-fc",
+      ),
+    );
+    expect(followUpProjected.request.messages.slice(0, 4)).toEqual(
+      immediateProjected.request.messages.slice(0, 4),
+    );
+    expect(
+      followUpProjected.request.messages.some(
+        (m) =>
+          m.role === "user" &&
+          typeof m.content === "string" &&
+          m.content.includes("Docs findings: 42 sections.") &&
+          m.content.includes("Error: terminatedBy: max_iterations"),
+      ),
+    ).toBe(true);
+  });
+
+  it("projects durable background_auto_join reports in session turns without clobbering currentGoalMsgIdx", async () => {
+    const sessionPrefix = [
+      { role: "user" as const, content: "Earlier session question", sessionTurn: true as const },
+      { role: "assistant" as const, content: "Earlier session answer", sessionTurn: true as const },
+      { role: "user" as const, content: "Current turn: run background research." },
+      {
+        role: "assistant" as const,
+        content: "",
+        toolCalls: [{ id: "tc-spawn-s", name: "spawn-agents", arguments: { tasks: [] } }],
+      },
+      { role: "tool_result" as const, toolCallId: "tc-spawn-s", toolName: "spawn-agents", content: '{"spawned":1}' },
+    ];
+    const stateBeforeJoin: KernelState = {
+      ...makeState(),
+      messages: sessionPrefix,
+    };
+    const joiner: BackgroundChildrenJoiner = {
+      pendingCount: () => 1,
+      joinAll: () =>
+        Effect.succeed({
+          finished: [
+            { id: "c-sess", name: "session-worker", status: "completed", success: true, summary: "Session worker report: 7 hits." },
+          ],
+          stillRunning: [],
+          timedOut: false,
+        }),
+    };
+
+    const afterJoin = await Effect.runPromise(
+      tryAutoJoinBackgroundChildren(stateBeforeJoin, "t-session-durable-join").pipe(
+        withRunScope(
+          rootContext("t-session-durable-join", "parent"),
+          bindRun(backgroundChildrenSlot, joiner),
+        ),
+      ),
+    );
+    expect(afterJoin).not.toBeNull();
+
+    const immediateInput = fromKernelState(
+      afterJoin!,
+      CONTEXT_PROFILES.frontier,
+      { system: "You are a coordinator." },
+      { schemas: [] },
+      "Current turn: run background research.",
+      undefined,
+      "native-fc",
+    );
+    // Goal event must remain the actual current-turn user goal, never the durable report.
+    expect(immediateInput.log.byKind("goal").at(-1)?.text).toBe("Current turn: run background research.");
+    expect(immediateInput.log.byKind("durable_report").length).toBe(1);
+
+    const immediateProjected = project(immediateInput);
+    expect(immediateProjected.request.messages[0]).toEqual({ role: "user", content: "Earlier session question" });
+    expect(immediateProjected.request.messages[1]).toEqual({ role: "assistant", content: "Earlier session answer" });
+    expect(immediateProjected.request.messages[2]).toEqual({ role: "user", content: "Current turn: run background research." });
+    expect(
+      immediateProjected.request.messages[5]?.role === "user" &&
+        typeof immediateProjected.request.messages[5]?.content === "string" &&
+        immediateProjected.request.messages[5].content.includes("Session worker report: 7 hits."),
+    ).toBe(true);
+
+    // Follow-up tool turn in session: prefix 0..5 stays byte-identical and report remains projected.
+    const afterFollowUpState: KernelState = {
+      ...afterJoin!,
+      iteration: afterJoin!.iteration + 1,
+      messages: [
+        ...afterJoin!.messages,
+        {
+          role: "assistant" as const,
+          content: "",
+          toolCalls: [{ id: "tc-manage-s", name: "manage-agents", arguments: { action: "list" } }],
+        },
+        { role: "tool_result" as const, toolCallId: "tc-manage-s", toolName: "manage-agents", content: "[]" },
+      ],
+    };
+    const followUpProjected = project(
+      fromKernelState(
+        afterFollowUpState,
+        CONTEXT_PROFILES.frontier,
+        { system: "You are a coordinator." },
+        { schemas: [] },
+        "Current turn: run background research.",
+        undefined,
+        "native-fc",
+      ),
+    );
+    expect(followUpProjected.request.messages.slice(0, 6)).toEqual(
+      immediateProjected.request.messages.slice(0, 6),
+    );
+    expect(
+      followUpProjected.request.messages.some(
+        (m) =>
+          m.role === "user" &&
+          typeof m.content === "string" &&
+          m.content.includes("Session worker report: 7 hits."),
+      ),
+    ).toBe(true);
   });
 });

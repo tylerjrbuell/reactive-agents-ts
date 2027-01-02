@@ -249,6 +249,29 @@ function leadWithCause(cause: string | undefined, outcome: AgentDebrief["outcome
   return `${cause} ${summary}`;
 }
 
+/** Patterns indicating an LLM debrief narrative erroneously claims failure on a succeeded run. */
+const SUCCESS_CONTRADICTION_RE =
+  /\b(?:(?:the\s+)?(?:task|run|execution|agent)\s+(?:has\s+)?failed|failed\s+to\s+(?:complete|answer|finish|produce|fulfill)|did\s+not\s+(?:succeed|complete|produce\s+(?:an?\s+)?(?:answer|output|summary))|no\s+(?:final\s+)?(?:answer|output|summary)\s+was\s+produced)\b/i;
+
+/**
+ * Reconcile an LLM-generated debrief summary against the deterministic outcome:
+ * - On non-success runs with a recorded cause, lead with the cause.
+ * - On `outcome === "success"`, never let an LLM hallucination contradict the
+ *   run's success with "task failed" / "did not complete" / "no answer produced".
+ */
+function reconcileDebriefSummary(
+  input: DebriefInput,
+  outcome: AgentDebrief["outcome"],
+  rawSummary: string | undefined,
+): string {
+  const trimmed = typeof rawSummary === "string" ? rawSummary.trim() : "";
+  if (trimmed.length === 0) return deterministicSummary(input, outcome);
+  if (outcome === "success" && SUCCESS_CONTRADICTION_RE.test(trimmed)) {
+    return deterministicSummary(input, outcome);
+  }
+  return leadWithCause(input.failureCause, outcome, trimmed);
+}
+
 /**
  * Test seam: the relabelling above, exposed so the shared truth table can pin
  * BOTH lanes against one another. Exported rather than re-derived in the test,
@@ -373,11 +396,12 @@ export function synthesizeDebrief(
       .filter(Boolean)
       .join("\n\n");
 
-    // Debrief JSON is deliberately tiny — 512 tokens, below any gateway class.
+    // Debrief JSON is deliberately tiny — 512 tokens, thinking off, utility extract call.
     const llmResponse = yield* gatewayComplete(llm, { purpose: "extract", budgetTokens: 512 }, {
         messages: [{ role: "user", content: userPrompt }],
         systemPrompt: DEBRIEF_SYSTEM_PROMPT,
         temperature: 0.2,
+        thinking: false,
         // The call runs on a forked fiber after the answer; correlate it to
         // the run explicitly so its LLMRequestCompleted / exchange joins the
         // run instead of the "llm-direct" placeholder.
@@ -434,9 +458,9 @@ export function synthesizeDebrief(
 
     const debrief: Omit<AgentDebrief, "markdown"> = {
       outcome,
-      // A run with a recorded cause leads with it (deterministic), whatever
-      // the model's narrative says; the narrative follows.
-      summary: leadWithCause(input.failureCause, outcome, parsed.summary ?? deterministicSummary(input, outcome)),
+      // Reconcile against deterministic outcome: non-success leads with cause,
+      // and a succeeded run never gets a contradictory "task failed" narrative.
+      summary: reconcileDebriefSummary(input, outcome, parsed.summary),
       keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : [],
       errorsEncountered: [
         ...(Array.isArray(parsed.errorsEncountered) ? parsed.errorsEncountered : []),

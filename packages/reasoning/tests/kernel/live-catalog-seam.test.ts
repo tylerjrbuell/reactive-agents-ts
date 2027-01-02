@@ -7,7 +7,7 @@
 import { describe, expect, it } from "bun:test";
 import { Effect, Option } from "effect";
 import { refreshLiveCatalog } from "../../src/kernel/loop/live-catalog-seam.js";
-import type { LiveToolSource } from "../../src/kernel/capabilities/act/live-tool-catalog.js";
+import { liveToolCatalog, type LiveToolSource } from "../../src/kernel/capabilities/act/live-tool-catalog.js";
 import type { KernelContext, KernelInput } from "../../src/kernel/state/kernel-state.js";
 import { makeKernelInput } from "../../src/testing/kernel-fixtures.js";
 
@@ -141,5 +141,65 @@ describe("refreshLiveCatalog", () => {
     expect(t.currentContext).toBe(context);
     expect(t.currentInput.allToolSchemas).toBe(BASE);
     expect(asked).toBe(false);
+  });
+
+  it("policy: refreshLiveCatalog and liveToolCatalog admit only policy-permitted MCP tools (blocks disallowed and forbidden)", async () => {
+    const OTHER_MCP = { name: "secret/drop_db", description: "danger", parameters: [] };
+    const FORBIDDEN_MCP = { name: "qaecho/forbidden_op", description: "nope", parameters: [] };
+
+    // Child without load_mcp_server in allowedTools cannot admit live MCP tools outside allowedTools
+    const restricted = scopeOf(
+      makeKernelInput({
+        allToolSchemas: BASE,
+        allowedTools: ["file-read"],
+      }),
+    );
+    await run(
+      restricted,
+      cfgWith(
+        () => Effect.succeed([MCP, OTHER_MCP]),
+        () => Effect.succeed([{ name: "qaecho", status: "connected" }, { name: "secret", status: "connected" }]),
+      ),
+    );
+    expect((restricted.currentInput.allToolSchemas ?? []).map((s) => s.name)).toEqual(["file-read"]);
+
+    // Child with load_mcp_server in allowedTools admits connected server tools, but taskContract forbidden still blocks
+    const withLoadAndForbidden = scopeOf(
+      makeKernelInput({
+        allToolSchemas: BASE,
+        allowedTools: ["file-read", "load_mcp_server"],
+        taskContract: {
+          prompt: "test",
+          tools: [{ name: "qaecho/forbidden_op", kind: "forbidden" }],
+        },
+      }),
+    );
+    await run(
+      withLoadAndForbidden,
+      cfgWith(
+        () => Effect.succeed([MCP, FORBIDDEN_MCP]),
+        () => Effect.succeed([{ name: "qaecho", status: "connected" }]),
+      ),
+    );
+    expect((withLoadAndForbidden.currentInput.allToolSchemas ?? []).map((s) => s.name)).toEqual([
+      "file-read",
+      "qaecho/echo_stamp",
+    ]);
+
+    // liveToolCatalog with policy filters out disallowed and disconnected tools for discover-tools
+    const filtered = await Effect.runPromise(
+      liveToolCatalog(
+        BASE,
+        {
+          listTools: () => Effect.succeed([MCP, OTHER_MCP, FORBIDDEN_MCP]),
+        },
+        {
+          allowedTools: ["file-read", "load_mcp_server"],
+          forbiddenTools: ["qaecho/forbidden_op"],
+          connectedPatterns: new Set(["qaecho/*"]),
+        },
+      ),
+    );
+    expect(filtered.map((s) => s.name)).toEqual(["file-read", "qaecho/echo_stamp"]);
   });
 });

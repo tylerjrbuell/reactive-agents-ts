@@ -18,6 +18,11 @@ import {
 import { appendEntries, type LedgerEntryInput } from "../../../../src/kernel/ledger/run-ledger.js";
 import { GUARD_OBSERVATION_TAG } from "../../../../src/kernel/state/kernel-constants.js";
 import { makeObservationResult } from "../../../../src/kernel/utils/observation-helpers.js";
+import { hasSuccessfulRequiredToolCall } from "../../../../src/kernel/loop/runner-helpers/grounded-terminal.js";
+import { compileRunContract } from "../../../../src/kernel/contract/run-contract.js";
+import { missingRequiredToolsForInput } from "../../../../src/kernel/loop/runner-helpers/state-queries.js";
+import { isExcusedUpstreamRequiredTool } from "../../../../src/kernel/loop/upstream-tool-fallback.js";
+import { makeKernelInput } from "../../../../src/testing/kernel-fixtures.js";
 import { evidenceOf } from "../../../kernel/tool-evidence-fixture.js";
 
 const obs = (toolName: string, success: boolean, delegatedToolsUsed?: readonly string[]) =>
@@ -146,6 +151,62 @@ describe("requirement-state — answers derived from the run's tool evidence", (
       const evidence = evidenceOf([obs("file-write", false), obs("spawn-agent", true, ["file-write"])]);
       expect(permanentlyFailedRequired(evidence, ["file-write"])).toEqual([]);
       expect(missingRequired(evidence, ["file-write"])).toEqual([]);
+    });
+  });
+
+  describe("discover-tools requiredTools satisfaction and spurious-injection guard", () => {
+    it("ok:true discover-tools satisfies discover-tools requirements without inflating substantive or successfulCounts", () => {
+      const evidence = evidenceOf([obs("discover-tools", true)]);
+      expect(evidence.successfulCounts["discover-tools"]).toBeUndefined();
+      expect(evidence.substantive).toBe(false);
+      expect(evidence.metaSuccessfulCounts?.["discover-tools"]).toBe(1);
+      expect(missingRequired(evidence, ["discover-tools"])).toEqual([]);
+      expect(effectiveMissingRequired(evidence, ["discover-tools"])).toEqual([]);
+      expect(hasSuccessfulRequiredToolCall(evidence, ["discover-tools"])).toBe(true);
+    });
+
+    it("failed discover-tools does NOT satisfy a discover-tools requirement", () => {
+      const evidence = evidenceOf([obs("discover-tools", false)]);
+      expect(missingRequired(evidence, ["discover-tools"])).toEqual(["discover-tools"]);
+      expect(hasSuccessfulRequiredToolCall(evidence, ["discover-tools"])).toBe(false);
+    });
+
+    it("compileRunContract does not spuriously inject discover-tools alongside other required tools unless taskContract declares it", () => {
+      const implicit = compileRunContract("Search airbnbs in Kalamazoo", {
+        requiredTools: ["discover-tools", "airbnb/airbnb_search"],
+      });
+      expect(implicit.requirements.map((r) => r.id)).not.toContain("tool:discover-tools");
+      expect(implicit.requirements.map((r) => r.id)).toContain("tool:airbnb/airbnb_search");
+
+      const explicit = compileRunContract("Search airbnbs in Kalamazoo", {
+        taskContract: {
+          prompt: "Search airbnbs in Kalamazoo",
+          tools: [
+            { name: "discover-tools", kind: "required" },
+            { name: "airbnb/airbnb_search", kind: "required" },
+          ],
+        },
+      });
+      expect(explicit.requirements.map((r) => r.id)).toContain("tool:discover-tools");
+    });
+
+    it("excuses non-explicit discover-tools when substantive tools have already run", () => {
+      const input = makeKernelInput({ requiredTools: ["discover-tools"] });
+      const withSubstantive = evidenceOf([obs("web-search", true)]);
+      expect(missingRequiredToolsForInput({ evidence: withSubstantive }, input)).toEqual([]);
+      expect(isExcusedUpstreamRequiredTool("discover-tools", { evidence: withSubstantive })).toBe(true);
+
+      // Caller-explicit taskContract requirement is NOT excused by unrelated substantive work
+      const explicitInput = makeKernelInput({
+        requiredTools: ["discover-tools"],
+        taskContract: {
+          prompt: "test",
+          tools: [{ name: "discover-tools", kind: "required" }],
+        },
+      });
+      expect(missingRequiredToolsForInput({ evidence: withSubstantive }, explicitInput)).toEqual([
+        "discover-tools",
+      ]);
     });
   });
 });

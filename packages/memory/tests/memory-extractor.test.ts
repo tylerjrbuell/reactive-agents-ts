@@ -235,6 +235,39 @@ describe("MemoryExtractor — Tier 2 (LLM-Enhanced)", () => {
 
     expect(entries.length).toBe(5);
   });
+
+  it("passes utility purpose 'extract', thinking: false, and bounded maxTokens (<= 512) to MemoryLLM.complete", async () => {
+    const captured: Array<Parameters<MemoryLLM["complete"]>[0]> = [];
+    const spyLLM: MemoryLLM = {
+      complete: (req) => {
+        captured.push(req);
+        return Effect.succeed({
+          content: JSON.stringify([
+            {
+              content: "The capital of France is Paris",
+              importance: 0.7,
+              tags: ["geography"],
+            },
+          ]),
+        });
+      },
+    };
+
+    await Effect.runPromise(
+      MemoryExtractor.pipe(
+        Effect.flatMap((svc) =>
+          svc.extractFromConversation("test-agent", testMessages),
+        ),
+        Effect.provide(MemoryExtractorTier2Live(spyLLM)),
+      ),
+    );
+
+    expect(captured.length).toBe(1);
+    expect(captured[0]!.purpose).toBe("extract");
+    expect(captured[0]!.thinking).toBe(false);
+    expect(captured[0]!.maxTokens).toBeDefined();
+    expect(captured[0]!.maxTokens!).toBeLessThanOrEqual(512);
+  });
 });
 
 // ─── Date normalization regression tests ─────────────────────────────────────
