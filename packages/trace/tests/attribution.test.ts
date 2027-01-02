@@ -2,6 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { attributeFailure, renderAttribution, tallyAttributions, mechanismActivity, compareActivity, runsWithMechanism, eventActivityKeys, CAUSE_ATTRIBUTION, verdictOf } from "../src/index.js";
 import type { Trace, TraceEvent } from "../src/index.js";
 import { mk } from "./fixtures/mk-event.js";
+import { presence } from "../src/attribution-facts.js";
 
 // Harness-vs-model attribution (feedback-loop design D2): one synthetic
 // fixture per reason. Each fixture holds only the facts its rule reads.
@@ -342,6 +343,55 @@ describe("attributeFailure — harness reasons", () => {
     expect(a.reason).toBe("harness:evidence-truncated");
     expect(a.confidence).toBe("probable");
     expect(a.evidence[0]!.detail).toContain("...43 more lines");
+  });
+
+  // Reference text: `oversizeNotice` in packages/reasoning/src/kernel/capabilities/attend/tool-formatting.ts.
+  // No `projection-rendered` event here: with one, the projection's own record would mark the result elided.
+  const noticeHeader = "[file-read result: 48210 bytes, too large to show here (preview only). Saved in full as .rax/runs/01RUN/obs/_tool_result_1.txt.]";
+  const notice = `${noticeHeader}\nRead it with file-read({"path":".rax/runs/01RUN/obs/_tool_result_1.txt"}) or recall("_tool_result_1").\nIt starts: employee_id, salary EMP-001, 120000`;
+  const noticeRun = (result: string, request: string) => attributeFailure(trace([
+    started(),
+    exchange({ iter: 0, toolCalls: [{ name: "file-read", arguments: { path: "/w/employees.csv" } }] }),
+    ...call(0, "file-read", { path: "/w/employees.csv" }, true, result),
+    exchange({ iter: 1, messages: [{ role: "user", content: request }], content: "# Employee Analysis Report\n\nAverage salary is $131,000 across the team." }),
+    ...call(2, "file-write", { path: "/w/report.md", content: "# Employee Analysis Report\n\nAverage salary is $131,000 across the team." }, true, "✓ Written"),
+    completed("success", "final_answer"),
+    graded(false, [{ name: "report.md salary claim is grounded in the data", passed: false }]),
+  ]));
+
+  it("harness:evidence-truncated — the divergence turn saw only the oversize notice of the tool result", () => {
+    // A shell observation keeps its stderr and exit code after the notice.
+    for (const result of [notice, `${notice}\n\n[stderr]\nwarning: slow disk\n\n[exit code 0]`]) {
+      const a = noticeRun(result, result);
+      expect(a.reason).toBe("harness:evidence-truncated");
+      expect(a.confidence).toBe("probable");
+      expect(a.evidence[0]!.detail).toContain(noticeHeader);
+    }
+  });
+
+  it("harness:evidence-missing — an oversize notice that never reached the divergence turn is absent, not present", () => {
+    expect(noticeRun(notice, "write the report").reason).toBe("harness:evidence-missing");
+  });
+
+  it("tool output that only quotes an oversize notice is a shown result", () => {
+    const quoted = `agent.log:12 ${noticeHeader}\nagent.log:13 done`;
+    expect(noticeRun(quoted, quoted).reason).toBe("model:had-evidence-wrong-output");
+  });
+
+  it("presence: an oversize notice at the start of a result reads elided only when the request carries it; a quoted notice is ordinary output", () => {
+    const endOf = (out: string) => {
+      const e = end(0, "file-read", { path: "/w/employees.csv" }, true, out);
+      return e.kind === "tool-call-end" ? e : undefined;
+    };
+    const inRequest = (text: string) => ({ text: `do the task\n${text}`, clipped: false });
+    expect(presence(endOf(notice)!, inRequest(notice))).toBe("elided");
+    expect(presence(endOf(notice)!, inRequest("write the report"))).toBe("absent");
+    expect(presence(endOf(notice)!, { text: "write the report", clipped: true })).toBe("unverifiable");
+    const quoted = `agent.log:12 ${noticeHeader}\nagent.log:13 done`;
+    expect(presence(endOf(quoted)!, inRequest(quoted))).toBe("present");
+    // A pre-0.25 compressed preview still reads elided by its `...N more lines` marker.
+    const preview = "[file-read result — compressed preview]\nemployee_id,salary\nEMP-001,120000\n  ...43 more lines";
+    expect(presence(endOf(preview)!, inRequest(preview))).toBe("elided");
   });
 
   it("harness:evidence-truncated — the projection dropped a ref and the result is absent", () => {
