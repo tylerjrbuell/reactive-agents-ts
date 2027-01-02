@@ -127,8 +127,20 @@ describe(".withProvider prompt-cache knobs", () => {
     expect(new Set(openaiBodies.map((b) => b["prompt_cache_key"]))).toEqual(new Set(["tenant-1"]));
   });
 
-  it("OpenAI: unset sends no prompt_cache_key", async () => {
+  it("OpenAI: unset auto-derives a stable prompt_cache_key across requests", async () => {
     await runOnce(ReactiveAgents.create().withProvider("openai", { apiKey: "test-key" }), "gpt-4o");
+    await runOnce(ReactiveAgents.create().withProvider("openai", { apiKey: "test-key" }), "gpt-4o");
+    expect(openaiBodies.length).toBeGreaterThanOrEqual(2);
+    const keys = openaiBodies.map((b) => b["prompt_cache_key"]);
+    for (const key of keys) {
+      expect(typeof key).toBe("string");
+      expect(key as string).toMatch(/^ra_[0-9a-f]{32}$/);
+    }
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it("OpenAI: explicit empty openaiPromptCacheKey omits prompt_cache_key", async () => {
+    await runOnce(ReactiveAgents.create().withProvider("openai", { apiKey: "test-key", openaiPromptCacheKey: "" }), "gpt-4o");
     expect(openaiBodies.length).toBeGreaterThan(0);
     for (const b of openaiBodies) expect(b).not.toHaveProperty("prompt_cache_key");
   });

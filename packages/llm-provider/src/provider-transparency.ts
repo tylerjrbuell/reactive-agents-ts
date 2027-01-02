@@ -61,6 +61,12 @@ export const ProviderTimingsSchema = Schema.Struct({
   loadMs: Schema.optional(Schema.Number),
   /** Time spent evaluating the prompt (prefill), before the first output token. */
   prefillMs: Schema.optional(Schema.Number),
+  /**
+   * Prefill latency per prompt token (`prefillMs / promptEvalCount`, rounded to
+   * 3 decimal places). Drops sharply on warm KV-cache hits vs. cold prefills.
+   * Omitted when either prefill duration or prompt token count is missing or zero.
+   */
+  prefillMsPerToken: Schema.optional(Schema.Number),
   /** Time spent generating output tokens (decode), thinking tokens included. */
   decodeMs: Schema.optional(Schema.Number),
   /** Server-side total for the call; covers load, prefill, decode and server overhead. */

@@ -70,7 +70,7 @@ beforeAll(async () => {
   LLMConfig = mod.LLMConfig;
 });
 
-function makeLayer() {
+function makeLayer(extra: Record<string, unknown> = {}) {
   const configLayer = Layer.succeed(LLMConfig, {
     provider: "anthropic" as const,
     apiKey: "test-key",
@@ -78,6 +78,7 @@ function makeLayer() {
     defaultMaxTokens: 1024,
     defaultTemperature: 0.5,
     pricingRegistry: undefined,
+    ...extra,
   });
   return Layer.provide(AnthropicProviderLive, configLayer);
 }
@@ -214,5 +215,63 @@ describe("Anthropic response: tool_reference blocks", () => {
     const events = await runStream([PLAIN]);
     const done = events.find((e) => e.type === "content_complete");
     expect(done && "toolReferences" in done).toBe(false);
+  }, 15000);
+});
+
+describe("Anthropic defer_loading + hierarchical tools -> system -> messages cache_control ordering", () => {
+  const THREAD = [
+    { role: "user" as const, content: "task" },
+    { role: "assistant" as const, content: "working" },
+    { role: "user" as const, content: "volatile tail" },
+  ];
+
+  it("complete() & stream(): preserves tools (defer_loading only) -> system (cache_control) -> messages (stable breakpoint) ordering", async () => {
+    captured.create.length = 0;
+    captured.stream.length = 0;
+    responseContent = [{ type: "text", text: "ok" }];
+    const layer = makeLayer({ cacheSystemPrompt: true });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        yield* llm.complete({
+          messages: THREAD,
+          systemPrompt: "You are a helpful agent.",
+          tools: [PLAIN, DEFERRED],
+          stableMessageCount: 2,
+        });
+        const s = yield* llm.stream({
+          messages: THREAD,
+          systemPrompt: "You are a helpful agent.",
+          tools: [PLAIN, DEFERRED],
+          stableMessageCount: 2,
+        });
+        yield* Stream.runCollect(s);
+      }).pipe(Effect.provide(layer)),
+    );
+
+    for (const body of [captured.create[0], captured.stream[0]]) {
+      expect(body).toBeDefined();
+      // Top-level automatic cache_control present
+      expect(body!.cache_control).toEqual({ type: "ephemeral" });
+      // 1. tools: deferred carries defer_loading: true, neither tool carries per-tool cache_control
+      const tools = sentTools(body);
+      expect(tools).toHaveLength(2);
+      expect("defer_loading" in tools![0]!).toBe(false);
+      expect(tools![1]!.defer_loading).toBe(true);
+      for (const t of tools!) {
+        expect("cache_control" in t).toBe(false);
+      }
+      // 2. system: explicit cache_control block (follows tools in Anthropic's prefix hierarchy)
+      expect(body!.system).toEqual([
+        { type: "text", text: "You are a helpful agent.", cache_control: { type: "ephemeral" } },
+      ]);
+      // 3. messages: stable prefix carries cache_control at index 1, volatile tail untouched
+      const msgs = body!.messages as Array<{ role: string; content: unknown }>;
+      expect(msgs[1]?.content).toEqual([
+        { type: "text", text: "working", cache_control: { type: "ephemeral" } },
+      ]);
+      expect(msgs[2]).toEqual({ role: "user", content: "volatile tail" });
+    }
   }, 15000);
 });

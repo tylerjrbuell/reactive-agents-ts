@@ -249,10 +249,12 @@ export class LLMConfig extends Context.Tag("LLMConfig")<
      * OpenAI `prompt_cache_key`: a stable routing hint that raises prompt-cache
      * hit rates when many requests share a long prefix. Sent as a top-level
      * request field on complete(), stream() and completeStructured() for the
-     * `openai` provider only (OpenAI-compatible siblings such as Groq/xAI may
-     * reject unknown fields). Opt-in: when unset the request body is unchanged.
+     * `openai` provider only (OpenAI-compatible siblings such as Groq/xAI never
+     * receive it). When unset (`undefined`), auto-derives a deterministic key
+     * from `(model, systemPrompt, toolNames)`. Pass a non-empty string to
+     * override verbatim, or `""` to opt out (omit the field).
      *
-     * @default undefined (field omitted)
+     * @default undefined (auto-derived for providerName === "openai")
      */
     readonly openaiPromptCacheKey?: string;
 
