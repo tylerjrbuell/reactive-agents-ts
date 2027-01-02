@@ -51,6 +51,7 @@ export function ciEnv(
     ...env,
     HOME: dirs.home,
     TMPDIR: dirs.tmp,
+    RUNNER_TEMP: dirs.tmp,
     CI: "true",
     GITHUB_ACTIONS: "true",
     OLLAMA_HOST: UNREACHABLE_OLLAMA,

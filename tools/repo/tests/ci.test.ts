@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
 import { changedChunks, ciEnv, selectSteps, UNREACHABLE_OLLAMA, WORKFLOW } from "../src/commands/ci.ts"
@@ -187,10 +189,52 @@ describe("ciEnv", () => {
     expect(env.PATH).toBe("/bin")
     expect(env.HOME).toBe("/x/home")
     expect(env.TMPDIR).toBe("/x/tmp")
+    expect(env.RUNNER_TEMP).toBe("/x/tmp")
     expect(env.CI).toBe("true")
     expect(env.OLLAMA_HOST).toBe(UNREACHABLE_OLLAMA)
     expect(env.BUN_INSTALL_CACHE_DIR).toBe("/home/u/.bun/install/cache")
     expect(Object.keys(env).filter((k) => /API_KEY|TOKEN|CLAUDE/.test(k))).toEqual([])
+  })
+})
+
+describe("ci.yml North Star Test Gate step", () => {
+  // A log left in the checkout trips placement.test.ts in the same run (run 53225346546).
+  test("keeps its stderr log out of the repo root, removes it, and still reports a failing gate", () => {
+    const plan = planFromWorkflow(readFileSync(join(REPO, WORKFLOW), "utf8"))
+    const step = plan.jobs.flatMap((j) => j.steps).find((s) => s.name.startsWith("North Star Test Gate"))
+    expect(step).toBeDefined()
+    const dir = mkdtempSync(join(tmpdir(), "repo-gate-step-"))
+    try {
+      const [bin, checkout, runnerTemp] = ["bin", "checkout", "runner-temp"].map((d) => {
+        mkdirSync(join(dir, d))
+        return join(dir, d)
+      }) as [string, string, string]
+      // Stub gate: records what the checkout and RUNNER_TEMP hold while it runs.
+      writeFileSync(
+        join(bin, "bun"),
+        '#!/bin/sh\necho gate-out\necho "gate-err W-123" >&2\nsleep 0.2\nls "$PWD" > "$SEEN/seen-checkout"\nls "$RUNNER_TEMP" > "$SEEN/seen-temp"\nexit "$STUB_EXIT"\n',
+        { mode: 0o755 },
+      )
+      for (const exit of [1, 0]) {
+        const summary = join(dir, `summary-${exit}.md`)
+        const r = spawnSync("bash", ["-e", "-c", step?.run ?? "false"], {
+          cwd: checkout,
+          encoding: "utf8",
+          env: { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: runnerTemp, GITHUB_STEP_SUMMARY: summary, SEEN: dir, STUB_EXIT: String(exit) },
+        })
+        expect(r.status).toBe(exit)
+        expect(r.stdout).toBe("gate-out\n")
+        expect(r.stderr).toContain("gate-err W-123")
+        expect(readFileSync(join(dir, "seen-checkout"), "utf8")).toBe("")
+        expect(readFileSync(join(dir, "seen-temp"), "utf8")).toContain("gate-stderr")
+        expect(readdirSync(checkout)).toEqual([])
+        expect(readdirSync(runnerTemp)).toEqual([])
+        expect(existsSync(summary)).toBe(exit === 1)
+        if (exit === 1) expect(readFileSync(summary, "utf8")).toContain("gate-err W-123")
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 
