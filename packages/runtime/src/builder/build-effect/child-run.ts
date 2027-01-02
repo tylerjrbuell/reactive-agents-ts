@@ -14,10 +14,11 @@
  * parent's checkpoints or tool-effect journal. The registry id is the child's
  * RunContext `runId`, so it matches the run tree's ids.
  */
-import { Effect, type Fiber, type Scope } from "effect";
+import { Effect, Ref, type Fiber, type Scope } from "effect";
 import { EventBus, type RunContext, type RunControllerLike, type RunControlKind } from "@reactive-agents/core";
 import { bindRun, childRunScope, getRunSlot, runControllerSlot } from "@reactive-agents/core/internal/run-scope";
 import { backgroundChildrenSlot } from "@reactive-agents/reasoning";
+import { currentScratchpadStore } from "@reactive-agents/tools";
 import {
   childAgentsSlot,
   makeChildAgents,
@@ -103,6 +104,8 @@ export interface ChildRunSpec<A, E, R> {
   readonly snapshotMeta?: Omit<ChildHistorySnapshot, "messages">;
   /** Optional continuation runner registered on the spawning run's ChildAgents registry. */
   readonly continueRunner?: ChildContinuationRunner;
+  /** Prior scratchpad entries to rehydrate into `currentScratchpadStore` inside the child's run scope. */
+  readonly initialScratchpadEntries?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -145,6 +148,14 @@ export const startChildRun = <A, E, R>(
     // The child's own sub-agent registry: a background grandchild lives in the
     // child's run-lifetime scope, so it ends when the child does.
     const ownChildren = makeChildAgents();
+    let capturedScratchpadEntries: Readonly<Record<string, string>> | undefined;
+    const captureScratchpad = Effect.gen(function* () {
+      const spRef = yield* currentScratchpadStore;
+      const map = yield* Ref.get(spRef);
+      if (map.size > 0) {
+        capturedScratchpadEntries = Object.fromEntries(map.entries());
+      }
+    }).pipe(Effect.catchAllCause(() => Effect.void));
     let ended = false;
     const leave = (): void => {
       if (ended) return;
@@ -152,10 +163,11 @@ export const startChildRun = <A, E, R>(
       // Replay needs the thread verbatim (continuation seeds it as the byte-stable
       // prefix), so lift the default 40-message / 4k-char display bounds.
       const messages = own.captureMessagesSnapshot(1_000, 200_000);
-      if (messages !== undefined || spec.snapshotMeta !== undefined) {
+      if (messages !== undefined || spec.snapshotMeta !== undefined || capturedScratchpadEntries !== undefined) {
         registry.recordSnapshot(logicalId, {
           ...spec.snapshotMeta,
           ...(messages !== undefined ? { messages } : {}),
+          ...(capturedScratchpadEntries !== undefined ? { scratchpadEntries: capturedScratchpadEntries } : {}),
         });
       }
       own.markCompleted();
@@ -164,8 +176,21 @@ export const startChildRun = <A, E, R>(
       ownChildren.closeSync();
     };
     yield* Effect.addFinalizer(() => Effect.sync(leave));
+    const seedEntries = spec.initialScratchpadEntries;
+    const runWithScratchpad = (
+      seedEntries !== undefined && Object.keys(seedEntries).length > 0
+        ? Effect.gen(function* () {
+            const spRef = yield* currentScratchpadStore;
+            yield* Ref.update(spRef, (prev) => {
+              const next = new Map(prev);
+              for (const [k, v] of Object.entries(seedEntries)) next.set(k, v);
+              return next;
+            });
+          }).pipe(Effect.zipRight(spec.effect))
+        : spec.effect
+    ).pipe(Effect.ensuring(captureScratchpad));
     const fiber = yield* Effect.forkScoped(
-      spec.effect.pipe(
+      runWithScratchpad.pipe(
         childRunScope(
           { ...spec.context, taskId: spec.taskId },
           bindRun(runControllerSlot, controller),

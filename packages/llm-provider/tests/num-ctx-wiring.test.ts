@@ -52,7 +52,9 @@ const { createLLMProviderLayer } = runtimeModule;
 import { LLMService } from "../src/llm-service.js";
 import { LLMConfig } from "../src/llm-config.js";
 
-const makeTestConfigLayer = (overrides: Partial<{ defaultNumCtx: number; explicitNumCtx: number }> = {}) =>
+const makeTestConfigLayer = (
+  overrides: Partial<{ defaultNumCtx: number; explicitNumCtx: number; numCtxPolicy: "demand" | "fixed" }> = {},
+) =>
   Layer.succeed(LLMConfig, {
     defaultModel: "cogito:14b",
     baseUrl: "http://localhost:11434",
@@ -85,18 +87,12 @@ describe("Ollama provider — num_ctx wiring (G-1)", () => {
       options?: { num_ctx?: number };
     };
     expect(chatArgs.options).toBeDefined();
-    // cogito:14b is in the static table → capability.recommendedNumCtx (32768)
-    // wins over config.defaultNumCtx (8192). Proves num_ctx is always set.
-    expect(chatArgs.options?.num_ctx).toBe(32768);
+    // cogito:14b capability ceiling is 32768; under default demand-driven
+    // bucketing, a tiny prompt ("Say hi" + 512 output < 6144) lands in the 8192 bucket.
+    expect(chatArgs.options?.num_ctx).toBe(8192);
   }, 15000);
 
-  // Phase 1 S1.3 changed this assertion: capability-driven resolution now
-  // always supplies num_ctx for known models. Static table for cogito:14b
-  // declares recommendedNumCtx=32768 — that's what the Ollama request gets,
-  // even with no defaultNumCtx config and no explicit request.numCtx. The
-  // Phase 0 surgical fix's "respect Ollama default 2048" path is replaced
-  // by Phase 1's "respect the model's documented context window".
-  it("uses capability.recommendedNumCtx when defaultNumCtx is not configured (cogito:14b → 32768 from static table)", async () => {
+  it("uses demand-driven 8192 bucket on small prompts when defaultNumCtx is not configured, stepping to 16384 then 32768", async () => {
     mockChat.mockClear();
 
     await Effect.runPromise(
@@ -110,10 +106,36 @@ describe("Ollama provider — num_ctx wiring (G-1)", () => {
       ),
     );
 
-    const chatArgs = mockChat.mock.calls[0]![0] as {
-      options?: { num_ctx?: number };
-    };
-    expect(chatArgs.options?.num_ctx).toBe(32768);
+    const smallArgs = mockChat.mock.calls[0]![0] as { options?: { num_ctx?: number } };
+    expect(smallArgs.options?.num_ctx).toBe(8192);
+
+    mockChat.mockClear();
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "a".repeat(24_000) }],
+        });
+      }).pipe(
+        Effect.provide(LocalProviderLive.pipe(Layer.provide(makeTestConfigLayer()))),
+      ),
+    );
+    const mediumArgs = mockChat.mock.calls[0]![0] as { options?: { num_ctx?: number } };
+    expect(mediumArgs.options?.num_ctx).toBe(16384);
+
+    mockChat.mockClear();
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "a".repeat(60_000) }],
+        });
+      }).pipe(
+        Effect.provide(LocalProviderLive.pipe(Layer.provide(makeTestConfigLayer()))),
+      ),
+    );
+    const largeArgs = mockChat.mock.calls[0]![0] as { options?: { num_ctx?: number } };
+    expect(largeArgs.options?.num_ctx).toBe(32768);
   }, 15000);
 
   it("unknown model falls back to capability fallback (2048) when no other override", async () => {
@@ -159,8 +181,52 @@ describe("Ollama provider — num_ctx wiring (G-1)", () => {
       options?: { num_ctx?: number };
     };
     // cogito:14b's capability.recommendedNumCtx=32768 must win over the
-    // deprecated config.defaultNumCtx=99999. Confirms the new precedence.
-    expect(chatArgs.options?.num_ctx).toBe(32768);
+    // deprecated config.defaultNumCtx=99999; with numCtxPolicy='fixed' it sends 32768,
+    // and under default demand policy it buckets to 8192 (never 99999).
+    expect(chatArgs.options?.num_ctx).toBe(8192);
+  }, 15000);
+
+  it("numCtxPolicy='fixed' (request, config, or createLLMProviderLayer) sends full capability.recommendedNumCtx (32768)", async () => {
+    mockChat.mockClear();
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "Say hi" }],
+          numCtxPolicy: "fixed",
+        });
+      }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(makeTestConfigLayer())))),
+    );
+    expect((mockChat.mock.calls[0]![0] as { options?: { num_ctx?: number } }).options?.num_ctx).toBe(32768);
+
+    mockChat.mockClear();
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "Say hi" }],
+        });
+      }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(makeTestConfigLayer({ numCtxPolicy: "fixed" }))))),
+    );
+    expect((mockChat.mock.calls[0]![0] as { options?: { num_ctx?: number } }).options?.num_ctx).toBe(32768);
+
+    mockChat.mockClear();
+    const fixedLayer = createLLMProviderLayer(
+      "ollama",
+      undefined,
+      "cogito:14b",
+      { numCtxPolicy: "fixed" },
+      false,
+    ) as Layer.Layer<LLMService>;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "Say hi" }],
+        });
+      }).pipe(Effect.provide(fixedLayer)),
+    );
+    expect((mockChat.mock.calls[0]![0] as { options?: { num_ctx?: number } }).options?.num_ctx).toBe(32768);
   }, 15000);
 
   it("allows per-request override via request.numCtx", async () => {

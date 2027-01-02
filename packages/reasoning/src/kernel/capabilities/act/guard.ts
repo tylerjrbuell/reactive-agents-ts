@@ -20,7 +20,6 @@ import { deriveListedInputs, pairedOutputForInput } from "../verify/derive-input
 import { isInputRead, isTargetWritten } from "../verify/post-conditions.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { isThinkGuardId, type GuardId, type IterationGuardId, type ResolvedHarness, type ThinkGuardId } from "../../../harness-config.js";
-import { toolResultBudget } from "../attend/tool-formatting.js";
 import { FILE_WRITE_TOOLS, WORKSPACE_MUTATING_TOOLS, declaresWrite, isExecutionTool, isWorkspaceWrite } from "./workspace-writes.js";
 import { isRegisteredLazyMcpTool } from "./live-tool-catalog.js";
 import {
@@ -315,6 +314,9 @@ export const availableToolGuard: Guard = (tc, _state, input) => {
 /** Opens the note a duplicate refusal appends; the refusal-refund seam reads it back. */
 export const DUPLICATE_REFUSAL_TAG = "Already done — do NOT repeat.";
 
+/** Maximum characters of a prior result inlined directly by `duplicate_guard`. */
+export const DUPLICATE_REPLAY_MAX_CHARS = 300;
+
 /**
  * Answers an exact repeat of a tool+arguments pair that already succeeded with
  * that earlier result (a cached replay, marked `replay`), instead of running it.
@@ -455,17 +457,32 @@ function replayOutcome(
         ? `Not done yet.${unreadNote}`
         : "Give FINAL ANSWER if all steps are complete.";
   const actionHint = continueHint !== undefined ? `${continueHint} ${nextHint}` : nextHint;
-  let replayed = priorObsContent;
-  let storedNote = "";
-  if (fullStored !== undefined) {
-    if (fullStored.length <= toolResultBudget("recall", 0, input.contextProfile?.maxTokens)) replayed = fullStored;
-    else storedNote = ` The full result is stored: read it with recall("${storedKey}", full: true).`;
+  const candidate = fullStored ?? priorObsContent;
+  if (candidate.length <= DUPLICATE_REPLAY_MAX_CHARS) {
+    const replayNote = ` Already fetched at step ${priorIdx + 1}; this is that result.`;
+    return {
+      pass: false,
+      guard,
+      observation: `${candidate} [${DUPLICATE_REFUSAL_TAG}${replayNote} ${actionHint}]`,
+      replay: true,
+    };
   }
-  const replayNote = ` Already fetched at step ${priorIdx + 1}; this is that result.`;
+  const refTail =
+    typeof storedKey === "string" && storedKey.length > 0
+      ? ` Ref: recall("${storedKey}")`
+      : "";
+  const recallHeader =
+    tc.name === "recall" && priorObsContent.startsWith("[recall ")
+      ? `${priorObsContent.split("\n", 1)[0]!.slice(0, 140)}\n`
+      : "";
+  const compactBase = `${recallHeader}[${DUPLICATE_REFUSAL_TAG}] Already fetched at step ${priorIdx + 1} — use recall if you need details, or write your final answer now.${refTail}`;
   return {
     pass: false,
     guard,
-    observation: `${replayed} [${DUPLICATE_REFUSAL_TAG}${replayNote}${storedNote} ${actionHint}]`,
+    observation:
+      compactBase.length <= DUPLICATE_REPLAY_MAX_CHARS
+        ? compactBase
+        : compactBase.slice(0, DUPLICATE_REPLAY_MAX_CHARS),
     replay: true,
   };
 }

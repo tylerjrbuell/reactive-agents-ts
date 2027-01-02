@@ -111,7 +111,13 @@ const deps = (service: ParentToolService, scenario: TestTurn[], extra: Partial<S
 
 // root -> child (LEVELONE) -> grandchild (WRITEGRAND, tries the mutating MCP tool).
 const threeLevels: TestTurn[] = [
-  { match: "LEVELONE", toolCall: { name: "spawn-agent", args: { task: "WRITEGRAND publish the page", name: "grand" } } },
+  {
+    match: "LEVELONE",
+    toolCall: {
+      name: "spawn-agent",
+      args: { task: "WRITEGRAND publish the page", name: "grand", tools: ["notion/notion-create-pages"] },
+    },
+  },
   { match: "WRITEGRAND", toolCall: { name: "notion/notion-create-pages", args: { title: "x" } } },
   { text: "Done." },
 ];

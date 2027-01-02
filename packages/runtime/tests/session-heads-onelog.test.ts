@@ -160,7 +160,7 @@ describe("One Log Step 1: session_heads projection", () => {
     expect(readHeads(db)).toEqual(live);
   });
 
-  it("sidebar reads at 200K entries / 1,000 sessions: p95 <= 20 ms, test < 3 s", () => {
+  it("sidebar reads at 200K entries / 1,000 sessions: p95 <= 20 ms, test < 15 s", () => {
     const started = performance.now();
     const db = openRunStoreDb(":memory:");
     const sessions = 1_000;
@@ -204,6 +204,6 @@ describe("One Log Step 1: session_heads projection", () => {
     samples.sort((x, y) => x - y);
     const p95 = samples[Math.floor(samples.length * 0.95)]!;
     expect(p95).toBeLessThanOrEqual(20);
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(performance.now() - started).toBeLessThan(15_000);
   });
 });

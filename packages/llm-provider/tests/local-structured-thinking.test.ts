@@ -281,4 +281,46 @@ describe("local stream — utility thinking suppression", () => {
     expect(chatCalls[0]?.think).toBe(false);
     expect(optionsOf(chatCalls[0])?.num_predict).toBe(512);
   }, 15000);
+
+  it("two-phase num_predict on local-tier thinking model (qwen3:4b) without explicit maxTokens: 1536 with tools, 4096 final/no-tools", async () => {
+    const tools = [{ name: "file-read", description: "read a file", inputSchema: { type: "object", properties: {} } }];
+
+    chatCalls.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({ messages: [{ role: "user", content: "hi" }], model: "qwen3:4b", tools });
+      }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(makeConfig())))),
+    );
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(1536);
+
+    chatCalls.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({ messages: [{ role: "user", content: "hi" }], model: "qwen3:4b", tools, purpose: "synthesize" });
+      }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(makeConfig())))),
+    );
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(4096);
+
+    chatCalls.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const s = yield* llm.stream({ messages: [{ role: "user", content: "hi" }], model: "qwen3:4b", tools });
+        yield* Stream.runCollect(s);
+      }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(makeConfig())))),
+    );
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(1536);
+
+    chatCalls.length = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const s = yield* llm.stream({ messages: [{ role: "user", content: "hi" }], model: "qwen3:4b" });
+        yield* Stream.runCollect(s);
+      }).pipe(Effect.provide(LocalProviderLive.pipe(Layer.provide(makeConfig())))),
+    );
+    expect(optionsOf(chatCalls[0])?.num_predict).toBe(4096);
+  }, 15000);
 });

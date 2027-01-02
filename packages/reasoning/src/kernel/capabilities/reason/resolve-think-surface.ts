@@ -15,6 +15,7 @@ import { Effect, Option, Ref } from "effect";
 import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool, BUILTIN_TOOL_NAMES } from "@reactive-agents/tools";
 import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
 import "./attached-mcp-ranking.js";
+import { filterHydratedMcpBySessionLru, MCP_IDLE_LRU_HIDDEN_REASON } from "./mcp-session-lru.js";
 import { SHORT_HORIZON_DEFERRED_BUILTINS } from "./short-horizon-deferral.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture, planPostureSurface } from "../../policy/run-posture.js";
@@ -225,13 +226,28 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const allowedNow = expandAllowedWithConnectedMcp(input.allowedTools, loaded);
     const have = new Set(augmentedToolSchemas.map((t) => t.name));
     const midRunMcp = state.toolsUsed.has("load_mcp_server");
-    const hydrated = liveCatalog.filter(
+    const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
+    const rawHydrated = liveCatalog.filter(
       (t) => !have.has(t.name) && matchesAllowedTool(t.name, loadedPatterns) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
     );
+    const { kept: hydrated, evicted: evictedHydrated } = filterHydratedMcpBySessionLru({
+      hydrated: rawHydrated,
+      task: input.task,
+      messages: state.messages,
+      steps: state.steps,
+      iteration: state.iteration,
+      midRunMcp,
+      toolsUsed: state.toolsUsed,
+      requiredTools: [...classifiedRequired, ...goalRequiredTools],
+      relevantTools: classifiedRelevant,
+      focusedTools: envelope?.rails.focusedTools,
+    });
+    for (const ts of evictedHydrated) {
+      withheld.set(ts.name, MCP_IDLE_LRU_HIDDEN_REASON);
+    }
     const isLoaded = (t: ToolSchema): boolean =>
       midRunMcp && matchesAllowedTool(t.name, loadedPatterns);
     const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
-    const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
     const lazyServers = envelope?.rails.availableLazyServers?.() ?? [];
     const unloadedLazyLoadTools = [
       ...new Set(

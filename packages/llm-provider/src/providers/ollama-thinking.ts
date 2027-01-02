@@ -175,6 +175,65 @@ export function widenNumPredictForThinking(
         : numPredict
 }
 
+/**
+ * Two-phase output budgets for local-tier thinking-capable Ollama models when
+ * the caller did not pass an explicit `request.maxTokens`:
+ *   - intermediate tool-calling turns (`tools` attached and `purpose !== "synthesize"`): 1536
+ *   - final synthesis / no-tool turns: 4096
+ *
+ * Prevents Turn-0 thinking monologues from burning thousands of tokens before
+ * emitting a tool call while leaving full synthesis headroom on final turns.
+ */
+export const LOCAL_THINKING_INTERMEDIATE_NUM_PREDICT = 1536
+export const LOCAL_THINKING_FINAL_NUM_PREDICT = 4096
+
+/** Minimal request slice needed to resolve Ollama `options.num_predict`. */
+export type OllamaNumPredictRequest = {
+    readonly maxTokens?: number
+    readonly purpose?: LlmCallPurpose
+    readonly tools?: readonly ToolDefinition[]
+}
+
+/**
+ * Resolve `options.num_predict` for an Ollama chat call.
+ *
+ * Precedence:
+ *   1. Explicit `request.maxTokens` always wins (widened on `complete()` when
+ *      `widen` is true; unwidened on `stream()` when `widen` is false).
+ *   2. Local-tier thinking-capable models without explicit `request.maxTokens`
+ *      use two-phase budgets: 1536 on intermediate tool-calling turns
+ *      (`tools` attached and `purpose !== "synthesize"`), 4096 on final
+ *      synthesis / no-tool turns (no +6000 widening).
+ *   3. All other models fall back to `defaultMaxTokens` (widened iff `widen`).
+ */
+export function resolveOllamaNumPredict(
+    request: OllamaNumPredictRequest,
+    defaultMaxTokens: number | undefined,
+    think: boolean | undefined,
+    capability: { readonly tier?: string; readonly supportsThinkingMode?: boolean },
+    widen: boolean,
+): number | undefined {
+    if (request.maxTokens !== undefined) {
+        return widen
+            ? widenNumPredictForThinking(request.maxTokens, think, capability)
+            : request.maxTokens
+    }
+    if (
+        think !== false &&
+        capability.tier === 'local' &&
+        capability.supportsThinkingMode === true
+    ) {
+        const hasTools = request.tools !== undefined && request.tools.length > 0
+        const isFinalSynthesis = request.purpose === 'synthesize'
+        return hasTools && !isFinalSynthesis
+            ? LOCAL_THINKING_INTERMEDIATE_NUM_PREDICT
+            : LOCAL_THINKING_FINAL_NUM_PREDICT
+    }
+    return widen
+        ? widenNumPredictForThinking(defaultMaxTokens, think, capability)
+        : defaultMaxTokens
+}
+
 // ─── Structured Output Policy ───
 
 /**

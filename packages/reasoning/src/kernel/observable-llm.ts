@@ -179,14 +179,27 @@ function resolveProviderLabel(request: CompletionRequest, providerId: string | u
   return (typeof request.model === "object" ? request.model?.provider : undefined) ?? providerId ?? "unknown";
 }
 
+function resolveModelLabel(
+  request: CompletionRequest,
+  responseModel: string | undefined,
+  configuredModel: string | undefined,
+): string {
+  const fromRequest = typeof request.model === "string" ? request.model : request.model?.model;
+  if (typeof fromRequest === "string" && fromRequest.length > 0) return fromRequest;
+  if (typeof responseModel === "string" && responseModel.length > 0) return responseModel;
+  if (typeof configuredModel === "string" && configuredModel.length > 0) return configuredModel;
+  return "unknown";
+}
+
 /**
  * What the wrapped service knows about its provider, fixed at layer build:
- * the provider id (`getModelConfig`) and the agent's declared window
- * (`.withModel({ numCtx })`), which the ContextPressure fallback passes per
- * call to the capability resolver.
+ * the provider id and model id (`getModelConfig`) and the agent's declared
+ * window (`.withModel({ numCtx })`), which the ContextPressure fallback passes
+ * per call to the capability resolver.
  */
 interface ProviderFacts {
   readonly id: string | undefined;
+  readonly model: string | undefined;
   readonly userNumCtx?: number;
 }
 
@@ -245,10 +258,11 @@ function emitForRequestWith(
   // the reading renders as unconfirmed instead of not at all.
   const taskId = request.traceContext?.taskId ?? ambientTaskId;
   const tokensUsed = fullResponse?.usage?.inputTokens ?? 0;
+  const resolvedModel = resolveModelLabel(request, fullResponse?.model, provider.model);
   const windowSize = resolveContextWindowSize(
     fullResponse?.resolvedParams?.contextWindow,
     typeof request.model === "object" ? (request.model?.provider ?? providerId) : providerId,
-    typeof request.model === "string" ? request.model : (request.model?.model ?? fullResponse?.model),
+    resolvedModel === "unknown" ? undefined : resolvedModel,
     provider.userNumCtx,
   );
   const contextWindow = windowSize?.tokens ?? 0;
@@ -270,7 +284,7 @@ function emitForRequestWith(
     // names the provider. The wrapped service does (`getModelConfig`, resolved
     // once at layer build) — before this every real exchange read "unknown".
     provider: resolveProviderLabel(request, providerId),
-    model: typeof request.model === "string" ? request.model : (request.model?.model ?? fullResponse?.model ?? "unknown"),
+    model: resolvedModel,
     requestKind: kind,
     systemPrompt: request.systemPrompt,
     messages: toExchangeMessages(request.messages),
@@ -362,7 +376,7 @@ function emitLLMRequestStartedWith(
   request: CompletionRequest,
   requestKind: "complete" | "stream" | "completeStructured",
   ambientTaskId: string | undefined,
-  providerId: string | undefined,
+  provider: ProviderFacts,
 ): Effect.Effect<void, never> {
   return Effect.gen(function* () {
     const ebOpt = yield* Effect.serviceOption(EventBus);
@@ -390,11 +404,8 @@ function emitLLMRequestStartedWith(
       _tag: "LLMRequestStarted",
       taskId,
       requestId: deriveRequestId({ taskId, iteration, requestKind }),
-      model:
-        typeof request.model === "string"
-          ? request.model
-          : (request.model?.model ?? "unknown"),
-      provider: resolveProviderLabel(request, providerId),
+      model: resolveModelLabel(request, undefined, provider.model),
+      provider: resolveProviderLabel(request, provider.id),
       // contextSize is intentionally omitted here — there is no FREE way to
       // measure it before the provider call runs (a token count exists but
       // costs its own round-trip; a char/4 heuristic would be a fabricated
@@ -415,7 +426,7 @@ function emitLLMRequestStartedWith(
 const emitLLMRequestStarted = (
   request: CompletionRequest,
   requestKind: "complete" | "stream" | "completeStructured",
-  providerId: string | undefined,
+  provider: ProviderFacts,
 ): Effect.Effect<void, never> =>
   // Adaptive-harness wave 1 pattern (same as `emitForRequest`): read the
   // ambient FiberRef fresh here. Safe for `complete`/`completeStructured`
@@ -423,7 +434,7 @@ const emitLLMRequestStarted = (
   // needs the capture-once-at-open pattern (see `makeObservableLLM`).
   currentRunContext.pipe(
     Effect.flatMap((ambient) =>
-      emitLLMRequestStartedWith(request, requestKind, ambient ? runTaskId(ambient) : undefined, providerId),
+      emitLLMRequestStartedWith(request, requestKind, ambient ? runTaskId(ambient) : undefined, provider),
     ),
   );
 
@@ -447,17 +458,21 @@ export const makeObservableLLM = (
       // Resolved once; a service that cannot report it degrades to "unknown".
       // Telemetry must never fail the wrapped service: a stub whose
       // getModelConfig dies degrades to "unknown" rather than breaking the layer.
-      const providerId: string | undefined = yield* (inner.getModelConfig?.() ?? Effect.succeed(undefined)).pipe(
-        Effect.map((c) => c?.provider),
+      const modelConfig = yield* (inner.getModelConfig?.() ?? Effect.succeed(undefined)).pipe(
         Effect.catchAllDefect(() => Effect.succeed(undefined)),
       );
-      const facts: ProviderFacts = { id: providerId, userNumCtx: opts?.userNumCtx };
+      const providerId: string | undefined = modelConfig?.provider;
+      const configuredModel: string | undefined =
+        typeof modelConfig?.model === "string" && modelConfig.model.length > 0
+          ? modelConfig.model
+          : undefined;
+      const facts: ProviderFacts = { id: providerId, model: configuredModel, userNumCtx: opts?.userNumCtx };
       return {
         complete: (request) =>
           Effect.gen(function* () {
             const start = Date.now();
             const traced = withCallId(request);
-            yield* emitLLMRequestStarted(request, "complete", providerId);
+            yield* emitLLMRequestStarted(request, "complete", facts);
             const response = yield* inner.complete(request).pipe(
               Effect.tapError((err) =>
                 emitForRequest(traced, "", Date.now() - start, "complete", undefined, facts, describeLlmFailure(err)),
@@ -492,7 +507,7 @@ export const makeObservableLLM = (
           Effect.gen(function* () {
             const start = Date.now();
             const traced = withCallId(request);
-            yield* emitLLMRequestStarted(request, "completeStructured", providerId);
+            yield* emitLLMRequestStarted(request, "completeStructured", facts);
             // Issue #232 Gap 1 + H3 instrument gap 1 — `completeStructured`
             // returns only the parsed value; the provider reports the summed
             // usage and per-attempt detail on the per-call StructuredUsageRef.
@@ -556,7 +571,7 @@ export const makeObservableLLM = (
             // re-reading `CurrentRunBudget` could silently return null. The
             // captured reference is mutated in place at finalization.
             const ambientMeter = yield* FiberRef.get(CurrentRunBudget);
-            yield* emitLLMRequestStartedWith(request, "stream", ambientTaskId, providerId);
+            yield* emitLLMRequestStartedWith(request, "stream", ambientTaskId, facts);
             const accum = yield* Ref.make<{
               content: string;
               toolCalls: { name: string; id: string; argsJson: string }[];

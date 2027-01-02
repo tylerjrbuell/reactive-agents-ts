@@ -34,9 +34,11 @@ import {
     isUtilityPurpose,
     logStructuredThinkingSuppressed,
     resolveCompleteThinking,
+    resolveOllamaNumPredict,
     resolveStructuredThinking,
     widenNumPredictForThinking,
 } from './ollama-thinking.js'
+import { resolveOllamaCallNumCtx } from './ollama-context-window.js'
 import { markCutOffToolCalls, resolveStopReason } from '../params/stop-reason.js'
 import { emitContentDegradations, reportContentDegradations } from '../content-parts.js'
 import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from './ollama-messages.js'
@@ -102,16 +104,12 @@ async function resolveOllamaCapability(
  * back to callers (provider-transparency), so the two never drift.
  */
 function resolveOllamaNumCtx(
-    request: { readonly numCtx?: number },
-    config: { readonly explicitNumCtx?: number; readonly defaultNumCtx?: number },
-    capability: { readonly recommendedNumCtx?: number },
+    request: Parameters<typeof resolveOllamaCallNumCtx>[0] & { readonly purpose?: Parameters<typeof resolveOllamaNumPredict>[0]['purpose'] },
+    config: Parameters<typeof resolveOllamaCallNumCtx>[1],
+    capability: Parameters<typeof resolveOllamaCallNumCtx>[2] & { readonly tier?: string; readonly supportsThinkingMode?: boolean },
 ): number | undefined {
-    return (
-        request.numCtx ??
-        config.explicitNumCtx ??
-        capability.recommendedNumCtx ??
-        config.defaultNumCtx
-    )
+    const outputBudget = resolveOllamaNumPredict(request, config.defaultMaxTokens, undefined, capability, false)
+    return resolveOllamaCallNumCtx(request, config, capability, outputBudget)
 }
 
 /**
@@ -411,11 +409,12 @@ export const LocalProviderLive = Layer.effect(
                                     temperature:
                                         request.temperature ??
                                         config.defaultTemperature,
-                                    num_predict: widenNumPredictForThinking(
-                                        request.maxTokens ??
-                                            config.defaultMaxTokens,
+                                    num_predict: resolveOllamaNumPredict(
+                                        request,
+                                        config.defaultMaxTokens,
                                         think,
                                         capability,
+                                        true,
                                     ),
                                     stop: request.stopSequences
                                         ? [...request.stopSequences]
@@ -461,7 +460,7 @@ export const LocalProviderLive = Layer.effect(
                         response,
                         model
                     )
-                    const toolCalls = forcedCall ? [forcedCall] : adapterParsed
+                    const toolCalls = forcedCall ? [forcedCall] : adapterParsed && adapterParsed.length > 0
                         ? adapterParsed.map((tc, i) => ({
                               id: `ollama-tc-${Date.now()}-${i}`,
                               name: tc.name,
@@ -649,9 +648,10 @@ export const LocalProviderLive = Layer.effect(
                                         // Hard cap, unwidened: Ollama counts thinking against num_predict and the
                                         // kernel think budget already reserves room for it (H3 2026-11-05: +6000
                                         // let qwen3:4b stream 13,200 tokens against maxTokens 7,200).
-                                        num_predict:
-                                            request.maxTokens ??
-                                            config.defaultMaxTokens,
+                                        num_predict: resolveOllamaNumPredict(
+                                            request, config.defaultMaxTokens,
+                                            think, capability, false,
+                                        ),
                                         // done_reason "length" at the cap maps to stopReason max_tokens.
                                         ...(numCtx !== undefined ? { num_ctx: numCtx } : {}),
                                         // Best-effort reproducible decoding (request-seed.ts); request seed, else LLMConfig.defaultSeed; neither = no key.
@@ -830,13 +830,13 @@ export const LocalProviderLive = Layer.effect(
                                     }
 
                                     if (chunk.done) {
-                                        finishStream(chunkExt.done_reason as string | undefined)
+                                        finishStream((chunkExt.done_reason as string | undefined) ?? callFacts.done_reason)
                                         break
                                     }
                                 }
                                 // Emit content_complete and accumulated usage if stream closes without done:true.
                                 if (!doneEmitted && !aborted) {
-                                    finishStream()
+                                    finishStream(callFacts.done_reason)
                                 }
                             } catch (error) {
                                 clearIdleTimer()

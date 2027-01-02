@@ -71,6 +71,7 @@ import { matchLazyMCPServers, subAgentToolUniverse } from "./sub-agent-tool-name
 import {
   isToolNegatedInText,
   resolveChildToolSurface,
+  selectProxiedToolsForChild,
   type ParentMcpToolDef,
 } from "./sub-agent-tool-surface.js";
 import { resolveFinishedChildStatus } from "./sub-agent-result-extract.js";
@@ -149,12 +150,10 @@ export interface SubAgentTaskArgs {
   isContinuation?: boolean;
   /** Follow-up message from `manage-agents continue`, used to drop explicitly negated tools. */
   followUpMessage?: string;
-  /**
-   * Continuation only: the child's prior thread plus the follow-up as the final
-   * user turn, seeded as session messages (byte-stable prefix). Internal; set by
-   * the continuation runner, never by a spawn call.
-   */
+  /** Continuation only: prior thread + follow-up seeded as session messages (byte-stable prefix). */
   continuationSeed?: readonly KernelMessage[];
+  /** Continuation only: prior scratchpad entries rehydrated into the child's run scope. */
+  continuationScratchpad?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -489,6 +488,8 @@ export const startSubAgentTask = (
       );
       if (parentToolSurface !== undefined) {
         parentOwnToolDefs = inheritableParentTools(defs, parentToolSurface);
+      } else {
+        parentOwnToolDefs = defs.filter((d) => d.name === "load_mcp_server");
       }
     };
     if (
@@ -599,6 +600,11 @@ export const startSubAgentTask = (
     });
     if (outcome.refused !== undefined) return refused(outcome.refused);
     const { toolResolution, requestNote, childAllowed, childHasNoTools, subRequiredTools } = outcome.surface;
+    const proxiedForChild = selectProxiedToolsForChild({
+      proxyToRegister,
+      explicitTools: t.tools,
+      childAllowed,
+    });
 
     // The child's charter names its real, final tool set (never the offered one).
     const composedSystemPrompt = buildSubAgentSystemPrompt(
@@ -608,7 +614,7 @@ export const startSubAgentTask = (
         childTask: t.task,
         toolNames: childHasNoTools
           ? []
-          : (childAllowed ?? [...proxyToRegister.map((m) => m.name), ...childSpawnToolNames]),
+          : (childAllowed ?? [...proxiedForChild.map((m) => m.name), ...childSpawnToolNames]),
         access,
         steerable: true,
         parentCtx: getParentContext(),
@@ -621,7 +627,7 @@ export const startSubAgentTask = (
       parentReasoningOptions,
       childHasDiscoverableTools({
         allowedTools: childHasNoTools ? undefined : childAllowed,
-        proxiedToolCount: childHasNoTools ? 0 : proxyToRegister.length,
+        proxiedToolCount: childHasNoTools ? 0 : proxiedForChild.length,
         hasSpawnTools: registerChildSpawn && !childHasNoTools,
       }),
     );
@@ -687,15 +693,7 @@ export const startSubAgentTask = (
       ...(parentMaxCallsPerTool !== undefined ? { maxCallsPerTool: parentMaxCallsPerTool } : {}),
     });
 
-    // Register proxied MCP tools + execute in one Effect scope. This whole
-    // Effect is forked into the PARENT's fiber tree below.
-    // B8-T5: nesting is opt-in. Children get spawn tools (and can therefore
-    // sub-delegate) only when the parent EXPLICITLY set maxRecursionDepth and
-    // the child is still below the cap. Default configs give children no spawn
-    // tools — matching the documented behavior and keeping flat delegations
-    // free of any nested-spawn side effects.
-    // (`registerChildSpawn` is decided above, with the tool policy applied.)
-    const proxyService = proxyToRegister.length > 0 && !childHasNoTools ? parentToolService : null;
+    const proxyService = proxiedForChild.length > 0 && !childHasNoTools ? parentToolService : null;
     const registerSpawn = registerChildSpawn && !childHasNoTools;
 
     // D-2026-10-29-CHILD-COST: captures the child's run meter so a child
@@ -715,7 +713,7 @@ export const startSubAgentTask = (
         const subTs = yield* subToolsMod.ToolService;
 
         if (proxyService) {
-          const registeredProxyNames = new Set(proxyToRegister.map((d) => d.name));
+          const registeredProxyNames = new Set(proxiedForChild.map((d) => d.name));
           const registerProxyTool = (toolDef: ParentMcpToolDef): Effect.Effect<void, unknown> => {
             const proxyHandler = (args: Record<string, unknown>) =>
               Effect.gen(function* () {
@@ -734,8 +732,9 @@ export const startSubAgentTask = (
                       (negatedGate === undefined || negatedGate(candidate.name)) &&
                       (access !== "read-only" || isReadOnlyAccessDef(candidate)),
                     );
+                    const admittedNames = new Set(rewritten.admittedTools);
                     for (const candidate of rewritten.admittedDefs) {
-                      if (!registeredProxyNames.has(candidate.name)) {
+                      if (admittedNames.has(candidate.name) && !registeredProxyNames.has(candidate.name)) {
                         registeredProxyNames.add(candidate.name);
                         yield* Effect.either(registerProxyTool(candidate));
                       }
@@ -751,7 +750,7 @@ export const startSubAgentTask = (
                 : toolDef;
             return subTs.register(effectiveDef, adaptToolHandler(proxyHandler));
           };
-          for (const toolDef of proxyToRegister) {
+          for (const toolDef of proxiedForChild) {
             yield* registerProxyTool(toolDef);
           }
         }
@@ -862,6 +861,7 @@ export const startSubAgentTask = (
           name: child.name,
           task: rootTask,
           continuationSeed: seed.messages,
+          ...(snapshot.scratchpadEntries !== undefined ? { continuationScratchpad: snapshot.scratchpadEntries } : {}),
           tools: nextTools,
           continueId: continuedFrom,
           isContinuation: true,
@@ -946,6 +946,7 @@ export const startSubAgentTask = (
         provider: resolvedProvider,
       },
       continueRunner,
+      ...(t.continuationScratchpad !== undefined ? { initialScratchpadEntries: t.continuationScratchpad } : {}),
     });
     let capturedFailureReason: string | undefined;
     let capturedTerminatedBy: string | undefined;

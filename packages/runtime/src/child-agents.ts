@@ -143,6 +143,8 @@ export interface ChildHistorySnapshot {
   readonly resultSummary?: string;
   readonly continuedFrom?: string;
   readonly originalTask?: string;
+  /** Scratchpad entries (`recall` / spilled tool refs) captured at child exit for continuation rehydration. */
+  readonly scratchpadEntries?: Readonly<Record<string, string>>;
 }
 
 /** A finished child (foreground or background); `manage-agents` list, await, and continue read it back. */

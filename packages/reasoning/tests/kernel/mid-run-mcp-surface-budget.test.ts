@@ -175,3 +175,78 @@ describe("hydrated server tools reach the surface through the allocator", () => 
     expect(notionTokens).toBeLessThanOrEqual(ATTACHED_TOOL_TOKENS);
   });
 });
+
+describe("session idle-turn LRU eviction for hydrated MCP servers on Turn 0", () => {
+  const sessionTurnMessages = (usedServersByTurn: readonly (string | null)[]) =>
+    usedServersByTurn.flatMap((server, idx) =>
+      server === null
+        ? [
+            { role: "user" as const, content: `Turn ${idx + 1} general question`, sessionTurn: true as const },
+            { role: "assistant" as const, content: `Answer ${idx + 1}`, sessionTurn: true as const },
+          ]
+        : [
+            { role: "user" as const, content: `Turn ${idx + 1} use ${server}`, sessionTurn: true as const },
+            {
+              role: "assistant" as const,
+              content: "",
+              toolCalls: [{ id: `tc-${idx}`, name: `${server}/tool_0`, arguments: {} }],
+              sessionTurn: true as const,
+            },
+            {
+              role: "tool_result" as const,
+              toolCallId: `tc-${idx}`,
+              toolName: `${server}/tool_0`,
+              content: "ok",
+              sessionTurn: true as const,
+            },
+            { role: "assistant" as const, content: `Done ${idx + 1}`, sessionTurn: true as const },
+          ],
+    );
+
+  it("evicts a connected MCP server idle for > 3 turns on Turn 0 while keeping it discoverable and Turn-0 compact", async () => {
+    // Turn 1 used airbnb, Turns 2-4 did not use airbnb -> 3 idle turns after Turn 1 (4th turn ago).
+    const messages = sessionTurnMessages(["airbnb", null, null, null]);
+    const r = await run(
+      [{ name: "airbnb", status: "connected" }],
+      { task: "Write a short haiku about mountain clouds." },
+      serverTools(12, "airbnb"),
+      { iteration: 0, toolsUsed: new Set<string>(), llmCalls: 0, messages },
+    );
+
+    expect(callableOf(r).some((n) => n.startsWith("airbnb/"))).toBe(false);
+    expect(universeOf(r).some((n) => n.startsWith("airbnb/"))).toBe(false);
+    expect(r.toolSurface.reasons.get("airbnb/tool_0")).toContain("idle MCP server evicted by session LRU");
+    expect(r.hasDeferredTools).toBe(true);
+    expect(r.promptSchemas.length).toBeLessThanOrEqual(11);
+  });
+
+  it("keeps a connected MCP server hydrated on Turn 0 when used within the last 3 turns", async () => {
+    // Turn 1 used airbnb, Turn 2 used github, Turn 3 general -> both within last 3 turns.
+    const messages = sessionTurnMessages(["airbnb", "github", null]);
+    const r = await run(
+      [
+        { name: "airbnb", status: "connected" },
+        { name: "github", status: "connected" },
+      ],
+      { task: "Write a short haiku about mountain clouds." },
+      [...serverTools(2, "airbnb"), ...serverTools(2, "github")],
+      { iteration: 0, toolsUsed: new Set<string>(), llmCalls: 0, messages },
+    );
+
+    expect(universeOf(r)).toContain("airbnb/tool_0");
+    expect(universeOf(r)).toContain("github/tool_0");
+  });
+
+  it("keeps an idle connected MCP server on Turn 0 when the current task explicitly references it", async () => {
+    const messages = sessionTurnMessages(["airbnb", null, null, null]);
+    const r = await run(
+      [{ name: "airbnb", status: "connected" }],
+      { task: "Search airbnb for cabins in Asheville." },
+      serverTools(3, "airbnb"),
+      { iteration: 0, toolsUsed: new Set<string>(), llmCalls: 0, messages },
+    );
+
+    expect(universeOf(r)).toContain("airbnb/tool_0");
+    expect(callableOf(r)).toContain("airbnb/tool_0");
+  });
+});

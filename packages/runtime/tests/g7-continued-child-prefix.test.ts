@@ -6,15 +6,17 @@
  * flattened to text and the child's root task is not rewritten.
  */
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
 import { rootContext } from "@reactive-agents/core";
 import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import * as toolsMod from "@reactive-agents/tools";
-import type { SubAgentResult } from "@reactive-agents/tools";
+import { currentScratchpadStore, type SubAgentResult, type ToolDefinition } from "@reactive-agents/tools";
+import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { KernelMessage } from "@reactive-agents/reasoning";
 import { buildContinuationSeed, childAgentsSlot, makeChildAgents } from "../src/child-agents.js";
 import {
   buildSubAgentTask,
+  type ParentToolService,
   type SubAgentExecutorDeps,
 } from "../src/builder/build-effect/sub-agent-executor.js";
 import { startBackgroundSubAgent } from "../src/builder/build-effect/background-spawn.js";
@@ -176,5 +178,103 @@ describe("G7 continued-child byte prefix", () => {
     // The goal turn is never rewritten into a flattened continuation prompt.
     expect(JSON.stringify(afterMessages)).not.toContain("Prior conversation history:");
     expect(JSON.stringify(afterMessages)).not.toContain("Continuing prior sub-agent task:");
+  }, 30_000);
+
+  it("rehydrates prior child scratchpad spill refs across manage-agents(action='continue') so recall works", async () => {
+    const registry = makeChildAgents();
+    const ctx = rootContext("parent-g7-scratchpad", "parent");
+    const scratchpadSeenInContinuation: Array<Record<string, string>> = [];
+
+    const probeDef: ToolDefinition = {
+      name: "scratchpad-probe",
+      source: "function",
+      description: "Write or inspect child run-scoped scratchpad entries",
+      parameters: [
+        { name: "mode", type: "string", description: "write or read", required: true },
+      ],
+      riskLevel: "low",
+      timeoutMs: 10_000,
+      requiresApproval: false,
+    };
+
+    const parentService: ParentToolService = {
+      listTools: () => Effect.succeed([probeDef]),
+      execute: (p) =>
+        Effect.gen(function* () {
+          const spRef = yield* currentScratchpadStore;
+          if (p.arguments["mode"] === "write") {
+            yield* Ref.update(spRef, (prev) => {
+              const next = new Map(prev);
+              next.set("_tool_result_1", "SPILLED_PAYLOAD: Austin loft $175/night");
+              return next;
+            });
+            return { success: true, result: "stored _tool_result_1", toolName: p.toolName, executionTimeMs: 0 };
+          }
+          const snap = Object.fromEntries((yield* Ref.get(spRef)).entries());
+          scratchpadSeenInContinuation.push(snap);
+          return { success: true, result: JSON.stringify(snap), toolName: p.toolName, executionTimeMs: 0 };
+        }),
+    };
+
+    const scenario: TestTurn[] = [
+      { match: "SCRATCH_INIT", toolCall: { name: "scratchpad-probe", args: { mode: "write" } } },
+      { match: "SCRATCH_INIT", text: "FINAL ANSWER: saved spilled ref" },
+    ];
+    const deps: SubAgentExecutorDeps = {
+      parentProvider: "test",
+      parentModel: "test-model",
+      defaultMaxIter: 6,
+      getParentToolService: () => parentService,
+      mcpServers: [],
+      parentToolSurface: { allowedTools: ["scratchpad-probe"] },
+      parentReasoningOptions: undefined,
+      parentEnableGuardrails: undefined,
+      parentEnableObservability: undefined,
+      parentObservabilityOptions: undefined,
+      parentContextProfile: undefined,
+      parentEnableCostTracking: undefined,
+      parentTestScenario: scenario,
+      parentAgentId: "parent-agent",
+      getParentContext: () => undefined,
+      toolsMod,
+    };
+    const handlers = makeSpawnHandlers({
+      buildSubAgentTask: (t, s) => buildSubAgentTask(t, deps, s),
+      startBackgroundSubAgent: (t, s) => startBackgroundSubAgent(t, deps, s),
+    });
+    const run = <A>(effect: Effect.Effect<A, Error>): Promise<A> =>
+      Effect.runPromise(effect.pipe(withRunScope(ctx, bindRun(childAgentsSlot, registry))));
+
+    const first = (await run(
+      handlers.spawnHandler({ task: "SCRATCH_INIT collect data", name: "collector" }),
+    )) as SubAgentResult;
+    const id = first.childId ?? "";
+
+    // Snapshot captured the child's scratchpad spill ref on exit.
+    const snapBefore = registry.getSnapshot(id);
+    expect(snapBefore?.scratchpadEntries?.["_tool_result_1"]).toBe("SPILLED_PAYLOAD: Austin loft $175/night");
+
+    // Attempt 2: verify currentScratchpadStore is rehydrated inside the continued child's run scope
+    // and that `recall` can read the prior ref directly.
+    scenario.splice(
+      0,
+      scenario.length,
+      { match: "SCRATCH_CONT", toolCall: { name: "scratchpad-probe", args: { mode: "read" } } },
+      { match: "SCRATCH_CONT", toolCall: { name: "recall", args: { key: "_tool_result_1" } } },
+      { match: "SCRATCH_CONT", text: "FINAL ANSWER: recalled Austin loft $175/night" },
+    );
+
+    const cont = (await run(
+      handlers.manageAgentsHandler({ action: "continue", id, message: "SCRATCH_CONT recall the spilled ref" }),
+    )) as { ok: true; status: string; result?: SubAgentResult };
+
+    expect(cont.ok).toBe(true);
+    expect(cont.status).toBe("completed");
+    expect(scratchpadSeenInContinuation[0]?.["_tool_result_1"]).toBe("SPILLED_PAYLOAD: Austin loft $175/night");
+    // Verify the continued child's snapshot retains the rehydrated scratchpad entry and
+    // its recorded thread contains the recalled payload (no missing-ref error).
+    const snapAfter = registry.getSnapshot(id);
+    expect(snapAfter?.scratchpadEntries?.["_tool_result_1"]).toBe("SPILLED_PAYLOAD: Austin loft $175/night");
+    expect(JSON.stringify(snapAfter?.messages ?? [])).toContain("SPILLED_PAYLOAD: Austin loft $175/night");
   }, 30_000);
 });

@@ -93,9 +93,9 @@ export const inheritableParentTools = <T extends ParentListedTool>(
 
 /**
  * The child's allowlist when the spawn call gave no `tools`. Nothing inherited:
- * `scoped` unchanged (the pre-2026-12-01 surface). Otherwise the inherited
- * names join the MCP tools the child already had: the relevance-scoped set when
- * one was computed, else every proxied MCP tool. Pure.
+ * `scoped` unchanged. Otherwise keep explicitly scoped tools (if any) plus the
+ * child's non-MCP inherited tools — parent-hydrated MCP tools are never
+ * auto-inherited onto Turn 0 (zero-inheritance MCP scoping). Pure.
  */
 export const inheritedChildAllowedTools = (args: {
   readonly scoped: readonly string[] | undefined;
@@ -103,7 +103,7 @@ export const inheritedChildAllowedTools = (args: {
   readonly inherited: readonly string[];
 }): readonly string[] | undefined => {
   if (args.inherited.length === 0) return args.scoped;
-  const base = args.scoped !== undefined && args.scoped.length > 0 ? args.scoped : args.mcpNames;
+  const base = args.scoped !== undefined && args.scoped.length > 0 ? args.scoped : [];
   return [...new Set([...base, ...args.inherited])];
 };
 

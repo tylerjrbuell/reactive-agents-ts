@@ -560,15 +560,15 @@ export type CompletionRequest = import("./request-seed.js").CompletionSeed & {
   readonly topLogprobs?: number;
   /**
    * Context window size for local providers (Ollama `options.num_ctx`).
-   * When omitted, falls back to `LLMConfig.defaultNumCtx`, then to the provider's
-   * own default. For Ollama this matters — its own default is 2048 tokens, which
-   * silently truncates long conversations and tool results. Setting this to 8192
-   * or higher is recommended for any non-trivial task.
+   * When omitted, resolved by `numCtxPolicy` (default `"demand"` coarse buckets,
+   * or `"fixed"` for `capability.recommendedNumCtx` / `LLMConfig.defaultNumCtx`).
    *
    * No-op for cloud providers (Anthropic, OpenAI, Gemini, etc.) which derive
    * context size from the model ID.
    */
   readonly numCtx?: number;
+  /** Ollama `num_ctx` sizing policy when `numCtx` is unset (`"demand"` coarse buckets, `"fixed"` full ceiling). */
+  readonly numCtxPolicy?: "demand" | "fixed";
   /**
    * Per-request hard timeout in milliseconds for the underlying provider call.
    *

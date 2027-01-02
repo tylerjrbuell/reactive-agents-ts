@@ -1605,3 +1605,88 @@ describe("recall deterministic JSON/NDJSON filter and aggregate (Wave 7d Fix 2)"
     expect(res.matches[0].line.endsWith("…")).toBe(true);
   });
 });
+
+describe("recall deferred-tool hint on empty store / missing key (trace 01MBABWVNW)", () => {
+  it("appends a 1-line discover-tools hint when recall({ key }) misses an empty store and matches a known tool name", async () => {
+    const toolAware = makeRecallHandler(storeRef, {
+      knownToolNames: ["crypto-price", "web-search"],
+    });
+    const res = (await Effect.runPromise(toolAware({ key: "crypto-price" }))) as any;
+
+    expect(res.found).toBe(false);
+    expect(res.key).toBe("crypto-price");
+    expect(typeof res.hint).toBe("string");
+    expect(res.hint).not.toContain("\n");
+    expect(res.hint).toContain("discover-tools");
+    expect(res.hint).toContain("crypto-price");
+    expect(res.hint).toContain("recall");
+  });
+
+  it("omits the hint when recall({ key }) misses on a non-matching key or when knownToolNames is unset", async () => {
+    const toolAware = makeRecallHandler(storeRef, {
+      knownToolNames: ["crypto-price", "web-search"],
+    });
+    const nonMatching = (await Effect.runPromise(toolAware({ key: "notes" }))) as any;
+    expect(nonMatching).toEqual({ found: false, key: "notes" });
+    expect(nonMatching.hint).toBeUndefined();
+
+    const defaultRes = (await Effect.runPromise(handler({ key: "crypto-price" }))) as any;
+    expect(defaultRes).toEqual({ found: false, key: "crypto-price" });
+    expect(defaultRes.hint).toBeUndefined();
+  });
+
+  it("appends the discover-tools hint on a non-empty store when the requested key is missing and matches a known tool", async () => {
+    await Effect.runPromise(handler({ key: "existing_note", content: "hello" }));
+    const toolAware = makeRecallHandler(storeRef, {
+      knownToolNames: ["crypto-price", "web-search"],
+    });
+
+    const res = (await Effect.runPromise(toolAware({ key: "crypto-price" }))) as any;
+    expect(res.found).toBe(false);
+    expect(res.key).toBe("crypto-price");
+    expect(res.hint).toContain("discover-tools");
+    expect(res.hint).toContain("crypto-price");
+  });
+
+  it("appends a 1-line discover-tools hint in search mode when query matches a known tool name with zero matches", async () => {
+    const toolAware = makeRecallHandler(storeRef, {
+      knownToolNames: ["crypto-price", "web-search"],
+    });
+
+    const matched = (await Effect.runPromise(toolAware({ query: "crypto-price" }))) as any;
+    expect(matched.totalMatches).toBe(0);
+    expect(matched.matches).toEqual([]);
+    expect(typeof matched.hint).toBe("string");
+    expect(matched.hint).not.toContain("\n");
+    expect(matched.hint).toContain("discover-tools");
+    expect(matched.hint).toContain("crypto-price");
+
+    const unmatched = (await Effect.runPromise(toolAware({ query: "quarterly report" }))) as any;
+    expect(unmatched.totalMatches).toBe(0);
+    expect(unmatched.hint).toBeUndefined();
+  });
+
+  it("supports lazy knownToolNames getter, separator/case normalization, namespaced MCP suffixes, and ignores 'recall' itself", async () => {
+    const dynamicTools = ["market/crypto-price", "recall", "discover-tools"];
+    const toolAware = makeRecallHandler(storeRef, {
+      knownToolNames: () => dynamicTools,
+    });
+
+    // Unprefixed tool name matches namespaced MCP tool
+    const suffixHit = (await Effect.runPromise(toolAware({ key: "crypto-price" }))) as any;
+    expect(suffixHit.found).toBe(false);
+    expect(suffixHit.hint).toContain("discover-tools");
+    expect(suffixHit.hint).toContain("market/crypto-price");
+
+    // Case + underscore variant matches hyphenated tool name
+    const variantHit = (await Effect.runPromise(toolAware({ key: "CRYPTO_PRICE" }))) as any;
+    expect(variantHit.found).toBe(false);
+    expect(variantHit.hint).toContain("market/crypto-price");
+
+    // Never suggests discover-tools for 'recall' or 'discover-tools' themselves
+    const selfMiss = (await Effect.runPromise(toolAware({ key: "recall" }))) as any;
+    expect(selfMiss.hint).toBeUndefined();
+    const discoverSelfMiss = (await Effect.runPromise(toolAware({ key: "discover-tools" }))) as any;
+    expect(discoverSelfMiss.hint).toBeUndefined();
+  });
+});
