@@ -10,8 +10,11 @@ import { autonomicsRouter } from "../api/autonomics.js";
 import {
   buildBotHomeChatConfig,
   ensureBotHomeSession,
+  extractBotPatchFromHomeChatPatch,
   projectBotAutonomousRuns,
 } from "../services/bot-home-chat.js";
+import { resolveBotDynamicSubAgents } from "../services/autonomics-config.js";
+import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { createTrigger } from "../services/triggers.js";
 import { installResourceEventEmitter } from "../services/resource-events.js";
@@ -353,6 +356,76 @@ describe("bot-home-chat (Slice A)", () => {
       expect(missing.status).toBe(404);
     } finally {
       installResourceEventEmitter(null);
+      db.close();
+    }
+  });
+
+  it("preserves dynamicSubAgents.tools.access: 'read-only' across create, Home Chat config, patch, update, and AgentConfig", async () => {
+    const db = makeDb();
+    const gw = makeFakeGateway();
+    try {
+      const created = await createAutonomic(db, gw, {
+        id: "scoped-bot",
+        name: "Scoped Bot",
+        provider: "test",
+        toolPosture: "auto",
+        dynamicSubAgents: {
+          enabled: true,
+          maxIterations: 4,
+          allowedModels: ["claude-haiku"],
+          tools: { access: "read-only", deny: ["mcp/*"] },
+        },
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      const row = getGatewayAgent(db, "scoped-bot");
+      expect(row).not.toBeNull();
+      const storedCfg = JSON.parse(row!.config) as Record<string, unknown>;
+      const resolved = resolveBotDynamicSubAgents(storedCfg, "scoped-bot");
+      expect(resolved).toEqual({
+        enabled: true,
+        maxIterations: 4,
+        allowedModels: ["claude-haiku"],
+        tools: { access: "read-only", deny: ["mcp/*"] },
+      });
+
+      const homeCfg = buildBotHomeChatConfig(row!);
+      expect(homeCfg.dynamicSubAgents).toEqual(resolved);
+
+      // Home Chat quick-bar / config patch must NOT strip tools.access down to boolean `true`
+      const botPatch = extractBotPatchFromHomeChatPatch({
+        dynamicSubAgents: {
+          enabled: true,
+          tools: { access: "read-only", allow: ["file-read"] },
+        },
+      });
+      expect(botPatch?.dynamicSubAgents).toEqual({
+        enabled: true,
+        tools: { access: "read-only", allow: ["file-read"] },
+      });
+
+      const updated = await updateAutonomic(db, gw, "scoped-bot", botPatch!);
+      expect(updated.ok).toBe(true);
+      const updatedRow = getGatewayAgent(db, "scoped-bot");
+      const updatedResolved = resolveBotDynamicSubAgents(
+        JSON.parse(updatedRow!.config) as Record<string, unknown>,
+        "scoped-bot",
+      );
+      expect(updatedResolved).toEqual({
+        enabled: true,
+        tools: { access: "read-only", allow: ["file-read"] },
+      });
+      if (!updatedResolved) return;
+
+      const agentCfg = cortexParamsToAgentConfig({
+        provider: "test",
+        dynamicSubAgents: updatedResolved,
+      });
+      expect(agentCfg.dynamicSubAgents).toEqual({
+        tools: { access: "read-only", allow: ["file-read"] },
+      });
+    } finally {
       db.close();
     }
   });

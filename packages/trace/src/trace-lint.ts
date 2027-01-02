@@ -216,11 +216,20 @@ function lintUtilityThinkingRunaway(events: readonly TraceEvent[], modelOf: Mode
   for (const e of events) {
     if (e.kind !== "llm-exchange" || !isUtilityEx(e)) continue
     const tokensOut = e.response.tokensOut ?? e.response.usage?.outputTokens ?? 0
+    const timings = e.response.timings
+    const effectiveDurationMs =
+      timings?.loadMs !== undefined
+        ? (timings.decodeMs ?? (e.response.durationMs !== undefined ? Math.max(0, e.response.durationMs - timings.loadMs) : undefined))
+        : e.response.durationMs
     const reasons: string[] = []
     if (e.response.thinkingChars !== undefined && e.response.thinkingChars > 0) reasons.push(`thinkingChars=${e.response.thinkingChars}`)
+    if (e.response.stopReason?.toLowerCase() === "max_tokens") reasons.push("stopReason=max_tokens")
     if (tokensOut > maxTokensOut) reasons.push(`tokensOut=${tokensOut} > ${maxTokensOut}`)
     if (e.maxTokens !== undefined && e.maxTokens > 0 && tokensOut > e.maxTokens * 1.25) reasons.push(`tokensOut=${tokensOut} > 1.25*maxTokens(${e.maxTokens})`)
-    if (e.response.durationMs !== undefined && e.response.durationMs > maxDurationMs) reasons.push(`durationMs=${e.response.durationMs} > ${maxDurationMs}`)
+    if (effectiveDurationMs !== undefined && effectiveDurationMs > maxDurationMs) {
+      const label = timings?.loadMs !== undefined ? "decodeMs" : "durationMs"
+      reasons.push(`${label}=${effectiveDurationMs} > ${maxDurationMs}`)
+    }
     if (reasons.length > 0) out.push(viol("utility-thinking-runaway", "error", e, modelOf, `Utility (${e.purpose}) runaway: ${reasons.join(", ")}`))
   }
   return out

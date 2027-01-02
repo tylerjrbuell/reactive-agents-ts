@@ -1,10 +1,10 @@
 import { META_TOOLS, type RunPosture } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../types/index.js";
 import type { RunContract } from "../contract/run-contract.js";
-import { executedToolResults, type RunLedger } from "../ledger/run-ledger.js";
+import { entriesOfKind, executedToolResults, type RunLedger } from "../ledger/run-ledger.js";
 import { GUARD_OBSERVATION_TAG } from "../state/kernel-constants.js";
 import { succeededToolNames } from "../capabilities/verify/claimed-actions.js";
-import { isPolicyRefusalText } from "../capabilities/verify/policy-refused.js";
+import { isPolicyRefusalText, isPolicyRefusedLedgerResult } from "../capabilities/verify/policy-refused.js";
 import { hasApprovalOrPolicyDenial, isIntrinsicSafetyRefusal } from "../capabilities/verify/safety-refusal.js";
 import { looksLikeHonestDecline, looksLikeSemanticAbstention } from "../capabilities/decide/abstention-detection.js";
 
@@ -31,11 +31,9 @@ export function hasPolicyRefusedToolCall(
 ): boolean {
   if (hasApprovalOrPolicyDenial(steps)) return true;
   if (ledger !== undefined) {
-    for (const r of executedToolResults(ledger)) {
-      if (
-        r.success !== true &&
-        (r.refused === true || r.failureKind === "refused" || isPolicyRefusalText(r.preview))
-      ) {
+    for (const r of entriesOfKind(ledger, "tool-result")) {
+      if (typeof r.pass === "string" && r.pass.startsWith("sub-agent:")) continue;
+      if (isPolicyRefusedLedgerResult(r)) {
         return true;
       }
     }

@@ -401,7 +401,7 @@ export const LocalProviderLive = Layer.effect(
                             const response = await client.chat({
                                 model,
                                 messages: msgs,
-                                ...ollamaToolRequestFields(request),
+                                ...(request.responseFormat === 'json' ? { format: 'json' as const } : {}), ...ollamaToolRequestFields(request),
                                 stream: false,
                                 ...(think !== undefined ? { think } : {}),
                                 keep_alive: resolveOllamaKeepAlive(config),

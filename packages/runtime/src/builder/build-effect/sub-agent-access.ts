@@ -58,7 +58,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  */
 export const isReadOnlyAccessDef = (def: AccessDef): boolean => {
   if (META_TOOLS.has(def.name) || DELEGATION_TOOL_NAMES.has(def.name)) return true;
-  const isMcp = def.source === "mcp" || (def.source === undefined && def.name.includes("/"));
+  const isMcp = def.source === "mcp" || def.name.includes("/");
   if (isMcp) {
     return isReadOnlyMCPTool({
       name: def.name,
@@ -69,6 +69,33 @@ export const isReadOnlyAccessDef = (def: AccessDef): boolean => {
     });
   }
   return filterToolsByAccess([{ ...def, requiresApproval: def.requiresApproval ?? false }], "read-only").length > 0;
+};
+
+/**
+ * Compute the effective `ToolDefinition` registered in a child's `ToolService`
+ * when proxying a parent tool.
+ *
+ * Under `access === "read-only"`, an MCP tool already verified as read-only by
+ * {@link isReadOnlyAccessDef} is stamped with `mutatesExternalState: false` and
+ * `requiresApproval: false` (preserving `annotations`) so the child's
+ * `ToolPolicyGate` classifies `toolEffect` as `"read"` rather than `"unknown"`.
+ * Tools that fail `isReadOnlyAccessDef` (unannotated, `readOnlyHint: false`,
+ * `destructiveHint: true`, contradictory hints, or `requiresApproval: true`)
+ * are NEVER promoted.
+ */
+export const effectiveProxiedToolDef = <T extends ToolDefinition>(
+  toolDef: T,
+  access: SubAgentToolAccess,
+): T => {
+  const isMcp = toolDef.source === "mcp" || toolDef.name.includes("/");
+  if (access === "read-only" && isMcp && isReadOnlyAccessDef(toolDef)) {
+    return {
+      ...toolDef,
+      mutatesExternalState: false,
+      requiresApproval: false,
+    };
+  }
+  return toolDef;
 };
 
 /** A model- or file-supplied value as an access level; anything else is ignored. */

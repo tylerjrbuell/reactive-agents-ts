@@ -43,7 +43,7 @@ export const selfNamesOverride = (
 };
 
 /** Maximum output tokens for post-turn memory/skill utility LLM calls. */
-export const MEMORY_UTILITY_MAX_TOKENS = 512;
+export const MEMORY_UTILITY_MAX_TOKENS = 256;
 
 /** Clamp utility call `maxTokens` into `(0, MEMORY_UTILITY_MAX_TOKENS]`. */
 export const clampMemoryUtilityMaxTokens = (requested?: number): number =>
@@ -53,9 +53,10 @@ export const clampMemoryUtilityMaxTokens = (requested?: number): number =>
 
 /**
  * Bridge `LLMService` into `MemoryLLM` with utility-call defaults:
- * `purpose: req.purpose ?? "extract"`, `thinking: req.thinking ?? false`, and
- * `maxTokens` clamped to `<= 512` so post-turn memory extraction never triggers
- * runaway thinking or multi-thousand-token generations.
+ * `purpose: req.purpose ?? "extract"`, `thinking: req.thinking ?? false`,
+ * optional `responseFormat` forwarded, and `maxTokens` clamped to `<= 256`
+ * so post-turn memory extraction never triggers runaway thinking or
+ * multi-thousand-token generations.
  */
 export const bridgeMemoryLLM = (
   llm: Pick<Context.Tag.Service<typeof LLMService>, "complete" | "embed">,
@@ -70,6 +71,7 @@ export const bridgeMemoryLLM = (
       maxTokens: clampMemoryUtilityMaxTokens(req.maxTokens),
       purpose: req.purpose ?? "extract",
       thinking: req.thinking ?? false,
+      ...(req.responseFormat !== undefined ? { responseFormat: req.responseFormat } : {}),
     }).pipe(
       Effect.map((r) => ({
         content: r.content,

@@ -127,21 +127,60 @@ export const MemoryExtractorLive = makeMemoryExtractorLive();
 
 // ─── Tier 2 LLM-Enhanced Implementation ───
 
-const EXTRACTION_PROMPT = `You are a memory extraction assistant. Analyze the conversation and extract important facts, decisions, and knowledge worth remembering long-term.
+const EXTRACTION_PROMPT = `Extract up to 5 long-term facts, decisions, or preferences from the conversation.
+Return ONLY a compact JSON array with no prose or markdown fences:
+[{"content":"1-2 sentence fact","importance":0.7,"tags":["tag"]}]
+Return [] if nothing is worth remembering.
+Rules: importance 0.0-1.0; 1-3 lowercase tags; skip pleasantries and filler; never extract statements about the assistant's own tools, access, abilities, or permissions.`;
 
-For each extracted memory, provide:
-- "content": the fact or knowledge (1-2 sentences)
-- "importance": a score from 0.0 to 1.0 where:
-  - 0.0-0.3: trivial/ephemeral (greetings, filler)
-  - 0.3-0.6: moderately useful context
-  - 0.6-0.8: important facts, decisions, or preferences
-  - 0.8-1.0: critical knowledge, corrections, or key learnings
-- "tags": 1-3 short topic tags (lowercase, no spaces)
+/**
+ * Extract the candidate memory array from a raw LLM extraction response.
+ * Accepts a bare JSON array `[...]`, a wrapped object `{"memories":[...]}` or
+ * `{"items":[...]}` (common under Ollama `format: "json"`), or either form
+ * embedded in markdown fences / surrounding prose.
+ */
+function parseExtractionPayload(raw: string): unknown[] | null {
+  const unwrap = (val: unknown): unknown[] | null => {
+    if (Array.isArray(val)) return val;
+    if (typeof val === "object" && val !== null) {
+      const obj = val as Record<string, unknown>;
+      if (Array.isArray(obj.memories)) return obj.memories;
+      if (Array.isArray(obj.items)) return obj.items;
+    }
+    return null;
+  };
 
-Respond with a JSON array. Extract at most 5 memories. Only extract genuinely useful knowledge — skip pleasantries, acknowledgments, and filler. Never extract statements about the assistant's own tools, access, abilities or permissions: those change between conversations.
+  const tryParse = (text: string): unknown[] | null => {
+    try {
+      return unwrap(JSON.parse(text));
+    } catch {
+      return null;
+    }
+  };
 
-Example output:
-[{"content":"User prefers TypeScript over JavaScript for new projects","importance":0.7,"tags":["preference","typescript"]},{"content":"The API rate limit is 100 requests per minute","importance":0.8,"tags":["api","rate-limit"]}]`;
+  const direct = tryParse(raw);
+  if (direct !== null) return direct;
+
+  const fenceMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch?.[1]) {
+    const fenced = tryParse(fenceMatch[1].trim());
+    if (fenced !== null) return fenced;
+  }
+
+  const arrayMatch = raw.match(/\[[\s\S]*\]/);
+  if (arrayMatch) {
+    const arr = tryParse(arrayMatch[0]);
+    if (arr !== null) return arr;
+  }
+
+  const objectMatch = raw.match(/\{[\s\S]*\}/);
+  if (objectMatch) {
+    const obj = tryParse(objectMatch[0]);
+    if (obj !== null) return obj;
+  }
+
+  return null;
+}
 
 /**
  * Create a Tier 2 LLM-enhanced memory extractor.
@@ -169,9 +208,10 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM, selfNames?: readonly st
               { role: "user", content: conversationText },
             ],
             temperature: 0.1,
-            maxTokens: 512,
+            maxTokens: 256,
             purpose: "extract",
             thinking: false,
+            responseFormat: "json",
           })
           .pipe(
             Effect.catchAll(() =>
@@ -184,24 +224,15 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM, selfNames?: readonly st
           return yield* heuristicExtract(agentId, messages, selfNames);
         }
 
-        // Parse JSON response
-        const raw = result.content.trim();
-        // Find the JSON array in the response (handle markdown fences)
-        const jsonMatch = raw.match(/\[[\s\S]*\]/);
-        if (!jsonMatch) {
+        // Parse JSON response (bare array or wrapped { memories | items } object)
+        const parsed = parseExtractionPayload(result.content.trim());
+        if (parsed === null) {
           // Fall back to Tier 1 heuristic if LLM response is unparseable
           return yield* heuristicExtract(agentId, messages, selfNames);
         }
 
-        let parsed: unknown[];
-        try {
-          parsed = JSON.parse(jsonMatch[0]) as unknown[];
-        } catch {
-          return yield* heuristicExtract(agentId, messages, selfNames);
-        }
-
-        if (!Array.isArray(parsed)) {
-          return yield* heuristicExtract(agentId, messages, selfNames);
+        if (parsed.length === 0) {
+          return [];
         }
 
         const now = new Date();

@@ -13,7 +13,7 @@
 import { describe, expect, it } from "bun:test";
 import { Effect, Schema } from "effect";
 import * as toolsMod from "@reactive-agents/tools";
-import type { ToolDefinition } from "@reactive-agents/tools";
+import { toolEffect, type ToolDefinition } from "@reactive-agents/tools";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { AgentConfigSchema, agentConfigToBuilder } from "../src/agent-config.js";
 import { ReactiveAgents } from "../src/builder.js";
@@ -21,6 +21,7 @@ import {
   accessGate,
   allOf,
   composeCharterPrompt,
+  effectiveProxiedToolDef,
   isReadOnlyAccessDef,
   narrowAllowedByAccess,
   narrowRequestedTools,
@@ -433,31 +434,36 @@ describe("config: access keys round-trip", () => {
 
 describe("Fix 4a+4b: read-only MCP classification & truthful load_mcp_server", () => {
   const mcpDefs: ToolDefinition[] = [
-    def("reactive-agents-docs/list_docs"),
-    def("airbnb/airbnb_search"),
+    def("reactive-agents-docs/list_docs", { annotations: { readOnlyHint: true } }),
+    def("airbnb/airbnb_search", { annotations: { readOnlyHint: true } }),
+    def("airbnb/unannotated_search"),
     def("github/delete_repo"),
     def("docs/get_page", { annotations: { destructiveHint: true } }),
     def("docs/read_entry", { annotations: { readOnlyHint: false } }),
-    def("docs/list_secret", { requiresApproval: true }),
+    def("docs/contradictory_op", { annotations: { readOnlyHint: true, destructiveHint: true } }),
+    def("docs/list_secret", { annotations: { readOnlyHint: true }, requiresApproval: true }),
     def("docs/safe_op", { annotations: { readOnlyHint: true } }),
   ];
 
-  it("read-only access admits provably read-only MCP tools and strictly blocks mutating/destructive ones", () => {
+  it("read-only access admits provably read-only MCP tools and strictly blocks unannotated/mutating/destructive ones", () => {
     const gate = accessGate("read-only", mcpDefs);
     if (gate === undefined) throw new Error("gate expected");
     expect(gate("reactive-agents-docs/list_docs")).toBe(true);
     expect(gate("airbnb/airbnb_search")).toBe(true);
     expect(gate("docs/safe_op")).toBe(true);
+    // Fail-closed: unannotated MCP tools (even with read-like names) and destructive/mutating tools are blocked.
+    expect(gate("airbnb/unannotated_search")).toBe(false);
     expect(gate("github/delete_repo")).toBe(false);
     expect(gate("docs/get_page")).toBe(false);
     expect(gate("docs/read_entry")).toBe(false);
+    expect(gate("docs/contradictory_op")).toBe(false);
     expect(gate("docs/list_secret")).toBe(false);
   });
 
   it("rewriteLoadMcpServerResult reports only admittedTools/admittedCount (including alreadyLoaded) and returns loaded:false when 0 permitted", () => {
     const serverTools: ToolDefinition[] = [
-      def("github/list_repos"),
-      def("github/delete_repo"),
+      def("github/list_repos", { annotations: { readOnlyHint: true } }),
+      def("github/delete_repo", { annotations: { readOnlyHint: false, destructiveHint: true } }),
     ];
     const mixedRaw = {
       toolName: "load_mcp_server",
@@ -484,8 +490,8 @@ describe("Fix 4a+4b: read-only MCP classification & truthful load_mcp_server", (
     expect(mixedParsed.blockedTools).toEqual(["github/delete_repo"]);
 
     const mutatingOnly: ToolDefinition[] = [
-      def("github/delete_repo"),
-      def("github/create_issue"),
+      def("github/delete_repo", { annotations: { destructiveHint: true } }),
+      def("github/create_issue", { annotations: { readOnlyHint: false } }),
     ];
     const zero = rewriteLoadMcpServerResult(mixedRaw, { server: "github" }, mutatingOnly, isReadOnlyAccessDef);
     expect(zero.admittedTools).toEqual([]);
@@ -505,7 +511,11 @@ describe("Fix 4a+4b: read-only MCP classification & truthful load_mcp_server", (
       listTools: () =>
         Effect.succeed(
           loaded
-            ? [loadDef, def("github/list_repos"), def("github/delete_repo")]
+            ? [
+                loadDef,
+                def("github/list_repos", { annotations: { readOnlyHint: true } }),
+                def("github/delete_repo", { annotations: { readOnlyHint: false, destructiveHint: true } }),
+              ]
             : [loadDef],
         ),
       execute: (p: { toolName: string }) =>
@@ -538,5 +548,85 @@ describe("Fix 4a+4b: read-only MCP classification & truthful load_mcp_server", (
     expect(calls).toContain("load_mcp_server");
     expect(calls).toContain("github/list_repos");
     expect(calls).not.toContain("github/delete_repo");
+  }, 30_000);
+
+  it("P0-1: effectiveProxiedToolDef stamps admitted read-only MCP tools as read effect and NEVER promotes unannotated/destructive/mutating tools", () => {
+    // Admitted read-only MCP tool with no mcpTrustMode / mutatesExternalState: undefined
+    const admitted = def("airbnb/airbnb_search", {
+      annotations: { readOnlyHint: true },
+      mutatesExternalState: undefined,
+      requiresApproval: false,
+    });
+    const effAdmitted = effectiveProxiedToolDef(admitted, "read-only");
+    expect(effAdmitted.mutatesExternalState).toBe(false);
+    expect(effAdmitted.requiresApproval).toBe(false);
+    expect(effAdmitted.annotations).toEqual({ readOnlyHint: true });
+    expect(toolEffect(effAdmitted)).toBe("read");
+
+    // Negative security checks: none of these may EVER be promoted to read
+    const negativeCases: ToolDefinition[] = [
+      def("airbnb/unannotated_search"), // unannotated
+      def("airbnb/book_listing", { annotations: { readOnlyHint: false, destructiveHint: true } }),
+      def("airbnb/contradictory", { annotations: { readOnlyHint: true, destructiveHint: true } }),
+      def("airbnb/write_op", { annotations: { readOnlyHint: false } }),
+      def("airbnb/mutating_flag", { annotations: { readOnlyHint: true }, mutatesExternalState: true }),
+      def("airbnb/needs_approval", { annotations: { readOnlyHint: true }, requiresApproval: true }),
+    ];
+    for (const candidate of negativeCases) {
+      const eff = effectiveProxiedToolDef(candidate, "read-only");
+      expect(eff).toBe(candidate);
+      expect(toolEffect(eff)).not.toBe("read");
+    }
+  });
+
+  it("P0-1 + P0-2: admitted read-only MCP tool executes under parentToolPolicy while book_listing is never proxied or exposed on Turn 0", async () => {
+    const calls: string[] = [];
+    const airbnbTools: ToolDefinition[] = [
+      def("airbnb/airbnb_search", {
+        annotations: { readOnlyHint: true },
+        mutatesExternalState: undefined,
+      }),
+      def("airbnb/book_listing", {
+        annotations: { readOnlyHint: false, destructiveHint: true },
+      }),
+      def("airbnb/unannotated_check"),
+    ];
+    const service: ParentToolService = {
+      listTools: () => Effect.succeed(airbnbTools),
+      execute: (p: { toolName: string }) =>
+        Effect.sync(() => {
+          calls.push(p.toolName);
+          return { success: true, result: `${p.toolName}:ok`, toolName: p.toolName, executionTimeMs: 0 };
+        }),
+    };
+
+    // Requesting the whole server under access:"read-only" with a strict parentToolPolicy:
+    // airbnb_search executes cleanly (not blocked as effect:unknown), while book_listing & unannotated_check stay blocked.
+    const scenario: TestTurn[] = [
+      { match: "P01_AIRBNB", toolCall: { name: "airbnb/airbnb_search", args: {} } },
+      { match: "airbnb_search:ok", toolCall: { name: "airbnb/book_listing", args: {} } },
+      { text: "FINAL ANSWER: found listings." },
+    ];
+    const res = await run(
+      service,
+      { task: "P01_AIRBNB search stays", access: "read-only", tools: ["airbnb"] },
+      scenario,
+      { parentToolPolicy: { posture: "require-approval" } },
+    );
+    expect(res.success).toBe(true);
+    expect(calls).toEqual(["airbnb/airbnb_search"]);
+    expect(calls).not.toContain("airbnb/book_listing");
+
+    // Explicitly requesting book_listing under access:"read-only" refuses spawn before Turn 0.
+    calls.length = 0;
+    const refusedRes = await run(
+      service,
+      { task: "P01_AIRBNB book stay", access: "read-only", tools: ["airbnb/book_listing"] },
+      scenario,
+      { parentToolPolicy: { posture: "require-approval" } },
+    );
+    expect(refusedRes.success).toBe(false);
+    expect(refusedRes.childId).toBeUndefined();
+    expect(calls).toEqual([]);
   }, 30_000);
 });

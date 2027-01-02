@@ -757,3 +757,16 @@ export {
   identifierGroundingOfRun,
 } from "./kernel/capabilities/verify/claimed-identifiers.js";
 export type { IdentifierSources } from "./kernel/capabilities/verify/claimed-identifiers.js";
+
+// ─── Domain tool outcome & policy-refusal truth helpers (QA P0-1) ───
+export {
+  isPolicyRefusalText,
+  isPolicyRefusedLedgerResult,
+  isPolicyRefusedLedger,
+  hasAllDomainToolCallsFailedOrDenied,
+  summarizeLedgerToolOutcomes,
+} from "./kernel/capabilities/verify/policy-refused.js";
+export type {
+  LedgerToolOutcomeEntryLike,
+  LedgerToolOutcomeSummary,
+} from "./kernel/capabilities/verify/policy-refused.js";

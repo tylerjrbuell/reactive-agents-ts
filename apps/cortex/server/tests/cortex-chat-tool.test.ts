@@ -296,9 +296,16 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
     const { deps } = fixture();
     const tool = makeCortexChatTool(deps, { posture: "auto" });
 
+    const spawnErr = await Effect.runPromise(
+      Effect.flip(tool.handler({ op: "worker.spawn", input: { parentBotId: "default", name: "Scout" } })),
+    );
+    expect(spawnErr.message).toBe(
+      'Autonomic "default" not found. Call autonomic.list to list valid Autonomic IDs.',
+    );
+    expect(spawnErr.message.split("autonomic.list").length - 1).toBe(1);
+
     for (const [op, input] of [
       ["worker.list", { parentBotId: "default" }],
-      ["worker.spawn", { parentBotId: "default", name: "Scout" }],
       ["worker.message", { parentBotId: "default", workerId: "w", message: "go" }],
       ["worker.stop", { parentBotId: "default", workerId: "w" }],
       ["worker.clear", { parentBotId: "default" }],

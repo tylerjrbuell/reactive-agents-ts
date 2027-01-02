@@ -236,7 +236,7 @@ describe("MemoryExtractor — Tier 2 (LLM-Enhanced)", () => {
     expect(entries.length).toBe(5);
   });
 
-  it("passes utility purpose 'extract', thinking: false, and bounded maxTokens (<= 512) to MemoryLLM.complete", async () => {
+  it("passes responseFormat 'json', utility purpose 'extract', thinking: false, and bounded maxTokens (<= 256) to MemoryLLM.complete", async () => {
     const captured: Array<Parameters<MemoryLLM["complete"]>[0]> = [];
     const spyLLM: MemoryLLM = {
       complete: (req) => {
@@ -263,10 +263,91 @@ describe("MemoryExtractor — Tier 2 (LLM-Enhanced)", () => {
     );
 
     expect(captured.length).toBe(1);
+    expect(captured[0]!.responseFormat).toBe("json");
     expect(captured[0]!.purpose).toBe("extract");
     expect(captured[0]!.thinking).toBe(false);
     expect(captured[0]!.maxTokens).toBeDefined();
-    expect(captured[0]!.maxTokens!).toBeLessThanOrEqual(512);
+    expect(captured[0]!.maxTokens!).toBeLessThanOrEqual(256);
+  });
+
+  it("parses wrapped JSON object { memories: [...] } returned by Ollama JSON mode", async () => {
+    const wrappedLLM: MemoryLLM = {
+      complete: () =>
+        Effect.succeed({
+          content: JSON.stringify({
+            memories: [
+              {
+                content: "The capital of France is Paris",
+                importance: 0.75,
+                tags: ["geography", "france"],
+              },
+            ],
+          }),
+        }),
+    };
+
+    const entries = await Effect.runPromise(
+      MemoryExtractor.pipe(
+        Effect.flatMap((svc) =>
+          svc.extractFromConversation("test-agent", testMessages),
+        ),
+        Effect.provide(MemoryExtractorTier2Live(wrappedLLM)),
+      ),
+    );
+
+    expect(entries.length).toBe(1);
+    expect(entries[0]!.content).toBe("The capital of France is Paris");
+    expect(entries[0]!.importance).toBe(0.75);
+    expect(entries[0]!.tags).toEqual(["geography", "france"]);
+  });
+
+  it("parses wrapped JSON object { items: [...] }", async () => {
+    const itemsLLM: MemoryLLM = {
+      complete: () =>
+        Effect.succeed({
+          content: JSON.stringify({
+            items: [
+              {
+                content: "Berlin has been the capital of Germany since 1990",
+                importance: 0.8,
+                tags: ["germany"],
+              },
+            ],
+          }),
+        }),
+    };
+
+    const entries = await Effect.runPromise(
+      MemoryExtractor.pipe(
+        Effect.flatMap((svc) =>
+          svc.extractFromConversation("test-agent", testMessages),
+        ),
+        Effect.provide(MemoryExtractorTier2Live(itemsLLM)),
+      ),
+    );
+
+    expect(entries.length).toBe(1);
+    expect(entries[0]!.importance).toBe(0.8);
+    expect(entries[0]!.tags).toEqual(["germany"]);
+  });
+
+  it("returns empty array when LLM explicitly returns [] or { memories: [] }", async () => {
+    for (const payload of ["[]", JSON.stringify({ memories: [] })]) {
+      const emptyLLM: MemoryLLM = {
+        complete: () => Effect.succeed({ content: payload }),
+      };
+
+      const entries = await Effect.runPromise(
+        MemoryExtractor.pipe(
+          Effect.flatMap((svc) =>
+            svc.extractFromConversation("test-agent", testMessages),
+          ),
+          Effect.provide(MemoryExtractorTier2Live(emptyLLM)),
+        ),
+      );
+
+      expect(entries).toEqual([]);
+    }
   });
 });
 

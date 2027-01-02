@@ -6,8 +6,15 @@
  * settle step (`sub-agent-settle.ts`) and `.withAgentTool` (`local-agent-tools.ts`).
  */
 import { META_TOOLS, type TaskResult } from "@reactive-agents/core";
-import type { LedgerEntry, LedgerEntryKind, RunLedger } from "@reactive-agents/reasoning";
+import {
+  hasAllDomainToolCallsFailedOrDenied,
+  summarizeLedgerToolOutcomes,
+  type LedgerEntry,
+  type LedgerEntryKind,
+  type RunLedger,
+} from "@reactive-agents/reasoning";
 import { SPAWN_AGENT_TOOL_NAME, type SubAgentRawResult, type SubAgentResult } from "@reactive-agents/tools";
+import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -132,6 +139,7 @@ export const extractChildRunLedger = (result: { readonly metadata?: unknown }): 
  */
 export const childCompletionEnvelope = (
   result: TaskResult,
+  allToolsFailedOrDenied = false,
 ): NonNullable<SubAgentRawResult["completionEnvelope"]> => {
   const md: Record<string, unknown> = isRecord(result.metadata) ? result.metadata : {};
   const outstanding = md.outstandingCriteria;
@@ -140,23 +148,70 @@ export const childCompletionEnvelope = (
     md.harnessAuthoredOutput === true ||
     md.budgetTerminalPartial === true;
   const terminatedBy: unknown = "terminatedBy" in result ? result.terminatedBy : undefined;
-  // Order matters: a partial-capped child arrives with success:false AND
-  // markers (the FOLD veto flips the bit), so the markers must be read before
-  // the success bit — otherwise every honest partial degrades to "failed".
+  // Order matters: when all attempted domain tool calls failed or were
+  // policy-denied (0 succeeded), the child MUST settle as "failed". Otherwise
+  // a partial-capped child arrives with success:false AND markers (the FOLD
+  // veto flips the bit), so the markers must be read before the success bit.
   const completionStatus =
-    terminatedBy === "abstained"
-      ? ("abstained" as const)
-      : partialMarkers
-        ? ("partial" as const)
-        : !result.success
-          ? ("failed" as const)
-          : ("completed" as const);
+    allToolsFailedOrDenied
+      ? ("failed" as const)
+      : terminatedBy === "abstained"
+        ? ("abstained" as const)
+        : partialMarkers
+          ? ("partial" as const)
+          : !result.success
+            ? ("failed" as const)
+            : ("completed" as const);
   return {
     completionStatus,
     ...(md.harnessAuthoredOutput === true ? { harnessAuthoredOutput: true as const } : {}),
     ...(md.budgetTerminalPartial === true ? { budgetTerminalPartial: true as const } : {}),
     ...(typeof md.verificationWarning === "string" ? { verificationWarning: md.verificationWarning } : {}),
   };
+};
+
+const domainLedgerEntries = (ledger: RunLedger | undefined): RunLedger | undefined => {
+  if (!ledger || ledger.length === 0) return ledger;
+  const callNameById = new Map<string, string>();
+  for (const e of ledger) {
+    if (e.kind === "tool-invocation" && typeof e.toolCallId === "string" && typeof e.toolName === "string") {
+      callNameById.set(e.toolCallId, e.toolName);
+    }
+  }
+  return ledger.filter((e) => {
+    if (e.kind !== "tool-invocation" && e.kind !== "tool-result") return true;
+    const name =
+      ("toolName" in e && typeof e.toolName === "string" ? e.toolName : undefined) ??
+      ("toolCallId" in e && typeof e.toolCallId === "string" ? callNameById.get(e.toolCallId) : undefined);
+    return name === undefined || !DELEGATION_TOOL_NAMES.has(name);
+  });
+};
+
+/**
+ * True when the child attempted at least one substantive domain tool call
+ * (excluding delegation plumbing like `spawn-agent`) and 0 succeeded.
+ */
+export const hasAllChildDomainToolsFailedOrDenied = (ledger: RunLedger | undefined): boolean =>
+  hasAllDomainToolCallsFailedOrDenied(domainLedgerEntries(ledger));
+
+/**
+ * Build a concise, truthful failure reason when a child attempted at least one
+ * domain tool call and 0 succeeded (every attempted domain call failed or was
+ * policy-denied). Returns `undefined` when 0 domain calls were attempted or at
+ * least one succeeded.
+ */
+export const extractAllToolsFailedReason = (
+  ledger: RunLedger | undefined,
+): string | undefined => {
+  const outcomes = summarizeLedgerToolOutcomes(domainLedgerEntries(ledger));
+  if (!outcomes.allFailedOrDenied) return undefined;
+  if (outcomes.allPolicyRefused) {
+    return `Sub-agent failed: all ${outcomes.attempted} domain tool call(s) were denied by policy (0 succeeded)`;
+  }
+  if (outcomes.policyRefused > 0) {
+    return `Sub-agent failed: all ${outcomes.attempted} domain tool call(s) failed or were denied by policy (${outcomes.policyRefused} policy-denied, ${outcomes.failed} failed, 0 succeeded)`;
+  }
+  return `Sub-agent failed: all ${outcomes.attempted} domain tool call(s) failed (0 succeeded)`;
 };
 
 const HARD_FAILURE_TERMINATIONS: ReadonlySet<string> = new Set([

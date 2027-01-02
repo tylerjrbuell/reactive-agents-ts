@@ -102,25 +102,11 @@ describe("defineTool mutatesExternalState", () => {
 });
 
 describe("MCP read-only marking (integration)", () => {
-  it("default config: nothing is read-only, even with readOnlyHint", async () => {
+  it("default config (untrusted): readOnlyHint:true fails closed; unannotated/destructive/write stay blocked", async () => {
     await withStub(async (ep) => {
       const m = await readOnlyMap(ep, {});
-      expect(Object.values(m).every((v) => v === false)).toBe(true);
-    });
-  });
-
-  it("untrusted server: readOnlyHint ignored", async () => {
-    await withStub(async (ep) => {
-      const m = await readOnlyMap(ep, { trustAnnotations: false });
-      expect(m["lookup"]).toBe(false);
-    });
-  });
-
-  it("trusted server: readOnlyHint honored; destructive/openWorld/unhinted/false are not", async () => {
-    await withStub(async (ep) => {
-      const m = await readOnlyMap(ep, { trustAnnotations: true });
       expect(m).toEqual({
-        lookup: true,
+        lookup: false,
         wipe: false,
         browse: false,
         plain: false,
@@ -130,7 +116,32 @@ describe("MCP read-only marking (integration)", () => {
     });
   });
 
-  it("per-tool list marks only listed names; destructive hint still wins", async () => {
+  it("untrusted server: trustAnnotations:false records mcpTrustMode:'ask' and fails closed on readOnlyHint", async () => {
+    await withStub(async (ep) => {
+      const m = await readOnlyMap(ep, { trustAnnotations: false });
+      expect(m["lookup"]).toBe(false);
+      expect(m["browse"]).toBe(false);
+      expect(m["plain"]).toBe(false);
+      expect(m["wipe"]).toBe(false);
+      expect(m["write_it"]).toBe(false);
+    });
+  });
+
+  it("trusted server: readOnlyHint honored; destructive/unhinted/false are not", async () => {
+    await withStub(async (ep) => {
+      const m = await readOnlyMap(ep, { trustAnnotations: true });
+      expect(m).toEqual({
+        lookup: true,
+        wipe: false,
+        browse: true,
+        plain: false,
+        write_it: false,
+        post_web: false,
+      });
+    });
+  });
+
+  it("per-tool list marks listed unannotated tools; destructive hint still wins", async () => {
     await withStub(async (ep) => {
       const m = await readOnlyMap(ep, { readOnly: ["plain", "wipe"] });
       expect(m).toEqual({
@@ -144,13 +155,13 @@ describe("MCP read-only marking (integration)", () => {
     });
   });
 
-  it("readOnly: true marks all tools except destructive/openWorld/readOnlyHint:false", async () => {
+  it("readOnly: true marks all tools except destructive and readOnlyHint:false", async () => {
     await withStub(async (ep) => {
       const m = await readOnlyMap(ep, { readOnly: true });
       expect(m).toEqual({
         lookup: true,
         wipe: false,
-        browse: false,
+        browse: true,
         plain: true,
         write_it: false,
         post_web: false,
@@ -205,12 +216,12 @@ describe("tool effect (read | write | unknown)", () => {
       }).pipe(Effect.provide(TestToolLayer)),
     );
 
-  it("trusted server: annotated read tool is read, unannotated is unknown, write hints are write, destructiveHint is destructive", async () => {
+  it("trusted server: annotated read tools are read, unannotated is unknown, write hints are write, destructiveHint is destructive", async () => {
     await withStub(async (ep) => {
       expect(await effectMap(ep, { trustAnnotations: true })).toEqual({
         lookup: "read",
         wipe: "destructive",
-        browse: "unknown",
+        browse: "read",
         plain: "unknown",
         write_it: "write",
         post_web: "write",
@@ -218,10 +229,11 @@ describe("tool effect (read | write | unknown)", () => {
     });
   });
 
-  it("untrusted server: a readOnlyHint never yields read (unknown), write hints still write", async () => {
+  it("untrusted server: readOnlyHint fails closed to unknown, unannotated stays unknown, write/destructive hints hold", async () => {
     await withStub(async (ep) => {
       const m = await effectMap(ep, {});
       expect(m["lookup"]).toBe("unknown");
+      expect(m["browse"]).toBe("unknown");
       expect(m["wipe"]).toBe("destructive");
       expect(m["write_it"]).toBe("write");
       expect(m["post_web"]).toBe("write");

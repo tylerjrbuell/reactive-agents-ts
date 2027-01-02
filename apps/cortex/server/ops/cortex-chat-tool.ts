@@ -145,8 +145,14 @@ export function formatCortexOpError(
   const normCode = err.code.toLowerCase().replace(/_/g, "-");
   // On `worker.*`, `not-found` means the parent is unknown (a missing worker is `worker-not-found`).
   // `worker.list` needs that same parent, so pointing at it would be circular.
-  if (opId.startsWith("worker.") && normCode === "not-found" && allowedOps.has("autonomic.list")) {
-    return `${base} Call cortex with op "autonomic.list" to list valid Autonomic IDs (or use spawn-agents / spawn-agent for Chat sub-agents).`;
+  if (opId.startsWith("worker.") && normCode === "not-found") {
+    if (base.includes("autonomic.list")) {
+      return base;
+    }
+    if (allowedOps.has("autonomic.list")) {
+      return `${base} Call cortex with op "autonomic.list" to list valid Autonomic IDs (or use spawn-agents / spawn-agent for Chat sub-agents).`;
+    }
+    return base;
   }
   if (normCode === "not-found" || normCode === "worker-not-found") {
     const hintOp = listOpHintFor(opId, allowedOps);

@@ -1,6 +1,6 @@
 // Run: bun run repo test packages/runtime/tests/manage-agents-handler.test.ts
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { rootContext, type AgentEvent } from "@reactive-agents/core";
 import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import * as toolsMod from "@reactive-agents/tools";
@@ -18,9 +18,13 @@ import {
   type SubAgentExecutorDeps,
 } from "../src/builder/build-effect/sub-agent-executor.js";
 import {
+  childCompletionEnvelope,
+  extractAllToolsFailedReason,
   extractChildFailureReason,
   resolveFinishedChildStatus,
 } from "../src/builder/build-effect/sub-agent-result-extract.js";
+import { settleChild } from "../src/builder/build-effect/sub-agent-settle.js";
+import { makeChildSpendProbe } from "../src/builder/build-effect/child-spend-probe.js";
 import { makeTaskResult } from "../src/testing/index.js";
 import { RunController } from "../src/run-controller.js";
 
@@ -724,5 +728,114 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     });
     expect(joined!.finished[0]?.error).toContain("max_iterations");
     expect(joined!.finished[0]?.summary).toContain("max_iterations");
+  }, 15_000);
+
+  it("P0-1: settleChild settles 4/4 policy-denied child as success:false / status:'failed' with truthful failure reason (while 0-tool and partial-success children still succeed)", async () => {
+    const policyDeniedLedger = [
+      { kind: "tool-invocation" as const, seq: 0, iteration: 0, toolCallId: "c1", toolName: "airbnb/airbnb_search" },
+      { kind: "tool-result" as const, seq: 1, iteration: 0, toolCallId: "c1", toolName: "airbnb/airbnb_search", success: false, failureKind: "refused" as const, preview: "Denied by tool policy (effect: unknown)" },
+      { kind: "tool-invocation" as const, seq: 2, iteration: 1, toolCallId: "c2", toolName: "airbnb/airbnb_search" },
+      { kind: "tool-result" as const, seq: 3, iteration: 1, toolCallId: "c2", toolName: "airbnb/airbnb_search", success: false, failureKind: "refused" as const, preview: "Denied by tool policy (effect: unknown)" },
+      { kind: "tool-invocation" as const, seq: 4, iteration: 2, toolCallId: "c3", toolName: "airbnb/airbnb_listing_details" },
+      { kind: "tool-result" as const, seq: 5, iteration: 2, toolCallId: "c3", toolName: "airbnb/airbnb_listing_details", success: false, failureKind: "refused" as const, preview: "Denied by tool policy (effect: unknown)" },
+      { kind: "tool-invocation" as const, seq: 6, iteration: 3, toolCallId: "c4", toolName: "airbnb/airbnb_listing_details" },
+      { kind: "tool-result" as const, seq: 7, iteration: 3, toolCallId: "c4", toolName: "airbnb/airbnb_listing_details", success: false, failureKind: "refused" as const, preview: "Denied by tool policy (effect: unknown)" },
+    ];
+
+    expect(extractAllToolsFailedReason(policyDeniedLedger)).toContain("all 4 domain tool call(s) were denied by policy");
+
+    const deniedTaskResult = makeTaskResult({
+      taskId: "t-denied",
+      agentId: "airbnb-scout",
+      success: true,
+      output: "I could not query Airbnb because all tool calls were denied.",
+      metadata: { tokensUsed: 120, stepsCount: 4, runLedger: policyDeniedLedger },
+    });
+    expect(childCompletionEnvelope(deniedTaskResult, true).completionStatus).toBe("failed");
+
+    let capturedReason: string | undefined;
+    const settledDenied = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.fork(Effect.succeed({ execResult: deniedTaskResult, childDashboard: undefined }));
+        yield* Fiber.await(fiber);
+        return yield* settleChild({
+          name: "airbnb-scout",
+          fiber,
+          spendProbe: makeChildSpendProbe(),
+          releaseReservation: undefined,
+          spawningAgentName: undefined,
+          toolResolution: undefined,
+          requestNote: undefined,
+          finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
+          onFailureReason: (r) => { capturedReason = r; },
+        });
+      }),
+    );
+
+    expect(settledDenied.success).toBe(false);
+    expect(settledDenied.completionStatus).toBe("failed");
+    expect(capturedReason).toContain("all 4 domain tool call(s) were denied by policy");
+    expect(settledDenied.summary).toContain("all 4 domain tool call(s) were denied by policy");
+    expect(resolveFinishedChildStatus("completed", settledDenied, capturedReason)).toBe("failed");
+
+    // Control 1: 0 domain tool calls (pure text child) still settles as success:true / completed.
+    const pureTextResult = makeTaskResult({
+      taskId: "t-text",
+      agentId: "writer",
+      success: true,
+      output: "Pure synthesis answer.",
+      metadata: { tokensUsed: 50, stepsCount: 1, runLedger: [] },
+    });
+    const settledText = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.fork(Effect.succeed({ execResult: pureTextResult, childDashboard: undefined }));
+        yield* Fiber.await(fiber);
+        return yield* settleChild({
+          name: "writer",
+          fiber,
+          spendProbe: makeChildSpendProbe(),
+          releaseReservation: undefined,
+          spawningAgentName: undefined,
+          toolResolution: undefined,
+          requestNote: undefined,
+          finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
+        });
+      }),
+    );
+    expect(settledText.success).toBe(true);
+    expect(settledText.completionStatus).toBe("completed");
+
+    // Control 2: 1 policy-denied + 1 succeeded domain tool call still settles as success:true / completed.
+    const mixedLedger = [
+      { kind: "tool-invocation" as const, seq: 0, toolCallId: "m1", toolName: "airbnb/book_listing" },
+      { kind: "tool-result" as const, seq: 1, toolCallId: "m1", toolName: "airbnb/book_listing", success: false, failureKind: "refused" as const, preview: "Denied by tool policy" },
+      { kind: "tool-invocation" as const, seq: 2, toolCallId: "m2", toolName: "airbnb/airbnb_search" },
+      { kind: "tool-result" as const, seq: 3, toolCallId: "m2", toolName: "airbnb/airbnb_search", success: true, preview: "Found 5 listings" },
+    ];
+    const mixedResult = makeTaskResult({
+      taskId: "t-mixed",
+      agentId: "travel",
+      success: true,
+      output: "Found 5 listings.",
+      metadata: { tokensUsed: 80, stepsCount: 2, runLedger: mixedLedger },
+    });
+    const settledMixed = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.fork(Effect.succeed({ execResult: mixedResult, childDashboard: undefined }));
+        yield* Fiber.await(fiber);
+        return yield* settleChild({
+          name: "travel",
+          fiber,
+          spendProbe: makeChildSpendProbe(),
+          releaseReservation: undefined,
+          spawningAgentName: undefined,
+          toolResolution: undefined,
+          requestNote: undefined,
+          finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
+        });
+      }),
+    );
+    expect(settledMixed.success).toBe(true);
+    expect(settledMixed.completionStatus).toBe("completed");
   }, 15_000);
 });

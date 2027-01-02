@@ -178,6 +178,86 @@ describe("trace invariant linter (Wave 8a)", () => {
     expect(hits[0]?.detail).toContain("thinkingChars=940");
   });
 
+  it("rule 3 (utility-thinking-runaway): excludes cold model loadMs via timings.decodeMs or durationMs - loadMs", () => {
+    const runId = "run-cold-load-01";
+    const cleanWithDecodeMs = lintTraceEvents([
+      runStarted(runId, "qwen3:8b"),
+      mainExchange(runId, 2, 1),
+      mainExchange(runId, 3, 1, {
+        purpose: "classify",
+        maxTokens: 200,
+        response: {
+          content: '{"horizon":"short","deliverables":[]}',
+          stopReason: "end_turn",
+          tokensOut: 48,
+          durationMs: 66_500,
+          timings: { loadMs: 64_000, prefillMs: 800, decodeMs: 1_500, totalMs: 66_300 },
+        },
+      }),
+    ]);
+    expect(cleanWithDecodeMs.violations.filter((v) => v.ruleId === "utility-thinking-runaway")).toHaveLength(0);
+
+    const cleanFallbackSubtracted = lintTraceEvents([
+      runStarted(runId, "qwen3:8b"),
+      mainExchange(runId, 2, 1),
+      mainExchange(runId, 3, 1, {
+        purpose: "classify",
+        maxTokens: 200,
+        response: {
+          content: '{"horizon":"short"}',
+          stopReason: "end_turn",
+          tokensOut: 32,
+          durationMs: 65_500,
+          timings: { loadMs: 64_000 },
+        },
+      }),
+    ]);
+    expect(cleanFallbackSubtracted.violations.filter((v) => v.ruleId === "utility-thinking-runaway")).toHaveLength(0);
+
+    const slowDecodeFlagged = lintTraceEvents([
+      runStarted(runId, "qwen3:8b"),
+      mainExchange(runId, 2, 1),
+      mainExchange(runId, 3, 1, {
+        purpose: "classify",
+        maxTokens: 200,
+        response: {
+          content: '{"horizon":"short"}',
+          stopReason: "end_turn",
+          tokensOut: 120,
+          durationMs: 82_000,
+          timings: { loadMs: 64_000, decodeMs: 18_000, totalMs: 82_000 },
+        },
+      }),
+    ]);
+    const slowHits = slowDecodeFlagged.violations.filter((v) => v.ruleId === "utility-thinking-runaway");
+    expect(slowHits).toHaveLength(1);
+    expect(slowHits[0]?.severity).toBe("error");
+    expect(slowHits[0]?.detail).toContain("decodeMs=18000 > 15000");
+  });
+
+  it("rule 3 (utility-thinking-runaway): flags utility stopReason==='max_tokens' prose runaway even below token/duration thresholds", () => {
+    const runId = "run-max-tokens-utility-01";
+    const report = lintTraceEvents([
+      runStarted(runId, "qwen3:8b"),
+      mainExchange(runId, 2, 1),
+      mainExchange(runId, 3, 1, {
+        purpose: "classify",
+        maxTokens: 512,
+        response: {
+          content: "Let me carefully think through every detail of this request before outputting JSON...".repeat(20),
+          stopReason: "max_tokens",
+          tokensOut: 512,
+          durationMs: 4_200,
+          timings: { loadMs: 64_000, decodeMs: 4_200, totalMs: 68_200 },
+        },
+      }),
+    ]);
+    const hits = report.violations.filter((v) => v.ruleId === "utility-thinking-runaway");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.severity).toBe("error");
+    expect(hits[0]?.detail).toContain("stopReason=max_tokens");
+  });
+
   it("rule 4 (silent-tool-extraction-stall): flags extract exchange firing while tool call is in flight (01MB6JCP4J)", () => {
     const runId = "01MB6JCP4J";
     const report = lintTraceEvents([

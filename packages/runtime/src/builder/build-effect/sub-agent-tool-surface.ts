@@ -17,7 +17,7 @@ import { META_TOOLS } from "@reactive-agents/core";
 import { BUILTIN_TOOL_NAMES, matchesAllowedTool, type ToolDefinition, type SubAgentResult } from "@reactive-agents/tools";
 import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 import type { LightRuntimeOptions } from "../../runtime.js";
-import { narrowRequestedTools } from "./sub-agent-access.js";
+import { isReadOnlyAccessDef, narrowRequestedTools, type SubAgentToolAccess } from "./sub-agent-access.js";
 import {
   dropUnregisteredDelegation,
   policyChildAllowed,
@@ -155,10 +155,12 @@ export const selectProxiedToolsForChild = (args: {
   readonly proxyToRegister: readonly ParentMcpToolDef[];
   readonly explicitTools: readonly string[] | undefined;
   readonly childAllowed: readonly string[] | undefined;
+  readonly access?: SubAgentToolAccess;
 }): readonly ParentMcpToolDef[] => {
-  const { proxyToRegister, explicitTools, childAllowed } = args;
+  const { proxyToRegister, explicitTools, childAllowed, access } = args;
   const hasExplicitTools = explicitTools !== undefined && explicitTools.length > 0;
   return proxyToRegister.filter((def) => {
+    if (access === "read-only" && !isReadOnlyAccessDef(def)) return false;
     const isMcp = def.source === "mcp" || def.name.includes("/");
     if (isMcp) {
       if (!hasExplicitTools) return false;
@@ -223,9 +225,12 @@ export const resolveChildToolSurface = (
     // become its allowlist and required tools. Any unknown or parent-disallowed
     // tool fails fast before spawning with an explicit bounded list of valid
     // delegatable parent tools.
+    // Omitted or empty `tools` both mean "no explicit tool list" (zero-inheritance
+    // MCP scoping: 0 parent MCP tools on Turn 0, while policy/read-only gates still apply).
+    const hasExplicitTools = t.tools !== undefined && t.tools.length > 0;
     const toolResolution =
-      t.tools !== undefined && childToolNamesKnown
-        ? resolveSubAgentToolNames(t.tools, resolutionUniverse)
+      hasExplicitTools && childToolNamesKnown
+        ? resolveSubAgentToolNames(t.tools!, resolutionUniverse)
         : undefined;
     if (toolResolution && toolResolution.unresolved.length > 0) {
       return {
@@ -240,7 +245,7 @@ export const resolveChildToolSurface = (
     // delegation tools and policy / read-only gates. Any explicitly named
     // (non-prefix-expanded) tool that is disallowed fails fast before spawning
     // with the reason and valid delegatable tools.
-    const requestedTools = toolResolution?.tools ?? t.tools;
+    const requestedTools = hasExplicitTools ? (toolResolution?.tools ?? t.tools) : undefined;
     const delegation =
       requestedTools !== undefined
         ? dropUnregisteredDelegation(requestedTools, childSpawnToolNames)
@@ -283,7 +288,7 @@ export const resolveChildToolSurface = (
     // mentioned conditionally/as fallback/negated in task prose.
     const alwaysIncluded = new Set<string>(toolsMod.ALWAYS_INCLUDE_TOOLS);
     const subRequiredToolNames =
-      t.tools === undefined
+      !hasExplicitTools
         ? []
         : (subAllowed?.filter(
             (tn) =>
@@ -295,7 +300,7 @@ export const resolveChildToolSurface = (
     // No `tools` on the spawn call ⇒ the child inherits the parent's non-MCP
     // tool surface (allowed, never required). An explicit list narrows instead.
     const inheritedAllowed =
-      t.tools === undefined && parentToolSurface !== undefined
+      !hasExplicitTools && parentToolSurface !== undefined
         ? inheritedChildAllowedTools({
             scoped: subAllowed,
             mcpNames: [],
@@ -312,7 +317,7 @@ export const resolveChildToolSurface = (
       .filter((m) => m.source !== "mcp" && !m.name.includes("/"))
       .map((m) => m.name);
     const policyAllowed =
-      gate !== undefined && t.tools === undefined
+      gate !== undefined && !hasExplicitTools
         ? policyChildAllowed(
             inheritedAllowed,
             [...nonMcpProxyNames, ...childSpawnToolNames],

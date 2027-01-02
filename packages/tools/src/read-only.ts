@@ -1,22 +1,43 @@
 import { Schema } from "effect";
 import type { ToolDefinition } from "./types.js";
 
+/** Subset of {@link ToolDefinition} inspected for static read-only / effect classification. */
+type ReadOnlyToolInput = Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval"> &
+  Partial<Pick<ToolDefinition, "destructive" | "annotations" | "mcpTrustMode" | "source">>;
+
 /**
- * True only when a tool is positively declared read-only: it sets
- * `mutatesExternalState: false` AND does not require approval.
+ * True only when a tool is positively declared read-only and does not require
+ * approval:
+ * - `annotations.readOnlyHint === true` (with no destructive/mutating conflict),
+ *   requiring `mcpTrustMode` in `"trust-hints" | "read-only-server" | "trust-all"`
+ *   when `source === "mcp"` (and `mcpTrustMode !== "ask"` otherwise), OR
+ * - `mutatesExternalState === false` (with no destructive/write annotation conflict).
  *
- * Fails closed: a definition that omits `mutatesExternalState` (user tools,
- * MCP tools, `defineTool` default) is NOT read-only.
+ * Fails closed: a definition that omits both `mutatesExternalState` and
+ * `annotations.readOnlyHint` (unannotated user or MCP tools, `defineTool`
+ * default), or an MCP tool (`source: "mcp"`) whose `mcpTrustMode` is unset or
+ * `"ask"` without `mutatesExternalState === false`, is NOT read-only.
+ * Contradictory `{ readOnlyHint: true, destructiveHint: true }` is never read-only.
  */
-export const isReadOnlyTool = (
-  def: Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval">,
-): boolean => def.mutatesExternalState === false && !def.requiresApproval;
+export const isReadOnlyTool = (def: ReadOnlyToolInput): boolean => {
+  if (def.requiresApproval) return false;
+  if (def.destructive === true || def.annotations?.destructiveHint === true) return false;
+  if (def.mutatesExternalState === true || def.annotations?.readOnlyHint === false) return false;
+  const trustedMcpHint =
+    def.mcpTrustMode === "trust-hints" ||
+    def.mcpTrustMode === "read-only-server" ||
+    def.mcpTrustMode === "trust-all";
+  const trustedReadOnlyHint =
+    def.annotations?.readOnlyHint === true &&
+    (def.source === "mcp" ? trustedMcpHint : def.mcpTrustMode !== "ask");
+  return trustedReadOnlyHint || def.mutatesExternalState === false;
+};
 
 /**
  * Filter tool definitions down to the read-only ones (see {@link isReadOnlyTool}).
  * Use to build a restricted tool surface, e.g. for non-owner channel senders.
  */
-export const readOnlyTools = <T extends Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval">>(
+export const readOnlyTools = <T extends ReadOnlyToolInput>(
   defs: ReadonlyArray<T>,
 ): ReadonlyArray<T> => defs.filter(isReadOnlyTool);
 
@@ -42,13 +63,15 @@ export const effectOfSchema = Schema.declare(
 
 /**
  * Resolve a definition's STATIC {@link ToolEffect} from its `destructive`
- * marker, `mutatesExternalState` and `requiresApproval`. For the effect of one
- * call (which may depend on its arguments) use {@link resolveToolEffect}.
+ * marker, MCP `annotations`, `mutatesExternalState`, and `requiresApproval`.
+ * For the effect of one call (which may depend on its arguments) use
+ * {@link resolveToolEffect}.
  */
 export const toolEffect = (
-  def: Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval" | "destructive">,
+  def: Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval" | "destructive"> &
+    Partial<Pick<ToolDefinition, "annotations" | "mcpTrustMode" | "source">>,
 ): ToolEffect =>
-  def.destructive === true
+  def.destructive === true || def.annotations?.destructiveHint === true
     ? "destructive"
     : isReadOnlyTool(def)
       ? "read"
@@ -63,6 +86,7 @@ export const toolEffect = (
  * shell tool).
  */
 export const resolveToolEffect = (
-  def: Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval" | "destructive" | "effectOf">,
+  def: Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval" | "destructive" | "effectOf"> &
+    Partial<Pick<ToolDefinition, "annotations" | "mcpTrustMode" | "source">>,
   args: Readonly<Record<string, unknown>>,
 ): ToolEffect => def.effectOf?.(args) ?? toolEffect(def);

@@ -7,7 +7,7 @@
  */
 import { parseCron } from "@reactive-agents/gateway";
 import type { BotHomeManifest } from "@reactive-agents/runtime";
-import type { CortexDynamicSubAgentsConfig } from "./cortex-agent-config.js";
+import { parseSubAgentPolicy, type CortexDynamicSubAgentsConfig } from "./cortex-agent-config.js";
 
 /** Supported trigger modes for an Autonomic configured in Cortex. */
 export type AutonomicTriggerMode = "manual" | "schedule" | "event";
@@ -440,11 +440,36 @@ export function validateMcpServerIds(
  */
 export function validateDynamicSubAgents(
   raw: unknown,
-): { ok: true; value?: boolean } | AutonomicValidationError {
+): { ok: true; value?: boolean | CortexDynamicSubAgentsConfig } | AutonomicValidationError {
   if (raw === undefined) return { ok: true };
   if (typeof raw === "boolean") return { ok: true, value: raw };
   if (isRecord(raw) && typeof raw.enabled === "boolean") {
-    return { ok: true, value: raw.enabled };
+    if (raw.enabled === false) return { ok: true, value: false };
+    const maxIterations =
+      typeof raw.maxIterations === "number" && Number.isFinite(raw.maxIterations) && raw.maxIterations > 0
+        ? raw.maxIterations
+        : undefined;
+    const maxRecursionDepth =
+      typeof raw.maxRecursionDepth === "number" && Number.isFinite(raw.maxRecursionDepth) && raw.maxRecursionDepth > 0
+        ? raw.maxRecursionDepth
+        : undefined;
+    const policy = parseSubAgentPolicy(raw);
+    if (
+      maxIterations === undefined &&
+      maxRecursionDepth === undefined &&
+      Object.keys(policy).length === 0
+    ) {
+      return { ok: true, value: true };
+    }
+    return {
+      ok: true,
+      value: {
+        enabled: true,
+        ...(maxIterations !== undefined ? { maxIterations } : {}),
+        ...(maxRecursionDepth !== undefined ? { maxRecursionDepth } : {}),
+        ...policy,
+      },
+    };
   }
   return {
     ok: false,
@@ -518,14 +543,11 @@ export function resolveBotDynamicSubAgents(
         typeof raw.maxRecursionDepth === "number" && Number.isFinite(raw.maxRecursionDepth) && raw.maxRecursionDepth > 0
           ? raw.maxRecursionDepth
           : undefined;
-      const model = typeof raw.model === "string" && raw.model.trim() ? raw.model.trim() : undefined;
-      const charter = raw.charter === true ? true : undefined;
       return {
         enabled: true,
         ...(maxIterations !== undefined ? { maxIterations } : {}),
         ...(maxRecursionDepth !== undefined ? { maxRecursionDepth } : {}),
-        ...(model !== undefined ? { model } : {}),
-        ...(charter !== undefined ? { charter } : {}),
+        ...parseSubAgentPolicy(raw),
       };
     }
   }

@@ -1,6 +1,9 @@
+import { HARNESS_PSEUDO_TOOLS, META_TOOLS, type ToolCallFailureKind } from "@reactive-agents/core";
+import { REQUEST_USER_INPUT_TOOL_NAME } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../../types/index.js";
-import { entriesOfKind, executedToolResults, type RunLedger } from "../../ledger/run-ledger.js";
+import { entriesOfKind, type RunLedger } from "../../ledger/run-ledger.js";
 import { isPolicyDeniedToolError } from "../../loop/runner-helpers/recovery-steering.js";
+import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import { callWritesPath, type PostCondition } from "./post-conditions.js";
 
 const EXTRA_POLICY_REFUSAL_RE =
@@ -15,6 +18,148 @@ export function isPolicyRefusalText(text: string | undefined): boolean {
   if (EXTRA_POLICY_REFUSAL_RE.test(text)) return true;
   if (ORDINARY_TOOL_ERROR_RE.test(text)) return false;
   return isPolicyDeniedToolError(text);
+}
+
+/**
+ * True when a ledger `tool-result` entry records a policy, path-guard, or
+ * approval refusal rather than an ordinary tool error or a non-policy
+ * tool-gate block (`empty-args`, `not-ready`).
+ */
+export function isPolicyRefusedLedgerResult(r: {
+  readonly success?: boolean;
+  readonly harnessAuthored?: boolean;
+  readonly refused?: boolean;
+  readonly failureKind?: ToolCallFailureKind;
+  readonly preview?: string;
+}): boolean {
+  if (r.success === true) return false;
+  if (r.failureKind === "refused") return true;
+  if (isPolicyRefusalText(r.preview)) return true;
+  return r.harnessAuthored !== true && r.refused === true;
+}
+
+function isSubstantiveDomainTool(name: string | undefined): name is string {
+  return (
+    typeof name === "string" &&
+    name.length > 0 &&
+    !META_TOOLS.has(name) &&
+    !HARNESS_PSEUDO_TOOLS.has(name) &&
+    name !== ABSTAIN_TOOL_NAME &&
+    name !== REQUEST_USER_INPUT_TOOL_NAME
+  );
+}
+
+/**
+ * Structural ledger entry shape for {@link summarizeLedgerToolOutcomes}.
+ * Accepts both `RunLedger` and runtime-forwarded ledger mirrors.
+ */
+export interface LedgerToolOutcomeEntryLike {
+  readonly kind: string;
+  readonly toolName?: string;
+  readonly toolCallId?: string;
+  readonly success?: boolean;
+  readonly failureKind?: ToolCallFailureKind;
+  readonly refused?: boolean;
+  readonly harnessAuthored?: boolean;
+  readonly preview?: string;
+  readonly pass?: string;
+}
+
+/**
+ * Deterministic summary of a run's own domain (substantive, non-meta) tool
+ * call outcomes derived from its ledger.
+ */
+export interface LedgerToolOutcomeSummary {
+  /** Total attempted domain tool calls (`succeeded + failed + policyRefused`). */
+  readonly attempted: number;
+  /** Domain tool calls that completed with `success: true`. */
+  readonly succeeded: number;
+  /** Domain tool calls that failed without being policy-refused. */
+  readonly failed: number;
+  /** Domain tool calls denied by tool policy, path guard, or approval gate. */
+  readonly policyRefused: number;
+  /** True when at least one domain tool call was attempted and 0 succeeded. */
+  readonly allFailedOrDenied: boolean;
+  /** True when at least one domain tool call was attempted and every one was policy-refused. */
+  readonly allPolicyRefused: boolean;
+}
+
+const EMPTY_OUTCOME_SUMMARY: LedgerToolOutcomeSummary = {
+  attempted: 0,
+  succeeded: 0,
+  failed: 0,
+  policyRefused: 0,
+  allFailedOrDenied: false,
+  allPolicyRefused: false,
+};
+
+/**
+ * Summarize a run's own domain tool outcomes from its ledger.
+ *
+ * Excludes meta-tools (`final-answer`, `brief`, `pulse`, `recall`, etc.),
+ * harness pseudo-tools (`system`, `completion-guard`, `abstention-legitimacy`),
+ * `abstain`, `request_user_input`, non-policy harness guard warnings, and
+ * merged child entries (`pass: "sub-agent:*"`).
+ */
+export function summarizeLedgerToolOutcomes(
+  ledger: ReadonlyArray<LedgerToolOutcomeEntryLike> | undefined,
+): LedgerToolOutcomeSummary {
+  if (!ledger || ledger.length === 0) return EMPTY_OUTCOME_SUMMARY;
+  const own = ledger.filter((e) => !(typeof e.pass === "string" && e.pass.startsWith("sub-agent:")));
+  const toolNameByCallId = new Map<string, string>();
+  for (const e of own) {
+    if (e.kind === "tool-invocation" && typeof e.toolCallId === "string" && typeof e.toolName === "string") {
+      toolNameByCallId.set(e.toolCallId, e.toolName);
+    }
+  }
+  let succeeded = 0;
+  let failed = 0;
+  let policyRefused = 0;
+  for (const e of own) {
+    if (e.kind !== "tool-result") continue;
+    const toolName =
+      e.toolName ?? (typeof e.toolCallId === "string" ? toolNameByCallId.get(e.toolCallId) : undefined);
+    if (!isSubstantiveDomainTool(toolName)) continue;
+    if (e.success === true) {
+      if (e.harnessAuthored === true) continue;
+      succeeded++;
+      continue;
+    }
+    if (isPolicyRefusedLedgerResult(e)) {
+      policyRefused++;
+      continue;
+    }
+    if (e.harnessAuthored === true) continue;
+    failed++;
+  }
+  const attempted = succeeded + failed + policyRefused;
+  return {
+    attempted,
+    succeeded,
+    failed,
+    policyRefused,
+    allFailedOrDenied: attempted > 0 && succeeded === 0,
+    allPolicyRefused: attempted > 0 && succeeded === 0 && policyRefused === attempted,
+  };
+}
+
+/**
+ * True when the run attempted at least one domain tool call and 0 succeeded
+ * (every attempted domain call failed or was policy-denied).
+ */
+export function hasAllDomainToolCallsFailedOrDenied(
+  ledger: ReadonlyArray<LedgerToolOutcomeEntryLike> | undefined,
+): boolean {
+  return summarizeLedgerToolOutcomes(ledger).allFailedOrDenied;
+}
+
+/**
+ * True when the run's ledger records at least one policy-refused domain tool call.
+ */
+export function isPolicyRefusedLedger(
+  ledger: ReadonlyArray<LedgerToolOutcomeEntryLike> | undefined,
+): boolean {
+  return summarizeLedgerToolOutcomes(ledger).policyRefused > 0;
 }
 
 interface ActionCall {
@@ -34,11 +179,11 @@ export function isPolicyRefusedWrite(
     for (const inv of entriesOfKind(ledger, "tool-invocation")) {
       if (inv.toolCallId !== undefined) invocations.set(inv.toolCallId, { name: inv.toolName, args: inv.args });
     }
-    for (const r of executedToolResults(ledger)) {
+    for (const r of entriesOfKind(ledger, "tool-result")) {
       if (r.success === true || r.toolCallId === undefined) continue;
       const inv = invocations.get(r.toolCallId);
       if (inv === undefined || !callWritesPath({ name: inv.name, arguments: inv.args }, target)) continue;
-      if (r.refused === true || r.failureKind === "refused" || isPolicyRefusalText(r.preview)) return true;
+      if (isPolicyRefusedLedgerResult(r)) return true;
     }
   }
   const calls = new Map<string, ActionCall>();
@@ -67,8 +212,8 @@ export function isPolicyRefusedToolCall(
   ledger?: RunLedger,
 ): boolean {
   if (ledger !== undefined) {
-    for (const r of executedToolResults(ledger)) {
-      if (r.toolName === toolName && r.success !== true && (r.refused === true || r.failureKind === "refused" || isPolicyRefusalText(r.preview))) return true;
+    for (const r of entriesOfKind(ledger, "tool-result")) {
+      if (r.toolName === toolName && isPolicyRefusedLedgerResult(r)) return true;
     }
   }
   for (const step of steps) {
