@@ -20,6 +20,7 @@ import {
   type ShellAuditEntry,
   type ToolParameter,
 } from "../../src/index.js";
+import { installFakeDocker, type FakeDocker } from "../helpers/fake-docker.js";
 
 describe("shell-execute tool", () => {
   // ── Tool definition ─────────────────────────────────────────────────
@@ -845,7 +846,23 @@ describe("shell-execute tool", () => {
 
   // ── Docker Escalation ──────────────────────────────────────────────
 
+  // No real Docker here: a live daemon pulls cold images inside the test
+  // timeout. helpers/fake-docker.ts answers the CLI and records each argv.
   describe("Docker escalation", () => {
+    let docker: FakeDocker;
+    beforeEach(() => {
+      docker = installFakeDocker();
+      docker.hardenedImages = false; // upstream images, so argv names the interpreter
+      docker.container = { stdout: "from-container", stderr: "", exitCode: 0 };
+    });
+    afterEach(() => docker.restore());
+
+    /** The image and the command after it in the `docker create` argv. */
+    const createdRun = (image: string) => {
+      const argv = docker.calls.find((call) => call[1] === "create") ?? [];
+      return argv.slice(argv.indexOf(image));
+    };
+
     test("detectDockerEscalation routes bun --eval to Docker sandbox", async () => {
       const auditEntries: Array<{ command: string; reason?: string }> = [];
       const handler = shellExecuteHandler({
@@ -862,11 +879,10 @@ describe("shell-execute tool", () => {
       const escalatedAudit = auditEntries.find((e) => e.reason === "docker-escalated");
       expect(escalatedAudit).toBeDefined();
 
-      // If Docker is available, should get dockerEscalated flag
-      if (result.dockerEscalated) {
-        expect(result.image).toBeDefined();
-        expect(typeof result.image).toBe("string");
-      }
+      expect(result.dockerEscalated).toBe(true);
+      expect(result.image).toBe("oven/bun:1-alpine");
+      expect(result.output).toBe("from-container");
+      expect(createdRun("oven/bun:1-alpine")).toEqual(["oven/bun:1-alpine", "bun", "--eval", "console.log(42)"]);
     }, 15000);
 
     test("detectDockerEscalation routes node --eval to Docker sandbox", async () => {
@@ -883,6 +899,8 @@ describe("shell-execute tool", () => {
 
       const escalatedAudit = auditEntries.find((e) => e.reason === "docker-escalated");
       expect(escalatedAudit).toBeDefined();
+      expect(result.dockerEscalated).toBe(true);
+      expect(createdRun("node:22-alpine3.22")).toEqual(["node:22-alpine3.22", "node", "--eval", "console.log(99)"]);
     }, 15000);
 
     test("detectDockerEscalation routes python3 -c to Docker sandbox", async () => {
@@ -899,6 +917,8 @@ describe("shell-execute tool", () => {
 
       const escalatedAudit = auditEntries.find((e) => e.reason === "docker-escalated");
       expect(escalatedAudit).toBeDefined();
+      expect(result.dockerEscalated).toBe(true);
+      expect(createdRun("python:3.12-alpine3.22")).toEqual(["python:3.12-alpine3.22", "python3", "-c", "print(7)"]);
     }, 15000);
 
     test("non-eval commands are NOT escalated", async () => {
@@ -971,25 +991,20 @@ describe("shell-execute tool", () => {
       expect(result.dockerEscalated).toBeUndefined();
     }, 15000);
 
-    test("Docker escalation fallback to host when Docker unavailable (graceful)", async () => {
-      // Config with impossibly restrictive timeout to force error
-      const auditEntries: Array<{ command: string; reason?: string }> = [];
+    test("Docker escalation fails closed when Docker is unavailable (no host fallback)", async () => {
+      docker.available = false;
       const handler = shellExecuteHandler({
-        dockerEscalation: {
-          enabled: true,
-          config: { timeoutMs: 1 }, // Extremely short timeout
-        },
+        dockerEscalation: { enabled: true },
         additionalCommands: ["bun"],
-        onAudit: (entry: ShellAuditEntry) => auditEntries.push({ command: entry.command, reason: entry.reason }),
       });
 
-      // Should attempt escalation then fall back to host process
       const result = (await Effect.runPromise(
         handler({ command: 'bun --eval "console.log(1)"' }),
-      )) as { executed: boolean };
+      )) as { executed: boolean; output?: string; error?: string };
 
-      // We accept either Docker or fallback path — the test is that it doesn't crash
-      expect(typeof result.executed).toBe("boolean");
+      expect(result.executed).toBe(false);
+      expect(result.output).toBe(""); // a host run would print "1"
+      expect(result.error).toContain("Docker is not available");
     }, 15000);
 
     test("docker escalation passes custom config to sandbox", async () => {
@@ -1005,25 +1020,13 @@ describe("shell-execute tool", () => {
 
       const result = (await Effect.runPromise(
         handler({ command: 'bun --eval "console.log(42)"' }),
-      )) as {
-        executed: boolean;
-        dockerEscalated?: boolean;
-        output?: string;
-        error?: string;
-      };
+      )) as { executed: boolean; dockerEscalated?: boolean; output?: string };
 
-      // `dockerEscalated` means escalation was ATTEMPTED, not that it succeeded —
-      // without Docker the handler honestly returns `executed:false` + an `error`.
-      // Gating the assertion on `dockerEscalated` therefore demanded output "42"
-      // from a run that never happened, so this test failed on every box (and CI)
-      // without Docker. Gate on `executed` instead, and assert in BOTH worlds so
-      // the test is never vacuous.
       expect(result.dockerEscalated).toBe(true);
-      if (result.executed) {
-        expect(result.output).toContain("42");
-      } else {
-        expect(result.error ?? "").toMatch(/docker/i);
-      }
+      expect(result.executed).toBe(true);
+      const argv = (docker.calls.find((call) => call[1] === "create") ?? []).join(" ");
+      expect(argv).toContain("--memory 128m");
+      expect(argv).toContain("--cpus 0.25");
     }, 15000);
   });
 });
