@@ -9,7 +9,7 @@
  * command exit code) ran.
  */
 
-import { isMetaToolOnlyRun } from "@reactive-agents/ui-core";
+import { isCleanToolBackedReceipt, isMetaToolOnlyRun } from "@reactive-agents/ui-core";
 
 /** Deterministic 3-state status for one check evidence row. */
 export type ReceiptCheckStatus = "pass" | "fail" | "refused";
@@ -305,7 +305,16 @@ export function receiptChecksOf(
   const combinedTools =
     options?.invokedTools !== undefined ? [...receiptTools, ...options.invokedTools] : receiptTools;
   let caveat: string | undefined;
-  if (!hasStrongCheck && (hasWeakOrExistenceOnly || checkResultStrength === "weak" || checkResultStrength === "none")) {
+  if (rows.length === 0 && isCleanToolBackedReceipt(receipt)) {
+    // The predicate holds only when `verifierVerdict` is "pass", so "kernel checks passed" is recorded fact.
+    const stats = isRecord(receipt.toolCallStats) ? receipt.toolCallStats : {};
+    const ok = Number(stats.ok);
+    const failed = Number(stats.failed ?? 0);
+    const calls = (n: number): string => `${n} tool call${n === 1 ? "" : "s"}`;
+    caveat =
+      `${calls(ok)} succeeded and kernel checks passed; no deterministic file or command check was configured for this conversational turn.` +
+      (failed > 0 ? ` ${calls(failed)} failed.` : "");
+  } else if (!hasStrongCheck && (hasWeakOrExistenceOnly || checkResultStrength === "weak" || checkResultStrength === "none")) {
     caveat =
       checkResultStrength === "weak" || hasWeakOrExistenceOnly
         ? "These checks verified file existence or command exit status only — not semantic correctness of the answer."

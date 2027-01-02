@@ -259,42 +259,112 @@ const REPLAYED_MEANING = "The answer was replayed from the semantic cache: no mo
 const META_TOOL_ONLY_MEANING =
   "Skill / meta-tool call only — no external workspace or web checks run. External claims are not backed by external tools.";
 
-function partiallyGroundedMeaningOf(r: Record<string, unknown>): string {
+/** `terminatedBy` values of a run that ended on purpose with an answer. */
+const NORMAL_ENDINGS: ReadonlySet<string> = new Set(["end_turn", "final_answer", "final_answer_tool"]);
+
+const SPILL_CHECK = "uninspected-spilled-observation";
+
+const isRefusedReceipt = (r: Record<string, unknown>): boolean =>
+  r["policyRefused"] === true ||
+  r["failureKind"] === "refused" ||
+  r["terminatedBy"] === "policy-refused" ||
+  list(r["checks"]).some((c) => record(c)?.["status"] === "refused");
+
+const checkVerdictOf = (r: Record<string, unknown>): string | undefined =>
+  str(r["checkVerdict"]) ?? str(record(r["checkResult"])?.["verdict"]);
+
+/**
+ * Returns `true` for a `partially-grounded` receipt that has no evidence gap: tool calls
+ * succeeded, the verifier passed, the run ended normally, and the only thing missing is a
+ * deterministic check (none was configured). Such a run reads "Tool-backed", not as a warning.
+ * It never reads as verified: nothing compared the output with the world.
+ */
+export function isCleanToolBackedReceipt(receipt: unknown): boolean {
+  const r = record(receipt);
+  if (r === undefined) return false;
+  return (
+    r["verdict"] === "partially-grounded" &&
+    r["method"] === "heuristic" &&
+    r["verifierVerdict"] === "pass" &&
+    NORMAL_ENDINGS.has(str(r["terminatedBy"]) ?? "") &&
+    (toolsOf(r).ok ?? 0) > 0 &&
+    r["replayed"] !== true &&
+    !isRefusedReceipt(r) &&
+    checkVerdictOf(r) === undefined &&
+    !list(r["checks"]).some((c) => {
+      const status = record(c)?.["status"];
+      return status === "fail" || status === "warn";
+    }) &&
+    !deliverablesOf(r).some((d) => !d.produced) &&
+    list(r["evidenceGaps"]).length === 0
+  );
+}
+
+/** The evidence gaps a receipt records, as plain clauses. Never empty. */
+function gapReasonsOf(r: Record<string, unknown>): readonly string[] {
   const reasons: string[] = [];
-  if (deliverablesOf(r).some((d) => !d.produced)) {
-    reasons.push("a declared deliverable is missing");
-  }
+  const gaps = list(r["evidenceGaps"]);
+  if (deliverablesOf(r).some((d) => !d.produced)) reasons.push("a declared deliverable is missing");
   const verifier = str(r["verifierVerdict"]);
-  if (verifier === "reject" || verifier === "escalate") {
-    reasons.push("the verifier did not pass the answer");
-  }
+  if (verifier === "reject" || verifier === "escalate") reasons.push("the verifier did not pass the answer");
+  if (isRefusedReceipt(r)) reasons.push("an action was refused by policy");
+
   const checkResult = record(r["checkResult"]);
-  const checkVerdict = str(r["checkVerdict"]) ?? str(checkResult?.["verdict"]);
+  const checkVerdict = checkVerdictOf(r);
   const checkReason = str(checkResult?.["reason"]);
-  if (checkVerdict === "failed") {
+  const badRows = list(r["checks"]).flatMap((c) => {
+    const o = record(c);
+    return o !== undefined && (o["status"] === "fail" || o["status"] === "warn")
+      ? [str(o["label"]) ?? str(o["id"]) ?? "unnamed"]
+      : [];
+  });
+  const spilled = badRows.includes(SPILL_CHECK) || list(checkResult?.["failedAssertions"]).includes(SPILL_CHECK);
+  if (spilled) {
+    reasons.push("a large tool result was saved aside and never inspected");
+  } else if (checkVerdict === "failed") {
     reasons.push(checkReason ?? "a deterministic check failed");
   } else if (checkVerdict === "unverified") {
     reasons.push(checkReason ?? "deterministic checks did not verify all claims");
+  } else if (badRows.length > 0) {
+    reasons.push(`a check did not pass (${badRows.join(", ")})`);
   }
-  const stats = toolsOf(r);
-  const ok = stats.ok ?? 0;
-  const failed = stats.failed ?? 0;
-  if (stats.ok === 0 && failed > 0) {
-    reasons.push("no tool call succeeded");
-  } else if (failed > 0) {
+
+  const { ok, failed = 0 } = toolsOf(r);
+  if (ok === 0) {
+    reasons.push(failed > 0 ? "no tool call succeeded (every call failed)" : "no tool call succeeded");
+  } else if (gaps.includes("unresolved-tool-failure")) {
     reasons.push("a tool failure was left unresolved");
+  } else if (failed > 0) {
+    reasons.push(`${failed} tool call${failed === 1 ? "" : "s"} failed`);
   }
-  if (reasons.length > 0) {
-    return `Partially grounded: ${reasons.join("; ")}.`;
+  if (gaps.includes("no-tool-content")) reasons.push("the tool calls that succeeded returned nothing");
+  if (gaps.includes("goal-not-achieved")) reasons.push("the run did not reach its goal");
+
+  const ended = str(r["terminatedBy"]);
+  if (ended !== undefined && ended !== "policy-refused" && !NORMAL_ENDINGS.has(ended)) {
+    reasons.push(`the run did not end normally (${ended})`);
   }
-  if (ok > 0) {
-    return "Tool calls succeeded, but no deterministic check could verify the output (or the returned content was empty).";
-  }
-  return "The evidence trail is incomplete: no deterministic check could verify the output, or the run did not reach its goal.";
+  if (reasons.length > 0) return reasons;
+  return [
+    verifier === undefined
+      ? "the verifier did not run"
+      : "no specific cause was recorded, and no deterministic check could confirm the output",
+  ];
 }
 
+const CLEAN_TOOL_BACKED = {
+  label: "Tool-backed",
+  tone: "neutral",
+  meaning:
+    "Tool calls succeeded and the verifier passed the answer. No deterministic file or command check was configured, so nothing compared the output with the world.",
+} as const;
+
 function verdictOf(r: Record<string, unknown>, value: string, metaToolOnly: boolean): ReceiptVerdictView {
-  const known = VERDICTS[value];
+  const known = isCleanToolBackedReceipt(r)
+    ? CLEAN_TOOL_BACKED
+    : value === "partially-grounded" && isRefusedReceipt(r)
+      ? ({ label: "Refused by policy", tone: "bad", meaning: "" } as const)
+      : VERDICTS[value];
   const confidence = num(r["confidence"]);
   const method = str(r["method"]);
   const meaning =
@@ -302,8 +372,8 @@ function verdictOf(r: Record<string, unknown>, value: string, metaToolOnly: bool
       ? REPLAYED_MEANING
       : value === "ungrounded" && metaToolOnly
         ? META_TOOL_ONLY_MEANING
-        : value === "partially-grounded"
-          ? partiallyGroundedMeaningOf(r)
+        : value === "partially-grounded" && !isCleanToolBackedReceipt(r)
+          ? `${known?.label ?? value}: ${gapReasonsOf(r).join("; ")}.`
           : (known?.meaning ?? "This view does not know this verdict value.");
   return {
     value,
@@ -536,7 +606,7 @@ export function receiptViewOf(receipt: unknown, options: ReceiptViewOptions = {}
   };
 }
 
-/** Why an answer carries a flag: `ungrounded` = no tool call in the run, `partially-grounded` = a hole in the evidence trail of the run (a missing deliverable, a tool failure left unresolved, no successful tool call, successful tool calls that returned nothing, or a goal the run did not reach; the answer may still report that honestly), `verifier-did-not-pass` = the verifier rejected or escalated the answer. */
+/** Why an answer carries a flag: `ungrounded` = no tool call in the run, `partially-grounded` = a recorded hole in the evidence trail of the run (the reason names it; the answer may still report that honestly), `verifier-did-not-pass` = the verifier rejected or escalated the answer. */
 export type AnswerFlagKind = "ungrounded" | "partially-grounded" | "verifier-did-not-pass";
 
 /** A short flag to draw on the answer itself, with the plain reason. */
@@ -552,20 +622,20 @@ export interface AnswerFlagView {
 
 /**
  * The flag an answer should wear, read from its receipt, or `undefined` when there is nothing to
- * flag. Pure, and reads only fields the receipt already has (`verdict`, `verifierVerdict`,
- * `deliverables`, `toolCallStats`, `replayed`): it adds no check of its own, and the receipt has
- * no per-statement ledger, so it never says which statement failed.
+ * flag. Pure, and reads only fields the receipt already has: it adds no check of its own, and
+ * the receipt has no per-statement ledger, so it never says which statement failed.
  *
- * Flagged: an `ungrounded` run, a `partially-grounded` run, and any run whose verifier rejected
- * or escalated the answer. Not flagged: `tool-grounded`, `abstained` and `failed` (the run
- * ending note already says so), a replayed answer (no run produced it), and anything that is not
- * a receipt.
+ * Flagged: an `ungrounded` run, a `partially-grounded` run with an evidence gap, and any run
+ * whose verifier rejected or escalated the answer. Not flagged: `tool-grounded`, a clean
+ * tool-backed run ({@link isCleanToolBackedReceipt}), a policy refusal (it is reported as a
+ * refusal), `abstained` and `failed` (the run ending note already says so), a replayed answer
+ * (no run produced it), and anything that is not a receipt.
  */
 export function answerFlagOf(receipt: unknown): AnswerFlagView | undefined {
   const r = record(receipt);
   const verdict = str(r?.["verdict"]);
   if (r === undefined || verdict === undefined || r["replayed"] === true) return undefined;
-  if (verdict === "abstained" || verdict === "failed") return undefined;
+  if (verdict === "abstained" || verdict === "failed" || isRefusedReceipt(r)) return undefined;
   const verifier = str(r["verifierVerdict"]);
   if (verifier === "reject" || verifier === "escalate") {
     return {
@@ -575,6 +645,7 @@ export function answerFlagOf(receipt: unknown): AnswerFlagView | undefined {
       reason: "The verifier checked the answer and it did not pass. Open the receipt to see what the run did.",
     };
   }
+  if (isCleanToolBackedReceipt(r)) return undefined;
   if (verdict === "ungrounded") {
     return {
       kind: "ungrounded",
@@ -589,21 +660,8 @@ export function answerFlagOf(receipt: unknown): AnswerFlagView | undefined {
     // unresolved failed or empty tool result (without inventing values or
     // missing a declared deliverable) does not wear a blame flag.
     if (!missing && r["reportsToolGap"] === true) return undefined;
-    const stats = toolsOf(r);
-    const checkResult = record(r["checkResult"]);
-    const checkVerdict = str(r["checkVerdict"]) ?? str(checkResult?.["verdict"]);
-    const checkReason = str(checkResult?.["reason"]);
-    const reason = missing
-      ? "A deliverable the run declared was not produced."
-      : stats.ok === 0 && (stats.failed ?? 0) > 0
-        ? "Every tool call failed, so no tool result backs this answer."
-        : (stats.failed ?? 0) > 0
-          ? "A tool failure was left unresolved."
-          : checkVerdict === "failed"
-            ? (checkReason ?? "A deterministic check failed.")
-            : checkVerdict === "unverified"
-              ? (checkReason ?? "Deterministic checks did not verify all claims.")
-              : "The tool calls that succeeded returned nothing, or the run did not reach its goal.";
+    const joined = gapReasonsOf(r).join("; ");
+    const reason = `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
     // The title grades the run, not the answer: an answer that honestly reports an empty or failed result is flagged too.
     return { kind: "partially-grounded", tone: "warn", title: "The evidence trail of this run has a hole", reason };
   }

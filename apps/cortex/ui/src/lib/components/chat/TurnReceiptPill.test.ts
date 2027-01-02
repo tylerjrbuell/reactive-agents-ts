@@ -49,6 +49,23 @@ describe("TurnReceiptPill", () => {
     expect(text(ungrounded)).toContain("Ungrounded");
   });
 
+  test("a clean tool-backed run renders a neutral Tool-backed pill with no warning icon", async () => {
+    const html = await renderComponent(pillFile, {
+      receipt: {
+        verdict: "partially-grounded",
+        method: "heuristic",
+        verifierVerdict: "pass",
+        terminatedBy: "end_turn",
+        toolCallStats: { ok: 2, failed: 0 },
+      },
+    });
+    expect(html).toContain('data-tier="tool-backed"');
+    expect(html).toContain('data-tone="neutral"');
+    expect(html).toContain('data-icon="tool"');
+    expect(html).not.toContain('data-icon="alert"');
+    expect(text(html)).toContain("Tool-backed");
+  });
+
   test("renders nothing while streaming and handles long refused tool names cleanly", async () => {
     const live = await renderComponent(pillFile, {
       streaming: true,

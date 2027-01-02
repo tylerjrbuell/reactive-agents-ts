@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * Compact 1-line-clamped turn receipt pill showing honest grounding & deterministic Check
-   * verification tier (`Verified · N checks`, `Partially grounded`, `Refused by policy`,
-   * `Ungrounded`). Clicking opens the Unified Inspector to the Receipt tab.
+   * verification tier (`Verified · N checks`, `Tool-backed`, `Partially grounded`,
+   * `Refused by policy`, `Ungrounded`). Clicking opens the Unified Inspector to the Receipt tab.
    */
   import { storedReceiptOf } from "$lib/answer-flag.js";
   import { shouldFetchRunReceipt } from "$lib/run-receipt.js";
@@ -49,7 +49,15 @@
   );
   const pill = $derived(turnReceiptPillOf({ receipt: activeReceipt, toolCalls, streaming, priorGrounded }));
   const iconName = $derived(
-    pill?.tier === "verified" ? "check" : pill?.tier === "refused" ? "x" : pill?.tier === "conversation" ? "chat" : "alert",
+    pill?.tier === "verified"
+      ? "check"
+      : pill?.tier === "tool-backed"
+        ? "tool"
+        : pill?.tier === "refused"
+          ? "x"
+          : pill?.tier === "conversation"
+            ? "chat"
+            : "alert",
   );
 </script>
 

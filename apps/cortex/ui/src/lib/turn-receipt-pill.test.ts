@@ -83,6 +83,40 @@ describe("turnReceiptPillOf", () => {
     expect(partial).toMatchObject({ tier: "partial", tone: "warn", label: "Partially grounded" });
   });
 
+  test("tool-backed: a clean run is neutral, a run with a real gap stays amber with the reason", () => {
+    const receipt = {
+      verdict: "partially-grounded",
+      method: "heuristic",
+      verifierVerdict: "pass",
+      terminatedBy: "end_turn",
+      toolCallStats: { ok: 2, failed: 0 },
+    };
+    expect(turnReceiptPillOf({ receipt })).toMatchObject({ tier: "tool-backed", tone: "neutral", label: "Tool-backed" });
+
+    const capped = turnReceiptPillOf({ receipt: { ...receipt, terminatedBy: "max_iterations" } });
+    expect(capped).toMatchObject({ tier: "partial", tone: "warn", label: "Partially grounded" });
+    expect(capped?.title).toContain("max_iterations");
+
+    const spilled = turnReceiptPillOf({
+      receipt: {
+        ...receipt,
+        checkVerdict: "failed",
+        checkResult: {
+          verdict: "failed",
+          reason: "1 strong check assertion(s) failed",
+          failedAssertions: ["uninspected-spilled-observation"],
+        },
+      },
+    });
+    expect(spilled).toMatchObject({ tier: "partial", tone: "warn" });
+    expect(spilled?.title).toContain("saved aside and never inspected");
+
+    expect(turnReceiptPillOf({ receipt: { ...receipt, policyRefused: true } })).toMatchObject({ tier: "refused" });
+    expect(turnReceiptPillOf({ receipt: { ...receipt, verdict: "tool-grounded", checkVerdict: "verified" } })).toMatchObject({
+      tier: "verified",
+    });
+  });
+
   test("refused: detects policyRefused, failureKind='refused', and refused tool calls", () => {
     const fromFlag = turnReceiptPillOf({
       receipt: {

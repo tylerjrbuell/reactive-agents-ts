@@ -16,6 +16,8 @@
     type RunAssessmentResult,
   } from "$lib/run-assessment.js";
   import { formatTierProfileLabel } from "$lib/bot-policy.js";
+  import { storedReceiptOf } from "$lib/answer-flag.js";
+  import { shouldFetchRunReceipt } from "$lib/run-receipt.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
 
@@ -29,6 +31,24 @@
 
   let result = $state<RunAssessmentResult | null>(null);
   let loading = $state(true);
+  let receipt = $state<Record<string, unknown> | null>(null);
+
+  $effect(() => {
+    void reloadKey;
+    const id = runId;
+    let stale = false;
+    receipt = null;
+    if (!shouldFetchRunReceipt(id, reloadKey || undefined)) return;
+    // Without a receipt the badge keeps the assessment's own verdict.
+    storedReceiptOf(id)
+      .then((r) => {
+        if (!stale) receipt = r;
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
 
   $effect(() => {
     void reloadKey;
@@ -50,7 +70,7 @@
     return () => ctrl.abort();
   });
 
-  const badge = $derived(assessmentBadgeView(result));
+  const badge = $derived(assessmentBadgeView(result, receipt));
   const verification = $derived(verificationBadgeView(result?.verificationStatus));
   const a = $derived(result?.assessment ?? null);
   const toolSummary = $derived.by(() => {

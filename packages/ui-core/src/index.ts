@@ -330,6 +330,7 @@ export {
   isMetaToolOnlyRun,
   receiptViewOf,
   answerFlagOf,
+  isCleanToolBackedReceipt,
   type AnswerFlagKind,
   type AnswerFlagView,
   type ReceiptSignatureState,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   RECEIPT_FOOTNOTE,
   answerFlagOf,
+  isCleanToolBackedReceipt,
   isMetaToolName,
   isMetaToolOnlyRun,
   receiptViewOf,
@@ -447,6 +448,7 @@ describe("receiptViewOf: run-level wording", () => {
       verdict: "partially-grounded",
       verifierVerdict: "pass",
       toolCallStats: { ok: 2, failed: 1 },
+      evidenceGaps: ["unresolved-tool-failure"],
     }).verdict.meaning;
     expect(partialFail).toContain("a tool failure was left unresolved");
     expect(partialFail).not.toContain("the verifier did not pass");
@@ -459,6 +461,7 @@ describe("receiptViewOf: run-level wording", () => {
       verdict: "partially-grounded",
       verifierVerdict: "reject",
       toolCallStats: { ok: 2, failed: 1 },
+      evidenceGaps: ["unresolved-tool-failure"],
       deliverables: [{ spec: "./report.md", produced: false }],
     }).verdict.meaning;
     expect(combined).toContain("a declared deliverable is missing");
@@ -466,15 +469,19 @@ describe("receiptViewOf: run-level wording", () => {
     expect(combined).toContain("a tool failure was left unresolved");
     expect(combined).not.toContain("no tool call succeeded");
 
-    // 8. Passing calls (ok >= 1, failed === 0) with passing or absent verifier and no explicit failure predicate
-    for (const verifierVerdict of ["pass", undefined]) {
+    // 8. Passing calls (ok >= 1, failed === 0), no recorded gap and no recorded ending: neutral fallback
+    for (const [verifierVerdict, reason] of [
+      ["pass", "no specific cause was recorded"],
+      [undefined, "the verifier did not run"],
+    ] as const) {
       const passingOnly = present({
         ...clean,
         verdict: "partially-grounded",
         ...(verifierVerdict !== undefined ? { verifierVerdict } : {}),
         toolCallStats: { ok: 1, failed: 0 },
       }).verdict.meaning;
-      expect(passingOnly).toContain("Tool calls succeeded");
+      expect(passingOnly).toContain(reason);
+      expect(passingOnly).not.toContain("returned nothing");
       expect(passingOnly).not.toContain("the verifier did not pass");
       expect(passingOnly).not.toContain("a declared deliverable is missing");
       expect(passingOnly).not.toContain("no tool call succeeded");
@@ -494,26 +501,111 @@ describe("answerFlagOf", () => {
     expect(f?.reason).toContain("no tool call in this run produced it");
   });
 
+  /** A heuristic run with tool calls and no deterministic check configured. */
+  const toolBacked = {
+    verdict: "partially-grounded",
+    verifierVerdict: "pass",
+    terminatedBy: "end_turn",
+    toolCallStats: { ok: 2, failed: 0 },
+  } as const;
+  const viewOf = (over: Record<string, unknown>) => present({ ...clean, ...toolBacked, ...over }).verdict;
+
+  it("(a) a clean tool-backed run reads Tool-backed, neutral, with no flag", () => {
+    for (const terminatedBy of ["end_turn", "final_answer", "final_answer_tool"]) {
+      for (const failed of [0, 1]) {
+        const over = { ...toolBacked, terminatedBy, toolCallStats: { ok: 2, failed } };
+        expect(isCleanToolBackedReceipt({ ...clean, ...over })).toBe(true);
+        expect(viewOf(over).label).toBe("Tool-backed");
+        expect(viewOf(over).tone).toBe("neutral");
+        expect(viewOf(over).meaning).not.toMatch(/\b(true|correct|accurate|verified|proven)\b/i);
+        expect(flag(over)).toBeUndefined();
+      }
+    }
+  });
+
+  it("(b) a run whose deterministic checks verified is not Tool-backed", () => {
+    const over = { ...toolBacked, verdict: "tool-grounded", checkVerdict: "verified" };
+    expect(isCleanToolBackedReceipt({ ...clean, ...over })).toBe(false);
+    expect(viewOf(over).label).toBe("Tool-grounded");
+    expect(flag(over)).toBeUndefined();
+  });
+
+  it("(c) a real evidence gap stays amber and names the specific reason", () => {
+    const cases: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
+      [{ checkVerdict: "failed", checkResult: { verdict: "failed", reason: "checksum mismatch" } }, "checksum mismatch"],
+      [
+        {
+          checkVerdict: "failed",
+          checkResult: { verdict: "failed", reason: "1 strong check assertion(s) failed", failedAssertions: ["uninspected-spilled-observation"] },
+        },
+        "saved aside and never inspected",
+      ],
+      [{ checks: [{ id: "c", label: "schema", status: "warn", evidence: "x" }] }, "a check did not pass (schema)"],
+      [{ terminatedBy: "max_iterations" }, "did not end normally (max_iterations)"],
+      [{ toolCallStats: { ok: 0, failed: 0 } }, "no tool call succeeded"],
+      [{ evidenceGaps: ["no-tool-content"] }, "returned nothing"],
+      [{ evidenceGaps: ["unresolved-tool-failure"], toolCallStats: { ok: 1, failed: 1 } }, "left unresolved"],
+      [{ evidenceGaps: ["goal-not-achieved"] }, "did not reach its goal"],
+      [{ verifierVerdict: undefined }, "the verifier did not run"],
+      [{ deliverables: [{ spec: "./a.md", produced: false }] }, "deliverable"],
+    ];
+    for (const [over, reason] of cases) {
+      const receipt = { ...toolBacked, ...over };
+      expect(isCleanToolBackedReceipt({ ...clean, ...receipt })).toBe(false);
+      expect(viewOf(receipt).label).toBe("Partially grounded");
+      expect(viewOf(receipt).tone).toBe("warn");
+      expect(viewOf(receipt).meaning).toContain(reason);
+      expect(flag(receipt)?.tone).toBe("warn");
+      expect(flag(receipt)?.reason.toLowerCase()).toContain(reason.toLowerCase());
+    }
+  });
+
+  it("(c) never claims calls returned nothing or a failure was unresolved without the recorded gap", () => {
+    const reason = flag({ ...toolBacked, terminatedBy: undefined, toolCallStats: { ok: 2, failed: 1 } })?.reason;
+    expect(reason).toContain("1 tool call failed");
+    expect(reason).not.toContain("returned nothing");
+    expect(reason).not.toContain("unresolved");
+  });
+
+  it("(d) a policy refusal reads Refused by policy and draws no flag", () => {
+    const over = { ...toolBacked, policyRefused: true };
+    expect(isCleanToolBackedReceipt({ ...clean, ...over })).toBe(false);
+    expect(viewOf(over).label).toBe("Refused by policy");
+    expect(flag(over)).toBeUndefined();
+    expect(flag({ ...over, verifierVerdict: "reject" })).toBeUndefined();
+  });
+
   it("flags a partially grounded run with the reason the receipt gives", () => {
     expect(flag({ verdict: "partially-grounded", deliverables: [{ spec: "./a.md", produced: false }] })?.reason).toContain("deliverable");
-    expect(flag({ verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 2 } })?.reason).toContain("Every tool call failed");
+    expect(flag({ verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 2 } })?.reason).toContain("every call failed");
     expect(flag({ verdict: "partially-grounded" })?.kind).toBe("partially-grounded");
     expect(flag({ verdict: "partially-grounded" })?.tone).toBe("warn");
   });
 
   it("names empty tool results as a cause when the only call succeeded and the verifier passed, without contradicting failed === 0", () => {
-    const f = flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolsUsed: ["order-status"], toolCallStats: { ok: 1, failed: 0 } });
+    const f = flag({
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolsUsed: ["order-status"],
+      toolCallStats: { ok: 1, failed: 0 },
+      evidenceGaps: ["no-tool-content"],
+    });
     expect(f?.kind).toBe("partially-grounded");
     expect(f?.reason).toContain("The tool calls that succeeded returned nothing");
     expect(f?.reason).not.toContain("a tool failure was left unresolved");
-    expect(f?.reason).toContain("the run did not reach its goal");
     // A verifier that did not pass has its own flag, so no failed check can be the cause here.
     expect(f?.reason).not.toMatch(/check|verifier/i);
 
-    const withFailure = flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolsUsed: ["order-status"], toolCallStats: { ok: 2, failed: 1 } });
+    const withFailure = flag({
+      verdict: "partially-grounded",
+      verifierVerdict: "pass",
+      toolsUsed: ["order-status"],
+      toolCallStats: { ok: 2, failed: 1 },
+      evidenceGaps: ["unresolved-tool-failure"],
+    });
     expect(withFailure?.kind).toBe("partially-grounded");
     expect(withFailure?.reason).toContain("tool failure was left unresolved");
-    expect(withFailure?.reason).not.toContain("Every tool call failed");
+    expect(withFailure?.reason).not.toContain("every call failed");
   });
 
   it("the partially-grounded title grades the run, so it holds for an invented answer and for an honest 'nothing came back'", () => {
@@ -528,7 +620,7 @@ describe("answerFlagOf", () => {
       expect(f?.title).not.toMatch(/answer/i);
     }
     expect(flag({ verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 1 } })?.reason).toBe(
-      "Every tool call failed, so no tool result backs this answer.",
+      "No tool call succeeded (every call failed).",
     );
   });
 

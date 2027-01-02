@@ -5,13 +5,14 @@
  * failure kinds) with zero new stores or parallel tables. Surfaces honest 3-state
  * deterministic Check verification alongside grounding and policy-refusal states:
  * - `Verified · N checks` (or `Verified · 1 check`) when deterministic checks verified
- * - `Partially grounded` when partially grounded, checks unverified, or checks failed
+ * - `Tool-backed` for a clean tool-backed run (no evidence gap, no deterministic check configured)
+ * - `Partially grounded` when partially grounded with a gap, checks unverified, or checks failed
  * - `Refused by policy` when policy refused (`failureKind === "refused"` or `policyRefused`)
  * - `Ungrounded` when the answer has no grounding evidence
  */
 
 /** Honest grounding / verification tier shown on the turn receipt pill. */
-export type TurnReceiptPillTier = "verified" | "partial" | "refused" | "ungrounded" | "conversation";
+export type TurnReceiptPillTier = "verified" | "tool-backed" | "partial" | "refused" | "ungrounded" | "conversation";
 
 /** Semantic tone mapped to Bench `--cortex-*` tokens. */
 export type TurnReceiptPillTone = "ok" | "warn" | "bad" | "neutral";
@@ -55,7 +56,7 @@ export interface PriorGroundedTurnLike {
   readonly receipt?: Readonly<Record<string, unknown>>;
 }
 
-import { isMetaToolName, isMetaToolOnlyRun } from "@reactive-agents/ui-core";
+import { isCleanToolBackedReceipt, isMetaToolName, isMetaToolOnlyRun, receiptViewOf } from "@reactive-agents/ui-core";
 import { parseAgentMessageEnvelope } from "./agent-message-envelope.js";
 import { cleanCheckEvidence } from "./receipt-checks.js";
 
@@ -207,6 +208,20 @@ export function turnReceiptPillOf(input: TurnReceiptPillInput): TurnReceiptPill 
     };
   }
 
+  const verdict = strOf(receipt.verdict);
+  // Before the check branches: the shared view names the gap (for example a spilled result nobody read).
+  if (verdict === "partially-grounded") {
+    const view = receiptViewOf(receipt);
+    const meaning = view.state === "present" ? view.verdict.meaning : "";
+    const clean = isCleanToolBackedReceipt(receipt);
+    return {
+      tier: clean ? "tool-backed" : "partial",
+      tone: clean ? "neutral" : "warn",
+      label: view.state === "present" ? view.verdict.label : "Partially grounded",
+      title: `${meaning} Click to inspect the receipt.`,
+    };
+  }
+
   if (checkVerdict === "failed") {
     const failed = checkResult && Array.isArray(checkResult.failedAssertions) ? checkResult.failedAssertions.length : 0;
     const reason = checkResult ? strOf(checkResult.reason) : undefined;
@@ -235,16 +250,6 @@ export function turnReceiptPillOf(input: TurnReceiptPillInput): TurnReceiptPill 
       tone: "warn",
       label: "Partially grounded",
       title: `${detail}. Click to inspect.`,
-    };
-  }
-
-  const verdict = strOf(receipt.verdict);
-  if (verdict === "partially-grounded") {
-    return {
-      tier: "partial",
-      tone: "warn",
-      label: "Partially grounded",
-      title: "Answer is only partially backed by tool evidence. Click to inspect the receipt.",
     };
   }
 
