@@ -33,9 +33,10 @@ const TRACKER_SURFACE = TRACKER_TOOLS.map((t) =>
 )
 
 const MANGLED_PROSE_TURN =
-  `I will file the issue using \`${MANGLED_TOOL_NAME}\`:\n` +
   "```json\n" +
-  JSON.stringify({ title: EXPECTED_ISSUE.issue.title, severity: "high", projectKey: "WEB" }) +
+  JSON.stringify({
+    [MANGLED_TOOL_NAME]: { title: EXPECTED_ISSUE.issue.title, severity: "high", projectKey: "WEB" },
+  }) +
   "\n```"
 
 const cleanupDirs: string[] = []
