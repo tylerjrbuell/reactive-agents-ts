@@ -1,3 +1,78 @@
+## [0.24.1] — 2027-01-02
+
+The docs now introduce Reactive Agents around the Catalyst Harness and are checked against 0.24.0 behaviour. Install instructions include your provider's SDK, and settings that no longer do anything (automatic strategy switching, adaptive required tools, context synthesis options) are marked as such.
+
+A chat run whose tools worked but had no deterministic check configured now reads **Tool-backed** instead of an amber "Partially grounded" warning. Amber warnings name the actual evidence gap. The receipt gains an optional `evidenceGaps` field, and `@reactive-agents/ui-core` exports `isCleanToolBackedReceipt`. The receipt verdict is unchanged: a run is only `tool-grounded` when a deterministic check verified it.
+
+In Cortex, `peer.send` and `peer.reply` fill in the sender with the calling Bot when `fromBotId` is omitted, refuse another Bot's id from the `cortex` tool, and report every invalid field in one error.
+
+Fix frontier model tool calling, delegation, read-only MCP admission, post-turn latency, and durable background auto-join:
+
+- OpenAI `gpt-5.6-*` models send `reasoning_effort: "none"` on Chat Completions when function tools are attached, avoiding HTTP 400 errors.
+- `discover-tools` satisfies `requiredTools` on successful execution without looping, and surfaces `load_mcp_server` + matching lazy server names for MCP queries.
+- Turn-0 tool surface promotes `spawn-agents` (plus `manage-agents`/`spawn-agent` within budget) on explicit worker/sub-agent delegation prompts while staying within the Turn-0 tool cap.
+- `read-only` sub-agents admit provably read-only MCP tools (by `readOnlyHint: true` or read-only tool verbs, while strictly blocking mutating/destructive tools), and `load_mcp_server` truthfully reports only policy-admitted tools.
+- Memory extraction and debrief utility LLM calls pass `purpose: "extract"`, `thinking: false`, and `maxTokens <= 512`, eliminating synchronous 13–42s post-turn blocking latency on Ollama/local runs and preventing contradictory `"task failed"` debrief summaries on succeeded runs.
+- `spawn-agents` and `spawn-agent` validate non-empty `task` and within-batch duplicate names upfront before spawning any child (0 ghost children).
+- `shell-execute` keeps blocking unquoted `&` while returning a URL/path quoting hint when `&` appears inside a URL/query string.
+- `background_auto_join` appends settled child reports durably into conversation history (`durableReport`) so they persist across follow-up tool turns, and surfaces concise `error` / `terminatedBy` reasons in both `background_auto_join` and `manage-agents(action: "list")`.
+
+Fix subagent false rejections, completion-gap refusals, parent failure delivery, MCP tool-surface selection, and Cortex UI duplicate worker rendering:
+
+- **Spill grounding & inline curation**: Stop rejecting complete answers as `uninspected-spilled-observation` when full observations were shipped inline by the curator, when the spill key or disk path was inspected via `recall`/`file-read`/`shell-execute`, when an earlier duplicate spill from the same tool and target was superseded by a newer inspected spill, or when `recall` is unavailable on the run's tool surface.
+- **Completion-gap exit gate**: Stop demanding `web-search` on `"look up"` / `"search"` phrasing when `web-search` is not callable on the run's tool surface or when a specialized/MCP search, lookup, query, list, get, or fetch tool already succeeded.
+- **Subagent failure & steer delivery**: Reconcile live vs settled background subagents on user steering pauses and auto-join so finished or failed children are never listed under `Still running` and every settled child is delivered in `Background sub-agents finished` with truthful `failed` status and concise error details in `manage-agents` and auto-join observations.
+- **Attached MCP tool-surface selection**: Rank attached MCP tools deterministically by task relevance and discovery-entry tools (`list_*`, `search*`, task-keyword matches), admit a balanced slice across attached servers on Turn 0, and keep the selected slice stable across turns.
+- **Cortex UI worker deduplication**: Update continued subagent workers in place by canonical logical worker identity across server state and UI stores, eliminate duplicate top and bottom worker pill rows inside a single chat turn, and keep the header running-agent counter aligned with active workers.
+
+Zero-inheritance MCP scoping & idle-turn LRU eviction, compact `duplicate_guard` redirect, local small-model two-phase `num_predict` & demand-driven `num_ctx` budget, and continued-child scratchpad rehydration:
+
+- **Zero-inheritance sub-agent MCP scoping & session MCP idle-turn LRU**: Prevent sub-agents from auto-inheriting parent-hydrated MCP servers onto Turn 0 unless explicitly requested in `tools`; strictly enforce `childAllowed` during proxy registration and `tool-surface-resolved`; evict idle hydrated MCP servers on multi-turn sessions (keeping only task-referenced or last-3-turn servers active on Turn 0).
+- **Compact `duplicate_guard` redirect**: Cap `duplicate_guard` cached-result replay payloads to `<= 300` chars with a compact step & `recall` ref pointer for larger prior results.
+- **Local small-model budget & `done_reason: "length"` recovery**: Add two-phase `num_predict` (`1536` intermediate tool-calling / `4096` final synthesis) and coarse demand-driven `num_ctx` buckets (`8192` / `16384` / `32768`, honoring explicit `numCtx` / `numCtxPolicy: "fixed"` overrides) on Ollama local-tier thinking models; map empty `done_reason: "length"` outputs cleanly to `stopReason: "max_tokens"` across `complete()` and `stream()`.
+- **Continued-child scratchpad rehydration, `recall` deferred-tool hint & `completeStructured` model fidelity**: Snapshot and rehydrate child `currentScratchpadStore` refs across `manage-agents(action: "continue")`; add a 1-line `discover-tools` hint when `recall` misses on a known/deferred tool name; thread resolved model id into `completeStructured` `llm-exchange` trace events.
+
+- Cortex: Bot worker chats and Bot run tokens on `/api/ops` default the peer message sender to the calling Bot and reject any other sender. An unknown parent Bot on `worker.*` operations now returns `not-found` and points to `autonomic.list`.
+- Cortex: Chat shows a live status with elapsed time while a turn has no answer yet ("Loading model" only for a local Ollama call with nothing back, otherwise "Thinking"). Elapsed time survives rejoining a live run.
+- create-reactive-agent: the structured-output template pins the same `effect` range as the framework.
+- reactive-agents: updated package description.
+
+Subtractive gatekeeper convergence & live incremental thinking streaming (Wave N-3):
+
+- **Gatekeeper convergence (`@reactive-agents/reasoning`)**:
+  - Speculative prose-heuristic `completion-gap` checks now emit `warn` (`cause: "substantive-tools-executed"`) instead of hard-redirecting substantive answers once real domain tools have succeeded (`successfulToolCalls > 0`), while keeping explicit deterministic contracts (`.withRequiredTools`, `minIterations`, `verifyCommand`, 0-ok/all-failed tool runs, empty content, `policyRefused`, and fabrication guards) strictly enforced.
+  - `stall_deliverable` / `exit-gate` now promotes a substantive (>100 char) tool-backed model answer cleanly when no explicit deterministic contract failed, preventing multi-answer rejection loops, and conversational/research MCP tool spills on non-strict tasks downgrade to `warn` while local file/shell and strict quantitative/contract spills stay `reject`.
+- **Live incremental `thinking_delta` streaming (`@reactive-agents/reasoning`, `@reactive-agents/runtime`)**:
+  - Provider `thinking_delta` chunks now stream live as throttled, bounded `ThinkingEmitted` EventBus events (prompt first chunk so UIs clear `"Loading model"` immediately, 250ms/200-char throttle, capped at `THINKING_EMIT_MAX`, tail flush) with zero double-emission in `emitLLMExchange` and zero per-token JSONL trace noise.
+- **Runtime config comments (`@reactive-agents/runtime`)**:
+  - Cleaned up stale strategy-switching and `adaptive` comments in `agent-config.ts` and verified `configuration.md` has zero API-doc drift.
+
+Fix v0.24.1 Wave N-4 QA gate P0 blockers and P2-1 parity:
+- **P0-1 (Read-only MCP classification & N/N policy-denied child settlement):** Unify fail-closed MCP annotation read-only classification (`isReadOnlyTool`, `toolEffect`, `isReadOnlyMCPTool`) while preserving F8(a) untrusted-MCP `ask` posture; stamp admitted read-only MCP proxies in `sub-agent-executor.ts` with `mutatesExternalState: false` and `requiresApproval: false`; add kernel ledger domain-tool outcome helpers and settle sub-agents whose attempted domain tool calls all failed or were policy-denied (`0` succeeded) as `failed` with truthful parent error propagation (preserving root-chat `policyRefused` UX).
+- **P0-2 (Strict zero-inheritance child MCP scoping & fail-closed read-only Turn-0 filtering):** Treat empty `tools: []` identically to omitted `tools`, strip MCP names from inherited `focusedTools`, enforce defense-in-depth fail-closed `access: "read-only"` proxy filtering, and preserve `dynamicSubAgents.tools` (`access: "read-only"`, `allow`, `deny`) in Cortex Bot config/patch flows.
+- **P0-3 (Memory extractor JSON grammar & trace-lint `loadMs` subtraction):** Add additive optional `responseFormat?: "json" | "text"` to `CompletionSeed` / `MemoryLLM`, forward `format: "json"` in Ollama `complete()`, tighten `MemoryExtractorTier2Live` (`responseFormat: "json"`, `thinking: false`, `maxTokens: 256`, terse JSON-only prompt), forward `responseFormat` and clamp `MEMORY_UTILITY_MAX_TOKENS = 256` in `bridgeMemoryLLM`, and update `lintUtilityThinkingRunaway` to evaluate decode duration (`decodeMs ?? durationMs - loadMs`) while strictly flagging utility `stopReason === "max_tokens"`.
+- **P2-1 (`worker.spawn` unknown-parent parity):** Return the actionable `autonomic.list` hint from shared `fleet-ops.ts` `worker.spawn` so both HTTP `POST /api/ops/worker.spawn` and the `cortex` chat tool report the hint without duplication.
+
+Fix sub-agent Effect fiber context isolation, double-hop `ToolPolicyGate` restoration, failed-child continuation truth, single-object Tier 2 memory JSON extraction, and Bot Home worker pill deduplication:
+
+- **Fiber context isolation (`@reactive-agents/runtime`):** `createLightRuntime` now provides isolated empty `ToolService` and `ToolResultCache` layers when `enableTools === false`, preventing nested sub-agents from inheriting parent MCP tools or `spawn-agent` through `Layer.empty`.
+- **Double-hop `ToolPolicyGate` restoration (`@reactive-agents/runtime`):** `proxyHandler` captures and restores the parent's ambient `ToolPolicyGate` when invoking the parent's `ToolService`, eliminating false `effect:unknown` denials on admitted `readOnlyHint: true` MCP tools while keeping destructive and unannotated tools fail-closed.
+- **Failed-child continuation truth (`@reactive-agents/reasoning`, `@reactive-agents/runtime`):** Continuing a failed child that executes 0 succeeded new domain tools or outputs explicit unrecovered failure prose now settles `run-completed` as `status: "failure"` (`success: false`) and `manage-agents continue` as `status: "failed"`.
+- **Single-object JSON unwrap (`@reactive-agents/memory`):** `MemoryExtractorTier2Live` now unwraps a single valid fact object `{ content, importance?, tags? }` as a 1-element array instead of falling back to Tier 1 heuristics.
+- **Bot Home worker pill deduplication (`@reactive-agents/cortex`):** Deduplicated the simultaneous top-header and composer `Waiting on N workers` pills into one canonical toggle pill with consistent status dot color and clean composer clearance at `1280×720` and `1440×900`.
+
+Wave N-4d UI & trace lint polish:
+- Tighten Bot Home empty-state vertical rhythm under `@media (max-height: 780px)` so all 3 starter chips clear `[data-testid="floating-running-pill"]` by `>= 12px` at `1280×720` with the Inspector open.
+- Resolve One Log `session_entries` `seq`/`runId` in `GET /api/chat/sessions/:sessionId/turns/:turnId/trace` and return HTTP `200 { trace: null, reason: "no-trace" }` when an existing session/turn has no trace file (keeping `404` only for unknown sessions), eliminating browser console noise in `ChatTraceDrawer`.
+- Suppress `empty-args-repeat` lint warnings in `@reactive-agents/trace` when a tool has only 1 `{}` call in 1 iteration and subsequently succeeds (`ok: true`) later in the same run, preserving `warn` for unrecovered single calls or `>= 2` calls in 1 iteration and `error` for `>= 2` distinct iterations.
+
+Long-horizon wrap-up synthesis, KV-cache-stable observation masking, recall headroom & conversational spill grounding fixes:
+
+- **Reactive wrap-up cue & bounded `max_iterations` synthesis**: inject a self-retiring trailing volatile budget cue only when `remainingIterations <= 2`; run one bounded, KV-cache-preserving final synthesis pass (`maxTokens: 2048`, `thinking: false`, bounded timeout) when `max_iterations` is hit with gathered evidence and empty output, while keeping `terminatedBy` and receipt verification honest and preventing stale interim preamble text on synthesis timeout.
+- **Write-once immutable observation masking & `history-prefix-churn` trace lint**: keep masked observation placeholders byte-identical across turns and gate batched masking sweeps behind context-pressure thresholds (`>= 55%`) so turns between sweeps stay append-only with warm KV caches; add the deterministic `history-prefix-churn` rule in `@reactive-agents/trace`.
+- **`recall` headroom & zero double-truncation**: compute `recall` context headroom from the actual projected prompt utilization rather than cumulative unmasked history, and prevent tool-result spillover/clipping from re-wrapping or truncating `recall` chunks below their reported range.
+- **Turn-0 `Goal:` dedup & conversational spill advisory**: omit the redundant `Goal:` tail message on Turn 0 when `messages[0]` already holds the exact task, and degrade uninspected spilled docs/prose observations on conversational turns to `warn` (`verified: false`) instead of hard-failing the user's answer.
+
 ## [0.24.0] — 2027-01-02
 
 `<server>/*` in `allowedTools` now grants that MCP server's tools everywhere, including a server loaded mid-run or connected on its first call.
