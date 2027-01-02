@@ -19,7 +19,7 @@
  * posture skipped it).
  */
 import { Effect } from "effect";
-import { detectCompletionGaps } from "@reactive-agents/tools";
+import { detectCompletionGaps, matchesAllowedTool } from "@reactive-agents/tools";
 import type { KernelInput } from "../../state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
@@ -48,7 +48,18 @@ export function blockingCompletionGaps(args: {
   readonly at: { readonly taskId: string; readonly iteration: number; readonly site: CompletionGapSite };
 }): Effect.Effect<readonly string[]> {
   const { input, at } = args;
-  const gaps = detectCompletionGaps(input.task, args.toolsUsed, input.allToolSchemas ?? input.availableToolSchemas ?? [], args.steps);
+  const rawSchemas = input.allToolSchemas ?? input.availableToolSchemas ?? [];
+  const callableSchemas =
+    input.allowedTools !== undefined
+      ? input.allowedTools.length === 0
+        ? []
+        : rawSchemas.filter(
+            (s) =>
+              matchesAllowedTool(s.name, input.allowedTools!) ||
+              input.requiredTools?.includes(s.name) === true,
+          )
+      : rawSchemas;
+  const gaps = detectCompletionGaps(input.task, args.toolsUsed, callableSchemas, args.steps);
   if (gaps.length === 0) return Effect.succeed([]);
   const cause: CompletionGapSkipCause | undefined = isPlanPosture(input) ? "plan-posture" : undefined;
   return emitGuardFired({

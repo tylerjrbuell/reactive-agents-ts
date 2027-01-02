@@ -14,6 +14,7 @@
 import { Effect, Option, Ref } from "effect";
 import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool, BUILTIN_TOOL_NAMES } from "@reactive-agents/tools";
 import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
+import "./attached-mcp-ranking.js";
 import { SHORT_HORIZON_DEFERRED_BUILTINS } from "./short-horizon-deferral.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture, planPostureSurface } from "../../policy/run-posture.js";
@@ -328,6 +329,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
             loaded: new Set([...(midRunMcp ? hydrated : []), ...mcpOffered.filter(isLoaded)].map((t) => t.name)),
             attached: new Set([...(midRunMcp ? [] : hydrated), ...mcpOffered.filter((t) => !isLoaded(t))].map((t) => t.name)),
           },
+          ...(state.meta.attachedMcpSlice !== undefined ? { priorAttachedSlice: state.meta.attachedMcpSlice } : {}),
         }),
       },
     });
@@ -354,6 +356,16 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       });
     }
     const promptSchemas = toolSurface.visible;
+    // Pin Turn-0's admitted attached MCP slice so Turn 1/2 do not flap unrelated tail schemas.
+    if (!stableList && state.meta.attachedMcpSlice === undefined && state.iteration === 0) {
+      const attachedNames = new Set([...(midRunMcp ? [] : hydrated), ...mcpOffered.filter((t) => !isLoaded(t))].map((t) => t.name));
+      const admittedAttached = toolSurface.visible.map((ts) => ts.name).filter((n) => attachedNames.has(n));
+      if (admittedAttached.length > 0) {
+        state = transitionState(state, {
+          meta: { ...state.meta, attachedMcpSlice: admittedAttached },
+        });
+      }
+    }
     // Stable tool list: pin this turn's list (the first turn pins; later turns
     // only append, so re-pinning records the grown list).
     if (stableList) {

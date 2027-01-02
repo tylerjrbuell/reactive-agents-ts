@@ -29,7 +29,9 @@ import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { guardCompletionGaps } from "../../src/kernel/capabilities/reason/think-guards.js";
-import { COMPLETION_GAP_GUARD } from "../../src/kernel/capabilities/verify/completion-gap.js";
+import { blockingCompletionGaps, COMPLETION_GAP_GUARD } from "../../src/kernel/capabilities/verify/completion-gap.js";
+import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
+import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import { makeKernelInput, makeKernelState } from "../../src/testing/kernel-fixtures.js";
 import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 import type { KernelInput, KernelRunOptions, KernelState } from "../../src/kernel/state/kernel-state.js";
@@ -144,5 +146,66 @@ describe("completion-gap guard (unit): plan posture skips, execute refuses", () 
     const { result, guards } = run(undefined);
     expect(result?.pendingGuidance?.oracleGuidance ?? "").toContain('Task mentions "notion"');
     expect(guards.map((g) => `${g.guard}:${g.outcome}`)).toEqual([`${COMPLETION_GAP_GUARD}:redirect`]);
+  });
+
+  it("filters non-callable tools out via allowedTools so web-search is never demanded when excluded from the run surface", () => {
+    const webSearch: ToolSchema = { name: "web-search", description: "Search the web", parameters: [] };
+    const fileRead: ToolSchema = { name: "file-read", description: "Read a file", parameters: [] };
+    const guards: Guard[] = [];
+    const input = makeKernelInput({
+      task: "Look up the architecture notes in the repository",
+      allToolSchemas: [webSearch, fileRead],
+      availableToolSchemas: [fileRead],
+      allowedTools: ["file-read"],
+    } as Partial<KernelInput>);
+    const gaps = Effect.runSync(
+      withGuards(
+        guards,
+        blockingCompletionGaps({
+          input,
+          toolsUsed: new Set(["file-read"]),
+          steps: [
+            makeStep("observation", "notes", {
+              observationResult: makeObservationResult("file-read", true, "notes"),
+            }),
+          ],
+          at: { taskId: "cg-1", iteration: 1, site: "answer-turn" },
+        }),
+      ).pipe(Effect.provide(EventBusLive)) as Effect.Effect<readonly string[]>,
+    );
+    expect(gaps).toEqual([]);
+    expect(guards).toEqual([]);
+  });
+
+  it("does not demand web-search when a specialized MCP search tool succeeded (airbnb-kalamazoo)", () => {
+    const webSearch: ToolSchema = { name: "web-search", description: "Search the web", parameters: [] };
+    const airbnbSearch: ToolSchema = { name: "airbnb/airbnb_search", description: "Search Airbnb listings", parameters: [] };
+    const guards: Guard[] = [];
+    const input = makeKernelInput({
+      task: "Look up Airbnb listings in Kalamazoo, MI for next weekend",
+      allToolSchemas: [webSearch, airbnbSearch],
+      availableToolSchemas: [webSearch, airbnbSearch],
+    } as Partial<KernelInput>);
+    const gaps = Effect.runSync(
+      withGuards(
+        guards,
+        blockingCompletionGaps({
+          input,
+          toolsUsed: new Set(["airbnb/airbnb_search"]),
+          steps: [
+            makeStep("action", "airbnb/airbnb_search", {
+              toolCall: { id: "tc1", name: "airbnb/airbnb_search", arguments: { location: "Kalamazoo, MI" } },
+            }),
+            makeStep("observation", '{"listings":[{"name":"Cozy Cottage"}]}', {
+              toolCallId: "tc1",
+              observationResult: makeObservationResult("airbnb/airbnb_search", true, '{"listings":[{"name":"Cozy Cottage"}]}'),
+            }),
+          ],
+          at: { taskId: "cg-2", iteration: 1, site: "answer-turn" },
+        }),
+      ).pipe(Effect.provide(EventBusLive)) as Effect.Effect<readonly string[]>,
+    );
+    expect(gaps).toEqual([]);
+    expect(guards).toEqual([]);
   });
 });

@@ -88,7 +88,7 @@ export function withStartedArgs<E extends { readonly _tag: string }>(
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
-const ENDS: ReadonlySet<string> = new Set(["AgentCompleted", "TaskFailed", "ExecutionCancelled"]);
+const ENDS: ReadonlySet<string> = new Set(["AgentCompleted", "AgentAborted", "TaskFailed", "ExecutionCancelled"]);
 
 /**
  * Events a chat session publishes outside any run that still shape the next one: a mode switch has

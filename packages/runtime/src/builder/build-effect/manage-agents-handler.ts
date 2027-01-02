@@ -12,7 +12,7 @@
 import { Effect } from "effect";
 import type { ManageAgentsArgs, ManageAgentsHandler, SubAgentResult } from "@reactive-agents/tools";
 import { getRunSlot } from "@reactive-agents/core/internal/run-scope";
-import { childAgentsSlot, type ChildAgents, type FinishedChild } from "../../child-agents.js";
+import { childAgentsSlot, extractChildError, type ChildAgents, type FinishedChild } from "../../child-agents.js";
 import type { SteeringReceipt } from "../../engine/steering-queue.js";
 
 const TASK_CHARS = 120;
@@ -42,10 +42,11 @@ const finishedIdsSuffix = (reg: ChildAgents): string => {
   return ended.length === 0 ? "" : ` Finished sub-agents: ${ended.map((f) => `${f.id} (${f.status})`).join(", ")}.`;
 };
 
-/** What a blocking spawn returns for the child: the result without the `childId` carrier. */
-const asBlockingResult = (f: FinishedChild): SubAgentResult => {
+/** What a blocking spawn returns for the child: the result without the `childId` carrier, plus concise `error` on failure. */
+const asBlockingResult = (f: FinishedChild): SubAgentResult & { readonly error?: string } => {
   const { childId: _carrier, ...rest } = f.result;
-  return rest;
+  const err = extractChildError(f);
+  return err !== undefined ? { ...rest, error: err } : rest;
 };
 
 const steerOutcome = (name: string, id: string, receipt: SteeringReceipt): string => {
@@ -61,9 +62,12 @@ const steerOutcome = (name: string, id: string, receipt: SteeringReceipt): strin
 
 const noSuchChild = (reg: ChildAgents, id: string): string => {
   const ended = reg.finished().find((f) => f.id === id);
-  return ended !== undefined
-    ? `Sub-agent ${id} (${ended.name}) already ended (${ended.status}); its result is delivered automatically.`
-    : `No such sub-agent of this run: ${id}. Live sub-agents: ${liveIds(reg)}.${finishedIdsSuffix(reg)}`;
+  if (ended !== undefined) {
+    const err = extractChildError(ended);
+    const errSuffix = err !== undefined ? ` Error: ${err}` : "";
+    return `Sub-agent ${id} (${ended.name}) already ended (${ended.status}); its result is delivered automatically.${errSuffix}`;
+  }
+  return `No such sub-agent of this run: ${id}. Live sub-agents: ${liveIds(reg)}.${finishedIdsSuffix(reg)}`;
 };
 
 const needsId = (action: "steer" | "stop", reg: ChildAgents): string => {
@@ -148,20 +152,24 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
             done: false,
             next: `Still running. It will report back automatically when finished — do not poll; use "steer" to redirect it or "stop" to cancel it.`,
           }));
-        const ended = endedList.map((f) => ({
-          id: f.id,
-          name: f.name,
-          status: f.status,
-          childState: toChildState(f.status),
-          activeCount,
-          task: cut(f.task),
-          elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
-          done: true,
-          next:
-            f.status === "stopped"
-              ? `Finished (${f.status}). Its result is reported back automatically; do not steer, stop, or continue a stopped sub-agent.`
-              : `Finished (${f.status}). Its result is reported back automatically; do not steer or stop it — use "continue" to follow up with its retained history instead of spawning a new duplicate worker.`,
-        }));
+        const ended = endedList.map((f) => {
+          const err = extractChildError(f);
+          return {
+            id: f.id,
+            name: f.name,
+            status: f.status,
+            childState: toChildState(f.status),
+            activeCount,
+            task: cut(f.task),
+            elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
+            done: true,
+            ...(err !== undefined ? { error: err } : {}),
+            next:
+              f.status === "stopped"
+                ? `Finished (${f.status}). Its result is reported back automatically; do not steer, stop, or continue a stopped sub-agent.`
+                : `Finished (${f.status}). Its result is reported back automatically; do not steer or stop it — use "continue" to follow up with its retained history instead of spawning a new duplicate worker.`,
+          };
+        });
         return [...running, ...ended];
       }
       case "steer": {

@@ -23,6 +23,7 @@ import {
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { toolsNamedInTask } from "./named-tools.js";
 import { computeShortHorizonExcludedTools, excludedToolHiddenReason } from "./short-horizon-deferral.js";
+import { rankAttachedMcpTools } from "./attached-mcp-ranking.js";
 import { matchesAllowedTool } from "@reactive-agents/tools";
 
 /**
@@ -434,6 +435,8 @@ export interface AllocatorSettings {
   readonly compactSuccess?: ReadonlySet<string>;
   /** Under "auto": the loaded and attached MCP tools (allocator rule 3c). Absent: no slice. */
   readonly attached?: AttachedTools;
+  /** Turn-0 admitted attached MCP tool names, kept in stable order across later turns. */
+  readonly priorAttachedSlice?: readonly string[];
 }
 
 export interface ResolvedToolSurface {
@@ -622,7 +625,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     discovered: discoveredSet,
     floor: [...(strictDiscover ? (inputs.lazyLoadTools ?? []) : [...(inputs.floorTools ?? []), ...(inputs.lazyLoadTools ?? [])]), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
   });
-  const change = autoMode ? changeRanking(inputs, effectiveSchemas) : undefined;
+  const change = autoMode ? changeRanking(inputs, effectiveSchemas, settings) : undefined;
   // The tools the task names outright (named-tools.ts) are a visibility pin
   // in every mode (strict discover too: naming a tool is the task's own
   // disclosure, and only tools already in the permitted catalog can be named
@@ -915,13 +918,17 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
 function changeRanking(
   inputs: ToolSurfaceInputs,
   schemas: readonly ToolSchema[],
+  settings?: AllocatorSettings,
 ): { readonly ranked: readonly string[]; readonly essential: ReadonlySet<string> } {
   const domain = schemas.filter((ts) => !META_TOOL_SET.has(ts.name));
   const byName = new Map(domain.map((ts) => [ts.name, ts]));
   const base: readonly ToolSchema[] = inputs.hasClassification
     ? inputs.relevantTools.flatMap((n) => byName.get(n) ?? [])
     : inputs.taskText ? rankToolsByRelevance(inputs.taskText, domain) : [];
-  return { ranked: base.map((ts) => ts.name), essential: new Set() };
+  const ranked = settings !== undefined
+    ? rankAttachedMcpTools({ domain, baseRanked: base, taskText: inputs.taskText, attached: settings.attached, priorSlice: settings.priorAttachedSlice, budget: settings.budget, compactCost: settings.cost.compact })
+    : base.map((ts) => ts.name);
+  return { ranked, essential: new Set() };
 }
 
 /** Allocator settings for a caller that passes none (unit callers): default budget and cost, `mid` tier. */

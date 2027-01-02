@@ -150,10 +150,18 @@ export function isWorkerClearable(worker: BotWorkerRecord): boolean {
   return worker.status !== "running";
 }
 
+function normalizeWorkerNameKey(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const cleaned = trimmed.replace(/-[0-9a-f]{6,8}$/i, "").trim();
+  return (cleaned || trimmed).toLowerCase();
+}
+
 /**
- * Defensively collapse any `BotWorkerRecord` rows linked by `continuedFrom`
- * (including transitive chains) into a single canonical worker row with
- * cumulative tokens/cost/attempts and the latest attempt's status.
+ * Defensively collapse any `BotWorkerRecord` rows linked by `continuedFrom`,
+ * canonical `subAgentId`/`id`/`sessionId`, or normalized name within the same
+ * parent run/bot (when a prior attempt settled) into a single canonical worker
+ * row with cumulative tokens/cost/attempts and the latest attempt's status.
  */
 export function collapseContinuedWorkers(
   workers: readonly BotWorkerRecord[],
@@ -162,18 +170,42 @@ export function collapseContinuedWorkers(
   const chronological = [...workers].sort((a, b) => a.createdAt - b.createdAt);
   const byCanonicalId = new Map<string, BotWorkerRecord>();
   const refToCanonical = new Map<string, string>();
+  const byScopeName = new Map<string, string>();
+
+  const scopeNameKey = (w: BotWorkerRecord): string => {
+    const norm = normalizeWorkerNameKey(w.name || w.slug);
+    if (!norm) return "";
+    const scope = w.parentRunId?.trim() || w.parentBotId;
+    return `${scope}::${norm}`;
+  };
 
   const registerRefs = (w: BotWorkerRecord, canonicalId: string): void => {
     refToCanonical.set(w.id, canonicalId);
+    if (w.sessionId) refToCanonical.set(w.sessionId, canonicalId);
     if (w.subAgentId) refToCanonical.set(w.subAgentId, canonicalId);
+    if (w.continuedFrom) refToCanonical.set(w.continuedFrom, canonicalId);
+    const snk = scopeNameKey(w);
+    if (snk) byScopeName.set(snk, canonicalId);
   };
 
   for (const w of chronological) {
     const parentRef = w.continuedFrom?.trim();
-    const existingCanonical =
+    let existingCanonical =
       (parentRef ? refToCanonical.get(parentRef) : undefined) ??
       (w.subAgentId ? refToCanonical.get(w.subAgentId) : undefined) ??
+      (w.sessionId ? refToCanonical.get(w.sessionId) : undefined) ??
       refToCanonical.get(w.id);
+
+    if (!existingCanonical) {
+      const snk = scopeNameKey(w);
+      const candidateId = snk ? byScopeName.get(snk) : undefined;
+      if (candidateId) {
+        const candidate = byCanonicalId.get(candidateId);
+        if (candidate && (candidate.status !== "running" || parentRef !== undefined)) {
+          existingCanonical = candidateId;
+        }
+      }
+    }
 
     if (!existingCanonical) {
       byCanonicalId.set(w.id, w);

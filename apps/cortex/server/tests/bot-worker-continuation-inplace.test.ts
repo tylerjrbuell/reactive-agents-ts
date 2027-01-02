@@ -8,6 +8,7 @@ import { updateBotTeam } from "../services/fleet-team.js";
 import { listBotWorkers } from "../services/bot-workers.js";
 import {
   resetRetainedWorkerSnapshots,
+  syncChatSubAgentStreamEvent,
   syncRuntimeSubAgentIngestEvent,
 } from "../services/bot-worker-runtime-bridge.js";
 import { resetLiveWorkerStreams } from "../services/bot-worker-live-stream.js";
@@ -273,5 +274,114 @@ describe("In-place subagent continuation in bot-worker-runtime-bridge", () => {
     expect(turns).toHaveLength(6);
     expect(turns[3]!.toolsUsed).toContain("web-search");
     expect(turns[5]!.content).toContain("Result 3");
+  });
+
+  it("updates docs-explorer in place when manage-agents continue launches a new child runId (2 workers, not 3) and settles cortex_runs", () => {
+    const parentRunId = "01MBA5J9CCYS0TRKS6P2CJAEMC";
+    const continuedRunId = "01MBA5X7W7H1GZFMAHPA3MYR2K";
+    upsertRun(db, "lead-bot", parentRunId, "Lead Bot");
+    upsertRun(db, "docs-explorer", "01MBA5J9FIRST", "docs-explorer");
+    upsertRun(db, "docs-explorer", continuedRunId, "docs-explorer");
+
+    const sessionCfg = { isBotHomeChat: true, botId: "lead-bot" };
+
+    // Attempt 1: docs-explorer + airbnb-kalamazoo
+    syncChatSubAgentStreamEvent(db, sessionCfg, {
+      _tag: "SubAgentActivity",
+      run: {
+        key: "01MBA5J9FIRST",
+        runId: `${parentRunId}.docs-explorer-37b48160`,
+        parentRunId,
+        depth: 1,
+        name: "docs-explorer",
+      },
+      event: { _tag: "PhaseStarted", phase: "sub-agent", timestamp: 1000 },
+    });
+    syncChatSubAgentStreamEvent(db, sessionCfg, {
+      _tag: "SubAgentActivity",
+      run: {
+        key: "01MBA5J9FIRST",
+        runId: `${parentRunId}.docs-explorer-37b48160`,
+        parentRunId,
+        depth: 1,
+        name: "docs-explorer",
+      },
+      event: {
+        _tag: "StreamCompleted",
+        output: "Docs pass 1",
+        success: true,
+        metadata: { tokensUsed: 300, cost: 0.001 },
+      },
+    });
+    syncChatSubAgentStreamEvent(db, sessionCfg, {
+      _tag: "SubAgentActivity",
+      run: {
+        key: "01MBA5J9AIRBNB",
+        runId: `${parentRunId}.airbnb-kalamazoo-11223344`,
+        parentRunId,
+        depth: 1,
+        name: "airbnb-kalamazoo",
+      },
+      event: {
+        _tag: "StreamCompleted",
+        output: "Airbnb done",
+        success: true,
+        metadata: { tokensUsed: 450, cost: 0.002 },
+      },
+    });
+
+    // Continue docs-explorer via manage-agents with a NEW child runId
+    syncChatSubAgentStreamEvent(db, sessionCfg, {
+      _tag: "ToolCallStarted",
+      toolName: "manage-agents",
+      args: {
+        action: "continue",
+        id: `${parentRunId}.docs-explorer-37b48160`,
+        message: "Check API section too",
+      },
+    });
+    syncChatSubAgentStreamEvent(db, sessionCfg, {
+      _tag: "SubAgentActivity",
+      run: {
+        key: continuedRunId,
+        runId: continuedRunId,
+        parentRunId,
+        depth: 1,
+        name: "docs-explorer",
+      },
+      event: { _tag: "PhaseStarted", phase: "sub-agent", timestamp: 3000 },
+    });
+    syncChatSubAgentStreamEvent(db, sessionCfg, {
+      _tag: "SubAgentActivity",
+      run: {
+        key: continuedRunId,
+        runId: continuedRunId,
+        parentRunId,
+        depth: 1,
+        name: "docs-explorer",
+      },
+      event: {
+        _tag: "StreamCompleted",
+        output: "Docs pass 2",
+        success: true,
+        metadata: { tokensUsed: 250, cost: 0.001 },
+      },
+    });
+
+    const workersRes = listBotWorkers(db, "lead-bot");
+    expect(workersRes.ok).toBe(true);
+    if (!workersRes.ok) return;
+    expect(workersRes.workers).toHaveLength(2);
+    const docs = workersRes.workers.find((w) => w.name === "docs-explorer");
+    expect(docs).toBeDefined();
+    expect(docs!.status).toBe("completed");
+    expect(docs!.attempts).toBe(2);
+    expect(docs!.tokensUsed).toBe(550);
+
+    // Settled child run must not remain 'live' in cortex_runs (prevents stale '1 agent running' header)
+    const runRow = db
+      .prepare("SELECT status FROM cortex_runs WHERE run_id = ?")
+      .get(continuedRunId) as { status: string } | null;
+    expect(runRow?.status).toBe("completed");
   });
 });

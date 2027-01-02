@@ -963,4 +963,160 @@ describe("defaultVerifier — uninspected spilled observation honesty", () => {
     });
     expect(rAbstained.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
   });
+
+  it("does not reject spilled-observation-inspected when full content was shipped inline (shippedInline or inlineRefs)", () => {
+    const inlineMetaObs = makeObs(
+      "o1",
+      "airbnb/airbnb_search",
+      '[airbnb/airbnb_search result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
+      { storedKey: "_tool_result_1", shippedInline: true },
+    );
+    const rInlineMeta = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Found 5 listings in Kalamazoo starting at $85/night.",
+      actionSuccess: true,
+      task: "Look up Airbnb listings in Kalamazoo",
+      priorSteps: [inlineMetaObs],
+      terminal: true,
+      toolsUsed: new Set(["airbnb/airbnb_search"]),
+    });
+    expect(rInlineMeta.verified).toBe(true);
+    expect(rInlineMeta.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+
+    const curatorInlineObs = makeObs(
+      "o2",
+      "airbnb/airbnb_search",
+      '[airbnb/airbnb_search result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_2"]',
+      { storedKey: "_tool_result_2" },
+    );
+    const rCuratorInline = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Found 5 listings in Kalamazoo starting at $85/night.",
+      actionSuccess: true,
+      task: "Look up Airbnb listings in Kalamazoo",
+      priorSteps: [curatorInlineObs],
+      terminal: true,
+      toolsUsed: new Set(["airbnb/airbnb_search"]),
+      inlineRefs: new Set(["_tool_result_2"]),
+    });
+    expect(rCuratorInline.verified).toBe(true);
+    expect(rCuratorInline.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+  });
+
+  it("credits recall, file-read, and shell-execute referencing _tool_result_N or .rax/runs/.../obs/_tool_result_N.txt", () => {
+    const diskObs = makeObs(
+      "o1",
+      "github/list_commits",
+      "[SPILLED_TO_DISK:.rax/runs/run-77/obs/_tool_result_3.txt]\n[TRUNCATED PREVIEW]",
+    );
+    const recallAct = makeAction("a2", "recall", { key: "_tool_result_3" });
+    const recallObs = makeObs("o2", "recall", '[{"sha":"abc123"}]');
+    const rRecallByHandle = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Latest commit is abc123.",
+      actionSuccess: true,
+      task: "List commits",
+      priorSteps: [diskObs, recallAct, recallObs],
+      terminal: true,
+      toolsUsed: new Set(["github/list_commits", "recall"]),
+    });
+    expect(rRecallByHandle.verified).toBe(true);
+
+    const fileReadAct = makeAction("a3", "file-read", { path: ".rax/runs/run-77/obs/_tool_result_3.txt" });
+    const fileReadObs = makeObs("o3", "file-read", '[{"sha":"abc123"}]');
+    const rFileRead = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Latest commit is abc123.",
+      actionSuccess: true,
+      task: "List commits",
+      priorSteps: [diskObs, fileReadAct, fileReadObs],
+      terminal: true,
+      toolsUsed: new Set(["github/list_commits", "file-read"]),
+    });
+    expect(rFileRead.verified).toBe(true);
+
+    const shellAct = makeAction("a4", "shell-execute", {
+      command: "head -n 50 .rax/runs/run-77/obs/_tool_result_3.txt | jq '.[0].sha'",
+    });
+    const shellObs = makeObs("o4", "shell-execute", '"abc123"');
+    const rShell = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Latest commit is abc123.",
+      actionSuccess: true,
+      task: "List commits",
+      priorSteps: [diskObs, shellAct, shellObs],
+      terminal: true,
+      toolsUsed: new Set(["github/list_commits", "shell-execute"]),
+    });
+    expect(rShell.verified).toBe(true);
+  });
+
+  it("supersedes earlier duplicate spill from the same tool+target when a newer spill was inspected, but still rejects distinct uninspected targets", () => {
+    const act1 = makeAction("a1", "github/list_commits", { owner: "tylerjrbuell", repo: "reactive-agents-ts", per_page: 25 });
+    const obs1 = makeObs(
+      "o1",
+      "github/list_commits",
+      '[github/list_commits result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1". Spilled file: .rax/runs/r1/obs/_tool_result_1.txt.]',
+      { storedKey: "_tool_result_1" },
+    );
+    const act2 = makeAction("a2", "github/list_commits", { owner: "tylerjrbuell", repo: "reactive-agents-ts", per_page: 25 });
+    const obs2 = makeObs(
+      "o2",
+      "github/list_commits",
+      '[github/list_commits result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_2". Spilled file: .rax/runs/r1/obs/_tool_result_2.txt.]',
+      { storedKey: "_tool_result_2" },
+    );
+    const inspect2 = makeAction("a3", "shell-execute", {
+      command: "jq -r '.[] | .sha' .rax/runs/r1/obs/_tool_result_2.txt",
+    });
+    const inspectObs2 = makeObs("o3", "shell-execute", "sha1\nsha2");
+
+    const rDuplicate = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Here are the 25 commits including sha1 and sha2.",
+      actionSuccess: true,
+      task: "List the last 25 commits",
+      priorSteps: [act1, obs1, act2, obs2, inspect2, inspectObs2],
+      terminal: true,
+      toolsUsed: new Set(["github/list_commits", "shell-execute"]),
+    });
+    expect(rDuplicate.verified).toBe(true);
+    expect(rDuplicate.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+
+    // Distinct target (different repo) must NOT be superseded by inspecting obs2.
+    const actOtherRepo = makeAction("a0", "github/list_commits", { owner: "tylerjrbuell", repo: "other-repo", per_page: 25 });
+    const rDistinct = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Here are the commits.",
+      actionSuccess: true,
+      task: "List commits across repos",
+      priorSteps: [actOtherRepo, obs1, act2, obs2, inspect2, inspectObs2],
+      terminal: true,
+      toolsUsed: new Set(["github/list_commits", "shell-execute"]),
+    });
+    expect(rDistinct.verified).toBe(false);
+    expect(rDistinct.checks.find((c) => c.name === "spilled-observation-inspected")).toBeDefined();
+  });
+
+  it("never hard-rejects spilled-observation-inspected when recall is unavailable on the run tool surface", () => {
+    const spilledObs = makeObs(
+      "o1",
+      "file-read",
+      '[file-read result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
+      { storedKey: "_tool_result_1" },
+    );
+    const rNoRecall = defaultVerifier.verify({
+      action: "final-answer",
+      content: "The docs describe the Effect-TS Layer architecture.",
+      actionSuccess: true,
+      task: "Explore the docs",
+      priorSteps: [spilledObs],
+      terminal: true,
+      toolsUsed: new Set(["file-read"]),
+      availableUserTools: ["file-read", "list-directory", "file-write", "shell-execute", "discover-tools"],
+      recallAvailable: false,
+    });
+    expect(rNoRecall.verified).toBe(true);
+    expect(rNoRecall.checks.find((c) => c.name === "spilled-observation-inspected")).toBeUndefined();
+  });
 });

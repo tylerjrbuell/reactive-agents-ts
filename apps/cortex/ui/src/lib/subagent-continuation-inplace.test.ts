@@ -7,12 +7,14 @@ import {
 } from "./bot-workers.js";
 import {
   collapseSubAgentLineage,
+  projectSubAgents,
   restoreSubAgents,
   type ChatSubAgent,
 } from "./sub-agent-view.js";
 import { floatingRunningSummary } from "./floating-running-pill.js";
 import { spawnAgentPillsFromToolCalls } from "./spawn-agent-pill.js";
 import type { ChatToolCall, ChatTurn } from "./stores/chat-store.js";
+import type { SubAgentTrace } from "@reactive-agents/ui-core";
 
 const baseTurn = (over: Partial<ChatTurn> = {}): ChatTurn => ({
   id: 0,
@@ -242,5 +244,203 @@ describe("In-place subagent continuation (UI hydration, Agents popover, pill str
     expect(body).toContain("1.4k tok");
     expect(body).toContain('data-testid="subagent-attempts-chip"');
     expect(body).toContain("2 attempts");
+  });
+
+  it("deduplicates continued docs-explorer with a new child runId into 2 workers (not 3) across projectSubAgents and floatingRunningSummary", () => {
+    const emptyTrace = {
+      iteration: 1,
+      maxIterations: 5,
+      pending: "",
+      thoughts: {},
+      thinking: {},
+      calls: [],
+      subAgents: {},
+    };
+    const blocks: Record<string, SubAgentTrace> = {
+      "01MBA5J9FIRST": {
+        run: {
+          key: "01MBA5J9FIRST",
+          runId: "01MBA5J9CCYS0TRKS6P2CJAEMC.docs-explorer-37b48160",
+          parentRunId: "01MBA5J9CCYS0TRKS6P2CJAEMC",
+          depth: 1,
+          name: "docs-explorer",
+        },
+        runIds: ["01MBA5J9FIRST", "01MBA5J9CCYS0TRKS6P2CJAEMC.docs-explorer-37b48160"],
+        status: "done",
+        trace: emptyTrace,
+        output: "Initial docs pass",
+        tokens: 300,
+        startedAt: 1000,
+        endedAt: 2000,
+      },
+      "01MBA5J9AIRBNB": {
+        run: {
+          key: "01MBA5J9AIRBNB",
+          runId: "01MBA5J9CCYS0TRKS6P2CJAEMC.airbnb-kalamazoo-11223344",
+          parentRunId: "01MBA5J9CCYS0TRKS6P2CJAEMC",
+          depth: 1,
+          name: "airbnb-kalamazoo",
+        },
+        runIds: ["01MBA5J9AIRBNB", "01MBA5J9CCYS0TRKS6P2CJAEMC.airbnb-kalamazoo-11223344"],
+        status: "done",
+        trace: emptyTrace,
+        output: "Airbnb results",
+        tokens: 450,
+        startedAt: 1050,
+        endedAt: 2500,
+      },
+      "01MBA5X7W7H1GZFMAHPA3MYR2K": {
+        run: {
+          key: "01MBA5X7W7H1GZFMAHPA3MYR2K",
+          runId: "01MBA5X7W7H1GZFMAHPA3MYR2K",
+          parentRunId: "01MBA5J9CCYS0TRKS6P2CJAEMC",
+          depth: 1,
+          name: "docs-explorer",
+        },
+        runIds: ["01MBA5X7W7H1GZFMAHPA3MYR2K"],
+        status: "done",
+        trace: emptyTrace,
+        output: "Continued docs pass",
+        tokens: 250,
+        startedAt: 3000,
+        endedAt: 4000,
+      },
+    };
+
+    const projected = projectSubAgents(blocks);
+    expect(projected).toHaveLength(2);
+    expect(projected.map((s) => s.name)).toEqual(["docs-explorer", "airbnb-kalamazoo"]);
+    expect(projected[0]!.tokens).toBe(550);
+    expect(projected[0]!.attempts).toBe(2);
+
+    const workers: BotWorkerRecord[] = [
+      makeWorker({
+        id: "wrk_docs",
+        name: "docs-explorer",
+        slug: "docs-explorer",
+        subAgentId: "01MBA5J9CCYS0TRKS6P2CJAEMC.docs-explorer-37b48160",
+        status: "completed",
+        tokensUsed: 550,
+        attempts: 2,
+        lastActiveAt: 4000,
+      }),
+      makeWorker({
+        id: "wrk_airbnb",
+        name: "airbnb-kalamazoo",
+        slug: "airbnb-kalamazoo",
+        subAgentId: "01MBA5J9CCYS0TRKS6P2CJAEMC.airbnb-kalamazoo-11223344",
+        status: "completed",
+        tokensUsed: 450,
+        lastActiveAt: 2500,
+      }),
+    ];
+
+    const summary = floatingRunningSummary({
+      autonomousRuns: [],
+      delegationBatches: [],
+      workers,
+      subAgents: projected,
+      now: 5000,
+    });
+    expect(summary.agentRows).toHaveLength(2);
+    expect(summary.label).toBe("2 workers");
+    expect(summary.runningAgentCount).toBe(0);
+    expect(summary.agentRows.filter((r) => r.name === "docs-explorer")).toHaveLength(1);
+  });
+
+  it("renders ONE deduplicated worker chip strip per chat turn (no duplicate bottom spawn-agent-pills under prose)", async () => {
+    const { default: ChatTranscript } = await import(
+      "./components/ChatTranscript.svelte"
+    );
+    const turn: ChatTurn = {
+      id: 10,
+      role: "assistant",
+      content: "Here is the combined summary from both workers.",
+      tokensUsed: 1000,
+      ts: 1000,
+      streaming: true,
+      reasoningSteps: [{ iteration: 1, maxIterations: 5, thought: "Delegating work to two sub-agents." }],
+      toolCalls: [
+        {
+          id: "tc-1",
+          name: "spawn-agent",
+          iteration: 1,
+          status: "done",
+          args: { name: "docs-explorer", task: "Inspect docs" },
+          result: JSON.stringify({
+            childId: "01MBA5J9CCYS0TRKS6P2CJAEMC.docs-explorer-37b48160",
+            name: "docs-explorer",
+            status: "completed",
+          }),
+        },
+        {
+          id: "tc-2",
+          name: "spawn-agent",
+          iteration: 1,
+          status: "done",
+          args: { name: "airbnb-kalamazoo", task: "Search listings" },
+          result: JSON.stringify({
+            childId: "01MBA5J9CCYS0TRKS6P2CJAEMC.airbnb-kalamazoo-11223344",
+            name: "airbnb-kalamazoo",
+            status: "completed",
+          }),
+        },
+        {
+          id: "tc-3",
+          name: "manage-agents",
+          iteration: 2,
+          status: "done",
+          args: {
+            action: "continue",
+            id: "01MBA5J9CCYS0TRKS6P2CJAEMC.docs-explorer-37b48160",
+            message: "Check API section too",
+          },
+          result: JSON.stringify({
+            id: "01MBA5J9CCYS0TRKS6P2CJAEMC.docs-explorer-37b48160",
+            continued: true,
+            continuedFrom: "01MBA5J9CCYS0TRKS6P2CJAEMC.docs-explorer-37b48160",
+            runId: "01MBA5X7W7H1GZFMAHPA3MYR2K",
+            status: "completed",
+          }),
+        },
+      ],
+      subAgents: [
+        {
+          key: "01MBA5J9FIRST",
+          name: "docs-explorer",
+          depth: 1,
+          status: "done",
+          startedAt: 1000,
+          endedAt: 2000,
+          tokens: 300,
+          turn: baseTurn({ content: "Pass 1" }),
+        },
+        {
+          key: "01MBA5J9AIRBNB",
+          name: "airbnb-kalamazoo",
+          depth: 1,
+          status: "done",
+          startedAt: 1050,
+          endedAt: 2500,
+          tokens: 450,
+          turn: baseTurn({ content: "Listings" }),
+        },
+        {
+          key: "01MBA5X7W7H1GZFMAHPA3MYR2K",
+          name: "docs-explorer",
+          depth: 1,
+          status: "done",
+          startedAt: 3000,
+          endedAt: 4000,
+          tokens: 250,
+          turn: baseTurn({ content: "Pass 2" }),
+        },
+      ],
+    };
+
+    const { body } = render(ChatTranscript, { props: { turn } });
+    const topChips = body.match(/data-testid="work-subagent-chip-[^"]+"/g) ?? [];
+    expect(topChips).toHaveLength(2);
+    expect(body).not.toContain('data-testid="spawn-agent-pills"');
   });
 });

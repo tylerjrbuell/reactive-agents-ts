@@ -865,6 +865,136 @@ describe("derive-checks: uninspected spilled/truncated observation gate", () => 
     expect(outcome.receipt.checkVerdict).toBe("verified");
     expect(outcome.receipt.verdict).toBe("tool-grounded");
   });
+
+  it("credits recall(key) for .rax/runs/.../obs/_tool_result_N.txt and shell-execute/file-read of obs path for _tool_result_N", () => {
+    const outPathA = join(dir, "spill-recall-obs.json");
+    const outPathB = join(dir, "spill-shell-obs.json");
+    const content = JSON.stringify({ ok: true });
+    writeFileSync(outPathA, content, "utf8");
+    writeFileSync(outPathB, content, "utf8");
+    const obsPath = ".rax/runs/run-42/obs/_tool_result_1.txt";
+
+    const viaRecallOnObsPath = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [
+          { name: "file-read", ok: true, target: JSON.stringify([["path", "big.csv"]]) },
+          { name: "recall", ok: true, target: JSON.stringify([["key", "_tool_result_1"]]) },
+          { name: "file-write", ok: true, target: JSON.stringify([["content", content], ["path", outPathA]]) },
+        ],
+        runLedger: [
+          { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "big.csv" } },
+          { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: true, preview: `[SPILLED_TO_DISK:${obsPath}] truncated preview` },
+          { kind: "observation-spillover", seq: 3, iteration: 1, obsSeq: 1, toolName: "file-read", path: obsPath, bytes: 90000, chars: 90000, previewChars: 200 },
+          { kind: "tool-invocation", seq: 4, iteration: 2, toolCallId: "c2", toolName: "recall", args: { key: "_tool_result_1" } },
+          { kind: "tool-result", seq: 5, iteration: 2, toolCallId: "c2", toolName: "recall", success: true, preview: "full rows" },
+          { kind: "tool-invocation", seq: 6, iteration: 3, toolCallId: "c3", toolName: "file-write", args: { path: outPathA, content } },
+          { kind: "tool-result", seq: 7, iteration: 3, toolCallId: "c3", toolName: "file-write", success: true, preview: "Wrote bytes" },
+        ],
+      }),
+      { task: `Write ${outPathA}`, now: NOW },
+    );
+    expect(viaRecallOnObsPath.receipt.checkVerdict).toBe("verified");
+    expect(viaRecallOnObsPath.receipt.verdict).toBe("tool-grounded");
+
+    const viaShellOnObsPathForKey = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [
+          { name: "file-read", ok: true, target: JSON.stringify([["path", "big.csv"]]) },
+          { name: "shell-execute", ok: true, target: JSON.stringify([["command", `cat ${obsPath}`]]) },
+          { name: "file-write", ok: true, target: JSON.stringify([["content", content], ["path", outPathB]]) },
+        ],
+        runLedger: [
+          { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "big.csv" } },
+          { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: true, preview: `[STORED: _tool_result_1] compressed preview` },
+          { kind: "result-truncated", seq: 3, iteration: 1, truncatedRefs: ["_tool_result_1"] },
+          { kind: "tool-invocation", seq: 4, iteration: 2, toolCallId: "c2", toolName: "shell-execute", args: { command: `cat ${obsPath}` } },
+          { kind: "tool-result", seq: 5, iteration: 2, toolCallId: "c2", toolName: "shell-execute", success: true, preview: "full rows" },
+          { kind: "tool-invocation", seq: 6, iteration: 3, toolCallId: "c3", toolName: "file-write", args: { path: outPathB, content } },
+          { kind: "tool-result", seq: 7, iteration: 3, toolCallId: "c3", toolName: "file-write", success: true, preview: "Wrote bytes" },
+        ],
+      }),
+      { task: `Write ${outPathB}`, now: NOW },
+    );
+    expect(viaShellOnObsPathForKey.receipt.checkVerdict).toBe("verified");
+    expect(viaShellOnObsPathForKey.receipt.verdict).toBe("tool-grounded");
+  });
+
+  it("supersedes earlier duplicate spill from the same tool+target when a newer spill was inspected", () => {
+    const outPath = join(dir, "superseded-spill.json");
+    const content = JSON.stringify({ rows: 10 });
+    writeFileSync(outPath, content, "utf8");
+
+    const taskResult = makeCompletedResult({
+      toolCalls: [
+        { name: "file-read", ok: true, target: JSON.stringify([["path", "big.csv"]]) },
+        { name: "file-read", ok: true, target: JSON.stringify([["path", "big.csv"]]) },
+        { name: "recall", ok: true, target: JSON.stringify([["key", "_tool_result_2"]]) },
+        { name: "file-write", ok: true, target: JSON.stringify([["content", content], ["path", outPath]]) },
+      ],
+      runLedger: [
+        { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "big.csv" } },
+        { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: true, preview: "[STORED: _tool_result_1] compressed preview" },
+        { kind: "result-truncated", seq: 3, iteration: 1, truncatedRefs: ["_tool_result_1"] },
+        { kind: "tool-invocation", seq: 4, iteration: 2, toolCallId: "c2", toolName: "file-read", args: { path: "big.csv" } },
+        { kind: "tool-result", seq: 5, iteration: 2, toolCallId: "c2", toolName: "file-read", success: true, preview: "[STORED: _tool_result_2] compressed preview" },
+        { kind: "result-truncated", seq: 6, iteration: 2, truncatedRefs: ["_tool_result_2"] },
+        { kind: "tool-invocation", seq: 7, iteration: 3, toolCallId: "c3", toolName: "recall", args: { key: "_tool_result_2" } },
+        { kind: "tool-result", seq: 8, iteration: 3, toolCallId: "c3", toolName: "recall", success: true, preview: "full rows" },
+        { kind: "tool-invocation", seq: 9, iteration: 4, toolCallId: "c4", toolName: "file-write", args: { path: outPath, content } },
+        { kind: "tool-result", seq: 10, iteration: 4, toolCallId: "c4", toolName: "file-write", success: true, preview: "Wrote bytes" },
+      ],
+    });
+
+    const outcome = deriveTaskOutcome(taskResult, { task: `Write ${outPath}`, now: NOW });
+    expect(outcome.receipt.checkVerdict).toBe("verified");
+    expect(outcome.receipt.verdict).toBe("tool-grounded");
+  });
+
+  it("never flags when recall is unavailable or full content was kept inline", () => {
+    const outPathA = join(dir, "recall-unavailable.json");
+    const outPathB = join(dir, "inline-complete.json");
+    const content = JSON.stringify({ ok: true });
+    writeFileSync(outPathA, content, "utf8");
+    writeFileSync(outPathB, content, "utf8");
+
+    const recallUnavailable = deriveTaskOutcome(
+      makeCompletedResult({
+        extensions: { recallAvailable: false },
+        toolCalls: [
+          { name: "file-read", ok: true, target: JSON.stringify([["path", "big.csv"]]) },
+          { name: "file-write", ok: true, target: JSON.stringify([["content", content], ["path", outPathA]]) },
+        ],
+        runLedger: [
+          { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "big.csv" } },
+          { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: true, preview: "[STORED: _tool_result_1] compressed preview" },
+          { kind: "result-truncated", seq: 3, iteration: 1, truncatedRefs: ["_tool_result_1"] },
+          { kind: "tool-invocation", seq: 4, iteration: 2, toolCallId: "c2", toolName: "file-write", args: { path: outPathA, content } },
+          { kind: "tool-result", seq: 5, iteration: 2, toolCallId: "c2", toolName: "file-write", success: true, preview: "Wrote bytes" },
+        ],
+      }),
+      { task: `Write ${outPathA}`, now: NOW },
+    );
+    expect(recallUnavailable.receipt.checkVerdict).toBe("verified");
+    expect(recallUnavailable.receipt.verdict).toBe("tool-grounded");
+
+    const inlineComplete = deriveTaskOutcome(
+      makeCompletedResult({
+        toolCalls: [
+          { name: "file-read", ok: true, target: JSON.stringify([["path", "medium.csv"]]) },
+          { name: "file-write", ok: true, target: JSON.stringify([["content", content], ["path", outPathB]]) },
+        ],
+        runLedger: [
+          { kind: "tool-invocation", seq: 1, iteration: 1, toolCallId: "c1", toolName: "file-read", args: { path: "medium.csv" } },
+          { kind: "tool-result", seq: 2, iteration: 1, toolCallId: "c1", toolName: "file-read", success: true, preview: "✓ Preview is complete — All 12 items: [STORED: _tool_result_1]" },
+          { kind: "tool-invocation", seq: 3, iteration: 2, toolCallId: "c2", toolName: "file-write", args: { path: outPathB, content } },
+          { kind: "tool-result", seq: 4, iteration: 2, toolCallId: "c2", toolName: "file-write", success: true, preview: "Wrote bytes" },
+        ],
+      }),
+      { task: `Write ${outPathB}`, now: NOW },
+    );
+    expect(inlineComplete.receipt.checkVerdict).toBe("verified");
+    expect(inlineComplete.receipt.verdict).toBe("tool-grounded");
+  });
 });
 
 describe("derive-checks: deterministic input-prefetch file-read grounding", () => {

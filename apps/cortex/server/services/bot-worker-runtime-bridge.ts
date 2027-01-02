@@ -19,7 +19,6 @@ import {
 import { getGatewayAgent, getRunAgentId } from "../db/queries.js";
 import { asOptionalString, isRecord } from "./autonomics-config.js";
 import {
-  findBotWorkerBySubAgentId,
   slugifyWorkerSlug,
   spawnBotWorker,
   updateBotWorkerRuntimeState,
@@ -27,6 +26,12 @@ import {
   type BotWorkerStatus,
   type BotWorkersDb,
 } from "./bot-workers.js";
+import {
+  TERMINAL_WORKER_STATUSES,
+  cleanWorkerDisplayName,
+  lookupRuntimeWorker as lookupWorker,
+  settleLiveChildRunRow,
+} from "./bot-worker-lookup.js";
 import {
   ensureWorkerTaskSeed,
   sumWorkerSessionTokens,
@@ -85,8 +90,6 @@ const toolCallsBySubAgent = new Map<string, RecordedChildToolCall[]>();
 /** Retained in-memory runtime snapshots keyed by `subAgentId` (FIFO bounded to 32). */
 const retainedSnapshotsBySubAgent = new Map<string, RetainedWorkerRuntimeSnapshot>();
 
-const TERMINAL_WORKER_STATUSES = new Set<BotWorkerStatus>(["completed", "failed", "stopped"]);
-
 /** Read the retained in-memory runtime snapshot for `subAgentId`, if still resident. */
 export function getRetainedWorkerSnapshot(subAgentId: string): RetainedWorkerRuntimeSnapshot | undefined {
   return retainedSnapshotsBySubAgent.get(subAgentId);
@@ -95,20 +98,6 @@ export function getRetainedWorkerSnapshot(subAgentId: string): RetainedWorkerRun
 /** Clear retained runtime snapshots (intended for unit tests). */
 export function resetRetainedWorkerSnapshots(): void {
   retainedSnapshotsBySubAgent.clear();
-}
-
-function lookupWorker(
-  db: BotWorkersDb,
-  subAgentId: string,
-  parentBotId?: string,
-  continuedFrom?: string,
-): BotWorkerRecord | null {
-  return (
-    findBotWorkerBySubAgentId(db, subAgentId, parentBotId) ??
-    (continuedFrom && continuedFrom !== subAgentId
-      ? findBotWorkerBySubAgentId(db, continuedFrom, parentBotId)
-      : null)
-  );
 }
 
 function retainWorkerSnapshot(snapshot: RetainedWorkerRuntimeSnapshot): void {
@@ -148,14 +137,6 @@ function parentBotPosture(db: BotWorkersDb, parentBotId: string): ToolPosture {
   return "read-only";
 }
 
-function cleanWorkerDisplayName(rawName: string | undefined, fallbackId: string): string {
-  const trimmed = (rawName ?? "").trim();
-  if (!trimmed) return fallbackId.slice(0, 48);
-  // Strip trailing random 6-8 hex suffix appended by runtime agent display names when present
-  const cleaned = trimmed.replace(/-[0-9a-f]{6,8}$/i, "").trim();
-  return (cleaned || trimmed).slice(0, 64);
-}
-
 function rememberPendingSpawn(parentBotId: string, name: string, task: string | undefined): void {
   const list = pendingMetaByParent.get(parentBotId) ?? [];
   list.push({ name, ...(task ? { task } : {}), ts: Date.now() });
@@ -177,7 +158,25 @@ function consumePendingTask(parentBotId: string, subAgentName: string | undefine
 }
 
 function captureSpawnToolArgs(parentBotId: string, toolName: string, args: unknown): void {
-  if (!SPAWN_TOOL_NAMES.has(toolName) || !isRecord(args)) return;
+  if (!isRecord(args)) return;
+  if (toolName === "manage-agents") {
+    const action = asOptionalString(args.action)?.toLowerCase();
+    if (action === "continue") {
+      const target =
+        asOptionalString(args.name) ??
+        asOptionalString(args.agent) ??
+        asOptionalString(args.id) ??
+        asOptionalString(args.agentId) ??
+        "subagent";
+      const message =
+        asOptionalString(args.message) ??
+        asOptionalString(args.task) ??
+        asOptionalString(args.prompt);
+      rememberPendingSpawn(parentBotId, target, message);
+    }
+    return;
+  }
+  if (!SPAWN_TOOL_NAMES.has(toolName)) return;
   if (toolName === "spawn-agents" && Array.isArray(args.agents)) {
     for (const item of args.agents) {
       if (!isRecord(item)) continue;
@@ -210,6 +209,7 @@ function emitWorkerChanged(parentBotId: string, action: string): void {
 export interface UpsertRuntimeSubAgentInput {
   readonly parentBotId: string;
   readonly subAgentId: string;
+  readonly altIds?: readonly (string | undefined)[] | undefined;
   readonly continuedFrom?: string | undefined;
   readonly parentRunId?: string | undefined;
   readonly name?: string | undefined;
@@ -235,6 +235,11 @@ export function upsertRuntimeSubAgentWorker(
     input.subAgentId,
     input.parentBotId,
     input.continuedFrom,
+    {
+      altIds: input.altIds,
+      parentRunId: input.parentRunId,
+      name: input.name,
+    },
   );
   const task = input.task ?? consumePendingTask(input.parentBotId, input.name);
 
@@ -330,6 +335,7 @@ export function settleRuntimeSubAgentWorker(
   opts: {
     readonly parentBotId?: string | undefined;
     readonly subAgentId: string;
+    readonly altIds?: readonly (string | undefined)[] | undefined;
     readonly continuedFrom?: string | undefined;
     readonly parentRunId?: string | undefined;
     readonly name?: string | undefined;
@@ -341,18 +347,26 @@ export function settleRuntimeSubAgentWorker(
     readonly toolsUsed?: readonly string[] | undefined;
   },
 ): BotWorkerRecord | null {
-  let worker = lookupWorker(db, opts.subAgentId, opts.parentBotId, opts.continuedFrom);
+  let worker = lookupWorker(db, opts.subAgentId, opts.parentBotId, opts.continuedFrom, {
+    altIds: opts.altIds,
+    parentRunId: opts.parentRunId,
+    name: opts.name,
+  });
   if (!worker && opts.parentBotId) {
     worker = upsertRuntimeSubAgentWorker(db, {
       parentBotId: opts.parentBotId,
       subAgentId: opts.subAgentId,
+      altIds: opts.altIds,
       continuedFrom: opts.continuedFrom,
       parentRunId: opts.parentRunId,
       name: opts.name,
       status: opts.status,
     });
   }
-  if (!worker) return null;
+  if (!worker) {
+    settleLiveChildRunRow(db, [opts.subAgentId, opts.continuedFrom, ...(opts.altIds ?? [])], opts.status);
+    return null;
+  }
 
   const canonicalSubId = worker.subAgentId ?? opts.subAgentId;
 
@@ -427,6 +441,11 @@ export function settleRuntimeSubAgentWorker(
   });
   toolCallsBySubAgent.delete(canonicalSubId);
   toolCallsBySubAgent.delete(opts.subAgentId);
+  settleLiveChildRunRow(
+    db,
+    [canonicalSubId, opts.subAgentId, opts.continuedFrom, updated.continuedFrom ?? undefined, ...(opts.altIds ?? [])],
+    opts.status,
+  );
 
   emitWorkerChanged(updated.parentBotId, opts.status === "failed" ? "fail" : "complete");
   const wakeup = getBotWorkerWakeupService();
@@ -481,7 +500,7 @@ export function syncRuntimeSubAgentIngestEvent(
 
     if (tag === "ToolCallStarted") {
       const toolName = asOptionalString(event.toolName);
-      if (toolName && SPAWN_TOOL_NAMES.has(toolName) && isConfiguredBot(db, agentId)) {
+      if (toolName && (SPAWN_TOOL_NAMES.has(toolName) || toolName === "manage-agents") && isConfiguredBot(db, agentId)) {
         captureSpawnToolArgs(agentId, toolName, event.args);
       }
       const subId = asOptionalString(event.subAgentId) ?? runId;
@@ -498,9 +517,16 @@ export function syncRuntimeSubAgentIngestEvent(
       const parentBotId = resolveParentBotIdForEvent(db, agentId, event);
       const subAgentId = asOptionalString(event.subAgentId) ?? asOptionalString(event.childId) ?? asOptionalString(event.childRunId) ?? runId;
       if (!parentBotId || !subAgentId) return;
+      const altIds = [
+        asOptionalString(event.subAgentId),
+        asOptionalString(event.childId),
+        asOptionalString(event.childRunId),
+        asOptionalString(event.agentId),
+      ].filter((v): v is string => Boolean(v && v !== subAgentId));
       upsertRuntimeSubAgentWorker(db, {
         parentBotId,
         subAgentId,
+        altIds,
         continuedFrom: asOptionalString(event.continuedFrom),
         parentRunId: asOptionalString(event.parentRunId) ?? runId,
         name: asOptionalString(event.name) ?? asOptionalString(event.subAgentName) ?? asOptionalString(event.displayName) ?? asOptionalString(event.agentDisplayName),
@@ -516,6 +542,12 @@ export function syncRuntimeSubAgentIngestEvent(
       const parentBotId = resolveParentBotIdForEvent(db, agentId, event) ?? undefined;
       const subAgentId = asOptionalString(event.subAgentId) ?? asOptionalString(event.childId) ?? asOptionalString(event.childRunId) ?? runId;
       if (!subAgentId) return;
+      const altIds = [
+        asOptionalString(event.subAgentId),
+        asOptionalString(event.childId),
+        asOptionalString(event.childRunId),
+        asOptionalString(event.agentId),
+      ].filter((v): v is string => Boolean(v && v !== subAgentId));
       const success = tag === "SubAgentCompleted" && event.success !== false;
       const toolsUsed = Array.isArray(event.toolsUsed)
         ? event.toolsUsed.filter((t): t is string => typeof t === "string")
@@ -523,6 +555,7 @@ export function syncRuntimeSubAgentIngestEvent(
       settleRuntimeSubAgentWorker(db, {
         parentBotId,
         subAgentId,
+        altIds,
         continuedFrom: asOptionalString(event.continuedFrom),
         parentRunId: asOptionalString(event.parentRunId) ?? runId,
         name: asOptionalString(event.name) ?? asOptionalString(event.subAgentName),
@@ -542,9 +575,16 @@ export function syncRuntimeSubAgentIngestEvent(
       if (!parentRunId) return;
       const parentBotId = resolveParentBotIdForEvent(db, "", event);
       if (!parentBotId) return;
+      const subAgentId = asOptionalString(event.subAgentId) ?? runId;
+      const altIds = [
+        asOptionalString(event.runId),
+        asOptionalString(event.childId),
+        asOptionalString(event.agentId),
+      ].filter((v): v is string => Boolean(v && v !== subAgentId));
       upsertRuntimeSubAgentWorker(db, {
         parentBotId,
-        subAgentId: asOptionalString(event.subAgentId) ?? runId,
+        subAgentId,
+        altIds,
         continuedFrom: asOptionalString(event.continuedFrom),
         parentRunId,
         name: asOptionalString(event.agentDisplayName) ?? asOptionalString(event.agentId) ?? runId,
@@ -638,7 +678,7 @@ export function syncChatSubAgentStreamEvent(
 
     if (event._tag === "ToolCallStarted") {
       const toolName = asOptionalString(event.toolName);
-      if (toolName && SPAWN_TOOL_NAMES.has(toolName)) {
+      if (toolName && (SPAWN_TOOL_NAMES.has(toolName) || toolName === "manage-agents")) {
         captureSpawnToolArgs(parentBotId, toolName, event.args);
       }
       return;
@@ -651,8 +691,13 @@ export function syncChatSubAgentStreamEvent(
 
     // `run.key` is the stable per-child taskId matching EventBus `AgentStarted` runId,
     // whereas `run.runId` can be a hierarchical RunContext id (`<parent>.<name>-<hex>`).
-    const subAgentId = asOptionalString(run.key) ?? asOptionalString(run.runId);
+    const runKey = asOptionalString(run.key);
+    const runRunId = asOptionalString(run.runId);
+    const subAgentId = runKey ?? runRunId;
     if (!subAgentId) return;
+    const altIds = [runKey, runRunId, asOptionalString(run.childId), asOptionalString(run.agentId)].filter(
+      (v): v is string => Boolean(v && v !== subAgentId),
+    );
     const continuedFrom = asOptionalString(run.continuedFrom) ?? asOptionalString(inner.continuedFrom);
     const parentRunId = asOptionalString(run.parentRunId);
     const name = asOptionalString(run.name) ?? subAgentId;
@@ -662,6 +707,7 @@ export function syncChatSubAgentStreamEvent(
       upsertRuntimeSubAgentWorker(db, {
         parentBotId,
         subAgentId,
+        altIds,
         continuedFrom,
         parentRunId,
         name,
@@ -684,6 +730,7 @@ export function syncChatSubAgentStreamEvent(
       const worker = upsertRuntimeSubAgentWorker(db, {
         parentBotId,
         subAgentId,
+        altIds,
         continuedFrom,
         parentRunId,
         name,
@@ -699,6 +746,7 @@ export function syncChatSubAgentStreamEvent(
         const worker = upsertRuntimeSubAgentWorker(db, {
           parentBotId,
           subAgentId,
+          altIds,
           continuedFrom,
           parentRunId,
           name,
@@ -731,6 +779,7 @@ export function syncChatSubAgentStreamEvent(
       settleRuntimeSubAgentWorker(db, {
         parentBotId,
         subAgentId,
+        altIds,
         continuedFrom,
         parentRunId,
         name,

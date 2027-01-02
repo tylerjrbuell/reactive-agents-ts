@@ -282,18 +282,28 @@ export function floatingRunningSummary(input: {
   const pendingRunIds = new Set(pendingApprovals.map((a) => a.runId));
   const agentRows: FloatingWorkerPopoverRow[] = [];
 
-  // Map subAgents to their persisted BotWorkerRecord by canonical identity so live tool steps appear on the worker row.
+  // Map subAgents to their persisted BotWorkerRecord by canonical identity (key, runId,
+  // aliases, continuedFrom) so live tool steps appear on the worker row without duplicating
+  // a standalone subagent row.
   const subAgentByWorkerId = new Map<string, ChatSubAgent>();
   const matchedSubAgentKeys = new Set<string>();
   for (const sa of subAgents) {
-    const key = sa.key.trim();
-    const continuedFrom = sa.continuedFrom?.trim();
+    const saIds = new Set<string>();
+    const addSaId = (v: string | undefined) => {
+      if (v && v.trim().length > 0) saIds.add(v.trim());
+    };
+    addSaId(sa.key);
+    addSaId(sa.runId);
+    addSaId(sa.continuedFrom);
+    if (sa.aliases) {
+      for (const a of sa.aliases) addSaId(a);
+    }
     const match = workers.find(
       (w) =>
-        (key.length > 0 && (w.subAgentId === key || w.id === key || w.sessionId === key)) ||
-        (continuedFrom !== undefined &&
-          continuedFrom.length > 0 &&
-          (w.subAgentId === continuedFrom || w.id === continuedFrom || w.sessionId === continuedFrom)),
+        (w.subAgentId !== null && w.subAgentId !== undefined && saIds.has(w.subAgentId)) ||
+        saIds.has(w.id) ||
+        saIds.has(w.sessionId) ||
+        (w.continuedFrom !== null && w.continuedFrom !== undefined && saIds.has(w.continuedFrom)),
     );
     if (match) {
       subAgentByWorkerId.set(match.id, sa);

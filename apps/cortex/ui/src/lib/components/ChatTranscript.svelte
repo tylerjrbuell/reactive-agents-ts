@@ -10,11 +10,12 @@
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
   import SubAgentSessionSheet from "$lib/components/chat/SubAgentSessionSheet.svelte";
   import type { BotWorkerRecord } from "$lib/bot-workers.js";
-  import { collapseSubAgentLineage, subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
+  import { collapseSubAgentLineage, normalizeSubAgentName, subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import { clock } from "$lib/stores/clock.js";
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
   import {
     spawnAgentPillsFromToolCalls,
+    unrepresentedSpawnPills,
     type SpawnAgentPillView,
   } from "$lib/spawn-agent-pill.js";
   import { mergeLiveTurnApprovals } from "$lib/floating-running-pill.js";
@@ -130,7 +131,10 @@
     new Set($pendingApprovals.map((a) => a.subAgent).filter((s): s is string => Boolean(s))),
   );
   const spawnPills = $derived(
-    spawnAgentPillsFromToolCalls(turn.toolCalls, allTurnSubAgents, pendingSubAgentNames),
+    unrepresentedSpawnPills(
+      spawnAgentPillsFromToolCalls(turn.toolCalls, allTurnSubAgents, pendingSubAgentNames),
+      allTurnSubAgents,
+    ),
   );
   const subAgentChips = $derived.by(() => {
     const list = allTurnSubAgents;
@@ -138,16 +142,28 @@
     const workers = botNav ? botNav.getWorkers() : [];
     const nowMs = $clock;
     return list.map((agent) => {
-      const key = agent.key.trim();
-      const continuedFrom = agent.continuedFrom?.trim();
+      const ids = new Set<string>(
+        [agent.key, agent.runId, agent.continuedFrom, ...(agent.aliases ?? [])]
+          .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+          .map((v) => v.trim()),
+      );
+      const normName = normalizeSubAgentName(agent.name);
       const worker = botNav
         ? (workers.find(
             (w) =>
-              (key.length > 0 && (w.subAgentId === key || w.id === key || w.sessionId === key)) ||
-              (continuedFrom !== undefined &&
-                continuedFrom.length > 0 &&
-                (w.subAgentId === continuedFrom || w.id === continuedFrom || w.sessionId === continuedFrom)),
-          ) ?? null)
+              (w.subAgentId !== null && w.subAgentId !== undefined && ids.has(w.subAgentId)) ||
+              ids.has(w.id) ||
+              ids.has(w.sessionId) ||
+              (w.continuedFrom !== null && w.continuedFrom !== undefined && ids.has(w.continuedFrom)),
+          ) ??
+            (normName
+              ? workers.find(
+                  (w) =>
+                    normalizeSubAgentName(w.name) === normName ||
+                    normalizeSubAgentName(w.slug) === normName,
+                )
+              : undefined) ??
+            null)
         : null;
       return {
         agent,

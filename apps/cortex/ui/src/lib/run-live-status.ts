@@ -30,13 +30,17 @@ export function runStatusAfter(
           ? "stopped"
           : "failed"
         : "completed"
-      : type === "TaskFailed"
-        ? "failed"
-        : type === "AgentAborted"
-          ? abortStatusOf(payload)
-          : type === "ExecutionCancelled" || type === "AgentStopped" || type === "AgentTerminated"
-            ? "stopped"
-            : undefined;
+      : type === "SubAgentCompleted"
+        ? payload.success === false
+          ? "failed"
+          : "completed"
+        : type === "SubAgentFailed" || type === "TaskFailed"
+          ? "failed"
+          : type === "AgentAborted"
+            ? abortStatusOf(payload)
+            : type === "ExecutionCancelled" || type === "AgentStopped" || type === "AgentTerminated"
+              ? "stopped"
+              : undefined;
   if (next === undefined) return undefined;
   const settled = next === "failed" && (status === "stopped" || status === "blocked") ? status : next;
   return settled === status ? undefined : settled;

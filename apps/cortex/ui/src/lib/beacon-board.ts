@@ -12,6 +12,7 @@ import type { AgentNode } from "./stores/agent-store.js";
 import { runErrorLine } from "./run-error.js";
 import { RUN_SOURCE_LABEL, runRowStatus, type RunSource } from "./runs-table.js";
 import { approvalDetail, waitingRunsOf, type PendingApprovalWire } from "./waiting-on-you.js";
+import { isAwaitingStatus } from "./run-live-status.js";
 import { AGENT_FILTERS, AT_REST, matchesFilter, type AgentFilter } from "./beacon-filter.js";
 
 // ── View (Board / Field) ──────────────────────────────────────────────
@@ -61,8 +62,22 @@ export function beaconViewSearch(search: string, view: BeaconView): string {
 
 // ── Status ────────────────────────────────────────────────────────────
 
-/** True while the agent works (any live cognitive state). */
-export function isLiveNode(node: Pick<AgentNode, "state">): boolean {
+const TERMINAL_NODE_STATUSES = new Set([
+  "completed",
+  "done",
+  "failed",
+  "error",
+  "stopped",
+  "blocked",
+  "cancelled",
+  "timed_out",
+]);
+
+/** True while the agent works (any live cognitive state and not settled/awaiting). */
+export function isLiveNode(node: Pick<AgentNode, "state" | "runStatus">): boolean {
+  if (node.runStatus && (TERMINAL_NODE_STATUSES.has(node.runStatus) || isAwaitingStatus(node.runStatus))) {
+    return false;
+  }
   return node.state === "running" || node.state === "exploring" || node.state === "stressed";
 }
 
@@ -323,7 +338,7 @@ export function fieldLinkActive(parent: Pick<AgentNode, "state"> | undefined, ch
  * Board's "Running now" (an agent waiting on you is not running).
  */
 export function runningCount(
-  nodes: readonly Pick<AgentNode, "state" | "runId">[],
+  nodes: readonly Pick<AgentNode, "state" | "runId" | "runStatus">[],
   needsYou: ReadonlyMap<string, string> = new Map(),
 ): number {
   let n = 0;

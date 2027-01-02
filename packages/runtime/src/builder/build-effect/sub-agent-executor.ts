@@ -40,6 +40,7 @@ import { currentRunContext, getRunSlot } from "@reactive-agents/core/internal/ru
 import {
   childAgentsSlot,
   buildContinuationSeed,
+  extractChildError,
   stripContinuationPrefixes,
   type ChildAgentHandle,
   type ChildContinuationRunner,
@@ -72,6 +73,7 @@ import {
   resolveChildToolSurface,
   type ParentMcpToolDef,
 } from "./sub-agent-tool-surface.js";
+import { resolveFinishedChildStatus } from "./sub-agent-result-extract.js";
 import { settleChild } from "./sub-agent-settle.js";
 import { adaptToolHandler } from "./tool-handler.js";
 export { buildSubAgentLogPrefix };
@@ -824,38 +826,11 @@ export const startSubAgentTask = (
     }).pipe(
       Effect.provide(subRuntime),
     );
-    // startChildRun gives the child its run scope: it carries the child's
-    // RunContext (a nested spawn derives from it) and task id. `inherit`
-    // slots (file root, document store) keep the parent's value; `reset`
-    // slots (tool stores, stream sink, resume/approval state, model override,
-    // sub-agent registry) start fresh, so child tokens never reach the
-    // parent's AgentStream (child progress reaches it only as wrapped
-    // SubAgentActivity via the bus). The run controller is the child's own,
-    // layered over the parent's (child-run.ts).
-
-    // Dispatch/completion framing — previously a logged "▶ delegate → name" /
-    // "◀ name ✓/✗ …" delimiter pair emitted via the PARENT's logger. That
-    // pair is now superseded by the live status renderer's collapsed
-    // sub-agent line (Task 7, observability unified run-tree): in TTY/status
-    // mode the renderer tracks the shared EventBus's AgentStarted/
-    // AgentCompleted events directly into a one-line, live-updating summary
-    // per sub-agent, rather than the parent's logger emitting a separate
-    // delimiter pair around the child's block.
-
-    // Fork into the PARENT's fiber tree: parent interruption reaches the
-    // child. `Fiber.await` returns an Exit, so a child FAILURE is contained
-    // in `settleChild` and mapped to a structured result — it never cascades.
+    // Fork into the parent's fiber tree via startChildRun (own run scope &
+    // controller layered over parent; failures contained in settleChild).
     const registry = yield* getRunSlot(childAgentsSlot);
     const resolvedProvider = parentProvider ?? "test";
     const resolvedModel = t.model ?? subAgentModel ?? parentModel;
-    const finishedChildStatus = (
-      ended: string | undefined,
-      result: SubAgentResult,
-    ): "completed" | "partial" | "failed" | "stopped" => {
-      if (ended === "stopped" || ended === "terminated") return "stopped";
-      if (result.completionStatus === "partial") return "partial";
-      return result.success ? "completed" : "failed";
-    };
     const continueRunner: ChildContinuationRunner = ({ child, snapshot, message, background, continuedFrom }) =>
       Effect.gen(function* () {
         // Keep the child's ORIGINAL static task (so its charter/system prompt is
@@ -893,7 +868,8 @@ export const startSubAgentTask = (
           const nextId = nextStarted.childId;
           if (nextId === undefined) {
             const refused = yield* nextStarted.await;
-            const status = finishedChildStatus(undefined, refused);
+            const status = resolveFinishedChildStatus(undefined, refused);
+            const err = extractChildError({ status, result: refused });
             return {
               ok: true,
               id: continuedFrom,
@@ -903,6 +879,7 @@ export const startSubAgentTask = (
               continued: true,
               continuedFrom,
               result: refused,
+              ...(err !== undefined ? { error: err } : {}),
             } satisfies ContinueChildResult;
           }
           registry.expectBackground(nextId);
@@ -926,9 +903,11 @@ export const startSubAgentTask = (
             const nextStarted = yield* startSubAgentTask(continuationArgs, deps, runtimeShared);
             const result = yield* nextStarted.await;
             const ended = nextStarted.handle?.status();
-            const status = finishedChildStatus(ended, result);
             const nextId = nextStarted.childId ?? continuedFrom;
             const recorded = registry.getFinished(nextId);
+            const status = recorded?.status ?? resolveFinishedChildStatus(ended, result);
+            const finalResult = recorded?.result ?? result;
+            const err = extractChildError({ status, ...(recorded?.error !== undefined ? { error: recorded.error } : {}), result: finalResult });
             return {
               ok: true,
               id: nextId,
@@ -937,7 +916,8 @@ export const startSubAgentTask = (
               childState: status,
               continued: true,
               continuedFrom,
-              result: recorded?.result ?? result,
+              result: finalResult,
+              ...(err !== undefined ? { error: err } : {}),
             } satisfies ContinueChildResult;
           }),
         );
@@ -959,6 +939,7 @@ export const startSubAgentTask = (
       },
       continueRunner,
     });
+    let capturedFailureReason: string | undefined;
     const settle = settleChild({
       name: t.name,
       fiber: started.fiber,
@@ -968,6 +949,9 @@ export const startSubAgentTask = (
       toolResolution,
       requestNote,
       finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
+      onFailureReason: (reason) => {
+        capturedFailureReason = reason;
+      },
     });
     return {
       childId: started.id,
@@ -977,12 +961,18 @@ export const startSubAgentTask = (
         Effect.onInterrupt(settle, () => spendProbe.fold(failedChildSpend(spendProbe.read()), childBudget.release)),
         (result): SubAgentResult => {
           const ended = started.handle.status();
-          const status = finishedChildStatus(ended, result);
+          const status = resolveFinishedChildStatus(ended, result, capturedFailureReason);
+          const err = extractChildError({
+            status,
+            ...(capturedFailureReason !== undefined ? { error: capturedFailureReason } : {}),
+            result,
+          });
           registry.finish({
             id: started.id,
             name: t.name,
             task: t.task,
             status,
+            ...(err !== undefined ? { error: err } : {}),
             result: { ...result, childId: started.id },
             startedAt: started.handle.startedAt,
             finishedAt: Date.now(),

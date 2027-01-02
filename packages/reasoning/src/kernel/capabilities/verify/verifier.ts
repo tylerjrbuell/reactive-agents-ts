@@ -156,6 +156,10 @@ export interface VerificationContext {
   readonly deliveryScope?: "step";
   /** Compiled RunContract for action-required terminal verification. */
   readonly runContract?: RunContract;
+  /** Refs/storedKeys whose full content was shipped inline (conversation-assembly / curator). */
+  readonly inlineRefs?: ReadonlySet<string>;
+  /** Whether `recall` is available on this run's tool surface. */
+  readonly recallAvailable?: boolean;
 }
 
 /**
@@ -447,7 +451,7 @@ export const defaultVerifier: Verifier = {
       }
       const allFailed = allToolCallsFailedCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (allFailed !== undefined) checks.push(allFailed);
-      const uninspectedSpill = uninspectedSpillCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
+      const uninspectedSpill = uninspectedSpillCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal, { inlineRefs: ctx.inlineRefs, recallAvailable: ctx.recallAvailable });
       if (uninspectedSpill !== undefined) checks.push(uninspectedSpill);
       const placeholderOrFailure = placeholderOrFailureAbstentionCheck(ctx.content, ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (placeholderOrFailure !== undefined) checks.push(placeholderOrFailure);
