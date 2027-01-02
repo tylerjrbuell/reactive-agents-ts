@@ -146,8 +146,8 @@ export interface AgentInstantiationDeps {
  *   • E   = never — layer construction is total at this point; init failures
  *     throw, not flow through E.
  *   • ROut = any — the materialised service union is opaque (15+ conditional
- *     optional services). ReactiveAgent stores it as `ManagedRuntime<any, never>`
- *     and resolves services on-demand at the `runPromise` boundary.
+ *     optional services). ReactiveAgent narrows it to `ManagedRuntime<ReactiveAgentRuntimeR, never>`
+ *     at the class boundary and resolves services on-demand via `runFacadeEffect`.
  * This single cast replaces the 6× `Layer<any, any>` casts that previously
  * papered over the same boundary mismatch.
  *

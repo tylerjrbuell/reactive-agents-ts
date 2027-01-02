@@ -27,7 +27,9 @@ import {
 } from './agent/gateway-runner.js'
 import { makeJudgmentFacade } from './agent/judgment-facade.js'
 import { makeSkillsFacade } from './agent/skills-facade.js'
-import { makeSchedulesApi, type SchedulesApi } from './agent/schedules-facade.js'
+import { makeSchedulesApi, type SchedulesApi, type SchedulesRuntimeR } from './agent/schedules-facade.js'
+import type { BootstrapRuntimeR } from './agent/gateway-bootstrap.js'
+import type { LLMService } from '@reactive-agents/llm-provider'
 import { makeMemoryHandle, type AgentMemoryHandle } from './agent/memory-facade.js'
 import { runFacadeEffect } from './agent/run-facade-effect.js'
 import { makeDurableFacade, type ApproveRunOptions, type PendingInteraction, type ResumeRunOptions, type RunDurableParams } from './agent/durable-facade.js'
@@ -41,8 +43,9 @@ import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryErr
 import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions, type ServeMcpStdioHandle, type ServeMcpStdioOptions } from './agent/serve-facade.js'
 import type { ExecutionContext } from './types.js'
 import type { RuntimeErrors } from './errors.js'
-import type { ToolDefinition } from '@reactive-agents/tools'
-import type { Task, TaskResult, TaskError, Plan } from '@reactive-agents/core'
+import type { ToolDefinition, ToolService } from '@reactive-agents/tools'
+import type { Task, TaskResult, TaskError, Plan, BackgroundWork } from '@reactive-agents/core'
+import type { ExecutionEngine } from './execution-engine.js'
 import { generateTaskId, AgentId, TaskId, isPlanEmpty } from '@reactive-agents/core'
 import { join } from 'node:path'
 import {
@@ -106,18 +109,15 @@ import type {
     AgentResult,
     OutputSchemaOptions,
 } from './builder/types.js'
-import type { SchemaContract } from '@reactive-agents/reasoning'
+import type { SchemaContract, ReasoningStep } from '@reactive-agents/reasoning'
 import { buildSchemaSteering } from './agent/schema-steering.js'
 import { validateCitations } from '@reactive-agents/reasoning'
-import type { ReasoningStep } from '@reactive-agents/reasoning'
+import type { MemoryDatabase, SkillStoreService } from '@reactive-agents/memory'
 
-/**
- * `agent.judge()`'s options type now lives canonically on the judgment
- * facade (`agent/judgment-facade.ts`, #217 decomposition); re-exported here
- * so the public surface (`index.ts` re-exports this symbol from this file)
- * is unchanged.
- */
+/** Re-exported from `agent/judgment-facade.ts` so `index.ts`'s public surface is unchanged. */
 export type { JudgeInput } from './agent/judgment-facade.js'
+/** Declared service union required by `ReactiveAgent.runtime`. */
+export type ReactiveAgentRuntimeR = BootstrapRuntimeR | SchedulesRuntimeR | LLMService | CapabilityRegistry | BackgroundWork | ExecutionEngine | ToolService | MemoryDatabase | SkillStoreService
 
 import type { JudgeInput } from './agent/judgment-facade.js'
 
@@ -134,7 +134,7 @@ import type { JudgeInput } from './agent/judgment-facade.js'
  * See `packages/runtime/test/as-unknown-as-ceiling.test.ts` for the §5.5
  * anti-regression ceiling that feeds off this consolidation.
  */
-type ToolServiceTag = import('effect').Context.Tag<any, any>
+type ToolServiceTag = Context.Tag<ToolService, Context.Tag.Service<typeof ToolService>>
 const asToolServiceTag = (tag: unknown): ToolServiceTag =>
     tag as unknown as ToolServiceTag
 
@@ -157,7 +157,7 @@ export class ReactiveAgent<TOut = unknown> {
          */
         readonly agentId: string,
         // ManagedRuntime evaluates the layer once; all facade calls share service instances.
-        public readonly runtime: ManagedRuntime.ManagedRuntime<unknown, never>,
+        public readonly runtime: ManagedRuntime.ManagedRuntime<ReactiveAgentRuntimeR, never>,
         /** Names of connected MCP servers — needed for cleanup on dispose(). */
         private readonly _mcpServerNames: readonly string[] = [],
         /** @internal Whether gateway was configured via .withGateway(). */
@@ -310,7 +310,7 @@ export class ReactiveAgent<TOut = unknown> {
      */
     readonly capabilities = {
         audit: (): Promise<CapabilityAuditReport> =>
-            this.runtime.runPromise(
+            runFacadeEffect(this.runtime,
                 Effect.gen(function* () {
                     const reg = yield* CapabilityRegistry
                     return yield* reg.audit()
@@ -407,7 +407,7 @@ export class ReactiveAgent<TOut = unknown> {
             lastError?: string
         }>
     }> {
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             Effect.gen(function* () {
                 const healthOpt = yield* Effect.serviceOption(Health)
                 if (healthOpt._tag !== 'Some') {
@@ -579,7 +579,7 @@ export class ReactiveAgent<TOut = unknown> {
         definition: ToolDefinition,
         handler: (args: Record<string, unknown>) => Effect.Effect<unknown, any>
     ): Promise<void> {
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             Effect.gen(function* () {
                 const toolsMod = yield* Effect.promise(
                     () => import('@reactive-agents/tools')
@@ -604,7 +604,7 @@ export class ReactiveAgent<TOut = unknown> {
      * ```
      */
     async unregisterTool(name: string): Promise<void> {
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             Effect.gen(function* () {
                 const toolsMod = yield* Effect.promise(
                     () => import('@reactive-agents/tools')
@@ -754,7 +754,7 @@ export class ReactiveAgent<TOut = unknown> {
                       task: taskInputText(taskInput),
                       ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...sessionIdCarry(options?.sessionId), ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}), ...seedCarry(options), ...planPosture(options?.posture), ...(sessionMessages ? { sessionMessages } : {}),
                   })
-                : await this.runtime.runPromise(
+                : await runFacadeEffect(this.runtime,
                       this.buildRunTaskEffect(taskInput, taskIdOpt),
                       runSignal ? { signal: runSignal } : undefined,
                   )
@@ -831,7 +831,7 @@ export class ReactiveAgent<TOut = unknown> {
         // an Effect DEFECT that catchAll does not catch, and this runs on EVERY
         // run — without .withKillSwitch() the layer is empty, so we must degrade
         // to undefined rather than die.
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             Effect.serviceOption(KillSwitchService).pipe(
                 Effect.flatMap((opt) =>
                     opt._tag === 'Some'
@@ -1178,7 +1178,7 @@ export class ReactiveAgent<TOut = unknown> {
 
         // Post-runPromise guard: re-check signal after async acquisition so that
         // abort() fired during the await is not silently missed.
-        const stream = await this.runtime.runPromise(
+        const stream = await runFacadeEffect(this.runtime,
             this.engine.executeStream(task, {
                 density,
                 runController: controller,
@@ -1549,7 +1549,7 @@ export class ReactiveAgent<TOut = unknown> {
      * ```
      */
     async cancel(taskId: string): Promise<void> {
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             this.engine.cancel(taskId).pipe(
                 Effect.mapError(
                     (e: RuntimeErrors) =>
@@ -1577,7 +1577,7 @@ export class ReactiveAgent<TOut = unknown> {
      * ```
      */
     async getContext(taskId: string): Promise<ExecutionContext | null> {
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             this.engine.getContext(
                 taskId
             ) as Effect.Effect<ExecutionContext | null>
@@ -1622,7 +1622,7 @@ export class ReactiveAgent<TOut = unknown> {
         // swallow is needed here; failures would be defects, not errors.
         run: (ks: Context.Tag.Service<typeof KillSwitchService>) => Effect.Effect<void>,
     ): Promise<void> {
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             Effect.serviceOption(KillSwitchService).pipe(
                 Effect.flatMap((opt) =>
                     opt._tag === "Some"
@@ -1735,7 +1735,7 @@ export class ReactiveAgent<TOut = unknown> {
         // rather than resolve to a silent no-op. Do not add a fallback branch.
         if (typeof tagOrHandler === 'function') {
             // Catch-all overload
-            return this.runtime.runPromise(
+            return runFacadeEffect(this.runtime,
                 EventBus.pipe(
                     Effect.flatMap((eb) =>
                         eb.subscribe((event) =>
@@ -1750,7 +1750,7 @@ export class ReactiveAgent<TOut = unknown> {
             )
         }
         // Tag-filtered overload — delegates to the typed eb.on()
-        return this.runtime.runPromise(
+        return runFacadeEffect(this.runtime,
             EventBus.pipe(
                 Effect.flatMap((eb) =>
                     eb.on(tagOrHandler, (event) =>

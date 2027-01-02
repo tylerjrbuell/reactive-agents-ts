@@ -177,7 +177,7 @@ export {
   ReactiveAgentBuilder,
   deriveGoalAchieved,
 } from "./builder.js";
-export { ReactiveAgent } from "./reactive-agent.js";
+export { ReactiveAgent, type ReactiveAgentRuntimeR } from "./reactive-agent.js";
 // Multimodal task input: `agent.run([{ type: "text", ... }, { type: "image", ... }])`.
 export { modelInputCapabilities, taskInputText, taskInputParts } from "./agent/task-input.js";
 export type { TaskInput, ModelInputCapabilities } from "./agent/task-input.js";

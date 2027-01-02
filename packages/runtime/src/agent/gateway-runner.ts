@@ -54,7 +54,7 @@ export interface ReactiveAgentGatewayView {
   // `R = never`) AND forwarded to `bootstrapGateway` (needs the gateway
   // services) / `createChatManager` (requirement-free). ManagedRuntime is
   // contravariant in R, so the bootstrap's requirement set is the tightest
-  // type that flows into both; the agent's `ManagedRuntime<unknown, never>`
+  // type that flows into both; the agent's `ManagedRuntime<ReactiveAgentRuntimeR, never>`
   // is assignable to it.
   readonly runtime: ManagedRuntime.ManagedRuntime<BootstrapRuntimeR, never>;
   readonly engine: {

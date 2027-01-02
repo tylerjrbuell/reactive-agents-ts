@@ -212,7 +212,7 @@ export const makeJudgmentFacade = (deps: JudgmentFacadeDeps) => ({
      */
     judge<Q extends QuestionSpecs>(
         input: JudgeInput<Q>
-    ): Effect.Effect<JudgmentAnswers<Q>, Error, typeof JudgmentService | typeof EventBus> {
+    ): Effect.Effect<JudgmentAnswers<Q>, Error, EventBus> {
         return Effect.gen(function* () {
             const { questions, model, images } = input
             const mergedState = yield* Effect.sync((): JudgmentEntry => {
@@ -325,7 +325,7 @@ export const makeJudgmentFacade = (deps: JudgmentFacadeDeps) => ({
      * backend `listModels()` through the preserved inner boundary) is
      * otherwise unchanged.
      */
-    listJudgmentModels(): Effect.Effect<ReadonlyArray<JudgmentModel>, Error, typeof JudgmentService> {
+    listJudgmentModels(): Effect.Effect<ReadonlyArray<JudgmentModel>, Error, never> {
         return Effect.gen(function* () {
             const autoShadowed = deps.judgmentAutoShadow
             if (autoShadowed) {
@@ -411,7 +411,7 @@ export const makeJudgmentFacade = (deps: JudgmentFacadeDeps) => ({
         candidates: readonly JudgeRankCandidate[],
         question: JudgeRankQuestion,
         opts: JudgeRankOptions = {}
-    ): Effect.Effect<ReadonlyArray<JudgeRankResult>, Error, typeof JudgmentService> {
+    ): Effect.Effect<ReadonlyArray<JudgeRankResult>, Error, never> {
         return Effect.gen(function* () {
             const autoShadowed = deps.judgmentAutoShadow
             if (autoShadowed) {

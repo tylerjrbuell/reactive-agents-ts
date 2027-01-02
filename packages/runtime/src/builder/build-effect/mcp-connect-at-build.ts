@@ -23,7 +23,7 @@ import { ExecutionError } from "../../errors.js";
 
 /** The part of a `ReactiveAgent` this step reads: its ManagedRuntime. */
 interface HasRuntime {
-  readonly runtime: ManagedRuntime.ManagedRuntime<unknown, never>;
+  readonly runtime: ManagedRuntime.ManagedRuntime<never, never>;
 }
 
 /**
