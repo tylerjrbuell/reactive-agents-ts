@@ -398,6 +398,10 @@ function lintEmptyArgsRepeat(events: readonly TraceEvent[], modelOf: ModelLookup
     const empty = calls.filter((c, i) => isEmptyObj(c.args !== undefined ? c.args : startList[i]?.args) && (ARGS_REQUIRED_TOOLS.has(c.toolName) || c.ok === false))
     if (empty.length >= 1) {
       const distinctIters = new Set(empty.map((c) => (typeof c.iter === "number" && c.iter >= 0 ? `iter:${c.iter}` : `seq:${c.seq}`)))
+      if (empty.length === 1 && distinctIters.size === 1) {
+        const firstEmpty = empty[0]!
+        if (endList.some((c) => c.ok === true && c.seq > firstEmpty.seq)) continue
+      }
       const last = empty[empty.length - 1]!
       out.push(
         viol(

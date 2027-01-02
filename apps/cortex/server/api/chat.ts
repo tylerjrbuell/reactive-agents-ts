@@ -433,23 +433,23 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
       const running = detachedTurns.running(params.sessionId);
       return running ? { ...session, activeTurn: running.info() } : session;
     })
-    // Real framework trace (JSONL) of one assistant turn: root run, then each sub-agent run it spawned.
+    // Real framework trace (JSONL) of one assistant turn (200 NDJSON, 200 `{ trace: null, reason: "no-trace" }` if unindexed, 404 if session missing).
     .get("/sessions/:sessionId/turns/:turnId/trace", ({ params, set }) => {
       const session = svc.getSession(params.sessionId);
-      const turn = session?.turns.find((t) => String(t.id) === params.turnId && t.role === "assistant");
-      if (!turn) {
-        set.status = 404;
-        return { error: "Turn not found" };
-      }
-      const runs = turn.runId ? readRunTreeTraces(turn.runId, traceDirsProvider()) : [];
-      if (runs.length === 0) {
-        set.status = 404;
-        return { error: "No trace recorded for this turn" };
-      }
+      if (!session) { set.status = 404; return { error: "Session not found" }; }
+      const tid = params.turnId;
+      const numId = /^\d+$/.test(tid) ? Number(tid) : undefined;
+      const runId =
+        session.turns.find((t) => t.role === "assistant" && (String(t.id) === tid || t.runId === tid))?.runId ??
+        svc.getSessionEntries(params.sessionId).find(
+          (e, i) => e.kind === "turn" && e.role === "assistant" && (e.entryId === tid || e.runId === tid || (numId !== undefined && i + 1 === numId)),
+        )?.runId;
+      const runs = runId ? readRunTreeTraces(runId, traceDirsProvider()) : [];
+      if (!runId || runs.length === 0) return { trace: null, reason: "no-trace" as const };
       return new Response(runs.map((r) => (r.raw.endsWith("\n") ? r.raw : r.raw + "\n")).join(""), {
         headers: {
           "content-type": "application/x-ndjson; charset=utf-8",
-          "content-disposition": `attachment; filename="${turn.runId}.jsonl"`,
+          "content-disposition": `attachment; filename="${runId}.jsonl"`,
           "x-trace-source": "tracer",
         },
       });

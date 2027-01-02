@@ -61,9 +61,12 @@
   .suggest button :global(.cx-icon) { color: var(--cortex-text-3); }
   .suggest button:hover { border-color: var(--cortex-line-strong); background: var(--cortex-surface-2); }
   @media (max-height: 780px) {
-    .empty :global(.cx-empty) { padding: 12px 16px; gap: 8px; }
-    .empty :global(.cx-empty-hero h2) { margin-top: 4px; }
-    .empty :global(.cx-empty-acts) { margin-top: 6px; }
-    .suggest button { padding: 8px 12px; }
+    .empty :global(.cx-empty) { padding: 8px 16px; gap: 4px; }
+    .empty :global(.cx-mark) { width: 56px; height: 56px; }
+    .empty :global(.cx-empty-hero h2) { margin-top: 2px; }
+    .empty :global(.cx-empty-hero p) { font-size: var(--cortex-t-sm); line-height: var(--cortex-lh-ui); }
+    .empty :global(.cx-empty-acts) { margin-top: 2px; }
+    .suggest { gap: 4px; margin-top: 2px; }
+    .suggest button { padding: 6px 12px; }
   }
 </style>

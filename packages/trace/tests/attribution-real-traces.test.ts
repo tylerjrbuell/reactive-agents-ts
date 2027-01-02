@@ -361,7 +361,21 @@ describe("trace invariant linter (Wave 8a)", () => {
     expect(r3.violations.some((v) => v.ruleId === "false-success-zero-ok-or-rejected" && v.severity === "error")).toBe(true);
   });
 
-  it("rule 8 (empty-args-repeat): emits warn for 1 failing iteration (even parallel calls) and error for >=2 distinct failing iterations without double-counting start+end", () => {
+  it("rule 8 (empty-args-repeat): suppresses 1 recovered {} call, emits warn for 1 unrecovered {} call or >=2 {} calls in 1 iteration, and error for >=2 distinct iterations without double-counting start+end", () => {
+    // 1. Single {} call followed by ok: true for the same tool in the same run -> 0 findings
+    const recovered = lintTraceEvents([
+      runStarted("ea-recovered", "mimo-v2.6:latest"),
+      { ...base("ea-recovered", 2, 1), kind: "tool-call-start", toolName: "file-read", args: {} },
+      { ...base("ea-recovered", 3, 1), kind: "tool-call-end", toolName: "file-read", args: {}, ok: false, error: "missing path" },
+      { ...base("ea-recovered", 4, 2), kind: "tool-call-start", toolName: "file-read", args: { path: "README.md" } },
+      { ...base("ea-recovered", 5, 2), kind: "tool-call-end", toolName: "file-read", args: { path: "README.md" }, ok: true, result: "ok" },
+    ]);
+    expect(recovered.violations.filter((v) => v.ruleId === "empty-args-repeat")).toHaveLength(0);
+    expect(recovered.warnCount).toBe(0);
+    expect(recovered.errorCount).toBe(0);
+    expect(recovered.clean).toBe(true);
+
+    // 2. Single unrecovered {} call -> warn
     const once = lintTraceEvents([
       runStarted("ea-1", "qwen3:8b"),
       { ...base("ea-1", 2, 1), kind: "tool-call-start", toolName: "file-read", args: {} },
@@ -371,7 +385,7 @@ describe("trace invariant linter (Wave 8a)", () => {
     expect(onceHits).toHaveLength(1);
     expect(onceHits[0]?.severity).toBe("warn");
 
-    // 4x parallel empty {} calls all on iter 0 followed by valid iter 1 -> warn (0 errors)
+    // 3. >=2 parallel empty {} calls in 1 iteration (even if recovered later) -> warn (0 errors)
     const parallelBatch = lintTraceEvents([
       runStarted("ea-parallel", "mimo-v2.6"),
       { ...base("ea-parallel", 2, 0), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
@@ -386,7 +400,7 @@ describe("trace invariant linter (Wave 8a)", () => {
     expect(parallelBatch.errorCount).toBe(0);
     expect(parallelHits[0]?.detail).toContain("4 time(s) across 1 iteration(s)");
 
-    // Empty {} calls across both iter 0 and iter 1 -> error
+    // 4. Empty {} calls across >=2 distinct iterations -> error
     const acrossIters = lintTraceEvents([
       runStarted("ea-2", "qwen3:8b"),
       { ...base("ea-2", 2, 0), kind: "tool-call-end", toolName: "shell-execute", args: {}, ok: false, error: "missing command" },
