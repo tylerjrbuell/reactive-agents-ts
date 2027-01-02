@@ -6,6 +6,7 @@ description: >-
   comparisons, what we don't do well yet.
 sidebar:
   order: 22
+updated: "0.24"
 faq:
   - q: What is Reactive Agents?
     a: >-
@@ -25,9 +26,9 @@ faq:
     a: >-
       Yes. Local-to-frontier parity is a core design goal. The same builder code
       runs on a 4B Ollama model or a frontier API. Model-adaptive context
-      profiles (four tiers) tune prompts, compaction, and truncation so small
-      local models perform well, and a healing pipeline normalizes tool calls
-      before execution.
+      profiles (four tiers) tune prompts, compaction, and truncation to the
+      model, and a healing pipeline normalizes tool calls before execution.
+      Results depend on the model, so test yours.
   - q: How is Reactive Agents different from LangChain or the Vercel AI SDK?
     a: >-
       Reactive Agents is end-to-end type-safe via Effect-TS, with
@@ -41,7 +42,8 @@ faq:
     a: >-
       No. Bun 1.1.0+ is recommended for best performance, but Node.js 22.5+ is
       supported via the runtime shim. The same code runs on both. Install
-      with "bun add reactive-agents" or "npm install reactive-agents".
+      with "bun add reactive-agents" or "npm install reactive-agents", plus the
+      SDK for your provider (for example "@anthropic-ai/sdk" or "ollama").
   - q: Is Reactive Agents open source and free?
     a: >-
       Yes. Reactive Agents is MIT licensed and free to use. It is published as
@@ -63,7 +65,7 @@ Skeptical-engineer questions answered straight. If you have one that isn't here,
 
 ### Is it production-ready?
 
-The framework runs **{metrics.tests.toLocaleString()}+ tests across {metrics.testFiles} files** on every PR; current main has 0 failures. The same agent code runs the full loop — tool execution with healing, verification, receipts — on frontier APIs (Anthropic, OpenAI, Gemini, Groq, xAI) and on local Ollama models, and we exercise both tiers continuously during development.
+The framework runs **{metrics.tests.toLocaleString()}+ tests across {metrics.testFiles} files** on every PR. The same agent code runs the full loop — tool execution with healing, verification, receipts — on frontier APIs (Anthropic, OpenAI, Gemini, Groq, xAI) and on local Ollama models, and we exercise both tiers continuously during development.
 
 **Honest caveats:**
 - **Bun ≥ 1.1.0 is recommended** (optimal performance — native SQLite, subprocess, HTTP). **Node.js ≥ 22.5 is supported** via `@reactive-agents/runtime-shim` (on Node, SQLite full-text search is unavailable and memory search falls back to `LIKE`). The floors are the `engines` fields in `packages/reactive-agents/package.json`.
@@ -83,7 +85,7 @@ If you need an HTTP-API-as-a-service or a hosted control plane, we don't ship th
 | HTTP / SSE endpoints | `Bun.serve` | `node:http` + Fetch adapter |
 | Files / glob | `Bun.write` / `Bun.Glob` | `node:fs/promises` |
 
-**Bun is recommended** — it's genuinely faster for agent workloads (concurrent IO, SQLite) and `bun:sqlite` ships full-text search (FTS5); on Node, FTS5 is optional and memory search falls back to `LIKE`. Install Bun with [one command](https://bun.sh), or `npm install reactive-agents` and run with `node` / `npx tsx` if you prefer the Node ecosystem (unblocks Stackblitz WebContainers, Vercel, Netlify).
+**Bun is recommended** — it's genuinely faster for agent workloads (concurrent IO, SQLite) and `bun:sqlite` ships full-text search (FTS5); on Node, FTS5 is optional and memory search falls back to `LIKE`. Install Bun with [one command](https://bun.sh), or `npm install reactive-agents` plus your [provider SDK](/guides/installation/#optional-provider-sdks--opentelemetry) and run with `node` / `npx tsx` if you prefer the Node ecosystem (unblocks Stackblitz WebContainers, Vercel, Netlify).
 
 ### Why Effect-TS?
 
@@ -105,7 +107,7 @@ The same agent code runs on a local Ollama model (4B and up) or a paid frontier 
 
 **Catch:** Local inference is slower (1-5 s/response on 14B vs 100 ms on a fast frontier API), and you need ~9 GB RAM for `qwen3:14b` / `cogito:14b`. The 4 GB `gemma4:e4b` is a faster, lighter option that still handles tool-calling well.
 
-If you only ever want one paid frontier model, you're paying for capabilities (healing, calibration, dialect detection) you don't strictly need — but you also pay nothing extra for them, so there's no real downside.
+If you only ever want one paid frontier model, you may not need all of this. Healing is deterministic and makes no model call, but it still runs on every tool call.
 
 ---
 
@@ -113,17 +115,17 @@ If you only ever want one paid frontier model, you're paying for capabilities (h
 
 ### vs LangChain.js / LlamaIndex
 
-LangChain is Python-first, dynamically typed, monolithic. Reactive Agents is **TypeScript-native and strictly typed** (Effect-TS schemas and tagged errors), modular by layer, and observable by design (every phase emits spans + EventBus events).
+LangChain started in Python and LangChain.js is its TypeScript port. Reactive Agents is **TypeScript-native and strictly typed** (Effect-TS schemas and tagged errors), modular by layer, and observable by design (every phase emits spans + EventBus events).
 
 We ship a [side-by-side migration guide](/guides/migrating-from-langchain/) — the API maps cleanly: `ChatOpenAI` → `.withProvider("openai")`, `AgentExecutor` → `ReactiveAgent`, `BufferMemory` → `.withMemory()`, callbacks → `.withHook()`.
 
 ### vs Vercel AI SDK
 
-Great for streaming + tool calling, but stops there. Reactive Agents adds **{metrics.strategies} reasoning strategies** (ReAct, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive), persistent **4-tier memory**, guardrails, verification, cost routing, and a **{metrics.phases}-phase execution engine** with full observability. Same TypeScript ergonomics; you can use both side-by-side if you already have AI SDK in production.
+A lower-level toolkit for provider abstraction, streaming and tool calling. Reactive Agents adds **{metrics.strategies} reasoning strategies** (ReAct, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive and more), persistent **4-layer memory**, guardrails, verification, cost routing, and a **{metrics.phases}-phase execution engine** with full observability. Same TypeScript ergonomics; you can use both side-by-side if you already have AI SDK in production.
 
 ### vs AutoGen / CrewAI
 
-Multi-agent frameworks without type safety, composable architecture, or model-adaptive intelligence. Reactive Agents ships **A2A protocol** (JSON-RPC + SSE for cross-agent calls), dynamic sub-agent spawning, and the healing pipeline that keeps local-model tool calling viable. We see them as complementary — you can wrap a CrewAI agent as a Reactive Agents tool via `agent-tool-adapter`.
+Python multi-agent frameworks. Reactive Agents is TypeScript and ships **A2A protocol** (JSON-RPC + SSE for cross-agent calls), dynamic sub-agent spawning, and the healing pipeline. You can use them side by side, for example by calling one from a custom tool or over A2A. Competitor descriptions are as of January 2027; corrections welcome.
 
 ### vs Building from scratch
 
@@ -167,8 +169,8 @@ Subscribe to the [`/rss.xml`](/rss.xml) feed — built dynamically from the [Wha
 Three flat-text routes are auto-generated on every build:
 
 - [`/llms.txt`](/llms.txt) — index file pointing at the others
-- [`/llms-small.txt`](/llms-small.txt) — abridged docs (~650 KB)
-- [`/llms-full.txt`](/llms-full.txt) — complete docs (~800 KB, 20k lines)
+- [`/llms-small.txt`](/llms-small.txt) — abridged docs
+- [`/llms-full.txt`](/llms-full.txt) — complete docs (a few megabytes; prefer `llms.txt` and fetch single pages)
 
 Cursor / Claude Code / Continue / etc. can ingest these directly so the assistant has full framework context.
 

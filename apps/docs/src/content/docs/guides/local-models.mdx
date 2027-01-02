@@ -42,6 +42,9 @@ curl -fsSL https://ollama.com/install.sh | sh
 
 # Pull a recommended model
 ollama pull qwen3:14b
+
+# In your project: the framework plus the Ollama SDK (an optional peer dependency)
+bun add reactive-agents ollama   # or: npm install reactive-agents ollama
 ```
 
 <Tabs syncKey="syntax">
@@ -121,27 +124,27 @@ In the `2027-01-01` 8-family gauntlet (`97046b5dd`), `llama3.1:latest` solved `0
 |------|-------------------|------|-----|
 | Simple Q&A / lightweight tools | `qwen3:4b` | local | Fast, low memory; `12/24` (`50.0%`) across SDK and Cortex |
 | Multi-step tool loops (balanced) | `gemma4:12b` | local | `9/12` (`75.0%`) on both SDK and Cortex, `100.0%` Lint-Free |
-| Fast multi-step tool loops | `mimo-v2.6:latest` | local | `11/12` (`91.7%`) SDK, `7/12` (`58.3%`) Cortex (`23.48s` SpS) |
+| Fast multi-step tool loops | `mimo-v2.6:latest` | local | `11/12` (`91.7%`) SDK, `7/12` (`58.3%`) Cortex; `23.48s` per solved task combined |
 | General tool calling & research | `qwen2.5:14b` or `qwen3:14b` | local | `13/24` (`qwen2.5:14b`) and `12/24` (`qwen3:14b`) combined |
-| Code generation | `qwen2.5-coder:14b` | local | Specialized for code tasks |
-| Complex reasoning | `cogito:14b` | local | Extended thinking mode support |
+| Code generation | `qwen2.5-coder:14b` | local | A code-specialized model; not measured by us |
+| Complex reasoning | `cogito:14b` | local | Extended thinking support; not measured by us |
 
 ### Model Comparison
 
-| Model | Params | Max context | Native FC | Instruction Following | Speed | Memory |
-|-------|--------|---------|:---------:|:--------------------:|-------|--------|
-| `qwen3:4b` | 4B | 256K | Fair | Fair | Fast | ~3GB |
-| `llama3.1:8b` | 8B | 128K | Good | Good | Medium | ~5GB |
-| `qwen3:8b` | 8B | 40K | Good | Good | Medium | ~5GB |
-| `phi4:14b` | 14B | 16K | Good | Fair | Medium | ~9GB |
-| `qwen3:14b` | 14B | 40K | Best | Best | Slower | ~9GB |
-| `cogito:14b` | 14B | 128K | Good | Good | Slower | ~9GB |
-| `llama3.1:70b` | 70B | 128K | Excellent | Excellent | Slow | ~40GB |
+| Model | Params | Max context | Speed | Memory |
+|-------|--------|---------|-------|--------|
+| `qwen3:4b` | 4B | 256K | Fast | ~3GB |
+| `llama3.1:8b` | 8B | 128K | Medium | ~5GB |
+| `qwen3:8b` | 8B | 40K | Medium | ~5GB |
+| `phi4:14b` | 14B | 16K | Medium | ~9GB |
+| `qwen3:14b` | 14B | 40K | Slower | ~9GB |
+| `cogito:14b` | 14B | 128K | Slower | ~9GB |
+| `llama3.1:70b` | 70B | 128K | Slow | ~40GB |
+
+For tool-calling reliability, use the measured results in the [Model Reliability Matrix](/guides/model-reliability-matrix/).
 
 **Legend:**
 - **Max context**: the `context length` that `ollama show <model>` reports for the default tag (checked 2026-12-05 for the qwen3, cogito and `llama3.1:8b` rows; `phi4` and `llama3.1:70b` from their model cards). Ollama allocates a smaller window unless you raise it; see [`numCtx`](#pinning-the-context-window-numctx).
-- **Native FC**: How reliably the model generates valid native function call (tool_use) responses
-- **Instruction Following**: How well the model follows system prompt instructions and multi-step tasks
 - **Speed**: Tokens per second on typical hardware (relative)
 - **Memory**: Approximate VRAM/RAM required
 
@@ -247,10 +250,6 @@ the same way.
 
 ReAct (`"reactive"`) is the default on every local model. Heavier strategies cost more tokens and time on local models and showed no measured quality gain in our tests. The evidence summary lives in [Local Model Recommendations](/guides/choosing-strategies/#local-model-recommendations).
 
-## Intelligent Context Synthesis (ICS)
-
-For multi-step local runs, ICS classifies task phase and injects a short synthesized thread instead of dumping raw history. Enable and tune it via `.withReasoning({ synthesis: …, strategies: { … } })` — see [Intelligent Context Synthesis](/features/intelligent-context-synthesis/).
-
 ## Common Pitfalls
 
 Tools never called, or the agent loops? See [Ollama tool calling not working](/guides/ollama-tool-calling-not-working/) for a symptom-to-fix walk-through.
@@ -265,7 +264,7 @@ Tools never called, or the agent loops? See [Ollama tool calling not working](/g
 
 ### 3. Native function calling not supported or unreliable
 **Symptom:** Agent fails to invoke tools or returns malformed tool call responses.
-**Fix:** Switch to a model with stronger measured multi-step tool reliability (`gemma4:12b`, `mimo-v2.6:latest`, `qwen2.5:14b`, or `qwen3:14b`; avoid `llama3.1:latest`, which scored `2/24` combined in the `2027-01-01` gauntlet). The framework uses native function calling (tool_use blocks) for all providers — the model must support the Ollama tool calling API. The `local` context profile uses simplified tool schemas to reduce parsing burden on smaller models.
+**Fix:** Switch to a model with stronger measured multi-step tool reliability (`gemma4:12b`, `mimo-v2.6:latest`, `qwen2.5:14b`, or `qwen3:14b`; avoid `llama3.1:latest`, which scored `2/24` combined in the `2027-01-01` gauntlet). The framework uses native function calling (tool_use blocks) when the model supports the Ollama tool calling API, and falls back to parsing tool calls from text (TextParseDriver) when it does not. The `local` context profile uses simplified tool schemas to reduce parsing burden on smaller models.
 
 ### 4. Out of memory
 **Symptom:** Ollama crashes or becomes unresponsive.

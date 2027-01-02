@@ -68,7 +68,7 @@ Calibration writes to disk by default. Runs on the `test` provider, and runs und
 
 - **Early stop** (on; flag `controller.earlyStop`, default `true`). Ends a run whose entropy has converged. Off: `.withReactiveIntelligence({ controller: { earlyStop: false } })`.
 - **Tool-failure redirect** (on; flag `controller.toolFailureRedirect`, default `true`). Nudges the model after the same tool fails in two batches in a row, and stops the run if it repeats the same call. Off: `.withReactiveIntelligence({ controller: { toolFailureRedirect: false } })`. The kernel's own repeated-identical-failure guard is separate and is not switched by this flag.
-- **Strategy switch** (no-op since 0.22: the controller never gets a switch it can act on, and `enableStrategySwitching` is still accepted; older notes below describe the previous behavior; flag `controller.strategySwitch`, default `true`). The controller proposes a switch only when the run may switch. On: `.withReasoning({ enableStrategySwitching: true })`. Flag off: `controller: { strategySwitch: false }`.
+- **Strategy switch** (no-op since 0.24: the controller never gets a switch it can act on, and `enableStrategySwitching` is still accepted; older notes below describe the previous behavior; flag `controller.strategySwitch`, default `true`). The controller proposes a switch only when the run may switch. On: `.withReasoning({ enableStrategySwitching: true })`. Flag off: `controller: { strategySwitch: false }`.
 - **Bandit strategy selection** (off; flag `learning.banditStrategySelection.enabled`, default `false`). No ablation has cleared the lift bar, so it stays opt-in. On: `.withReactiveIntelligence({ learning: { banditStrategySelection: { enabled: true } } })`.
 - **Adaptive harness** (off; experimental). `.withAdaptiveHarness()` recompiles the harness plan from the run's assessment. On: add the call. Off: leave it out.
 
@@ -78,12 +78,12 @@ With `.withReactiveIntelligence(false)`, no controller decision fires.
 
 These are not Reactive Intelligence. They are set with `.withHarness()`, and they are listed here because the same question comes up about them.
 
-- **Final-turn thinking** (no-op since 0.22; the `finalTurnThinking` field and `RA_FINAL_TURN_THINKING` are still accepted and ignored). `parallelToolHint`, `budgetAnswerTurn`, `autoTick`, `bookkeepingRefund` and strategy auto-switching are no-ops since 0.22 too. See [Harness Controls](/features/harness-control/#no-ops-since-022).
+- **Final-turn thinking** (no-op since 0.24; the `finalTurnThinking` field and `RA_FINAL_TURN_THINKING` are still accepted and ignored). `parallelToolHint`, `budgetAnswerTurn`, `autoTick`, `bookkeepingRefund` and strategy auto-switching are no-ops since 0.24 too. See [Harness Controls](/features/harness-control/#no-ops-since-024).
 - **Input prefetch** (on, since 0.20). Off: `.withHarness({ inputPrefetch: false })` or `RA_INPUT_PREFETCH=0`.
 - **Act-or-answer** (off). On: `.withHarness({ actOrAnswer: "adaptive" })`. The other modes are `true`, `"proactive"` and `"auto"`.
 - **Recall from start** (off). On: `.withHarness({ recallFromStart: true })`.
 
-The defaults for the adaptive mechanisms come from the [2026-12-02 adaptive mechanisms ablation](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md). Input prefetch went default-on under the adaptive gate (final-turn thinking did too in 0.20, and is a no-op since 0.22). Act-or-answer "adaptive" and recall-from-start stayed opt-in. The adaptive harness is not default-on: a cross-tier ablation was inconclusive ([Process model](/features/process-model/#run-assessment)). The full switch list is in [Harness Controls](/features/harness-control/).
+The defaults for the adaptive mechanisms come from the [2026-12-02 adaptive mechanisms ablation](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md). Input prefetch went default-on under the adaptive gate (final-turn thinking did too in 0.20, and is a no-op since 0.24). Act-or-answer "adaptive" and recall-from-start stayed opt-in. The adaptive harness is not default-on: a cross-tier ablation was inconclusive ([Process model](/features/process-model/#run-assessment)). The full switch list is in [Harness Controls](/features/harness-control/).
 
 ## Entropy Sensor
 
@@ -154,7 +154,7 @@ Flag: `controller.earlyStop` (default `true`).
 
 ### Strategy Switch
 
-When entropy is flat for 3+ iterations with high behavioral loop scores, the controller recommends switching from the current reasoning strategy to an alternative (e.g., ReAct to plan-execute-reflect). The switch only runs when strategy switching is enabled with `.withReasoning({ enableStrategySwitching: true })`, which is off by default. With the default settings this decision never fires.
+When entropy is flat for 3+ iterations with high behavioral loop scores, the controller recommends switching from the current reasoning strategy to an alternative (e.g., ReAct to plan-execute-reflect). Since 0.24 the kernel does not switch strategy: `.withReasoning({ enableStrategySwitching: true })` is still accepted and this decision cannot act. The description above is the earlier behavior.
 
 Flag: `controller.strategySwitch` (default `true`). The flag alone does not switch strategies: the controller proposes a switch only when the run is allowed to switch.
 

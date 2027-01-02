@@ -132,17 +132,16 @@ Enable selectively with `allowedTools`:
 ```ts
 // Agent must call web-search before final-answer is accepted
 .withRequiredTools({ tools: ["web-search"], maxRetries: 3 })
-
-// Framework decides which tools are required based on task content
-.withRequiredTools({ adaptive: true })
 ```
+
+Name the tools explicitly. The `adaptive` option of `.withRequiredTools()` is a deprecated no-op.
 
 ## Builder API reference
 
 | Method | Key params | Notes |
 |--------|-----------|-------|
 | `.withTools(opts?)` | `{ tools?, allowedTools?, adaptive?, resultCompression? }` | No args = all built-ins |
-| `.withRequiredTools(cfg)` | `{ tools?: string[], adaptive?: boolean, maxRetries?: number }` | Forces tool calls |
+| `.withRequiredTools(cfg)` | `{ tools?: string[], maxRetries?: number }` | Forces tool calls |
 
 ## Pitfalls
 

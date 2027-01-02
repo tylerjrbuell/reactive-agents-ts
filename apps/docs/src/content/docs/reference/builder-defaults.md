@@ -40,9 +40,9 @@ From 0.20.1 a `.withProvider()` name outside this list makes `build()` reject wi
 
 | Method | Default | Description |
 |--------|---------|-------------|
-| `.withReasoning(options?)` | disabled | Strategies, Intelligent Context Synthesis, strategy switching, `adaptive`, per-strategy bundles; see below |
+| `.withReasoning(options?)` | disabled | Strategies, `adaptive`, per-strategy bundles; see below |
 
-`.withReasoning()` options include `synthesis`, `synthesisModel`, strategy switching, `adaptive` and per-strategy bundles (a bundle may include e.g. `kernelMaxIterations` on `reflexion`). See [Reasoning](/guides/reasoning/) and [Builder API](/reference/builder-api/).
+`.withReasoning()` options include `adaptive` and per-strategy bundles (a bundle may include e.g. `kernelMaxIterations` on `reflexion`). The `synthesis*` and strategy switching options are accepted but have no effect in 0.24. See [Reasoning](/guides/reasoning/) and [Builder API](/reference/builder-api/).
 
 ### Tools & context
 

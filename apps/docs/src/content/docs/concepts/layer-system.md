@@ -8,7 +8,7 @@ related:
   - concepts/effect-ts
 ---
 
-The layer system is the core architectural pattern of Reactive Agents. Every capability is an independent Effect Layer that can be enabled or disabled.
+The layer system is the core architectural pattern of Reactive Agents. Capabilities are independent Effect Layers that the runtime composes; optional ones are added when you enable them.
 
 ## What is a Layer?
 
@@ -75,7 +75,7 @@ Each layer declares what it provides and what it requires:
 | Reactive Intelligence | EntropySensor, ReactiveController, learning hooks | EventBus, reasoning kernel integration |
 | Eval | EvalService, EvalStore | LLMService (for judges) |
 
-The runtime automatically satisfies dependencies when composing layers.
+The runtime automatically satisfies dependencies when composing layers. A memory layer is always composed: with memory off it is an in-process database that writes no files. The Interaction layer is not composed by the runtime; you compose it yourself.
 
 ## Custom Layers
 

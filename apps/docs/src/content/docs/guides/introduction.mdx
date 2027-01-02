@@ -2,12 +2,13 @@
 title: Introduction
 type: explanation
 description: >-
-  Agents you can control, audit and improve. An open-source TypeScript
-  framework for building agents, built on a controllable, observable harness
-  that runs reliably on local models and frontier APIs.
+  Build on a transparent harness that you can control and adapts to your
+  use-case. An open-source TypeScript framework for building agents, powered by
+  the Catalyst Harness, for local models and frontier APIs.
 sidebar:
   order: 1
 topic: getting-started
+updated: "0.24"
 related:
   - guides/quickstart
   - guides/choosing-a-stack
@@ -16,7 +17,14 @@ related:
 
 import { Aside, Card, CardGrid, LinkCard, Tabs, TabItem } from '@astrojs/starlight/components';
 
-**Agents you can control, audit and improve.** Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable [harness](/concepts/how-it-fits/#harness) that runs reliably on local models and frontier APIs. The same agent can finish the job on a 4B local model or a frontier API, with an evidence receipt for every run (Ed25519-signable) and a trace you can diagnose a failed run from. It's built on [Effect-TS](https://effect.website), so the runtime is type-safe, observable, and composable end to end.
+**Build on a transparent harness that you can control and adapts to your use-case.** Reactive Agents is an open-source TypeScript framework for building agents, powered by the [Catalyst Harness](/concepts/how-it-fits/#harness). The npm packages are `reactive-agents` and `@reactive-agents/*`.
+
+The goal is reliable agentic reasoning on open-source, local and low-cost models. The design is a **Minimalist Deterministic Core + Adaptive Open-Model Leverage Layer**:
+
+- **Core:** one reasoning loop, one exit gate, and tool-call healing that is deterministic and makes no model call. Healing runs on every tool call, not only on failing ones.
+- **Adaptive layer:** context profiles per model tier, a text-parsing fallback for models without native function calling, and calibration profiles per model. These adjust to the model, so a frontier model with native function calling does not go through the text-parsing path.
+
+The same agent can finish the job on a 4B local model or a frontier API, with an evidence receipt for every run (Ed25519-signable) and a trace you can diagnose a failed run from. It's built on [Effect-TS](https://effect.website), so the runtime is type-safe, observable, and composable end to end.
 
 <Aside type="note" title="Terms used in these docs">
 You build an **agent** with the builder. The agent runs a task as a **run**. The **runtime** takes each run through 12 **lifecycle phases**, and inside them the **harness** governs the model's work: a **strategy** drives the **kernel**, the one reasoning loop, one **iteration** (model turn) at a time until the **exit gate** ends the run. Every term is defined in [How Reactive Agents fits together](/concepts/how-it-fits/) and listed in the [glossary](/reference/glossary/). The pairs people mix up most (lifecycle phase or kernel capability, guard or gate or guardrails, run, pass and iteration) are in [Terms that sound alike](/concepts/how-it-fits/#terms-that-sound-alike).
@@ -44,6 +52,8 @@ const agent = await ReactiveAgents.create()
 const result = await agent.run("Summarize the README in this folder.");
 console.log(result.success, result.output);
 ```
+
+Install the provider SDK next to the package (here `@anthropic-ai/sdk`): see [Installation](../installation/).
 
 The same builder chain runs as a checked example in the repository:
 
@@ -84,7 +94,7 @@ Reactive Agents solves each of these with a layered, composable architecture:
 | No type safety | Effect-TS schemas at the service boundaries, tagged errors |
 | Monolithic | Layer system — enable only what you need |
 | Opaque | A run lifecycle of 12 phases with hooks, typed events and a trace for every run |
-| Unsafe | Built-in guardrails, verification, and cost controls |
+| Unsafe | Opt-in guardrails, verification, and cost controls |
 
 ## What makes it different
 

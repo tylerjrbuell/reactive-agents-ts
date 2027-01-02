@@ -96,7 +96,7 @@ result.plan.steps // each step "done", "skipped", "in-progress" or "pending"
 
 A plan that cannot run fails before any run starts, with `PlanInvalidError` (exported from `@reactive-agents/runtime`): it is not a valid `Plan`, or its `dependsOn` names an unknown step, itself, or forms a cycle. `error.reason` says which.
 
-Auto-tick (marking a step done when its hinted tool succeeded) and the bookkeeping refund (a `todo`-only round not using up `maxIterations`) are no-ops since 0.22. The `autoTick` and `bookkeepingRefund` config fields and their `RA_*` flags are still accepted and ignored, so the model closes its own steps.
+Auto-tick (marking a step done when its hinted tool succeeded) and the bookkeeping refund (a `todo`-only round not using up `maxIterations`) are no-ops since 0.24. The `autoTick` and `bookkeepingRefund` config fields and their `RA_*` flags are still accepted and ignored, so the model closes its own steps.
 
 ## Chat sessions
 
@@ -210,7 +210,7 @@ Opt-in, off by default: set `.withHarness({ wrapUpReserve: true })` (or `RA_WRAP
 
 ## Auto-tick and bookkeeping refund
 
-Both behaviors are no-ops since 0.22; their behavior was removed after a lever proof showed no measured lift. Auto-tick used to mark a step done when its tool hint named a tool that just succeeded. The bookkeeping refund used to leave a todo-only round (or, with `planRecon`, a recon-only round) out of the `maxIterations` count. The config keys `autoTick` and `bookkeepingRefund` and the flags `RA_AUTO_TICK` and `RA_BOOKKEEPING_REFUND` are still accepted and ignored.
+Both behaviors are no-ops since 0.24; their behavior was removed after a lever proof showed no measured lift. Auto-tick used to mark a step done when its tool hint named a tool that just succeeded. The bookkeeping refund used to leave a todo-only round (or, with `planRecon`, a recon-only round) out of the `maxIterations` count. The config keys `autoTick` and `bookkeepingRefund` and the flags `RA_AUTO_TICK` and `RA_BOOKKEEPING_REFUND` are still accepted and ignored.
 
 ## Events
 

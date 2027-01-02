@@ -5,6 +5,7 @@ description: A step-by-step guide to building a complete agent.
 sidebar:
   order: 5
 topic: getting-started
+updated: "0.24"
 related:
   - guides/quickstart
   - guides/reasoning
@@ -14,7 +15,7 @@ related:
 
 import { CardGrid, LinkCard, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-This guide walks through building a research assistant agent with memory, reasoning, and guardrails.
+This guide walks through building a research assistant agent with memory, reasoning, and guardrails. First install the package and your provider SDK (`bun add reactive-agents @anthropic-ai/sdk`, see [Installation](../installation/)).
 
 <Aside type="note" title="Same API, two syntaxes">
 `createAgent(config)` (declarative) and the fluent `ReactiveAgents.create().withX()`
@@ -56,7 +57,7 @@ const agent = await ReactiveAgents.create()
 
 This creates a minimal agent with:
 - LLM provider (Anthropic, Claude Sonnet 4.6)
-- Direct LLM loop (no reasoning strategy, no memory, no tools)
+- The default `reactive` strategy on the [kernel](/concepts/how-it-fits/#kernel), with no memory and no tools of your own
 
 ## Adding Memory
 
@@ -146,7 +147,7 @@ const agent = await ReactiveAgents.create()
   </TabItem>
 </Tabs>
 
-With reasoning enabled, the agent uses a ReAct loop instead of a simple LLM call. It can:
+A ReAct loop is also what runs without this call; `.withReasoning()` is where you choose another strategy or set reasoning options. In the loop the agent can:
 - Break tasks into steps
 - Request tool calls
 - Observe results and adjust
@@ -168,7 +169,7 @@ const agent = await createAgent({
   model: "claude-sonnet-4-6",
   memory: { tier: "standard" },
   reasoning: {},
-  guardrails: {},         // Input/output safety
+  guardrails: {},         // Input and output checks
   costTracking: {},       // Budget controls
 });
 ```
@@ -183,7 +184,7 @@ const agent = await ReactiveAgents.create()
   .withModel("claude-sonnet-4-6")
   .withMemory({ tier: "standard" })
   .withReasoning()
-  .withGuardrails()       // Input/output safety
+  .withGuardrails()       // Input and output checks
   .withCostTracking()     // Budget controls
   .build();
 ```

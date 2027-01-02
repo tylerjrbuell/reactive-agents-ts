@@ -58,7 +58,7 @@ Plan-then-execute with a reviewable plan is separate from the `"plan-execute-ref
 .withReasoning({ defaultStrategy: "plan-execute-reflect", maxIterations: 15 })
 ```
 
-No automatic strategy switching: since 0.22 `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are accepted but have no effect, and a loop-detect result ends the run as a failure. Pick the strategy up front.
+No automatic strategy switching: since 0.24 `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are accepted but have no effect, and a loop-detect result ends the run as a failure. Pick the strategy up front.
 
 ## Key patterns
 
@@ -72,10 +72,9 @@ Forces the agent to call specific tools before the final answer is accepted:
   tools: ["web-search"],   // must be called at least once
   maxRetries: 3,           // retry if model skips
 })
-
-// Adaptive mode — framework infers which tools are required from task phrasing
-.withRequiredTools({ adaptive: true })
 ```
+
+Name the tools explicitly. The `adaptive` option is a deprecated no-op.
 
 ### Output quality pipeline
 
@@ -94,8 +93,8 @@ The `FinalizedOutput` shape: `{ output, formatValidated, synthesized, source, va
 
 | Method | Key params | Default |
 |--------|-----------|---------|
-| `.withReasoning(opts?)` | `{ defaultStrategy?, maxIterations?, enableStrategySwitching?, maxStrategySwitches?, fallbackStrategy? }` | adaptive, 10 |
-| `.withRequiredTools(cfg)` | `{ tools?: string[], adaptive?: boolean, maxRetries?: number }` | — |
+| `.withReasoning(opts?)` | `{ defaultStrategy?, maxIterations?, enableStrategySwitching?, maxStrategySwitches?, fallbackStrategy? }` | reactive, 10 |
+| `.withRequiredTools(cfg)` | `{ tools?: string[], maxRetries?: number }` | — |
 | `.withMaxIterations(n)` | `number` | 10 |
 | `.withVerification(opts?)` | `{ hallucinationDetection?, passThreshold?, useLLMTier? }` | — |
 
@@ -104,6 +103,6 @@ The `FinalizedOutput` shape: `{ output, formatValidated, synthesized, source, va
 - `"plan-execute"` throws `StrategyNotFoundError` — the correct name is `"plan-execute-reflect"`
 - `"reflexion"` is expensive — each iteration runs a self-critique LLM call; cap `maxIterations` at 6–8
 - `"tree-of-thought"` spawns multiple branches — multiply expected token cost by branch factor
-- `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are no-ops since 0.22: do not set them expecting a mid-run switch
+- `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are no-ops since 0.24: do not set them expecting a mid-run switch
 - `withRequiredTools` without `withTools` does nothing — tools must be enabled first
 - High `maxIterations` without `.withCostTracking()` can produce runaway costs on stuck agents

@@ -8,10 +8,15 @@ description: >-
 sidebar:
   order: 18
 topic: context
+updated: "0.24"
 related:
   - guides/context-engineering
   - reference/builder-api/reasoning-and-tools
 ---
+
+:::caution[No effect in 0.24]
+The synthesis options described here are still accepted, but the 0.24 kernel has no synthesizer that reads them: setting them does not change the messages sent to the model and emits no `ContextSynthesized` event. The rest of this page describes the earlier design.
+:::
 
 **Intelligent Context Synthesis (ICS)** runs after each thinking step (iteration ≥ 1) when the shared ReAct-style kernel is active. It produces a compact message list for the next LLM call instead of replaying the full raw transcript.
 

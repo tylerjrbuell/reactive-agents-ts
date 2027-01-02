@@ -54,7 +54,7 @@ export default defineConfig({
         starlight({
             title: 'Reactive Agents',
             description:
-                'Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. Every run gets an evidence receipt and a trace you can diagnose. Built on Effect-TS.',
+                'Build on a transparent harness that you can control and adapts to your use-case. An open-source TypeScript framework for building agents, powered by the Catalyst Harness, for local models and frontier APIs. Every run gets an evidence receipt and a trace you can diagnose. Built on Effect-TS.',
             social: [
                 {
                     icon: 'github',

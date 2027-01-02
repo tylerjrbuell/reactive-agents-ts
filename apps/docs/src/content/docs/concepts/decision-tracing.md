@@ -6,13 +6,12 @@ description: >-
   Capture *why* every agent decision is made — tool selection, assumption,
   termination — as typed, queryable rationale across the harness.
 topic: observability
+updated: "0.24"
 related:
   - features/observability
   - reference/cli/diagnose
   - features/snapshot-replay
 ---
-
-# Decision Tracing (v0.11.x)
 
 Reactive Agents records not just *what* the agent did but *why*. Every tool selection, model-stated assumption, curator action, and termination can carry a structured **Rationale** alongside the existing event stream. The `rax diagnose debrief` command renders that rationale as a decision-centric timeline that post-hoc reviewers can audit without re-running.
 
@@ -36,15 +35,16 @@ The type lives in `@reactive-agents/core` so the trace, tools, reasoning, and ru
 
 | Source                          | TraceEvent kind            | Rationale field           |
 |---------------------------------|----------------------------|---------------------------|
-| Tool call (native FC)           | `ToolCallStarted`          | `rationale` (required)    |
-| Tool call (text-parse)          | `ToolCallStarted`          | `rationale` (required)    |
-| Tool call (plan-execute step)   | `ToolCallStarted`          | `rationale` (required)    |
+| Tool call (native FC)           | `ToolCallStarted`          | `rationale` (when the model supplies it) |
+| Tool call (text-parse)          | `ToolCallStarted`          | `rationale` (when the model supplies it) |
+| Tool call (plan-execute step)   | `ToolCallStarted`          | `rationale` (asked for in the plan schema) |
 | Model-stated assumption         | `assumption-recorded`      | `rationale` (required)    |
 | Curator decision                | `curator-decision`         | `rationale` (required)    |
-| Alternatives weighed            | `alternatives-considered`  | — (uses inline shape)     |
 | Termination                     | `kernel-state-snapshot`    | `terminationRationale`    |
 | Strategy switch                 | `strategy-switched`        | `rationale`               |
 | Reactive decision               | `decision-evaluated`       | `rationale`               |
+
+Automatic strategy switching is a no-op since 0.24, so current runs do not produce `strategy-switched` entries.
 
 Tool-call rationale is **coaxed** from the model by a kernel-injected system prompt (opt-in — see below) and (for plan-execute) a schema-enforced planner field. When the model complies, rationale is captured; when it doesn't, the field is absent and a metric fires — never synthesized.
 
@@ -119,7 +119,7 @@ The planner's structured-output schema requires `rationale: { why, confidence? }
 
 ## Capturing model assumptions automatically
 
-The think phase scans thought text for `I assume X (because Y).` patterns and emits an `assumption-recorded` event per detected assumption (capped at 3 per iteration). No model prompting required — the pattern is conventional enough that frontier and local models hit it naturally.
+The `reason` kernel capability scans thought text for `I assume X (because Y).` patterns and emits an `assumption-recorded` event per detected assumption (capped at 3 per iteration). No model prompting required — the pattern is conventional enough that frontier and local models hit it naturally.
 
 ```text
 think.ts output: "I assume the user wants USD because no currency given. ..."

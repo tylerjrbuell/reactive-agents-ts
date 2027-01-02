@@ -19,7 +19,7 @@ Produce a builder with the right memory tier, database path, and tool configurat
 - Agent needs to remember facts across multiple `agent.run()` calls
 - Agent accumulates knowledge over time (research, learning, preference tracking)
 - Building a conversational agent with multi-turn context
-- Agent must search past observations semantically (`recall`) or by key (`find`)
+- Agent must search memory or documents (`find`), or re-read large tool results within a run (`recall`)
 
 ## Implementation baseline
 
@@ -73,13 +73,15 @@ All four layers exist in both tiers; the tier only picks the retrieval method (`
 ### Memory tools
 
 ```ts
-// recall — semantic search over episodic + semantic memory
+// find — searches documents, semantic memory and (if enabled) the web
+// recall — the run's scratchpad: write, read and search entries, including stored large tool results. Not long-term memory.
+// checkpoint — save a finding that must survive context compaction in this run
 .withTools({ allowedTools: ["recall", "find", "checkpoint"] })
 
 // In system prompt: guide the agent to use memory tools
 .withSystemPrompt(`
-  Before answering questions about past work, use recall("topic keywords").
-  After completing a task, checkpoint the key findings.
+  Before answering questions about past work, use find with scope "memory".
+  Checkpoint key findings during long tasks.
 `)
 ```
 
@@ -94,7 +96,7 @@ All four layers exist in both tiers; the tier only picks the retrieval method (`
 .withTools({ allowedTools: ["find", "recall", "checkpoint"] })
 // find: searches over .withDocuments() content (rag-search was removed in v0.10.0 — use find)
 // find also searches semantic memory if memory is enabled
-// recall: searches over past agent interactions in memory only
+// recall: reads and searches this run's scratchpad only
 ```
 
 ### Multi-agent memory isolation
@@ -135,7 +137,7 @@ const log = await agent.memory().episodic.list({ limit: 20 });
 
 - `.withMemory("1")` and `.withMemory("2")` are **deprecated** (they log a warning) — pass `{ tier: "standard" }` or `{ tier: "enhanced" }`
 - `"enhanced"` without `dbPath` uses a default path — always set `dbPath` explicitly in multi-agent environments to prevent collisions
-- `recall` requires `.withMemory()` — silently returns empty results without it
+- `recall` does not search long-term memory; it is per run and needs no `.withMemory()`
 - `find` routes across multiple sources: `scope: "documents"` needs `.withDocuments()`, `scope: "memory"` needs `.withMemory()`, `scope: "web"` needs web-search enabled, `scope: "auto"` (default) tries documents first, falls back to web
 - SQLite requires a writable filesystem path — check permissions before deployment
 - `capacity` too low causes premature eviction of working memory; keep at 12–24 for long tasks

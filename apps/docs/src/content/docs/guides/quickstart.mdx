@@ -5,6 +5,7 @@ description: Build your first Reactive Agent in 5 minutes.
 sidebar:
   order: 3
 topic: getting-started
+updated: "0.24"
 related:
   - guides/installation
   - guides/your-first-agent
@@ -88,7 +89,9 @@ npm install
   </TabItem>
 </Tabs>
 
-(The shorter `rax` alias works through your package runner: `bunx rax init my-agent-app --template with-tools` or `npx rax init ...`. A bare `rax` command is on your PATH only if you installed the CLI globally.) The scaffold follows the runner you launched it with: under `npx`, the project's `start` script runs through `tsx` on Node instead of Bun.
+Then add the SDK for your provider, because the scaffold does not: `bun add @anthropic-ai/sdk` (or `npm install @anthropic-ai/sdk`; for other providers see [which SDK](/guides/installation/#optional-provider-sdks--opentelemetry)). Without it the run fails with a message naming the package.
+
+(Inside a project that has `reactive-agents` installed, `bunx rax` and `npx rax` are a shorter alias. Outside one, use the `reactive-agents` name: `rax` alone is a different package on npm. A bare `rax` command is on your PATH only if you installed the CLI globally.) The scaffold follows the runner you launched it with: under `npx`, the project's `start` script runs through `tsx` on Node instead of Bun.
 
 `rax init --template with-tools` scaffolds:
 
@@ -112,7 +115,7 @@ Or manually:
 ```bash
 mkdir my-agent-app && cd my-agent-app
 bun init -y
-bun add reactive-agents
+bun add reactive-agents @anthropic-ai/sdk   # Ollama instead: bun add reactive-agents ollama
 ```
   </TabItem>
   <TabItem label="npm">
@@ -120,14 +123,14 @@ bun add reactive-agents
 mkdir my-agent-app && cd my-agent-app
 npm init -y
 npm pkg set type=module   # examples use top-level await
-npm install reactive-agents
+npm install reactive-agents @anthropic-ai/sdk   # Ollama instead: reactive-agents ollama
 npm install -D tsx typescript
 ```
   </TabItem>
 </Tabs>
 
 :::note[Effect dependency]
-`reactive-agents` declares `effect` as a **peer dependency** (`"effect": "^3.10.0"`), and `@reactive-agents/core` additionally carries it as a regular dependency — so `effect` lands in your install tree via the framework anyway. If you import from `effect` directly in your own code, declare it explicitly (`bun add effect` or `npm install effect`). For hooks and custom tools, import helpers explicitly (`import { Effect } from "effect"`) and use **`Effect.succeed`**, **`Effect.fail`**, etc. — see the [Effect-TS primer](/concepts/effect-ts/).
+`reactive-agents` declares `effect` as a **peer dependency** (`"effect": "^3.15.0"`), and `@reactive-agents/core` additionally carries it as a regular dependency — so `effect` lands in your install tree via the framework anyway. If you import from `effect` directly in your own code, declare it explicitly (`bun add effect` or `npm install effect`). For hooks and custom tools, import helpers explicitly (`import { Effect } from "effect"`) and use **`Effect.succeed`**, **`Effect.fail`**, etc. — see the [Effect-TS primer](/concepts/effect-ts/).
 :::
 
 ## 2. Set Up Environment
@@ -374,7 +377,7 @@ Pick the preset that matches the workload:
   cost-sensitive paths; benchmark baselines.
 - **`HarnessProfile.balanced()`** (`profile: "balanced"`) — today's production defaults
   (memory + [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), experimental + verifier). Automatic strategy switching is a no-op
-  since 0.22 (`enableStrategySwitching` is accepted, no effect).
+  since 0.24 (`enableStrategySwitching` is accepted, no effect).
 - **`HarnessProfile.intelligent()`** (`profile: "intelligent"`) — balanced + skill persistence
   for cross-session compounding learning.
 
@@ -422,13 +425,14 @@ This section is for coding agents (Claude Code, Cursor, Codex and similar) setti
 npm create reactive-agent my-agent -- --template=minimal --provider=anthropic --yes
 cd my-agent
 npm install
+npm install @anthropic-ai/sdk   # the provider SDK; for ollama install `ollama`, for openai/groq/xai `openai`, for google `@google/genai`
 cp .env.example .env   # then set ANTHROPIC_API_KEY in .env (skip for ollama)
 npm run start
 ```
 
 The scaffold writes an `AGENTS.md` in the project root: read it first. The scaffold also writes a `.mcp.json` that registers the docs MCP server, pinned to the project's `reactive-agents` range. `AGENTS.md` lists the project's scripts, the builder rules and how to debug a failed run (`npx rax diagnose cause latest` after `.withTracing()`).
 
-Other templates: `with-tools`, `streaming`, `with-structured-output`, `with-approval-gates`, `with-memory`, `cloudflare-worker`. To add the framework to an existing project instead: `npm install reactive-agents` (or `bun add reactive-agents`).
+Other templates: `with-tools`, `streaming`, `with-structured-output`, `with-approval-gates`, `with-memory`, `cloudflare-worker`. To add the framework to an existing project instead: `npm install reactive-agents @anthropic-ai/sdk` (or `bun add`), swapping the SDK for your provider.
 
 **Minimal correct agent**
 

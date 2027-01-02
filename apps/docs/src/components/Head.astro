@@ -46,7 +46,7 @@ const isHome = (entry.id || "index") === "index";
 if (isHome) {
   for (const tag of route.head) {
     if (tag.tag === "title") {
-      tag.content = "Reactive Agents | Agents you can control, audit and improve";
+      tag.content = "Reactive Agents | A transparent harness you can control";
     } else if (tag.tag === "meta" && tag.attrs?.property === "og:type") {
       tag.attrs.content = "website";
     }

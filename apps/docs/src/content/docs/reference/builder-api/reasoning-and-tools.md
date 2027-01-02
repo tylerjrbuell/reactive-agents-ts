@@ -19,9 +19,9 @@ Methods that shape how the agent thinks and acts: the reasoning strategy and its
 
 | Method                               | Description                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `withReasoning(options?)`            | Strategies + Intelligent Context Synthesis (ICS) — see [ReasoningOptions](#reasoningoptions)                                                                                                                                                                                                                                                                                                                                                 |
+| `withReasoning(options?)`            | Reasoning strategies and their options — see [ReasoningOptions](#reasoningoptions)                                                                                                                                                                                                                                                                                                                                                           |
 | `withTools(options?)`                | Tool layer — see [ToolsOptions](#toolsoptions) below                                                                                                                                                                                                                                                                                                                                                         |
-| `withRequiredTools(config)`          | Tools that must run before success — `{ tools?, adaptive?, maxRetries? }`. When `adaptive: true`, the framework also auto-sets a per-tool call budget of 3 for search-type tools to prevent infinite research loops.                                                                                                                                                                                         |
+| `withRequiredTools(config)`          | Tools that must run before success — `{ tools?, adaptive?, maxRetries? }`. `adaptive` is a deprecated no-op: name the tools in `tools`.                                                                                                                                                                                                                                                                     |
 | `withMetaTools(config?)`             | Conductor meta-tools; pass **`false`** to turn off defaults when using `.withTools()`. See [MetaToolsConfig](#metatoolsconfig)                                                                                                                                                                                                                                                                               |
 | `withSkills(config?)`                | `{ paths?, activate?, global?, workspace? }` — per-run skill discovery. No args = workspace dirs only; `global: true` adds user-global dirs; `workspace: false` skips the workspace dirs ([details](/guides/agent-skills/#choose-which-skill-directories-load)). Per-run pins: `run(task, { skills: { activate } })`. Removed `packages` / `evolution` / `overrides` keys throw. |
 
@@ -99,7 +99,7 @@ Adaptive tool listing from task text (heuristic), reduces noise for small models
 
 **Carrying a to-do list across chat turns.** `agent.session({ initialTodo })` seeds the conversation with a prior to-do list; `session.todo()` reads the current list back so a host can persist it. `snapshotToTodoSeed(snapshot)` (from `@reactive-agents/runtime`) maps a streamed checklist snapshot to the seed rows. Each turn continues the list instead of starting empty.
 
-**Plan then execute.** `agent.plan(input, options?)` runs the task under plan posture and returns a typed `Plan` (`{ id, goal, steps, createdAt, source }`; each step is `{ id, title, tool?, status }`). It always has steps, or it rejects with `PlanNoStepsError`. `agent.execute(plan, options?)` and `agent.run(input, { plan })` run seeded from the plan's checklist and add `result.plan` with each step's final status. `session.plan` reads the conversation's to-do list as a `Plan`; `session.setPlan(planOrSteps)` replaces it before the next execute turn. Events: `PlanRecorded`, `PlanStepStatusChanged`. `agent.execute(plan, { strategy? })` runs the plan in the loop, `blueprint` or `plan-execute-reflect`: an explicit `strategy` wins, an agent already on one of those two adopts the plan, a plan with `dependsOn` or `args` runs in `blueprint`, free steps run in the loop. A plan that does not decode or whose `dependsOn` is unsound rejects `PlanInvalidError` before any run. `autoTick` and `bookkeepingRefund` (and `RA_AUTO_TICK`, `RA_BOOKKEEPING_REFUND`) are no-ops since 0.22; the fields are still accepted. Plan guidance names the execute-phase tools by default; `.withHarness({ planToolCatalog: false })` or `RA_PLAN_TOOL_CATALOG=0` turns that off. See the [Plan Then Execute guide](/guides/plan-then-execute/). Types (`Plan`, `PlanStep`, `isPlanEmpty`) come from `@reactive-agents/core`; `PlanNoStepsError` from `@reactive-agents/runtime`.
+**Plan then execute.** `agent.plan(input, options?)` runs the task under plan posture and returns a typed `Plan` (`{ id, goal, steps, createdAt, source }`; each step is `{ id, title, tool?, status }`). It always has steps, or it rejects with `PlanNoStepsError`. `agent.execute(plan, options?)` and `agent.run(input, { plan })` run seeded from the plan's checklist and add `result.plan` with each step's final status. `session.plan` reads the conversation's to-do list as a `Plan`; `session.setPlan(planOrSteps)` replaces it before the next execute turn. Events: `PlanRecorded`, `PlanStepStatusChanged`. `agent.execute(plan, { strategy? })` runs the plan in the loop, `blueprint` or `plan-execute-reflect`: an explicit `strategy` wins, an agent already on one of those two adopts the plan, a plan with `dependsOn` or `args` runs in `blueprint`, free steps run in the loop. A plan that does not decode or whose `dependsOn` is unsound rejects `PlanInvalidError` before any run. `autoTick` and `bookkeepingRefund` (and `RA_AUTO_TICK`, `RA_BOOKKEEPING_REFUND`) are no-ops since 0.24; the fields are still accepted. Plan guidance names the execute-phase tools by default; `.withHarness({ planToolCatalog: false })` or `RA_PLAN_TOOL_CATALOG=0` turns that off. See the [Plan Then Execute guide](/guides/plan-then-execute/). Types (`Plan`, `PlanStep`, `isPlanEmpty`) come from `@reactive-agents/core`; `PlanNoStepsError` from `@reactive-agents/runtime`.
 
 ### ReasoningOptions
 
@@ -121,7 +121,7 @@ interface ReasoningOptions {
      * Per-strategy overrides (iterations, temperatures, plan knobs, etc.).
      * Each bundle may also set ICS fields (`synthesis`, `synthesisModel`, `synthesisProvider`,
      * `synthesisStrategy`, `synthesisTemperature`) — they override the top-level synthesis
-     * options for that strategy only (see Intelligent Context Synthesis).
+     * options for that strategy only. ICS fields are accepted but have no effect in 0.24.
      */
     strategies?: Partial<{
         reactive: ReasoningConfig['strategies']['reactive'] &
@@ -144,22 +144,23 @@ interface ReasoningOptions {
     maxIterations?: number
 
     /**
-     * No-op since 0.22: accepted, no effect. The run no longer switches strategy mid-run;
+     * No-op since 0.24: accepted, no effect. The run no longer switches strategy mid-run;
      * a loop-detect result ends the run as a failure.
-     * Before 0.22 (opt-in): 2026-11-05 ablation showed no accuracy lift, +28% billed tokens.
+     * Before 0.24 (opt-in): 2026-11-05 ablation showed no accuracy lift, +28% billed tokens.
      */
     enableStrategySwitching?: boolean
 
     /**
-     * No-op since 0.22: accepted, no effect (there is no switch to cap).
+     * No-op since 0.24: accepted, no effect (there is no switch to cap).
      */
     maxStrategySwitches?: number
 
     /**
-     * No-op since 0.22: accepted, no effect. Loop detection no longer switches to this strategy.
+     * No-op since 0.24: accepted, no effect. Loop detection no longer switches to this strategy.
      */
     fallbackStrategy?: string
 
+    // Intelligent Context Synthesis (ICS) fields: accepted, but no effect in 0.24.
     /** ICS default mode: auto (heuristic), fast (templates), deep (LLM), custom, or off. */
     synthesis?: 'auto' | 'fast' | 'deep' | 'custom' | 'off'
     /** Model for deep synthesis when different from the executing model. */
@@ -215,17 +216,11 @@ At runtime, `ReasoningOptions` may also include a non-JSON `synthesisStrategy` f
 .withReasoning({ defaultStrategy: "adaptive", adaptive: { enabled: true } })
 
 // To get plan-execute-reflect, choose it up front. enableStrategySwitching,
-// maxStrategySwitches and fallbackStrategy are no-ops since 0.22.
+// maxStrategySwitches and fallbackStrategy are no-ops since 0.24.
 .withReasoning({ defaultStrategy: "plan-execute-reflect" })
-
-// ICS: fast templates globally, but deep LLM synthesis when running ReAct
-.withReasoning({
-  synthesis: "fast",
-  strategies: { reactive: { synthesis: "deep", synthesisModel: "claude-haiku-4-5-20251001" } },
-})
 ```
 
-Automatic strategy switching is a no-op since 0.22: `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are accepted but have no effect, and a loop-detect result ends the run as a failure. See [Automatic Strategy Switching](/guides/choosing-strategies/#automatic-strategy-switching) for the earlier behavior.
+Automatic strategy switching is a no-op since 0.24: `enableStrategySwitching`, `maxStrategySwitches` and `fallbackStrategy` are accepted but have no effect, and a loop-detect result ends the run as a failure. See [Automatic Strategy Switching](/guides/choosing-strategies/#automatic-strategy-switching) for the earlier behavior.
 
 ### RequiredToolsConfig
 
@@ -233,7 +228,7 @@ Automatic strategy switching is a no-op since 0.22: `enableStrategySwitching`, `
 interface RequiredToolsConfig {
     /** Static list of tool names the agent MUST call before answering. */
     tools?: string[]
-    /** Enable adaptive inference — LLM analyzes task + tools to determine required tools. */
+    /** @deprecated No-op: nothing infers required tools from the task. Use `tools`. */
     adaptive?: boolean
     /** Number of retry loops if required tools are missed (default: 2). */
     maxRetries?: number
@@ -247,11 +242,6 @@ interface RequiredToolsConfig {
 // Static required tools — agent must call web-search before answering
 .withRequiredTools({ tools: ["web-search"] })
 
-// Adaptive inference — LLM determines which tools are required per-task
-.withRequiredTools({ adaptive: true })
-
-// Both — static list as baseline, adaptive for additional inference
-.withRequiredTools({ tools: ["web-search"], adaptive: true, maxRetries: 3 })
+// With a retry limit
+.withRequiredTools({ tools: ["web-search"], maxRetries: 3 })
 ```
-
-When `adaptive: true`, the framework calls the LLM with the task description and available tool schemas to infer which tools are required. The inferred list is merged with any static `tools` list. A hallucination guard ensures only actual tool names are included.

@@ -153,33 +153,11 @@ const agent = await ReactiveAgents.create()
   .build();
 ```
 
-### Adaptive Inference
-
-Instead of a static tool list, let the LLM determine which tools are required per-task:
-
-<!-- docs-skip-typecheck -->
-```typescript
-.withRequiredTools({ adaptive: true })
-```
-
-The framework calls the LLM with the task description and available tool schemas. A hallucination guard filters the inferred list against actual tool names, ensuring only real tools are required.
-
-### Combined Mode
-
-Use both a static baseline and adaptive inference:
-
-<!-- docs-skip-typecheck -->
-```typescript
-.withRequiredTools({
-  tools: ["web-search"],  // Always required
-  adaptive: true,         // Plus LLM-inferred requirements
-  maxRetries: 3,
-})
-```
+Name the tools in `tools`. The `adaptive` option is a deprecated no-op: nothing infers required tools from the task.
 
 ### How It Works
 
-1. Before execution, the required tools list is determined (static, adaptive, or both)
+1. The required tools list is the one you pass in `tools`
 2. The kernel runner tracks which tools are called during reasoning
 3. After the kernel produces a final answer, the runner checks if all required tools were called
 4. If any are missing, a nudge message is injected and the kernel re-enters the loop
