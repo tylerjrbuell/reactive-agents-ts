@@ -81,6 +81,7 @@ const kernelToolCalls = (metadata: unknown): unknown =>
 function expectNotEvidence(receipt: TrustReceipt | undefined, ok: number): void {
   expect(receipt?.verdict).toBe("partially-grounded");
   expect(receipt?.toolCallStats).toEqual({ ok, failed: 0 });
+  expect(receipt?.evidenceGaps).toContain("no-tool-content");
   expect(answerFlagOf(receipt)?.kind).toBe("partially-grounded");
 }
 
@@ -152,10 +153,11 @@ describe("a run whose only tool call returned nothing", () => {
   }, 45_000);
 });
 
-// With no verified Check on the run, tool content alone no longer reaches
-// "tool-grounded" (3-state receipt): it is partially-grounded and flagged. The
+// With no verified Check on the run, tool content alone does not reach
+// "tool-grounded" (3-state receipt): the verdict stays partially-grounded. A
+// clean tool-backed run has no evidence gap, so the answer carries no flag. The
 // empty-result mark is pinned above and in the unit block below.
-describe("a run with at least one tool result that says something is partially-grounded without a verified Check", () => {
+describe("a run with at least one tool result that says something is partially-grounded but not flagged", () => {
   const cases: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]> = [
     ["text", { "order-status": "Order 1042: shipped" }],
     ["one empty result and one with text", { "order-status": "", "order-history": "shipped 2026-12-22" }],
@@ -168,7 +170,8 @@ describe("a run with at least one tool result that says something is partially-g
       const { receipt } = await runWith(replies);
       expect(receipt?.verdict).toBe("partially-grounded");
       expect(receipt?.toolCallStats).toEqual({ ok: Object.keys(replies).length, failed: 0 });
-      expect(answerFlagOf(receipt)?.kind).toBe("partially-grounded");
+      expect(receipt?.evidenceGaps).toBeUndefined();
+      expect(answerFlagOf(receipt)).toBeUndefined();
     }, 30_000);
   }
 });
