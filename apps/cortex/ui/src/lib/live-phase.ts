@@ -2,7 +2,8 @@
  * Truthful live runtime phase telemetry derived purely from live EventBus / SSE stream events.
  *
  * Replaces generic `"Thinking..."` spinner copy with concrete lifecycle phases:
- * - `Loading model` (initial state before first token/event, or waiting on model load)
+ * - `Thinking` (the default: no more specific phase is known)
+ * - `Loading model` (display only: a local Ollama call with nothing back yet, {@link isModelLoadWait})
  * - `Prefetching inputs` (`input-prefetch` guard / phase / tool)
  * - `Calling <tool>` (active tool invocation; clamped to 1 line in the UI)
  * - `Repairing tool call` (reactive prose-tool repair / exit-gate repair)
@@ -10,9 +11,11 @@
  * - `Verifying checks` (terminal check / verifier / finalize phase)
  */
 import type { UiStreamEvent } from "@reactive-agents/ui-core";
+import type { ChatTurn } from "./stores/chat-types.js";
 
 /** Canonical live runtime phase kinds surfaced in the chat transcript. */
 export type LivePhaseKind =
+  | "thinking"
   | "loading-model"
   | "prefetching-inputs"
   | "calling-tool"
@@ -31,6 +34,12 @@ export interface LivePhaseState {
   readonly toolName?: string;
   readonly tone: LivePhaseTone;
 }
+
+const THINKING: LivePhaseState = {
+  kind: "thinking",
+  label: "Thinking",
+  tone: "running",
+};
 
 const LOADING_MODEL: LivePhaseState = {
   kind: "loading-model",
@@ -64,7 +73,27 @@ const VERIFYING_CHECKS: LivePhaseState = {
 
 /** Initial live phase when a turn starts streaming before any tokens or tool calls arrive. */
 export function initialLivePhase(): LivePhaseState {
-  return LOADING_MODEL;
+  return THINKING;
+}
+
+/**
+ * True while a local Ollama call is out and this turn has received no model output:
+ * the one case where the UI may say the model is loading (the stream has no load
+ * signal; Ollama loads models on demand). Remote providers never qualify.
+ */
+export function isModelLoadWait(
+  turn: Pick<ChatTurn, "provider" | "awaitingModelSince" | "content" | "liveText" | "toolCalls" | "reasoningSteps" | "usage">,
+): boolean {
+  return (
+    turn.provider === "ollama" &&
+    turn.awaitingModelSince !== undefined &&
+    !turn.content &&
+    !turn.liveText &&
+    !turn.toolCalls?.length &&
+    turn.usage === undefined &&
+    // Iteration progress alone creates empty steps: only text counts.
+    !turn.reasoningSteps?.some((s) => s.thought || s.thinking || s.narration)
+  );
 }
 
 function classifyPhaseName(raw: string): LivePhaseState | undefined {
@@ -78,7 +107,6 @@ function classifyPhaseName(raw: string): LivePhaseState | undefined {
   if (s.includes("verify") || s.includes("verifier") || s.includes("check") || s.includes("finaliz") || s.includes("exit-gate")) {
     return VERIFYING_CHECKS;
   }
-  if (s.includes("load") || s.includes("bootstrap") || s.includes("model")) return LOADING_MODEL;
   return undefined;
 }
 
@@ -101,7 +129,7 @@ export function reduceLivePhase(prev: LivePhaseState, event: UiStreamEvent): Liv
     case "PhaseCompleted": {
       const done = classifyPhaseName(event.phase);
       if (done && done.kind === prev.kind && prev.kind !== "refused-by-policy") {
-        return LOADING_MODEL;
+        return THINKING;
       }
       return prev;
     }
@@ -132,7 +160,7 @@ export function reduceLivePhase(prev: LivePhaseState, event: UiStreamEvent): Liv
         return REPAIRING_TOOL_CALL;
       }
       if (prev.kind === "calling-tool" && (prev.toolName === event.toolName || prev.toolName === undefined)) {
-        return LOADING_MODEL;
+        return THINKING;
       }
       return prev;
     }
@@ -161,15 +189,17 @@ export function reduceLivePhase(prev: LivePhaseState, event: UiStreamEvent): Liv
 
 /**
  * Resolve the truthful live phase to display on a streaming turn in `ChatTranscript.svelte`.
- * Falls back to `Loading model` when no more specific phase is active.
+ * With no more specific phase: the strategy's phase label, else `Loading model`
+ * when `modelLoading` ({@link isModelLoadWait}), else `Thinking`.
  */
 export function displayLivePhaseOf(
   livePhase: LivePhaseState | undefined,
   strategyPhaseLabel: string | undefined,
+  modelLoading = false,
 ): LivePhaseState {
-  if (livePhase && livePhase.kind !== "loading-model") return livePhase;
+  if (livePhase && livePhase.kind !== "thinking") return livePhase;
   if (strategyPhaseLabel && strategyPhaseLabel.trim().length > 0) {
-    return { kind: "loading-model", label: strategyPhaseLabel.trim(), tone: "running" };
+    return { kind: "thinking", label: strategyPhaseLabel.trim(), tone: "running" };
   }
-  return livePhase ?? LOADING_MODEL;
+  return modelLoading ? LOADING_MODEL : THINKING;
 }

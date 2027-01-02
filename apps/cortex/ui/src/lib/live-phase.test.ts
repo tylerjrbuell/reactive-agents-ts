@@ -3,9 +3,11 @@ import type { UiStreamEvent } from "@reactive-agents/ui-core";
 import { displayLivePhaseOf, initialLivePhase, reduceLivePhase } from "./live-phase.js";
 
 describe("live-phase reducer", () => {
-  test("walks through Loading model -> Prefetching inputs -> Calling <tool> -> Repairing tool call -> Refused by policy -> Verifying checks", () => {
+  test("walks through Thinking -> Prefetching inputs -> Calling <tool> -> Repairing tool call -> Refused by policy -> Verifying checks", () => {
     let phase = initialLivePhase();
-    expect(phase).toEqual({ kind: "loading-model", label: "Loading model", tone: "running" });
+    expect(phase).toEqual({ kind: "thinking", label: "Thinking", tone: "running" });
+    // A lifecycle phase that names the model is no proof one is loading.
+    expect(reduceLivePhase(phase, { _tag: "PhaseStarted", phase: "bootstrap", timestamp: 0 })).toBe(phase);
 
     phase = reduceLivePhase(phase, { _tag: "PhaseStarted", phase: "input-prefetch", timestamp: 1 });
     expect(phase).toEqual({ kind: "prefetching-inputs", label: "Prefetching inputs", tone: "running" });
@@ -46,7 +48,7 @@ describe("live-phase reducer", () => {
     expect(phase).toEqual({ kind: "verifying-checks", label: "Verifying checks", tone: "running" });
   });
 
-  test("returns to Loading model when a normal tool call completes", () => {
+  test("returns to Thinking when a normal tool call completes", () => {
     let phase = reduceLivePhase(initialLivePhase(), {
       _tag: "ToolCallStarted",
       toolName: "file-read",
@@ -62,12 +64,13 @@ describe("live-phase reducer", () => {
       success: true,
       result: "ok",
     });
-    expect(phase.label).toBe("Loading model");
+    expect(phase.label).toBe("Thinking");
   });
 
-  test("displayLivePhaseOf prefers concrete live phase over generic strategy label and defaults to Loading model", () => {
-    expect(displayLivePhaseOf(undefined, undefined).label).toBe("Loading model");
-    expect(displayLivePhaseOf(initialLivePhase(), "Critiquing 1").label).toBe("Critiquing 1");
+  test("displayLivePhaseOf prefers concrete phase, then strategy label, then model load, then Thinking", () => {
+    expect(displayLivePhaseOf(undefined, undefined).label).toBe("Thinking");
+    expect(displayLivePhaseOf(undefined, undefined, true).label).toBe("Loading model");
+    expect(displayLivePhaseOf(initialLivePhase(), "Critiquing 1", true).label).toBe("Critiquing 1");
     expect(
       displayLivePhaseOf(
         { kind: "verifying-checks", label: "Verifying checks", tone: "running" },

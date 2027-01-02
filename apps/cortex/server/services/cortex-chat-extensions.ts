@@ -19,7 +19,7 @@ import {
 } from "../ops/cortex-chat-tool.js";
 import type { CortexOpDeps } from "../ops/types.js";
 import type { CortexDb } from "../db/toolset-queries.js";
-import { findBotIdForHomeSession } from "./bot-home-chat.js";
+import { findCallerBotIdForSession } from "./bot-worker-lookup.js";
 import type { CortexSkillsConfig } from "./cortex-agent-config.js";
 import { buildBotCommsProtocolLines, buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
@@ -246,8 +246,8 @@ export function composeChatControlExtensions(params: {
   if (cortexToolAttached && params.cortexOps) {
     const baseOps = params.cortexOps;
     const lazyMcp = params.lazyMcp;
-    // The Bot bound to this Home Chat, read from the Bot record (not session config).
-    const callerBotId = findBotIdForHomeSession(baseOps.db, params.sessionId);
+    // The Bot this Home Chat or worker chat acts as, read from server records (not session config).
+    const callerBotId = findCallerBotIdForSession(baseOps.db, params.sessionId);
     const sessionCortexOps: CortexOpDeps = {
       ...baseOps,
       ...(callerBotId !== null ? { callerBotId } : {}),

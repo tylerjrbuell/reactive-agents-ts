@@ -9,6 +9,7 @@
  *
  * Both are optional: a bare test runner has neither the Settings database nor token credentials.
  */
+import { getGatewayAgent } from "../db/queries.js";
 import type { CortexDb } from "../db/toolset-queries.js";
 import { shellExecuteRequested } from "./cortex-to-agent-config.js";
 import type { LaunchParams } from "./runner-service.js";
@@ -36,8 +37,19 @@ export function withDeskVerifyCommand(options: DeskShellOptions, params: LaunchP
 /**
  * The run's token lease, not yet begun, or `undefined` without credentials or without a shell.
  * The token's scopes follow the run's `toolPosture`; a run that sets none holds the legacy
- * `explicit` scopes (`read`, `write`).
+ * `explicit` scopes (`read`, `write`). `agentId` is the stored agent of a run being continued or
+ * forked: when it is a Bot (a crashed gateway run), the token is bound to that Bot.
  */
-export function deskShellLease(options: DeskShellOptions, params: LaunchParams, runId: string): ShellLease | undefined {
-  return shellLeaseForBuild(options.credentials?.(), params, { runKey: runId, posture: params.toolPosture ?? "explicit" });
+export function deskShellLease(
+  options: DeskShellOptions,
+  params: LaunchParams,
+  runId: string,
+  agentId?: string,
+): ShellLease | undefined {
+  const isBot = agentId !== undefined && options.db !== undefined && getGatewayAgent(options.db, agentId) !== null;
+  return shellLeaseForBuild(options.credentials?.(), params, {
+    runKey: runId,
+    posture: params.toolPosture ?? "explicit",
+    ...(isBot ? { botId: agentId } : {}),
+  });
 }

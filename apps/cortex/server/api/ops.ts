@@ -205,6 +205,8 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
     }
 
     const { isOffer, opInput, sessionId } = extractOfferEnvelope(request, body);
+    // The calling Bot comes from the grant (bound at mint), never from the body or a header.
+    const callerBotId = grant.botId;
 
     if (isOffer) {
       if (!grant.scopes.includes("read")) {
@@ -217,7 +219,7 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
           message: `"${op.id}" is not offerable. --offer is only for creation and configuration ops.`,
         });
       }
-      const decoded = decodeCortexOpInput(op, opInput);
+      const decoded = decodeCortexOpInput(op, opInput, callerBotId);
       if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: describeCortexOpInputError(decoded.left) });
       const validationError = op.validate?.(decoded.right);
       if (validationError) return json(400, { error: "invalid_input", message: validationError });
@@ -247,11 +249,12 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
       tokens.record({ kind: "scope_denied", tokenId: grant.id, opId: op.id, required, scopes: grant.scopes });
       return json(403, { error: "scope_denied", requiredScope: required, message: `"${op.id}" needs the "${required}" scope.` });
     }
-    const decoded = decodeCortexOpInput(op, opInput);
+    const decoded = decodeCortexOpInput(op, opInput, callerBotId);
     if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: describeCortexOpInputError(decoded.left) });
     const validationError = op.validate?.(decoded.right);
     if (validationError) return json(400, { error: "invalid_input", message: validationError });
-    const outcome = await Effect.runPromise(Effect.either(op.run(deps, decoded.right)));
+    const runDeps: CortexOpDeps = callerBotId !== undefined ? { ...deps, callerBotId } : deps;
+    const outcome = await Effect.runPromise(Effect.either(op.run(runDeps, decoded.right)));
     if (Either.isRight(outcome)) return json(200, outcome.right ?? null);
     const err = outcome.left;
     return json(statusOf(err), { error: err.code, message: err.message, ...(err.details !== undefined ? { details: err.details } : {}) });

@@ -504,7 +504,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
       // (the config hash then matches the checkpoint's); a Fork passes the origin's config with its changes
       // laid over it (a fork has no hash guard: a different config is the point).
       createShellLease: (crashed: CrashedRun, leaseKey: string) =>
-        deskShellLease(options, crashed.launch, leaseKey),
+        deskShellLease(options, crashed.launch, leaseKey, crashed.agentId),
       buildAgent: ({ agentId, launch, runId }: CrashedRun, shellEnv?: Record<string, string>) =>
         Effect.gen(function* () {
           const providerRaw = launch.provider ?? process.env.CORTEX_RUNNER_PROVIDER ?? "test";

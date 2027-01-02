@@ -90,7 +90,7 @@ const DelegateInput = Schema.Struct({
 const SendInput = Schema.Struct({
   fromBotId: Schema.String.annotations({
     description:
-      "Sender Bot ID. Optional in the cortex tool of a Bot's own Home Chat or autonomous run (defaults to that Bot); required elsewhere.",
+      "Sender Bot ID. Optional for a Bot (its Home Chat, worker chats, autonomous runs and their run token): defaults to that Bot, and no other is accepted. Required elsewhere.",
   }),
   toBotId: Schema.String.annotations({ description: "Recipient peer Bot ID." }),
   kind: Schema.Literal("question", "handoff", "status").annotations({
@@ -105,7 +105,7 @@ const ReplyInput = Schema.Struct({
   messageId: Schema.String.annotations({ description: "ID returned by peer.send for the message being answered." }),
   fromBotId: Schema.String.annotations({
     description:
-      "Replying Bot ID; must be the original recipient. Optional in the cortex tool of a Bot's own Home Chat or autonomous run (defaults to that Bot); required elsewhere.",
+      "Replying Bot ID; must be the original recipient. Optional for a Bot (its Home Chat, worker chats, autonomous runs and their run token): defaults to that Bot, and no other is accepted. Required elsewhere.",
   }),
   message: Schema.String.annotations({ description: "Reply text delivered to the sender." }),
 });

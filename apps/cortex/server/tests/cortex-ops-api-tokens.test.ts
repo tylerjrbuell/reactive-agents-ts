@@ -143,7 +143,72 @@ describe("ops API: scopes by token", () => {
   });
 });
 
+describe("ops API: a Bot-bound run token speaks only for its Bot", () => {
+  async function twoBots() {
+    const s = await start();
+    for (const id of ["alpha", "beta"]) {
+      const res = await s.post("autonomic.create", { id, name: id, prompt: "Work", provider: "test" }, s.userToken);
+      expect(res.status).toBe(200);
+    }
+    const asBot = (botId: string) => s.server.runTokens.mint({ runId: `run-${botId}`, posture: "auto", botId }).token;
+    return { ...s, alpha: asBot("alpha"), beta: asBot("beta") };
+  }
+  const note = { toBotId: "beta", kind: "status", message: "Done." };
+  const bodyOf = async (res: Response) => (await res.json()) as Record<string, string>;
+
+  test("an omitted or blank sender defaults to the token's Bot", async () => {
+    const { post, alpha } = await twoBots();
+    for (const input of [note, { ...note, fromBotId: " " }]) {
+      const res = await post("peer.send", input, alpha);
+      expect(res.status).toBe(200);
+      expect((await bodyOf(res)).fromBotId).toBe("alpha");
+    }
+  });
+
+  test("a spoofed send is rejected", async () => {
+    const { post, alpha } = await twoBots();
+    const res = await post("peer.send", { ...note, fromBotId: "beta", toBotId: "alpha" }, alpha);
+    expect(res.status).toBe(422);
+    expect((await bodyOf(res)).error).toBe("sender-mismatch");
+  });
+
+  test("a spoofed reply is rejected; an omitted replier defaults to the token's Bot", async () => {
+    const { post, alpha, beta, userToken } = await twoBots();
+    const sent = await bodyOf(await post("peer.send", { ...note, kind: "question", fromBotId: "alpha" }, userToken));
+    const forged = await post("peer.reply", { messageId: sent.messageId, fromBotId: "beta", message: "forged" }, alpha);
+    expect(forged.status).toBe(422);
+    expect((await bodyOf(forged)).error).toBe("sender-mismatch");
+    // Not answered here for real: the woken recipient turn can take the reply slot first (a race).
+    // An unknown id shows the default was filled in: the call gets past decoding to the lookup.
+    const defaulted = await post("peer.reply", { messageId: "peer_none", message: "ok" }, beta);
+    expect((await bodyOf(defaulted)).error).toBe("unknown-message");
+  });
+
+  test("operator tokens may pick any sender; a non-Bot run token gets no default", async () => {
+    const { server, post, userToken } = await twoBots();
+    const res = await post("peer.send", { ...note, fromBotId: "beta", toBotId: "alpha" }, userToken);
+    expect(res.status).toBe(200);
+    expect((await bodyOf(res)).fromBotId).toBe("beta");
+    const plain = server.runTokens.mint({ runId: RUN_ID, posture: "auto" }).token;
+    expect((await post("peer.send", note, plain)).status).toBe(400);
+  });
+
+  test("peer ops cannot be offered, so operator accept is no way around the sender", async () => {
+    const { post, alpha } = await twoBots();
+    const res = await post("peer.send?offer=true", { ...note, fromBotId: "beta", toBotId: "alpha" }, alpha);
+    expect(res.status).toBe(400);
+    expect((await bodyOf(res)).error).toBe("not_offerable");
+  });
+});
+
 describe("run token service", () => {
+  test("a child token keeps its parent's Bot binding", () => {
+    const svc = createRunTokenService({ onFact: () => undefined, operatorTokens: () => ["op"] });
+    const parent = svc.mint({ runId: "r", posture: "auto", botId: "alpha" }).token;
+    expect(svc.mintChildToken(parent, ["read"])?.grant.botId).toBe("alpha");
+    expect(svc.mintChildToken("op", ["read"])?.grant.botId).toBeUndefined();
+  });
+
   const scopesOf = (s: ReturnType<typeof createRunTokenService>, t: string): readonly OpScope[] | undefined => s.authenticate(t)?.scopes;
 
   test("child never widens its parent; destructive is never delegated to a run token", () => {

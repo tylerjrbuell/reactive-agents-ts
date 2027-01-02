@@ -55,11 +55,13 @@ export interface TokenGrant {
   readonly id: string;
   readonly scopes: readonly OpScope[];
   readonly runId?: string;
+  /** Bot the holder acts as (peer message sender). Set at mint from server records; unset for operators and non-Bot runs. */
+  readonly botId?: string;
 }
 
 /** A replayable fact about token use; carries ids and scopes, never a token. */
 export type RunTokenFact =
-  | { readonly kind: "token_minted"; readonly tokenId: string; readonly runId?: string; readonly scopes: readonly OpScope[]; readonly parentId?: string }
+  | { readonly kind: "token_minted"; readonly tokenId: string; readonly runId?: string; readonly botId?: string; readonly scopes: readonly OpScope[]; readonly parentId?: string }
   | { readonly kind: "scope_denied"; readonly tokenId: string; readonly opId: string; readonly required: OpScope; readonly scopes: readonly OpScope[] }
   | { readonly kind: "approval_required"; readonly tokenId: string; readonly opId: string };
 
@@ -77,9 +79,13 @@ export interface RunTokenServiceOptions {
 
 /** In-memory run token store and verifier. */
 export interface RunTokenService {
-  /** Mint a run token whose scopes follow `posture`. Returns the secret once. */
-  readonly mint: (input: { readonly runId: string; readonly posture: ToolPosture }) => { readonly token: string; readonly grant: TokenGrant };
-  /** Mint a child holding at most the parent's scopes (and never `destructive` for a run child); `undefined` for an unknown, revoked or expired parent. */
+  /** Mint a run token whose scopes follow `posture`, bound to `botId` when the run is a Bot's. Returns the secret once. */
+  readonly mint: (input: {
+    readonly runId: string;
+    readonly posture: ToolPosture;
+    readonly botId?: string;
+  }) => { readonly token: string; readonly grant: TokenGrant };
+  /** Mint a child holding at most the parent's scopes (and never `destructive` for a run child) and the parent's Bot binding; `undefined` for an unknown, revoked or expired parent. */
   readonly mintChildToken: (
     parentToken: string,
     requestedScopes: readonly OpScope[],
@@ -159,6 +165,7 @@ export function createRunTokenService(options: RunTokenServiceOptions = {}): Run
       kind: "token_minted",
       tokenId: full.id,
       ...(full.runId !== undefined ? { runId: full.runId } : {}),
+      ...(full.botId !== undefined ? { botId: full.botId } : {}),
       scopes: full.scopes,
       ...(parentId !== undefined ? { parentId } : {}),
     });
@@ -166,7 +173,13 @@ export function createRunTokenService(options: RunTokenServiceOptions = {}): Run
   };
 
   return {
-    mint: ({ runId, posture }) => insert({ kind: "run", scopes: scopesForPosture(posture), runId }, now() + ttlMs, undefined, undefined),
+    mint: ({ runId, posture, botId }) =>
+      insert(
+        { kind: "run", scopes: scopesForPosture(posture), runId, ...(botId !== undefined ? { botId } : {}) },
+        now() + ttlMs,
+        undefined,
+        undefined,
+      ),
     mintChildToken: (parentToken, requestedScopes) => {
       const parentKey = digestOf(parentToken);
       const parentRun = live(parentKey);
@@ -175,7 +188,12 @@ export function createRunTokenService(options: RunTokenServiceOptions = {}): Run
       // A run token never holds destructive, even when an operator parent could delegate it.
       const scopes = parent.scopes.filter((s) => requestedScopes.includes(s) && s !== "destructive");
       return insert(
-        { kind: "run", scopes, ...(parent.runId !== undefined ? { runId: parent.runId } : {}) },
+        {
+          kind: "run",
+          scopes,
+          ...(parent.runId !== undefined ? { runId: parent.runId } : {}),
+          ...(parent.botId !== undefined ? { botId: parent.botId } : {}),
+        },
         Math.min(now() + ttlMs, parentRun?.expiresAt ?? Number.POSITIVE_INFINITY),
         parentRun !== undefined ? parentKey : undefined,
         parent.id,

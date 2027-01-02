@@ -11,6 +11,8 @@ import { CortexOpError, type AnyCortexOp, type CortexOpDeps } from "../ops/types
 import { makeTestCortexOpDeps } from "../tests/helpers/cortex-op-deps.js";
 import { createAutonomic, type AutonomicsGateway } from "./autonomics.js";
 import { ensureBotHomeSession } from "./bot-home-chat.js";
+import { findCallerBotIdForSession } from "./bot-worker-lookup.js";
+import { spawnBotWorker } from "./bot-workers.js";
 import {
   installBotWorkerWakeupService,
   makeBotWorkerWakeupService,
@@ -217,6 +219,17 @@ describe("fleet peer ops (peer.send / peer.reply / team.delegate)", () => {
     const asBeta: CortexOpDeps = { ...deps, callerBotId: "beta" };
     const replied = await run(ops, "peer.reply", asBeta, { messageId, fromBotId: "beta", message: "eu-west-1" });
     expect(replied.repliedBy).toBe("beta");
+  });
+
+  it("resolves the calling Bot of a session from server records: Home Chat, worker chat (archived too), else none", () => {
+    const spawned = spawnBotWorker(db, "alpha", { name: "Scout" });
+    if (!spawned.ok) throw new Error(spawned.error);
+    expect(findCallerBotIdForSession(db, homeSession("beta"))).toBe("beta");
+    expect(findCallerBotIdForSession(db, spawned.worker.sessionId)).toBe("alpha");
+    // Archiving a worker must not turn its chat into an unbound sender.
+    db.prepare("UPDATE cortex_bot_workers SET archived_at = ? WHERE id = ?").run(Date.now(), spawned.worker.id);
+    expect(findCallerBotIdForSession(db, spawned.worker.sessionId)).toBe("alpha");
+    expect(findCallerBotIdForSession(db, "some-general-chat")).toBeNull();
   });
 
   it("appends a durable Home Chat turn when no turn runner is installed", async () => {

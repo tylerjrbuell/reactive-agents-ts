@@ -143,7 +143,12 @@ export function formatCortexOpError(
 ): string {
   const base = stripBraces(err.message);
   const normCode = err.code.toLowerCase().replace(/_/g, "-");
-  if (normCode === "not-found") {
+  // On `worker.*`, `not-found` means the parent is unknown (a missing worker is `worker-not-found`).
+  // `worker.list` needs that same parent, so pointing at it would be circular.
+  if (opId.startsWith("worker.") && normCode === "not-found" && allowedOps.has("autonomic.list")) {
+    return `${base} Call cortex with op "autonomic.list" to list valid Autonomic IDs (or use spawn-agents / spawn-agent for Chat sub-agents).`;
+  }
+  if (normCode === "not-found" || normCode === "worker-not-found") {
     const hintOp = listOpHintFor(opId, allowedOps);
     if (hintOp) {
       return `${base} Call cortex with op "${hintOp}" to list valid IDs.`;
@@ -237,7 +242,7 @@ export function makeCortexChatTool(
   const tool = defineTool({
     name: CORTEX_TOOL_NAME,
     description: deps.callerBotId
-      ? `${buildToolDescription(isReadOnly)} You may omit fromBotId; it is your own Bot id.`
+      ? `${buildToolDescription(isReadOnly)} You may omit fromBotId; it defaults to the Bot you act for.`
       : buildToolDescription(isReadOnly),
     input: CortexToolInput,
     riskLevel: isReadOnly ? "low" : "medium",

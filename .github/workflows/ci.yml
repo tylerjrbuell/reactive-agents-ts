@@ -167,13 +167,20 @@ jobs:
       # output (weakness ID, closing commit, recovery commands) is captured
       # to the GitHub step summary so it surfaces in the PR check page.
       - name: North Star Test Gate (Tier 1)
+        # The log lives outside the checkout: a file in the repo root fails
+        # tools/repo/tests/placement.test.ts. A pipeline (not `2> >(tee ...)`)
+        # makes the shell wait for tee, so the log is complete before `cat`.
         run: |
-          if ! bun run gate:check 2> >(tee gate-stderr.log >&2); then
+          set -o pipefail
+          gate_log="$(mktemp "${RUNNER_TEMP:-/tmp}/gate-stderr.XXXXXX")"
+          trap 'rm -f "$gate_log"' EXIT
+          # fd 3 keeps stdout out of the pipe; only stderr is teed.
+          if ! { bun run gate:check 2>&1 1>&3 | tee "$gate_log" >&2; } 3>&1; then
             {
               echo "## ❌ North Star Test Gate failed"
               echo ''
               echo '```'
-              cat gate-stderr.log
+              cat "$gate_log"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1

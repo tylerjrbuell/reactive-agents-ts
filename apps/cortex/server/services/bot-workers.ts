@@ -228,6 +228,9 @@ export function getBotWorker(
     )
     .get(parentBotId, workerIdOrSlug, workerIdOrSlug) as WorkerRow | null;
   if (!row) {
+    // Name an unknown parent as such: "worker not found" would send the caller to list its workers.
+    const parent = loadConfiguredParent(db, parentBotId);
+    if (!parent.ok) return parent;
     return {
       ok: false,
       status: 404,

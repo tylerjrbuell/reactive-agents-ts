@@ -10,6 +10,21 @@ import {
   type BotWorkerStatus,
   type BotWorkersDb,
 } from "./bot-workers.js";
+import { findBotIdForHomeSession, type BotHomeChatDb } from "./bot-home-chat.js";
+
+/**
+ * The Bot a chat session acts as, from server records only: the Bot whose Home Chat it is, or the
+ * parent Bot of the worker whose chat it is (archived workers stay bound). `null` for any other
+ * session. Session config is client-writable, so it is never consulted.
+ */
+export function findCallerBotIdForSession(db: BotWorkersDb & BotHomeChatDb, sessionId: string): string | null {
+  const home = findBotIdForHomeSession(db, sessionId);
+  if (home !== null) return home;
+  const worker = db
+    .prepare(`SELECT parent_bot_id FROM cortex_bot_workers WHERE session_id = ? LIMIT 1`)
+    .get(sessionId) as { parent_bot_id: string } | null;
+  return worker?.parent_bot_id ?? null;
+}
 
 /** Terminal worker statuses eligible for in-place continuation matching. */
 export const TERMINAL_WORKER_STATUSES: ReadonlySet<BotWorkerStatus> = new Set([
