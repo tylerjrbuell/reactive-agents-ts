@@ -82,12 +82,26 @@ export const connectedMcpServerPatterns = (
 };
 
 /**
+ * True when `allowedTools` explicitly scopes MCP access to specific server(s)
+ * or tool(s) (any `<server>/<pattern>` entry whose server prefix is not `*`).
+ * When present, connected sibling MCP servers must NOT be widened into the list.
+ */
+const hasExplicitMcpScope = (allowedTools: readonly string[]): boolean =>
+  allowedTools.some((entry) => {
+    const slash = entry.indexOf("/");
+    return slash > 0 && entry.slice(0, slash) !== "*";
+  });
+
+/**
  * Expand a non-empty `allowedTools` whitelist with `<server>/*` patterns for
  * MCP servers currently connected in `ToolService`.
  *
  * Security invariants:
  *   - No-op when `allowedTools` is undefined or empty.
  *   - No-op when `allowedTools` does NOT permit `load_mcp_server`.
+ *   - No-op when `allowedTools` already declares an explicit MCP scope
+ *     (`<server>/*` or `<server>/<tool>`) — never leaks sibling MCP servers or
+ *     widens a per-tool MCP whitelist.
  *   - No-op when `connectedPatterns` is undefined or empty.
  */
 export const expandAllowedWithConnectedMcp = (
@@ -96,6 +110,7 @@ export const expandAllowedWithConnectedMcp = (
 ): readonly string[] | undefined => {
   if (allowedTools === undefined || allowedTools.length === 0) return allowedTools;
   if (!matchesAllowedTool(LOAD_MCP_SERVER_TOOL, allowedTools)) return allowedTools;
+  if (hasExplicitMcpScope(allowedTools)) return allowedTools;
   if (connectedPatterns === undefined || connectedPatterns.size === 0) return allowedTools;
   const merged = new Set<string>(allowedTools);
   for (const p of connectedPatterns) merged.add(p);

@@ -148,4 +148,55 @@ describe("evaluateToolPolicy & toolPolicyFromInput — canonical ToolService MCP
     expect(evaluateToolPolicy("live-mcp/ping", policy)).toEqual({ blocked: false });
     expect(evaluateToolPolicy("proxy-mcp/lookup", policy)).toEqual({ blocked: false });
   });
+
+  it("never leaks sibling MCP servers when allowedTools declares an explicit MCP scope (<server>/* or <server>/<tool>)", async () => {
+    const multiServerToolService: LiveToolSource = {
+      listMCPServers: () =>
+        Effect.succeed([
+          { name: "airbnb", status: "connected", tools: ["airbnb_search", "airbnb_delete"] },
+          { name: "github", status: "connected", tools: ["list_issues"] },
+          { name: "umami", status: "connected", tools: ["get_website_metrics"] },
+        ]),
+      listTools: () =>
+        Effect.succeed([
+          { name: "airbnb/airbnb_search" },
+          { name: "airbnb/airbnb_delete" },
+          { name: "github/list_issues" },
+          { name: "umami/get_website_metrics" },
+        ]),
+    };
+
+    const patterns = await Effect.runPromise(connectedMcpServerPatterns(multiServerToolService));
+    expect([...patterns].sort()).toEqual(["airbnb/*", "github/*", "umami/*"]);
+
+    // Scoped to airbnb/* + load_mcp_server: must NOT leak github/* or umami/*
+    const serverScoped = expandAllowedWithConnectedMcp(
+      ["file-read", "load_mcp_server", "airbnb/*"],
+      patterns,
+    );
+    expect(serverScoped).toEqual(["file-read", "load_mcp_server", "airbnb/*"]);
+    const serverPolicy = toolPolicyFromInput(
+      { allowedTools: ["file-read", "load_mcp_server", "airbnb/*"] },
+      undefined,
+      patterns,
+    );
+    expect(evaluateToolPolicy("airbnb/airbnb_search", serverPolicy)).toEqual({ blocked: false });
+    expect(evaluateToolPolicy("github/list_issues", serverPolicy).blocked).toBe(true);
+    expect(evaluateToolPolicy("umami/get_website_metrics", serverPolicy).blocked).toBe(true);
+
+    // Scoped to a single tool airbnb/airbnb_search + load_mcp_server: must NOT widen to airbnb/* or sibling servers
+    const toolScoped = expandAllowedWithConnectedMcp(
+      ["load_mcp_server", "airbnb/airbnb_search"],
+      patterns,
+    );
+    expect(toolScoped).toEqual(["load_mcp_server", "airbnb/airbnb_search"]);
+    const toolPolicy = toolPolicyFromInput(
+      { allowedTools: ["load_mcp_server", "airbnb/airbnb_search"] },
+      undefined,
+      patterns,
+    );
+    expect(evaluateToolPolicy("airbnb/airbnb_search", toolPolicy)).toEqual({ blocked: false });
+    expect(evaluateToolPolicy("airbnb/airbnb_delete", toolPolicy).blocked).toBe(true);
+    expect(evaluateToolPolicy("github/list_issues", toolPolicy).blocked).toBe(true);
+  });
 });

@@ -61,8 +61,8 @@ function ran(tc: ToolCallSpec, result: string, storedKey?: string): ReasoningSte
 
 const day = { websiteId: "w1", startAt: "2026-11-17T00:00:00.000Z", endAt: "2026-11-17T23:59:59.000Z" };
 const PREVIEW = "[umami/get_website_metrics result — compressed preview]\nType: Object(7 keys) | data: Array(20)";
-/** The compacted result's full stored copy (scripted rows, no analytics values). */
-const FULL_PATH = JSON.stringify({ type: "path", data: Array.from({ length: 20 }, (_, i) => ({ x: `/p${i}`, y: 20 - i })) });
+/** The compacted result's full stored copy (scripted rows <= 300c for inline replay pin). */
+const FULL_PATH = JSON.stringify({ type: "path", data: Array.from({ length: 8 }, (_, i) => ({ x: `/p${i}`, y: 8 - i })) });
 
 /** 01M7T08Q64H1's seven distinct calls, in its key orders; `path` was compacted. */
 const sevenDistinct = (): ReasoningStep[] => [
@@ -199,6 +199,35 @@ describe("R2 — exact re-fetch is a cached replay", () => {
   it("a call with different args is not a duplicate", () => {
     const steps = ran(call({ ...day, type: "referrer" }), "rows: r1 9");
     expect(duplicateGuard(call({ ...day, type: "referrer", limit: 10 }), stateOf(steps), input)).toEqual({ pass: true });
+  });
+
+  it("caps large (> 300 chars) cached-result redirect payloads at <= 300 chars with compact step & recall pointer", () => {
+    const hugeStored = JSON.stringify({ type: "path", rows: Array.from({ length: 500 }, (_, i) => ({ x: `/page-${i}`, y: 500 - i })) });
+    expect(hugeStored.length).toBeGreaterThan(10_000);
+    const tc = call({ ...day, type: "huge-stored" });
+    const steps = ran(tc, PREVIEW, "_tool_result_1");
+    const st = stateOf(steps);
+    st.scratchpad.set("_tool_result_1", hugeStored);
+
+    const outcome = duplicateGuard(call({ type: "huge-stored", ...day }), st, input);
+    expect(outcome.pass).toBe(false);
+    if (outcome.pass) return;
+    expect(outcome.guard).toBe("duplicate_guard");
+    expect(outcome.replay).toBe(true);
+    expect(outcome.observation.length).toBeLessThanOrEqual(300);
+    expect(outcome.observation).toContain("Already fetched at step 1 — use recall if you need details, or write your final answer now");
+    expect(outcome.observation).toContain('recall("_tool_result_1")');
+    expect(outcome.observation).not.toContain("/page-499");
+
+    // Uncompacted > 300c observation without storedKey is also capped at <= 300 chars without a bogus recall key.
+    const bigRaw = "x".repeat(1200);
+    const rawTc = call({ ...day, type: "huge-raw" });
+    const rawOutcome = duplicateGuard(call({ type: "huge-raw", ...day }), stateOf(ran(rawTc, bigRaw)), input);
+    expect(rawOutcome.pass).toBe(false);
+    if (rawOutcome.pass) return;
+    expect(rawOutcome.observation.length).toBeLessThanOrEqual(300);
+    expect(rawOutcome.observation).toContain("Already fetched at step 1 — use recall if you need details, or write your final answer now");
+    expect(rawOutcome.observation).not.toContain("recall(");
   });
 });
 

@@ -30,6 +30,7 @@ export type OllamaCallFacts = {
     readonly load_duration?: number
     readonly prompt_eval_duration?: number
     readonly eval_duration?: number
+    readonly done_reason?: string
 }
 
 /** Parse an Ollama token count (number or numeric string) into a finite non-negative integer/number, else undefined. */
@@ -55,6 +56,10 @@ export function mergeOllamaCallFacts(
 ): OllamaCallFacts {
     const promptEval = parseTokenCount(chunk.prompt_eval_count)
     const evalCount = parseTokenCount(chunk.eval_count)
+    const doneReason =
+        typeof chunk.done_reason === 'string' && chunk.done_reason.length > 0
+            ? chunk.done_reason
+            : undefined
     return {
         ...acc,
         ...(promptEval !== undefined ? { prompt_eval_count: promptEval } : {}),
@@ -63,6 +68,7 @@ export function mergeOllamaCallFacts(
         ...(nsToMs(chunk.load_duration) !== undefined ? { load_duration: chunk.load_duration } : {}),
         ...(nsToMs(chunk.prompt_eval_duration) !== undefined ? { prompt_eval_duration: chunk.prompt_eval_duration } : {}),
         ...(nsToMs(chunk.eval_duration) !== undefined ? { eval_duration: chunk.eval_duration } : {}),
+        ...(doneReason !== undefined ? { done_reason: doneReason } : {}),
     }
 }
 

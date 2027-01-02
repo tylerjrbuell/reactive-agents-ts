@@ -81,6 +81,14 @@ export interface RecallConfig {
    * (`<baseDir>/.rax/runs/<runId>/obs/`). Defaults to `process.cwd()`.
    */
   spillBaseDir?: string;
+  /**
+   * Optional list (or lazy getter) of known/deferred tool names available in
+   * the current run (e.g. from `allToolSchemas`). When `recall` misses on an
+   * empty store or missing key/query and the requested key or query matches a
+   * known tool name, the response includes a 1-line hint pointing to
+   * `discover-tools` instead of `recall`.
+   */
+  knownToolNames?: readonly string[] | (() => readonly string[]);
 }
 
 export const recallTool: ToolDefinition = {
@@ -250,6 +258,60 @@ export const tokenizeRecallQuery = (query: string): readonly string[] => {
   );
   return meaningful.length > 0 ? meaningful : allTokens;
 };
+
+const RECALL_SELF_TOOL_NAMES = new Set(["recall", "discover-tools"]);
+
+const normalizeToolName = (name: string): string =>
+  name.trim().toLowerCase().replace(/[_-]+/g, "-");
+
+/**
+ * Match a recall `key` or `query` against the run's known/deferred tool names
+ * (case-insensitive, hyphen/underscore normalized, and MCP namespace suffix
+ * aware for `/`, `:`, or `__`). Ignores `recall` and `discover-tools` itself.
+ */
+const matchKnownToolName = (
+  candidate: string | undefined,
+  knownToolNames: RecallConfig["knownToolNames"],
+): string | undefined => {
+  if (candidate === undefined || knownToolNames === undefined) return undefined;
+  const trimmed = candidate.trim();
+  if (trimmed.length === 0) return undefined;
+  const needleLower = trimmed.toLowerCase();
+  const needleNorm = normalizeToolName(trimmed);
+  if (RECALL_SELF_TOOL_NAMES.has(needleLower) || RECALL_SELF_TOOL_NAMES.has(needleNorm)) {
+    return undefined;
+  }
+
+  const names = typeof knownToolNames === "function" ? knownToolNames() : knownToolNames;
+  if (names.length === 0) return undefined;
+
+  let suffixMatch: string | undefined;
+  for (const rawName of names) {
+    const toolTrimmed = rawName.trim();
+    if (toolTrimmed.length === 0) continue;
+    const toolLower = toolTrimmed.toLowerCase();
+    const toolNorm = normalizeToolName(toolTrimmed);
+    if (RECALL_SELF_TOOL_NAMES.has(toolLower) || RECALL_SELF_TOOL_NAMES.has(toolNorm)) {
+      continue;
+    }
+    if (toolLower === needleLower || toolNorm === needleNorm) {
+      return toolTrimmed;
+    }
+    if (suffixMatch === undefined) {
+      const sepMatch = /(?:\/|:|__)([^/:]+)$/.exec(toolTrimmed);
+      if (sepMatch !== null) {
+        const tail = sepMatch[1]!;
+        if (tail.toLowerCase() === needleLower || normalizeToolName(tail) === needleNorm) {
+          suffixMatch = toolTrimmed;
+        }
+      }
+    }
+  }
+  return suffixMatch;
+};
+
+const formatDeferredToolHint = (toolName: string): string =>
+  `${JSON.stringify(toolName)} is a tool name, not a scratchpad entry — call discover-tools({"names": [${JSON.stringify(toolName)}]}) to load it instead of recall.`;
 
 /**
  * Build the `recall` handler.
@@ -451,13 +513,32 @@ export const makeRecallHandler =
           .filter((m) => m.score > 0)
           .sort((a, b) => b.score - a.score);
 
+        if (matches.length === 0) {
+          const matchedTool = matchKnownToolName(query, config?.knownToolNames);
+          if (matchedTool !== undefined) {
+            return {
+              query,
+              matches,
+              totalMatches: 0,
+              hint: formatDeferredToolHint(matchedTool),
+            };
+          }
+        }
+
         return { query, matches, totalMatches: matches.length };
       }
 
       // ── Read mode
       if (key !== undefined) {
         const rawValue = store.get(key);
-        if (rawValue === undefined) return { found: false, key };
+        if (rawValue === undefined) {
+          const matchedTool =
+            matchKnownToolName(key, config?.knownToolNames) ??
+            matchKnownToolName(query, config?.knownToolNames);
+          return matchedTool !== undefined
+            ? { found: false, key, hint: formatDeferredToolHint(matchedTool) }
+            : { found: false, key };
+        }
         const value = resolveScratchpadValueFrom(rawValue, config?.spillBaseDir);
         const spillMatch = SPILL_MARKER_PATH_RE.exec(rawValue);
         const spilledPath = spillMatch !== null && value !== rawValue ? spillMatch[1] : undefined;

@@ -8,6 +8,7 @@ import {
   activateSkillTool,
   recallTool,
   makeRecallHandler,
+  type RecallConfig,
   relateTool,
   makeRelateHandler,
   findTool,
@@ -147,8 +148,12 @@ export const resolveExecutableToolCapabilities = (input: {
       // store: each invocation resolves the current run's store from the
       // `runToolStoresSlot` run slot, so isolation comes from the run scope.
       if (input.metaTools?.recall) {
+        const recallConfig: RecallConfig = {
+          ...input.metaTools.recallConfig,
+          knownToolNames: () => [...new Set(all.map((s) => s.name))],
+        };
         yield* toolService
-          .register(recallTool, makeRecallHandler(undefined, input.metaTools.recallConfig))
+          .register(recallTool, makeRecallHandler(undefined, recallConfig))
           .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/kernel/capabilities/act/tool-capabilities.ts:79", tag: errorTag(err) })));
         append(toToolSchema(recallTool));
       }

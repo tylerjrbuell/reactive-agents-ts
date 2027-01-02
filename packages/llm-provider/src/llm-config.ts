@@ -372,6 +372,17 @@ export class LLMConfig extends Context.Tag("LLMConfig")<
     readonly explicitNumCtx?: number;
 
     /**
+     * Sizing policy for Ollama `options.num_ctx` when neither `request.numCtx`
+     * nor `explicitNumCtx` is set:
+     * - `"demand"` (default): pick a coarse bucket (8192 / 16384 / 32768) from
+     *   estimated prompt + output tokens, bounded by `capability.recommendedNumCtx`.
+     * - `"fixed"`: always send the full `capability.recommendedNumCtx` ceiling.
+     *
+     * @default "demand"
+     */
+    readonly numCtxPolicy?: "demand" | "fixed";
+
+    /**
      * Run-level sampling seed, applied when a `CompletionRequest` sets no
      * `seed` of its own (`request.seed` always wins). Lets a caller that does
      * not build each request (benchmarks, kernel runs) pin one decoding path

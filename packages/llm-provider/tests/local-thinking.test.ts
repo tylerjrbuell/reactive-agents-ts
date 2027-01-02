@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach } from "bun:test";
 import {
     _resetLocalProviderCachesForTesting,
     isUtilityPurpose,
+    LOCAL_THINKING_FINAL_NUM_PREDICT,
+    LOCAL_THINKING_INTERMEDIATE_NUM_PREDICT,
     resolveCompleteThinking,
+    resolveOllamaNumPredict,
 } from "../src/providers/ollama-thinking.js";
 import {
     resolveThinking,
@@ -132,5 +135,38 @@ describe("isUtilityPurpose & resolveCompleteThinking (Wave 7b)", () => {
         };
         expect(await resolveCompleteThinking(showCapable, "qwen3:4b-forced-undef", forcedReq, undefined)).toBe(false);
         expect(await resolveCompleteThinking(showCapable, "qwen3:4b-forced-cfg", forcedReq, true)).toBe(true);
+    });
+});
+
+describe("resolveOllamaNumPredict — two-phase budget for local-tier thinking models", () => {
+    const localThinking = { tier: "local", supportsThinkingMode: true };
+    const localPlain = { tier: "local", supportsThinkingMode: false };
+    const midThinking = { tier: "mid", supportsThinkingMode: true };
+    const tools = [{ name: "web-search", description: "search", inputSchema: { type: "object", properties: {} } }];
+
+    it("uses 1536 on intermediate tool-calling turns without explicit maxTokens (both complete and stream)", () => {
+        expect(resolveOllamaNumPredict({ tools }, 4096, undefined, localThinking, true)).toBe(LOCAL_THINKING_INTERMEDIATE_NUM_PREDICT);
+        expect(resolveOllamaNumPredict({ tools, purpose: "think" }, 4096, undefined, localThinking, false)).toBe(1536);
+        expect(resolveOllamaNumPredict({ tools, purpose: "plan" }, 4096, true, localThinking, true)).toBe(1536);
+    });
+
+    it("uses 4096 on final synthesis or no-tool turns without explicit maxTokens", () => {
+        expect(resolveOllamaNumPredict({ tools, purpose: "synthesize" }, 4096, undefined, localThinking, true)).toBe(LOCAL_THINKING_FINAL_NUM_PREDICT);
+        expect(resolveOllamaNumPredict({}, 4096, undefined, localThinking, true)).toBe(4096);
+        expect(resolveOllamaNumPredict({ tools: [] }, 4096, undefined, localThinking, false)).toBe(4096);
+    });
+
+    it("honors explicit request.maxTokens overrides (widened on complete, exact on stream)", () => {
+        expect(resolveOllamaNumPredict({ tools, maxTokens: 2048 }, 4096, undefined, localThinking, true)).toBe(2048 + THINKING_NUM_PREDICT_ALLOWANCE);
+        expect(resolveOllamaNumPredict({ tools, maxTokens: 2048 }, 4096, false, localThinking, true)).toBe(2048);
+        expect(resolveOllamaNumPredict({ tools, maxTokens: 2048 }, 4096, undefined, localThinking, false)).toBe(2048);
+    });
+
+    it("leaves non-local, non-thinking, or think:false calls on the defaultMaxTokens path", () => {
+        expect(resolveOllamaNumPredict({ tools }, 4096, undefined, localPlain, true)).toBe(4096);
+        expect(resolveOllamaNumPredict({ tools }, 4096, undefined, midThinking, true)).toBe(4096 + THINKING_NUM_PREDICT_ALLOWANCE);
+        expect(resolveOllamaNumPredict({ tools }, 4096, undefined, midThinking, false)).toBe(4096);
+        expect(resolveOllamaNumPredict({}, 128, false, localThinking, true)).toBe(128);
+        expect(resolveOllamaNumPredict({}, 128, false, localThinking, false)).toBe(128);
     });
 });

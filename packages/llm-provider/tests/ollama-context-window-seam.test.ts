@@ -25,6 +25,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  bucketOllamaDemandNumCtx,
+  estimateOllamaRequestTokens,
+  OLLAMA_DEMAND_8K_THRESHOLD,
+  OLLAMA_DEMAND_16K_THRESHOLD,
+  resolveOllamaCallNumCtx,
   resolveOllamaRecommendedNumCtx,
   parseModelfileNumCtx,
   OLLAMA_UNMEASURED_NUM_CTX_CEILING,
@@ -242,5 +247,47 @@ describe("probeOllamaCapability wiring (qwen4 /api/show shape)", () => {
     globalThis.fetch = fetchStub(fn);
     const cap = await probeOllamaCapability("qwen4:latest", "http://localhost:11434");
     expect(cap!.recommendedNumCtx).toBe(32768);
+  });
+});
+
+describe("coarse demand-driven num_ctx buckets (ollama-context-window seam)", () => {
+  it("steps cleanly across 8192 / 16384 / 32768 thresholds and respects ceiling", () => {
+    expect(bucketOllamaDemandNumCtx(500, 32768)).toBe(8192);
+    expect(bucketOllamaDemandNumCtx(OLLAMA_DEMAND_8K_THRESHOLD - 1, 32768)).toBe(8192);
+    expect(bucketOllamaDemandNumCtx(OLLAMA_DEMAND_8K_THRESHOLD, 32768)).toBe(16384);
+    expect(bucketOllamaDemandNumCtx(OLLAMA_DEMAND_16K_THRESHOLD - 1, 32768)).toBe(16384);
+    expect(bucketOllamaDemandNumCtx(OLLAMA_DEMAND_16K_THRESHOLD, 32768)).toBe(32768);
+    expect(bucketOllamaDemandNumCtx(25000, 32768)).toBe(32768);
+    // Bounded by small fallback ceiling (unknown model: 2048).
+    expect(bucketOllamaDemandNumCtx(500, 2048)).toBe(2048);
+    // Large measured ceiling (> 32768) still available when demand exceeds 32K threshold.
+    expect(bucketOllamaDemandNumCtx(31000, 65536)).toBe(65536);
+  });
+
+  it("resolveOllamaCallNumCtx honors request.numCtx, explicitNumCtx, and numCtxPolicy='fixed'", () => {
+    const smallReq = { messages: [{ role: "user" as const, content: "hi" }] };
+    const cap = { recommendedNumCtx: 32768 };
+
+    expect(resolveOllamaCallNumCtx(smallReq, { defaultMaxTokens: 1536 }, cap)).toBe(8192);
+    expect(resolveOllamaCallNumCtx({ ...smallReq, numCtx: 12288 }, { explicitNumCtx: 65536 }, cap)).toBe(12288);
+    expect(resolveOllamaCallNumCtx(smallReq, { explicitNumCtx: 65536 }, cap)).toBe(65536);
+    expect(resolveOllamaCallNumCtx({ ...smallReq, numCtxPolicy: "fixed" }, { defaultMaxTokens: 512 }, cap)).toBe(32768);
+    expect(resolveOllamaCallNumCtx(smallReq, { numCtxPolicy: "fixed", defaultMaxTokens: 512 }, cap)).toBe(32768);
+  });
+
+  it("estimateOllamaRequestTokens counts messages, systemPrompt, tools, and output budget", () => {
+    const small = estimateOllamaRequestTokens(
+      { systemPrompt: "sys", messages: [{ role: "user", content: "hello" }] },
+      1536,
+    );
+    expect(small).toBeGreaterThan(1536);
+    expect(small).toBeLessThan(OLLAMA_DEMAND_8K_THRESHOLD);
+
+    const medium = estimateOllamaRequestTokens(
+      { messages: [{ role: "user", content: "x".repeat(24_000) }] },
+      1536,
+    );
+    expect(medium).toBeGreaterThanOrEqual(OLLAMA_DEMAND_8K_THRESHOLD);
+    expect(medium).toBeLessThan(OLLAMA_DEMAND_16K_THRESHOLD);
   });
 });

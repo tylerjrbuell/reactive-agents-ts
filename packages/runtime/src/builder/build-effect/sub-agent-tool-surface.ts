@@ -14,7 +14,7 @@
  */
 import { Effect } from "effect";
 import { META_TOOLS } from "@reactive-agents/core";
-import { BUILTIN_TOOL_NAMES, type ToolDefinition, type SubAgentResult } from "@reactive-agents/tools";
+import { BUILTIN_TOOL_NAMES, matchesAllowedTool, type ToolDefinition, type SubAgentResult } from "@reactive-agents/tools";
 import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 import type { LightRuntimeOptions } from "../../runtime.js";
 import { narrowRequestedTools } from "./sub-agent-access.js";
@@ -141,6 +141,35 @@ export const isToolConditionalOrNegatedInTask = (task: string, toolName: string)
   return false;
 };
 
+/**
+ * Filter parent-proxied tool definitions registered onto a child's `ToolService`.
+ *
+ * Zero-inheritance MCP scoping:
+ * - Without explicit `tools` on spawn, parent-hydrated MCP tools are never
+ *   auto-registered onto Turn 0 (the child starts with core tools plus
+ *   `load_mcp_server` / `discover-tools` and loads MCP servers on demand).
+ * - When `childAllowed` is set, proxied tools strictly filter to `childAllowed`
+ *   so sibling MCP servers never leak onto the child's `ToolService`.
+ */
+export const selectProxiedToolsForChild = (args: {
+  readonly proxyToRegister: readonly ParentMcpToolDef[];
+  readonly explicitTools: readonly string[] | undefined;
+  readonly childAllowed: readonly string[] | undefined;
+}): readonly ParentMcpToolDef[] => {
+  const { proxyToRegister, explicitTools, childAllowed } = args;
+  const hasExplicitTools = explicitTools !== undefined && explicitTools.length > 0;
+  return proxyToRegister.filter((def) => {
+    const isMcp = def.source === "mcp" || def.name.includes("/");
+    if (isMcp) {
+      if (!hasExplicitTools) return false;
+      if (childAllowed !== undefined) return matchesAllowedTool(def.name, childAllowed);
+      return true;
+    }
+    if (childAllowed !== undefined) return matchesAllowedTool(def.name, childAllowed);
+    return true;
+  });
+};
+
 /** Resolve the child's tool surface. Never fails; a request that leaves no usable tool is a `refused` outcome. */
 export const resolveChildToolSurface = (
   input: ChildToolSurfaceInput,
@@ -241,46 +270,20 @@ export const resolveChildToolSurface = (
     }
     const grantedTools = policyCheck?.granted;
 
-    // Auto-scope: when no explicit whitelist was given, filter MCP tools by
-    // task relevance so the sub-agent doesn't see all 40+ tools. Preserve sibling
-    // tools from any selected MCP server (within scopedMcpDefs) so selecting
-    // `airbnb/airbnb_listing_details` never drops `airbnb/airbnb_search`.
-    let subAllowed = toolsMod.computeEffectiveTools(grantedTools);
-    let autoRelevanceScoped = false;
-    if ((!subAllowed || subAllowed.length === 0) && scopedMcpDefs.length > 0) {
-      const { filterToolsByRelevance } = yield* Effect.promise(() => import("@reactive-agents/reasoning"));
-      const mcpSchemas = scopedMcpDefs.map((m) => ({
-        name: m.name,
-        description: m.description ?? "",
-        parameters: m.parameters ?? [],
-      }));
-      const filtered = filterToolsByRelevance(t.task, mcpSchemas);
-      if (filtered.primary.length > 0 && filtered.primary.length < mcpSchemas.length * 0.7) {
-        const selectedServers = new Set<string>();
-        const selectedNames = new Set<string>();
-        for (const schema of filtered.primary) {
-          selectedNames.add(schema.name);
-          const slash = schema.name.indexOf("/");
-          if (slash > 0) selectedServers.add(schema.name.slice(0, slash));
-        }
-        for (const def of scopedMcpDefs) {
-          const slash = def.name.indexOf("/");
-          if (slash > 0 && selectedServers.has(def.name.slice(0, slash))) {
-            selectedNames.add(def.name);
-          }
-        }
-        subAllowed = [...selectedNames];
-        autoRelevanceScoped = true;
-      }
-    }
+    // Zero-inheritance MCP scoping: when no explicit `tools` list was given, do
+    // NOT auto-inherit parent-hydrated MCP tools onto Turn 0. The child keeps
+    // non-MCP inherited tools plus `load_mcp_server` / `discover-tools` to load
+    // MCP servers on demand.
+    const subAllowed = toolsMod.computeEffectiveTools(grantedTools);
+    void scopedMcpDefs;
+    void parentMcpToolDefs;
 
     // subRequiredTools must exclude ALWAYS_INCLUDE_TOOLS (e.g. recall), tools
-    // expanded from an MCP server prefix (`<server>` / `<server>/*`), tools
-    // auto-scoped by relevance when caller passed no explicit `tools`, and tools
+    // expanded from an MCP server prefix (`<server>` / `<server>/*`), and tools
     // mentioned conditionally/as fallback/negated in task prose.
     const alwaysIncluded = new Set<string>(toolsMod.ALWAYS_INCLUDE_TOOLS);
     const subRequiredToolNames =
-      t.tools === undefined || autoRelevanceScoped
+      t.tools === undefined
         ? []
         : (subAllowed?.filter(
             (tn) =>
@@ -289,27 +292,30 @@ export const resolveChildToolSurface = (
               !isToolConditionalOrNegatedInTask(t.task, tn),
           ) ?? []);
 
-    // No `tools` on the spawn call ⇒ the child inherits the parent's tool
-    // surface (allowed, never required). An explicit list narrows instead.
+    // No `tools` on the spawn call ⇒ the child inherits the parent's non-MCP
+    // tool surface (allowed, never required). An explicit list narrows instead.
     const inheritedAllowed =
       t.tools === undefined && parentToolSurface !== undefined
         ? inheritedChildAllowedTools({
             scoped: subAllowed,
-            mcpNames: parentMcpToolDefs.map((m) => m.name),
+            mcpNames: [],
             inherited: [
               ...inheritedBuiltinNames(parentToolSurface),
               ...parentOwnToolDefs.map((m) => m.name),
             ],
           })
         : subAllowed;
-    // Policy narrows the inherited surface (an explicit `tools` list was
-    // already checked above). A policy that leaves nothing runs the child
+    // Policy narrows the inherited non-MCP surface (an explicit `tools` list
+    // was already checked above). A policy that leaves nothing runs the child
     // with tools off: an empty allowlist would mean "unrestricted".
+    const nonMcpProxyNames = proxyToRegister
+      .filter((m) => m.source !== "mcp" && !m.name.includes("/"))
+      .map((m) => m.name);
     const policyAllowed =
       gate !== undefined && t.tools === undefined
         ? policyChildAllowed(
             inheritedAllowed,
-            [...proxyToRegister.map((m) => m.name), ...childSpawnToolNames],
+            [...nonMcpProxyNames, ...childSpawnToolNames],
             gate,
           )
         : undefined;

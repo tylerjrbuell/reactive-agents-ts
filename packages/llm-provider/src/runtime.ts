@@ -54,6 +54,7 @@ export interface ProviderModelParams {
   readonly temperature?: number;
   readonly maxTokens?: number;
   readonly numCtx?: number;
+  readonly numCtxPolicy?: "demand" | "fixed";
   readonly seed?: number;
   readonly ollamaTimeoutMs?: number;
   readonly ollamaKeepAlive?: string | number;
@@ -121,6 +122,7 @@ export const createLLMProviderLayer = (
   if (modelParams?.temperature !== undefined) configOverrides.defaultTemperature = modelParams.temperature;
   if (modelParams?.maxTokens !== undefined) configOverrides.defaultMaxTokens = modelParams.maxTokens;
   if (modelParams?.numCtx !== undefined) configOverrides.explicitNumCtx = modelParams.numCtx;
+  if (modelParams?.numCtxPolicy !== undefined) configOverrides.numCtxPolicy = modelParams.numCtxPolicy;
   // Run-level decoding seed (LLMConfig.defaultSeed); a per-request seed still wins.
   if (modelParams?.seed !== undefined) configOverrides.defaultSeed = modelParams.seed;
   if (modelParams?.ollamaTimeoutMs !== undefined) configOverrides.ollamaTimeoutMs = modelParams.ollamaTimeoutMs;

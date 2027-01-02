@@ -780,3 +780,66 @@ describe("W6b-A — forced toolChoice on 0-tool thinking-runaway retry", () => {
     expect(req.toolChoice).toBe("auto");
   });
 });
+
+describe("max_tokens empty-output recovery (stopReason='max_tokens', empty content, empty thinking, empty toolCalls)", () => {
+  it("recovers cleanly in 1 terse retry with thinking=false when provider returns max_tokens + empty output, and fails cleanly if retry also empties", async () => {
+    const requests: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "" }]);
+    let callIdx = 0;
+    const emptyMaxTokensEvents: StreamEvent[] = [
+      { type: "content_complete", content: "", stopReason: "max_tokens" },
+      { type: "usage", usage: { inputTokens: 100, outputTokens: 2048, totalTokens: 2148, estimatedCost: 0 } },
+    ];
+    const cleanReplyEvents: StreamEvent[] = [
+      { type: "text_delta", text: "Final concise answer: 42." },
+      { type: "content_complete", content: "Final concise answer: 42.", stopReason: "end_turn" },
+      { type: "usage", usage: { inputTokens: 120, outputTokens: 12, totalTokens: 132, estimatedCost: 0 } },
+    ];
+
+    const layer = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...base,
+        stream: (req: CompletionRequest) => {
+          requests.push(req);
+          callIdx += 1;
+          return Effect.succeed(Stream.fromIterable(callIdx === 1 ? emptyMaxTokensEvents : cleanReplyEvents));
+        },
+        getModelConfig: () => Effect.map(base.getModelConfig(), (c) => ({ ...c, provider: "ollama" as const, model: "qwen3:4b" })),
+      }),
+    );
+
+    const turn1 = await Effect.runPromise(
+      handleThinking(makeState(), context).pipe(Effect.provide(Layer.mergeAll(layer, EventBusLive))),
+    );
+    expect(turn1.status).toBe("thinking");
+    expect(turn1.maxOutputTokensOverride).toBeUndefined();
+    expect(turn1.maxOutputTokensRecoveryCount).toBe(1);
+    expect(isThinkingRunawayRetry(turn1)).toBe(true);
+
+    const turn2 = await Effect.runPromise(
+      handleThinking(turn1, context).pipe(Effect.provide(Layer.mergeAll(layer, EventBusLive))),
+    );
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.thinking).toBe(false);
+    expect(turn2.status).toBe("done");
+    expect(turn2.output).toContain("42");
+    expect(turn2.maxOutputTokensRecoveryCount).toBeUndefined();
+
+    // If the retry ALSO returns empty max_tokens, fail cleanly without hanging or escalating.
+    const alwaysEmptyLayer = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...base,
+        stream: () => Effect.succeed(Stream.fromIterable(emptyMaxTokensEvents)),
+        getModelConfig: () => Effect.map(base.getModelConfig(), (c) => ({ ...c, provider: "ollama" as const, model: "qwen3:4b" })),
+      }),
+    );
+    const failedTurn2 = await Effect.runPromise(
+      handleThinking(turn1, context).pipe(Effect.provide(Layer.mergeAll(alwaysEmptyLayer, EventBusLive))),
+    );
+    expect(failedTurn2.status).toBe("failed");
+    expect(failedTurn2.meta.terminatedBy).toBe("thinking_runaway");
+    expect(failedTurn2.maxOutputTokensOverride).toBeUndefined();
+  });
+});

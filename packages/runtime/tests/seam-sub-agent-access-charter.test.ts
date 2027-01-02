@@ -223,9 +223,9 @@ const runBase = (service: ParentToolService, t: Partial<SubAgentTaskArgs>, scena
 const run = runBase;
 
 describe("read-only access reaches every tool source", () => {
-  it("default (inherit): the child can still call the inherited mutating MCP tool (unchanged)", async () => {
+  it("default (inherit): the child can still call the explicitly scoped mutating MCP tool", async () => {
     const { calls, service } = makeParent();
-    await run(service, {}, writeScenario);
+    await run(service, { tools: ["notion/notion-create-pages"] }, writeScenario);
     expect(calls).toContain("notion/notion-create-pages");
   }, 30_000);
 
@@ -247,7 +247,7 @@ describe("read-only access reaches every tool source", () => {
       { match: "FETCHCHILD", toolCall: { name: "notion/notion-fetch", args: { id: "1" } } },
       { text: "Fetched." },
     ];
-    await run(service, { task: "FETCHCHILD read the page", access: "read-only" }, scenario);
+    await run(service, { task: "FETCHCHILD read the page", access: "read-only", tools: ["notion/notion-fetch"] }, scenario);
     expect(calls).toEqual(["notion/notion-fetch"]);
   }, 30_000);
 
@@ -320,7 +320,7 @@ describe("charter reaches the child's system prompt (opt-in: charter: true)", ()
     const { service } = makeParent();
     const res = await run(
       service,
-      { access: "read-only" },
+      { access: "read-only", tools: ["notion/notion-fetch"] },
       probe('delegate of parent agent "lead-parent"[\\s\\S]*PARENT_TASK_TEXT[\\s\\S]*Tools you hold: [^\\n]*notion/notion-fetch', "SAW_CHARTER", "NO_CHARTER"),
     );
     expect(res.summary).toContain("SAW_CHARTER");
@@ -329,9 +329,9 @@ describe("charter reaches the child's system prompt (opt-in: charter: true)", ()
   it("a tool the access filter removed is not in the child's tool list", async () => {
     const { service } = makeParent();
     const needle = "Tools you hold: [^\\n]*notion-create-pages";
-    const filtered = await run(service, { access: "read-only" }, probe(needle, "LEAK", "CLEAN"));
+    const filtered = await run(service, { access: "read-only", tools: ["notion/*"] }, probe(needle, "LEAK", "CLEAN"));
     expect(filtered.summary).toContain("CLEAN");
-    const open = await run(service, {}, probe(needle, "LEAK", "CLEAN"));
+    const open = await run(service, { tools: ["notion/*"] }, probe(needle, "LEAK", "CLEAN"));
     expect(open.summary).toContain("LEAK"); // inherit lists it
   }, 60_000);
 

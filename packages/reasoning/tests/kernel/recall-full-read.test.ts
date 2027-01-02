@@ -11,7 +11,8 @@ import { Effect, Layer } from "effect";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { EventBusLive, rootContext } from "@reactive-agents/core";
 import { withRunScope } from "@reactive-agents/core/internal/run-scope";
-import { makeRecallHandler } from "@reactive-agents/tools";
+import { makeRecallHandler, ToolService, createToolsLayer } from "@reactive-agents/tools";
+import { resolveExecutableToolCapabilities } from "../../src/kernel/capabilities/act/tool-capabilities.js";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
@@ -119,4 +120,29 @@ describe("R1 — a recall read returns stored evidence in full", () => {
     const toolMessages = pass.messages.filter((m) => m.role === "tool_result");
     expect(toolMessages.some((m) => JSON.stringify(m).includes("/page-path-499"))).toBe(true);
   }, 20000);
+
+  it("tool-capabilities wires RecallConfig.knownToolNames so empty-store recall('<toolName>') hints discover-tools", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* resolveExecutableToolCapabilities({
+          availableToolSchemas: [{ name: "file-read", description: "read file", parameters: [] }],
+          allToolSchemas: [
+            { name: "file-read", description: "read file", parameters: [] },
+            { name: "crypto-price", description: "fetch crypto price", parameters: [] },
+          ],
+          metaTools: { recall: true },
+        });
+        const ts = yield* ToolService;
+        return yield* ts.execute({
+          toolName: "recall",
+          arguments: { key: "crypto-price" },
+          agentId: "agent-r1",
+          sessionId: "sess-r1",
+        });
+      }).pipe(Effect.provide(createToolsLayer())),
+    );
+
+    const rendered = typeof result.result === "string" ? result.result : JSON.stringify(result.result);
+    expect(rendered).toContain("discover-tools");
+  });
 });

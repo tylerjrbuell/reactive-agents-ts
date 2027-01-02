@@ -13,13 +13,16 @@ afterAll(() => {
 });
 
 let doneReason = "length";
-
-const toolCalls = [{ function: { name: "file-write", arguments: { path: "a.ts" } } }];
+let mockToolCalls: Array<{ function: { name: string; arguments: Record<string, unknown> } }> | undefined = [
+  { function: { name: "file-write", arguments: { path: "a.ts" } } },
+];
+let emitDoneFlag = true;
+const seenChatOpts: Array<Record<string, unknown>> = [];
 
 const completeResponse = () => ({
   model: "llama3.2",
-  message: { role: "assistant", content: "", tool_calls: toolCalls },
-  done: true,
+  message: { role: "assistant", content: "", tool_calls: mockToolCalls },
+  done: emitDoneFlag,
   done_reason: doneReason,
   prompt_eval_count: 10,
   eval_count: 2000,
@@ -38,9 +41,11 @@ const makeMockStream = () => {
 mock.module("ollama", () => ({
   Ollama: class MockOllama {
     constructor(_opts?: { host?: string; fetch?: typeof fetch }) {}
-    chat = async (opts: { stream?: boolean }) =>
-      opts.stream === true ? makeMockStream() : completeResponse();
-    show = async (_opts: { model: string }) => ({ capabilities: ["tools"] });
+    chat = async (opts: Record<string, unknown>) => {
+      seenChatOpts.push(opts);
+      return opts.stream === true ? makeMockStream() : completeResponse();
+    };
+    show = async (_opts: { model: string }) => ({ capabilities: ["tools", "thinking"] });
     embed = async (_opts: unknown) => ({ embeddings: [[0.1]] });
   },
 }));
@@ -88,6 +93,8 @@ const runStreamStop = () =>
 describe("Ollama: a cut-off reply reports max_tokens even with tool calls", () => {
   it("complete(): length + tool_calls -> max_tokens, call marked truncated", async () => {
     doneReason = "length";
+    emitDoneFlag = true;
+    mockToolCalls = [{ function: { name: "file-write", arguments: { path: "a.ts" } } }];
     const res = await runComplete();
     expect(res.toolCalls?.length).toBe(1);
     expect(res.stopReason).toBe("max_tokens");
@@ -96,6 +103,8 @@ describe("Ollama: a cut-off reply reports max_tokens even with tool calls", () =
 
   it("complete(): stop + tool_calls stays tool_use, call not marked", async () => {
     doneReason = "stop";
+    emitDoneFlag = true;
+    mockToolCalls = [{ function: { name: "file-write", arguments: { path: "a.ts" } } }];
     const res = await runComplete();
     expect(res.stopReason).toBe("tool_use");
     expect(res.toolCalls?.[0]?.truncated).toBeUndefined();
@@ -103,11 +112,69 @@ describe("Ollama: a cut-off reply reports max_tokens even with tool calls", () =
 
   it("stream(): length + tool_calls -> content_complete stopReason max_tokens", async () => {
     doneReason = "length";
+    emitDoneFlag = true;
+    mockToolCalls = [{ function: { name: "file-write", arguments: { path: "a.ts" } } }];
     expect(await runStreamStop()).toBe("max_tokens");
   }, 15000);
 
   it("stream(): stop + tool_calls -> content_complete stopReason tool_use", async () => {
     doneReason = "stop";
+    emitDoneFlag = true;
+    mockToolCalls = [{ function: { name: "file-write", arguments: { path: "a.ts" } } }];
     expect(await runStreamStop()).toBe("tool_use");
+  }, 15000);
+
+  it("complete(): think:false + tools + done_reason=length with empty content & empty tool_calls -> stopReason max_tokens", async () => {
+    doneReason = "length";
+    emitDoneFlag = true;
+    mockToolCalls = [];
+    seenChatOpts.length = 0;
+    const res = await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "hi" }],
+          model: "qwen3:4b",
+          tools: TOOLS,
+          thinking: false,
+        });
+      }).pipe(Effect.provide(providerLayer)),
+    );
+    expect(seenChatOpts.at(-1)?.think).toBe(false);
+    expect(Array.isArray(seenChatOpts.at(-1)?.tools)).toBe(true);
+    expect(res.content).toBe("");
+    expect(res.toolCalls).toBeUndefined();
+    expect(res.stopReason).toBe("max_tokens");
+  }, 15000);
+
+  it("stream(): think:false + tools + done_reason=length with empty content & empty tool_calls -> stopReason max_tokens (even without done:true)", async () => {
+    doneReason = "length";
+    mockToolCalls = [];
+    for (const doneFlag of [true, false]) {
+      emitDoneFlag = doneFlag;
+      seenChatOpts.length = 0;
+      const events = await Effect.runPromise(
+        Effect.gen(function* () {
+          const llm = yield* LLMService;
+          const s = yield* llm.stream({
+            messages: [{ role: "user", content: "hi" }],
+            model: "qwen3:4b",
+            tools: TOOLS,
+            thinking: false,
+          });
+          return Array.from(yield* Stream.runCollect(s)) as StreamEvent[];
+        }).pipe(Effect.provide(providerLayer)),
+      );
+      expect(seenChatOpts.at(-1)?.think).toBe(false);
+      expect(Array.isArray(seenChatOpts.at(-1)?.tools)).toBe(true);
+      const done = events.find((e) => e.type === "content_complete");
+      expect(done?.type).toBe("content_complete");
+      if (done?.type === "content_complete") {
+        expect(done.content).toBe("");
+        expect(done.stopReason).toBe("max_tokens");
+      }
+      expect(events.some((e) => e.type === "tool_use_start")).toBe(false);
+    }
+    emitDoneFlag = true;
   }, 15000);
 });

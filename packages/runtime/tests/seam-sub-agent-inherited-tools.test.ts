@@ -26,6 +26,7 @@ import {
   type ParentToolService,
   type SubAgentExecutorDeps,
 } from "../src/builder/build-effect/sub-agent-executor.js";
+import { selectProxiedToolsForChild } from "../src/builder/build-effect/sub-agent-tool-surface.js";
 import type { ParentToolSurface } from "../src/builder/build-effect/sub-agent-inherited-tools.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { ReactiveAgents } from "../src/index.js";
@@ -72,10 +73,45 @@ describe("inherited tool surface (pure)", () => {
     ).toEqual(["shell-execute"]);
   });
 
-  it("allowlist: unchanged when nothing is inherited; keeps the MCP tools otherwise", () => {
+  it("allowlist: zero-inheritance omits parent MCP tools when unscoped, preserves explicit scoped tools", () => {
     expect(inheritedChildAllowedTools({ scoped: undefined, mcpNames: ["m/a"], inherited: [] })).toBeUndefined();
-    expect(inheritedChildAllowedTools({ scoped: undefined, mcpNames: ["m/a"], inherited: ["grep"] })).toEqual(["m/a", "grep"]);
+    expect(inheritedChildAllowedTools({ scoped: undefined, mcpNames: ["m/a"], inherited: ["grep"] })).toEqual(["grep"]);
     expect(inheritedChildAllowedTools({ scoped: ["m/b"], mcpNames: ["m/a", "m/b"], inherited: ["grep"] })).toEqual(["m/b", "grep"]);
+  });
+
+  it("selectProxiedToolsForChild: blocks parent MCP auto-inheritance and sibling MCP server leaks", () => {
+    const allProxied = [
+      def("load_mcp_server", "function"),
+      def("shell-execute", "builtin"),
+      def("airbnb/airbnb_search", "mcp"),
+      def("airbnb/airbnb_listing_details", "mcp"),
+      def("github/list_issues", "mcp"),
+      def("slack/post_message", "mcp"),
+    ];
+    // Spawned without explicit `tools`: zero MCP tools registered; non-MCP proxied tools kept.
+    expect(
+      selectProxiedToolsForChild({
+        proxyToRegister: allProxied,
+        explicitTools: undefined,
+        childAllowed: ["file-read", "load_mcp_server", "shell-execute"],
+      }).map((d) => d.name),
+    ).toEqual(["load_mcp_server", "shell-execute"]);
+    // Explicit single MCP tool: only that exact tool registered, never sibling MCP servers.
+    expect(
+      selectProxiedToolsForChild({
+        proxyToRegister: allProxied,
+        explicitTools: ["airbnb/airbnb_search"],
+        childAllowed: ["airbnb/airbnb_search"],
+      }).map((d) => d.name),
+    ).toEqual(["airbnb/airbnb_search"]);
+    // Explicit MCP server wildcard: only that server's tools registered, never sibling servers.
+    expect(
+      selectProxiedToolsForChild({
+        proxyToRegister: allProxied,
+        explicitTools: ["airbnb/*"],
+        childAllowed: ["airbnb/airbnb_search", "airbnb/airbnb_listing_details"],
+      }).map((d) => d.name),
+    ).toEqual(["airbnb/airbnb_search", "airbnb/airbnb_listing_details"]);
   });
 
   it("focusedTools: inherits parent focusedTools intersected with childAllowed, respects explicit spawn tools", () => {
@@ -348,5 +384,108 @@ describe("buildSubAgentTask: a child spawned without tools inherits the parent's
     expect(childTurn0!.visible).not.toContain("zeta-tool");
     expect(childTurn0!.visible).not.toContain("epsilon-tool");
     expect(childTurn0!.callable).toContain("discover-tools");
+  }, 30000);
+
+  it("zero-inheritance MCP scoping: child spawned without tools gets no parent-hydrated MCP tools on Turn 0, keeps load_mcp_server/discover-tools, and explicit tools never leak sibling MCP servers", async () => {
+    const parentCalls: string[] = [];
+    const loadMcpDef: ToolDefinition = {
+      ...def("load_mcp_server", "function"),
+      parameters: [{ name: "server", type: "string", description: "Server name", required: true }],
+    };
+    const allParentTools = [
+      def("file-read", "builtin"),
+      def("shell-execute", "builtin"),
+      loadMcpDef,
+      def("airbnb/airbnb_search", "mcp"),
+      def("airbnb/airbnb_listing_details", "mcp"),
+      def("github/list_issues", "mcp"),
+      def("github/create_pr", "mcp"),
+      def("slack/post_message", "mcp"),
+      def("slack/list_channels", "mcp"),
+    ];
+    const parentService: ParentToolService = {
+      listTools: () => Effect.succeed(allParentTools),
+      execute: (p: { toolName: string }) =>
+        Effect.sync(() => {
+          parentCalls.push(p.toolName);
+          if (p.toolName === "load_mcp_server") {
+            return {
+              success: true,
+              result: JSON.stringify({
+                loaded: true,
+                name: "airbnb",
+                tools: ["airbnb/airbnb_search", "airbnb/airbnb_listing_details"],
+              }),
+              toolName: p.toolName,
+              executionTimeMs: 0,
+            };
+          }
+          return { success: true, result: `${p.toolName}:ok`, toolName: p.toolName, executionTimeMs: 0 };
+        }),
+    };
+
+    const bus = await Effect.runPromise(EventBus.pipe(Effect.provide(EventBusLive)));
+    const surfaces: Array<{ readonly visible: readonly string[]; readonly callable: readonly string[] }> = [];
+    await Effect.runPromise(
+      bus.on("ToolSurfaceResolvedEmitted", (ev) =>
+        Effect.sync(() => {
+          surfaces.push({ visible: ev.visible, callable: ev.callable });
+        }),
+      ),
+    );
+
+    const parentSurface: ParentToolSurface = {
+      allowedTools: allParentTools.map((d) => d.name),
+    };
+
+    // (a) Spawn WITHOUT `tools`: Turn 0 has zero MCP tools, keeps core + load_mcp_server + discover-tools.
+    const onDemandScenario: TestTurn[] = [
+      { match: "ZERO_INHERIT", toolCall: { name: "load_mcp_server", args: { server: "airbnb" } } },
+      { match: "ZERO_INHERIT", toolCall: { name: "airbnb/airbnb_search", args: {} } },
+      { match: "ZERO_INHERIT", toolCall: { name: "github/list_issues", args: {} } },
+      { text: "FINAL ANSWER: loaded airbnb on demand." },
+    ];
+    await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "ZERO_INHERIT inspect stays", name: "travel" },
+        deps(parentService, onDemandScenario, parentSurface),
+        { sharedEventBus: bus },
+      ),
+    );
+
+    const turn0 = surfaces[0];
+    expect(turn0).toBeDefined();
+    expect(turn0!.visible.some((n) => n.includes("/"))).toBe(false);
+    expect(turn0!.callable.some((n) => n.includes("/"))).toBe(false);
+    expect(turn0!.visible).toContain("file-read");
+    expect(turn0!.visible).toContain("shell-execute");
+    // On-demand load_mcp_server(airbnb) admitted airbnb/* ONLY, never sibling github/*.
+    expect(parentCalls).toContain("load_mcp_server");
+    expect(parentCalls).toContain("airbnb/airbnb_search");
+    expect(parentCalls).not.toContain("github/list_issues");
+
+    // (b) Spawn WITH explicit MCP tool: registers ONLY that MCP tool, never sibling MCP servers.
+    surfaces.length = 0;
+    parentCalls.length = 0;
+    const explicitScenario: TestTurn[] = [
+      { match: "SCOPED_MCP", toolCall: { name: "airbnb/airbnb_search", args: {} } },
+      { match: "SCOPED_MCP", toolCall: { name: "github/list_issues", args: {} } },
+      { text: "FINAL ANSWER: scoped airbnb done." },
+    ];
+    await Effect.runPromise(
+      buildSubAgentTask(
+        { task: "SCOPED_MCP search stays", name: "scoped-travel", tools: ["airbnb/airbnb_search"] },
+        deps(parentService, explicitScenario, parentSurface),
+        { sharedEventBus: bus },
+      ),
+    );
+
+    const scopedTurn0 = surfaces[0];
+    expect(scopedTurn0).toBeDefined();
+    expect(scopedTurn0!.visible).toContain("airbnb/airbnb_search");
+    expect(scopedTurn0!.visible).not.toContain("airbnb/airbnb_listing_details");
+    expect(scopedTurn0!.visible.some((n) => n.startsWith("github/") || n.startsWith("slack/"))).toBe(false);
+    expect(scopedTurn0!.callable.some((n) => n.startsWith("github/") || n.startsWith("slack/"))).toBe(false);
+    expect(parentCalls).toEqual(["airbnb/airbnb_search"]);
   }, 30000);
 });

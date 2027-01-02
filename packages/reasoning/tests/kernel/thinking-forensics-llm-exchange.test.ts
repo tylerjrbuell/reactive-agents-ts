@@ -15,7 +15,7 @@
  *    (old exchanges stay byte-identical; old traces still load).
  */
 import { describe, it, expect } from "bun:test";
-import { Effect, Layer, Ref, Stream } from "effect";
+import { Effect, Layer, Ref, Schema, Stream } from "effect";
 import { LLMService } from "@reactive-agents/llm-provider";
 import type {
   CompletionRequest,
@@ -65,8 +65,8 @@ function makeInnerLayer(
           ...(completeThinking !== undefined ? { thinking: completeThinking } : {}),
         }),
       stream: (_request: CompletionRequest) => Effect.succeed(Stream.fromIterable(streamEvents)),
-      completeStructured: <A>(_request: StructuredCompletionRequest<A>) =>
-        Effect.die("unused in forensics test"),
+      completeStructured: <A>(request: StructuredCompletionRequest<A>) =>
+        Schema.decodeUnknown(request.outputSchema)({ ok: true }).pipe(Effect.orDie),
       embed: (texts: readonly string[]) =>
         Effect.succeed(texts.map(() => new Array<number>(4).fill(0))),
       countTokens: (messages: readonly unknown[]) => Effect.succeed(messages.length),
@@ -225,5 +225,41 @@ describe("W1.4 llm-exchange thinking forensics — complete path", () => {
     const keys = Object.keys(ev.response);
     expect(keys).not.toContain("thinkingChars");
     expect(keys).not.toContain("thinkingPreview");
+  }, 15000);
+});
+
+describe("completeStructured model fidelity in observable-llm", () => {
+  it("resolves model from getModelConfig() on completeStructured llm-exchange and LLMRequestStarted when request.model is omitted", async () => {
+    const { exchanges, started } = await Effect.runPromise(
+      Effect.gen(function* () {
+        const exchanges = yield* Ref.make<AgentEvent[]>([]);
+        const started = yield* Ref.make<AgentEvent[]>([]);
+        const bus = yield* EventBus;
+        yield* bus.on("LLMExchangeEmitted", (ev) => Ref.update(exchanges, (xs) => [...xs, ev]));
+        yield* bus.on("LLMRequestStarted", (ev) => Ref.update(started, (xs) => [...xs, ev]));
+        const llm = yield* LLMService;
+        yield* llm.completeStructured({
+          messages: [{ role: "user", content: "Plan the task" }],
+          outputSchema: Schema.Struct({ ok: Schema.Boolean }),
+          traceContext: { taskId: "plan-1", iteration: 0 },
+        });
+        return {
+          exchanges: yield* Ref.get(exchanges),
+          started: yield* Ref.get(started),
+        };
+      }).pipe(Effect.provide(provide(makeInnerLayer([])))),
+    );
+
+    expect(exchanges).toHaveLength(1);
+    const ex = exchanges[0]!;
+    if (ex._tag !== "LLMExchangeEmitted") throw new Error("wrong event tag");
+    expect(ex.requestKind).toBe("completeStructured");
+    expect(ex.model).toBe("test-model");
+    expect(ex.model).not.toBe("unknown");
+
+    expect(started).toHaveLength(1);
+    const st = started[0]!;
+    if (st._tag !== "LLMRequestStarted") throw new Error("wrong event tag");
+    expect(st.model).toBe("test-model");
   }, 15000);
 });
