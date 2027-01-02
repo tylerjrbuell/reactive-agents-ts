@@ -9,8 +9,6 @@ related:
   - reference/cheatsheet
 ---
 
-# Builder Method Defaults
-
 This page is the **lookup for builder defaults**: each fluent method, grouped by area, with what it does when you call it with no arguments or leave it out. For environment variables and the declarative `createAgent(config)` field list, see [Configuration Reference](/reference/configuration/). For method signatures, option types and per-method behavior, see the [ReactiveAgentBuilder reference](/reference/builder-api/). For ready-made chains, see [Common builder stacks](/cookbook/builder-stacks/).
 
 ## Builder Methods
@@ -20,7 +18,7 @@ This page is the **lookup for builder defaults**: each fluent method, grouped by
 | Method | Default | Description |
 |--------|---------|-------------|
 | `.withName(name)` | `"agent"` | Agent identifier used in logs and metrics |
-| `.withProvider(provider)` | `"test"` | LLM provider: `"anthropic"` \| `"openai"` \| `"gemini"` \| `"groq"` \| `"xai"` \| `"ollama"` \| `"litellm"` \| `"test"` |
+| `.withProvider(provider)` | `"test"` | LLM provider: `"anthropic"` \| `"openai"` \| `"gemini"` \| `"groq"` \| `"xai"` \| `"bedrock"` \| `"ollama"` \| `"litellm"` \| `"ai-sdk"` \| `"test"` |
 | `.withModel(model)` / `.withModel(model, params)` | Provider default | Model string, `ModelParams`, or a model string plus the other params; see below |
 | `.withSystemPrompt(prompt)` | none | Custom system prompt prepended to all LLM calls |
 | `.withPersona(persona)` | none | Structured persona: `{ name?, role?, background?, instructions?, tone?, traits?, responseStyle? }`; see below |
