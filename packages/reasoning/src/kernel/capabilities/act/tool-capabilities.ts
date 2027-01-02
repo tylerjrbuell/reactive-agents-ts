@@ -30,6 +30,7 @@ import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import { resolveHarnessConfig, resolveToolSchemaBudget, type ResolvedHarness } from "../../../harness-config.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
 import { toolsNamedInTask } from "../reason/named-tools.js";
+import { isMcpTool } from "../reason/tool-schema-allocator.js";
 
 type ToolCapabilitySnapshot = {
   readonly availableToolSchemas: readonly ToolSchema[];
@@ -213,25 +214,25 @@ export const resolveExecutableToolCapabilities = (input: {
         append(toToolSchema(checkpointTool));
       }
 
-      // Lazy-tool-disclosure escape hatch. When the agent's visible schema is
-      // pruned (required + relevant + meta-tools), `discover-tools` lets the
-      // model surface anything else it needs at runtime. Schemas already carry
+      // Lazy-tool-disclosure escape hatch. When MCP tools are pruned from the
+      // visible schema (only MCP tools ever are), `discover-tools` lets the
+      // model surface one it needs at runtime. Schemas already carry
       // name/description/parameters — pass them straight through.
       // Default-on as of 2026-04-26 (curator empirical validation —
       // wiki/Research/Harness-Reports/bare-vs-harness-curation-2026-04-26.md). Opt out via
       // RA_LAZY_TOOLS=0 for backward compatibility while downstream agents
       // adapt.
       const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
-      const hasLazyServers = (envelope?.rails.availableLazyServers?.().length ?? 0) > 0;
-      const allDomainCount = (input.allToolSchemas ?? []).filter((ts) => !META_TOOLS.has(ts.name)).length;
-      const hasDeferredTools =
+      // Registered when a tool could be hidden at some point of the run: an MCP
+      // tool is present or can load mid-run, or the caller narrowed the offered
+      // set (`focusedTools`). Each turn's surface decides whether it is offered
+      // (tool-surface.ts `META_OFFER_PRECONDITIONS`).
+      const canHideTools =
+        (envelope?.rails.availableLazyServers?.().length ?? 0) > 0 ||
         (input.allToolSchemas?.length ?? 0) > (input.availableToolSchemas?.length ?? 0) ||
-        allDomainCount > 8;
-      // In "auto" (toolIndex: true), keep discover-tools registered whenever lazy MCP
-      // servers or deferred tools exist, while preserving 0-overhead when no extra tools exist.
-      const shouldRegisterDiscoverTools =
-        h.toolDiscovery && (!h.toolIndex || hasLazyServers || hasDeferredTools);
-      if (shouldRegisterDiscoverTools) {
+        (input.allToolSchemas ?? []).some(isMcpTool) ||
+        (yield* connectedMcpServerPatterns(toolService)).size > 0;
+      if (h.toolDiscovery && (!h.toolIndex || canHideTools)) {
         // The catalog is the run's permitted tools PLUS the meta tools offered
         // above (recall, find, ...), so a query naming one ranks it instead of
         // scoring no match and dumping the catalog (Cortex run

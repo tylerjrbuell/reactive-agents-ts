@@ -60,10 +60,10 @@ export const ContextProfileSchema = Schema.Struct({
    * `fromDisclosureMode()` in harness-config.ts):
    *
    *   "auto"     — the tool schema allocator sizes the tools array within
-   *                `toolSchemaBudget`: needed tools full, relevant tools
-   *                compact while they fit, the rest as index lines.
+   *                `toolSchemaBudget`: needed and non-MCP tools always, relevant
+   *                MCP tools compact while they fit, the rest as index lines.
    *   "full"     — every permitted tool at full schema, no budget.
-   *   "discover" — no domain schemas until the model calls discover-tools;
+   *   "discover" — no MCP schemas until the model calls discover-tools;
    *                discovered tools then ship by the allocator's pinned rule.
    *   "index"    — deprecated alias of "auto".
    *

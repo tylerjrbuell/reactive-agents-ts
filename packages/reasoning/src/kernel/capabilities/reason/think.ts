@@ -52,7 +52,7 @@ import { shouldInjectDriverInstructions } from "../decide/tool-gating.js";
 import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect, emitGuardFired } from "../../utils/diagnostics.js";
 import { emitCuratorDecisions } from "./curator-decisions.js";
 import { degradedParts, toLLMMessages } from "../../../assembly/to-llm-messages.js";
-import { adapterCalibrationArg, emitCalibrationEffect } from "../../utils/calibration-trace.js";
+import { adapterCalibrationArg } from "../../utils/calibration-trace.js";
 import { emitContentPartsDegraded } from "../../utils/content-part-degraded.js";
 import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import { recordCompactionMarker, recordCompactionNoShrink, recordObservationSpillover, recordResultTruncation } from "../../ledger/emit.js";
@@ -68,7 +68,7 @@ import { stepEnvironmentUpdate } from "../reflect/environment-update.js";
 import { markRendered } from "../../state/signal-ledger.js";
 import { closeSignal } from "../../state/signal-ledger.js";
 import { classifySignalEffect } from "../../loop/runner-helpers/signal-effect.js";
-import { isHarnessScopedTool, OFF_NATIVE_WIRE_REASON } from "./tool-surface.js";
+import { isHarnessScopedTool, OFF_NATIVE_WIRE_REASON, recallFromStartActive } from "./tool-surface.js";
 import { buildToolIndexText, indexStubTools } from "./tool-index-disclosure.js";
 import { COMPACT_PINNED_MAX_CONTEXT_TOKENS, indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema-allocator.js";
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
@@ -80,8 +80,6 @@ import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-sc
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
-import { buildPreActOrientation } from "../attend/pre-act-orientation.js";
-import { sanitizeToolName } from "../attend/context-utils.js";
 import { normalizeThinkResponse } from "./normalize-think-response.js";
 import { dispatchThinkResponse, type ThinkTurnParams } from "./dispatch-think-response.js";
 import { evaluateThinkTermination } from "./evaluate-think-termination.js";
@@ -138,7 +136,7 @@ export function handleThinking(
     // The surface stage may pin the stable tool list on state.meta.
     state = surface.state;
     const { input, profile } = context;
-    const { toolSurface, promptSchemas, deferredBuiltins, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h, lazyServers, hasDeferredTools } = surface;
+    const { toolSurface, promptSchemas, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h } = surface;
     // Prologue local (orig line 339) — consumed by the pipeline transforms
     // below; identical value to the surface stage's own binding.
     const strategy = state.strategy;
@@ -218,23 +216,10 @@ export function handleThinking(
     // the one guidance channel renderer. Tool schemas stay intact on the wire
     // across all turns (zero `tools-withheld` schema stripping).
     const answerTurn = answerTurnPending(state);
-    const preActOrientation =
-      state.iteration === 0 &&
-      promptSchemas.length > 0 &&
-      ((lazyServers?.length ?? 0) > 0 || hasDeferredTools === true)
-        ? buildPreActOrientation({
-            schemas: promptSchemas.map((ts) => ({ name: sanitizeToolName(ts.name) })),
-            ...(lazyServers && lazyServers.length > 0 ? { lazyServers } : {}),
-            ...(hasDeferredTools ? { hasDeferredTools: true } : {}),
-            ...(deferredBuiltins.length > 0 ? { deferredBuiltins } : {}),
-            tier: profile.tier,
-          }) || undefined
-        : undefined;
     const turnGuidance: PendingGuidance = {
       ...(pending ?? {}),
       environmentUpdate: envStep.notice,
       checklistReminder,
-      ...(preActOrientation ? { preActOrientation } : {}),
     };
     const guidance = answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : turnGuidance;
     let loopDetectedMessage: string | undefined;
@@ -294,7 +279,7 @@ export function handleThinking(
     const supportsPromptCaching = resolveModelCapability(input.providerName ?? "", input.modelId ?? "").supportsPromptCaching;
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, false, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools }, supportsPromptCaching);
+        context.toolCallingDriver.mode, h, input.remainingGoals, false, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, supportsPromptCaching);
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
     const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: toolSurface.allocation?.spent });
@@ -460,29 +445,16 @@ export function handleThinking(
     }
 
     // ── Recall overflow gate ──────────────────────────────────────────────────
-    // Hide recall on Turn 0 when spillover is file-backed and no prior recall
-    // call exists, unless explicitly opted in or calibrated `uses-recall`.
-    const fileBackedSpillover = spillTarget !== undefined || h.observationMasking?.spillover?.enabled === true;
-    const explicitRecallOptIn =
+    // The surface offers recall only once a result is stored; this gate also
+    // needs a recallable key in the window. Skipped for a user opt-in (required,
+    // recallFromStart, stableToolList) and once the run has used recall.
+    const recallOptedIn =
       input.requiredTools?.includes("recall") === true ||
-      input.relevantTools?.includes("recall") === true ||
-      h.recallFromStart === true ||
-      state.toolsUsed.has("recall");
-    const recallForceOn =
-      input.calibration?.observationHandling === "uses-recall" ||
       h.stableToolList === true ||
-      explicitRecallOptIn ||
-      (!fileBackedSpillover && filteredToolSchemas.some((ts) => ts.name === "recall"));
-    if (input.calibration?.observationHandling === "uses-recall" && state.iteration === 0) {
-      yield* emitCalibrationEffect(state.taskId, state.iteration, {
-        field: "observationHandling",
-        value: "uses-recall",
-        consumer: "recall-overflow-gate",
-        effect: "recall kept on the tool surface (force-on)",
-      });
-    }
+      recallFromStartActive(h, input.calibration?.observationHandling) ||
+      state.toolsUsed.has("recall");
     const gatedToolSchemas = recallGateEnabled()
-      ? filterRecallByOverflow(filteredToolSchemas, conversationMessages, recallForceOn)
+      ? filterRecallByOverflow(filteredToolSchemas, conversationMessages, recallOptedIn)
       : filteredToolSchemas;
 
     // ── tool-surface-resolved trace event (Overhaul Phase 2) ─────────────────
@@ -589,7 +561,11 @@ export function handleThinking(
     const indexStubs = toolSurface.callable.length === toolSurface.visible.length
       ? indexStubTools(indexListed, context.toolCallingDriver.mode === "native-fc", indexMax)
       : [];
-    const toolIndexText = indexStubs.length === 0 ? buildToolIndexText(indexListed, indexMax, h.toolDiscovery) : "";
+    // Built on the pass's first think turn and reused: a later rebuild (an MCP
+    // server loaded mid-run, an indexed tool now pinned) would change the cached
+    // system prompt. Tools that arrive later are reached through discover-tools.
+    const toolIndexText = state.meta.toolIndexText ?? (indexStubs.length === 0 ? buildToolIndexText(indexListed, indexMax, h.toolDiscovery) : "");
+    if (state.meta.toolIndexText === undefined) state = transitionState(state, { meta: { ...state.meta, toolIndexText } });
 
     const parts = [systemPromptText];
     if (driverInstructions) parts.push(driverInstructions);

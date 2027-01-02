@@ -2,7 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { Effect, Layer, Option, Stream } from "effect";
 import type { AvailableLazyServer } from "@reactive-agents/tools";
 import { NativeFCDriver } from "@reactive-agents/tools";
-import { LLMService, type StreamEvent } from "@reactive-agents/llm-provider";
+import { LLMService, TestLLMService, type CompletionRequest, type StreamEvent } from "@reactive-agents/llm-provider";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { fromDisclosureMode, resolveHarnessConfig } from "../../src/harness-config.js";
 import { resolveExecutableToolCapabilities } from "../../src/kernel/capabilities/act/tool-capabilities.js";
@@ -10,9 +10,8 @@ import { resolveToolSurface } from "../../src/kernel/capabilities/reason/tool-su
 import { DEFAULT_TOOL_SCHEMA_BUDGET } from "../../src/kernel/capabilities/reason/tool-schema-allocator.js";
 import { schemaCostFor } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
 import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
-import { buildSystemPrompt } from "../../src/kernel/capabilities/attend/context-utils.js";
-import { buildPreActOrientation, formatDeferredBuiltinsLine } from "../../src/kernel/capabilities/attend/pre-act-orientation.js";
-import { buildPlanGenerationPrompt } from "../../src/strategies/planning/plan-prompts.js";
+import { executeReactive } from "../../src/strategies/reactive.js";
+import { defaultReasoningConfig } from "../../src/types/config.js";
 import {
   detectZeroCallFabrication,
   detectZeroCallToolIntentNarration,
@@ -20,7 +19,7 @@ import {
 } from "../../src/kernel/capabilities/decide/zero-call-fabrication.js";
 import { disposeModelExit } from "../../src/kernel/capabilities/decide/model-exit-proposal.js";
 import { initialKernelState, noopHooks, type KernelContext, type KernelInput } from "../../src/kernel/state/kernel-state.js";
-import { RunEnvelope, buildRunEnvelope } from "../../src/kernel/envelope/run-envelope.js";
+import { RunEnvelope, buildRunEnvelope, provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
 import { hashPromptPrefix, hashToolSurface } from "../../src/kernel/utils/prefix-hash.js";
 import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
@@ -42,7 +41,7 @@ const makeMockToolService = () => {
   };
 };
 
-describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible ordering, Pre-Act Orientation & calls=0 guard", () => {
+describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible ordering, flat surface & calls=0 guard", () => {
   describe("1. fromDisclosureMode('auto') & discover-tools registration", () => {
     it("fromDisclosureMode('auto') does not force toolDiscovery to false", () => {
       const cfg = fromDisclosureMode("auto");
@@ -102,7 +101,7 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
         pruneMinTools: 15,
         harness: resolveHarnessConfig(fromDisclosureMode("discover")),
         iteration: 0,
-        lazyLoadTools: ["load_mcp_server"],
+        hasLazyMcpServers: true,
       });
       expect(surface.visible.map((t) => t.name)).toContain("load_mcp_server");
     });
@@ -139,84 +138,53 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
     });
   });
 
-  describe("3. Forced Pre-Act Orientation (ReAct & Plan-Execute-Reflect)", () => {
-    it("emits concise Pre-Act Orientation with compact MCP directory when specialized/lazy tools exist, and 0 tokens when none exist", () => {
-      const empty = buildPreActOrientation({
-        schemas: [tool("web-search")],
-        tier: "mid",
-      });
-      expect(empty).toBe("");
+  describe("3. Flat tool surface from iteration 0", () => {
+    const BUILTINS = [
+      "web-search", "http-get", "file-read", "file-write", "shell-execute", "code-execute", "crypto-price",
+      "load_mcp_server", "manage-processes", "spawn-agent", "spawn-agents", "manage-agents",
+    ];
+    // Large schemas: together far past the tools-array budget, which binds MCP tools only.
+    const schemas = BUILTINS.map((n): ToolSchema => ({
+      ...tool(n),
+      parameters: Array.from({ length: 12 }, (_, i) => ({ name: `option_${i}`, type: "string", description: `Option ${i}. ${"detail ".repeat(40)}`, required: true })),
+    }));
+    const lazy: readonly AvailableLazyServer[] = [
+      { name: "context7", status: "unloaded", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] },
+    ];
 
-      const midBlock = buildPreActOrientation({
-        schemas: [tool("web-search"), tool("shell-execute"), tool("file-read")],
-        lazyServers: [
-          { name: "context7", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] },
-        ],
-        tier: "mid",
-        hasDeferredTools: true,
-      });
-      expect(midBlock).toContain("Orientation");
-      expect(midBlock).toContain("shell-execute");
-      expect(midBlock).toContain("context7 (2 tools: resolve-library-id, query-docs)");
-      expect(midBlock).toContain("web-search");
-      expect(midBlock).toContain("discover-tools");
-
-      // Local tier must NOT force 2-hop discover-tools/ToolSearch instructions
-      const localBlock = buildPreActOrientation({
-        schemas: [tool("web-search"), tool("shell-execute")],
-        lazyServers: [
-          { name: "context7", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] },
-        ],
-        tier: "local",
-        hasDeferredTools: true,
-      });
-      expect(localBlock).toContain("shell-execute");
-      expect(localBlock).toContain("load_mcp_server");
-      expect(localBlock).not.toContain("discover-tools");
-    });
-
-    it("buildSystemPrompt and buildPlanGenerationPrompt include Pre-Act Orientation when specialized/lazy tools exist", () => {
-      const sys = buildSystemPrompt("Check recent git commits", undefined, "mid", true, {
-        schemas: [tool("web-search"), tool("shell-execute")],
-        lazyServers: [{ name: "context7", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] }],
-      });
-      expect(sys).toContain("Orientation");
-      expect(sys).toContain("context7 (2 tools: resolve-library-id, query-docs)");
-
-      const sysEmpty = buildSystemPrompt("What is 2+2?", undefined, "mid", false);
-      expect(sysEmpty).not.toContain("Orientation");
-
-      const planPrompt = buildPlanGenerationPrompt({
-        goal: "Check Effect-TS docs for Layer",
-        tools: [
-          { name: "web-search", signature: "(query: string)", description: "Web search" },
-          { name: "shell-execute", signature: "(command: string)", description: "Run shell command" },
-        ],
-        pastPatterns: [],
-        modelTier: "mid",
-        lazyServers: [{ name: "context7", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] }],
-      });
-      expect(planPrompt).toContain("Orientation");
-      expect(planPrompt).toContain("context7 (2 tools: resolve-library-id, query-docs)");
-    });
-
-    it("steers agents toward 1-2 composed shell-execute commands over repetitive file-read fan-outs or multi-turn web-search loops when shell-execute is live", () => {
-      const shellAndFile = buildPreActOrientation({
-        schemas: [tool("shell-execute"), tool("file-read")],
-        tier: "mid",
-      });
-      expect(shellAndFile).toContain("Shell-first");
-      expect(shellAndFile).toContain("shell-execute");
-      expect(shellAndFile).toContain("file-read");
-      expect(shellAndFile).toMatch(/for\/while|loops/i);
-      expect(shellAndFile).toContain("curl");
-
-      const withoutShell = buildPreActOrientation({
-        schemas: [tool("web-search"), tool("file-read")],
-        tier: "mid",
-      });
-      expect(withoutShell).not.toContain("Shell-first");
-    });
+    for (const mode of ["auto", "discover"] as const) {
+      for (const task of ["What is the current Node LTS version?", "Dispatch 2 workers to explore the docs."]) {
+        it(`${mode}: with an unloaded lazy MCP server, "${task}" sees every permitted non-MCP tool and no discover-tools, recall or directory text`, async () => {
+          const inner = TestLLMService([{ text: "FINAL ANSWER: done." }]);
+          const requests: CompletionRequest[] = [];
+          const llm = Layer.succeed(LLMService, LLMService.of({
+            ...inner,
+            stream: (request) => {
+              requests.push(request);
+              return inner.stream(request);
+            },
+          }));
+          await Effect.runPromise(
+            provideTestEnvelope(
+              executeReactive({
+                taskDescription: task,
+                taskType: "simple",
+                memoryContext: "",
+                availableTools: BUILTINS,
+                availableToolSchemas: schemas,
+                allToolSchemas: schemas,
+                metaTools: { recall: true },
+                config: defaultReasoningConfig,
+              }).pipe(Effect.provide(Layer.merge(llm, makeMockToolService().layer))),
+              buildRunEnvelope({ harness: fromDisclosureMode(mode), availableLazyServers: () => lazy }),
+            ),
+          );
+          const first = requests[0]!;
+          expect((first.tools ?? []).map((t) => t.name).sort()).toEqual([...BUILTINS].sort());
+          expect(`${first.systemPrompt} ${JSON.stringify(first.messages)}`).not.toMatch(/orientation|deferred built-in|discover-tools|context7/i);
+        });
+      }
+    }
   });
 
   describe("4. Zero-token calls===0 fabrication guard", () => {
@@ -271,133 +239,37 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
     });
   });
 
-  describe("5. Pre-Act Orientation KV-cache prefix stability (trailing request-only guidance)", () => {
-    const streamEvents: readonly StreamEvent[] = [
-      { type: "text_delta", text: "Done." },
-      { type: "content_complete", content: "Done." },
-      { type: "usage", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 } },
-    ];
-    const captureLLM = (sink: { systemPrompt?: string; messages?: unknown; tools?: readonly { name: string }[] }) =>
-      Layer.succeed(LLMService, {
-        complete: () => Effect.succeed({ content: "ok", stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 }, model: "m" }) as never,
-        stream: (req: { systemPrompt?: string; messages?: unknown; tools?: readonly { name: string }[] }) => {
-          sink.systemPrompt = req.systemPrompt;
-          sink.messages = req.messages;
-          sink.tools = req.tools;
-          return Effect.succeed(Stream.fromIterable(streamEvents) as never);
-        },
-        completeStructured: () => Effect.succeed({ ok: true }) as never,
-        embed: () => Effect.succeed([]),
-        countTokens: () => Effect.succeed(0),
-        getModelConfig: () => Effect.succeed({} as never),
-        getStructuredOutputCapabilities: () => Effect.succeed({} as never),
-        capabilities: () => Effect.succeed({} as never),
-      } as never);
-
-    it("keeps systemPrompt and promptPrefixHash 100% byte-identical between iter 0 and iter 1 while delivering Pre-Act Orientation in iter-0 trailing guidance", async () => {
-      const lazyUnloaded: readonly AvailableLazyServer[] = [
-        { name: "context7", status: "unloaded", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] },
+  describe("6. Harness tools on iteration 0, constant toolSurfaceHash & WIRE-01 parity", () => {
+    it("shows todo, brief and find on a short task, with the same surface on the next turn", () => {
+      const schemas = [
+        tool("web-search"),
+        tool("file-read"),
+        ...["todo", "brief", "find"].map((n) => ({ ...tool(n), scope: "domain" as const })),
       ];
-      const lazyLoaded: readonly AvailableLazyServer[] = [
-        { name: "context7", status: "loaded", toolCount: 2, sampleTools: ["resolve-library-id", "query-docs"] },
-      ];
-      const baseInput: KernelInput = {
-        task: "Check the latest commits in this repo.",
-        availableToolSchemas: [tool("web-search"), tool("shell-execute")],
-        allToolSchemas: [tool("web-search"), tool("shell-execute"), tool("file-read")],
-        harness: resolveHarnessConfig(fromDisclosureMode("auto")),
-      };
-      const mkCtx = (): KernelContext => ({
-        input: baseInput,
-        profile: CONTEXT_PROFILES.mid,
-        compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
-        toolService: Option.none(),
-        hooks: noopHooks,
-        toolCallingDriver: new NativeFCDriver(),
-        memoryService: Option.none(),
-      });
-
-      const iter0Sink: { systemPrompt?: string; messages?: unknown } = {};
-      const state0 = {
-        ...initialKernelState({ taskId: "t-kv-0", strategy: "reactive", kernelType: "react", maxIterations: 5 }),
-        iteration: 0,
-        messages: [{ role: "user" as const, content: baseInput.task }],
-      };
-      await Effect.runPromise(
-        handleThinking(state0, mkCtx()).pipe(
-          Effect.provide(Layer.merge(
-            captureLLM(iter0Sink),
-            Layer.succeed(RunEnvelope, buildRunEnvelope({ availableLazyServers: () => lazyUnloaded })),
-          )),
-        ),
-      );
-
-      const iter1Sink: { systemPrompt?: string; messages?: unknown } = {};
-      const state1 = {
-        ...state0,
-        iteration: 1,
-        toolsUsed: new Set(["shell-execute"]),
-      };
-      await Effect.runPromise(
-        handleThinking(state1, mkCtx()).pipe(
-          Effect.provide(Layer.merge(
-            captureLLM(iter1Sink),
-            Layer.succeed(RunEnvelope, buildRunEnvelope({ availableLazyServers: () => lazyLoaded })),
-          )),
-        ),
-      );
-
-      expect(iter0Sink.systemPrompt).toBeDefined();
-      expect(iter0Sink.systemPrompt).not.toContain("Pre-Act Orientation:");
-      expect(iter1Sink.systemPrompt).not.toContain("Pre-Act Orientation:");
-      expect(iter0Sink.systemPrompt).toBe(iter1Sink.systemPrompt);
-      expect(hashPromptPrefix(iter0Sink.systemPrompt)).toBe(hashPromptPrefix(iter1Sink.systemPrompt));
-
-      const iter0Tail = JSON.stringify(iter0Sink.messages);
-      const iter1Tail = JSON.stringify(iter1Sink.messages);
-      expect(iter0Tail).toContain("Pre-Act Orientation:");
-      expect(iter0Tail).toContain("context7 (2 tools: resolve-library-id, query-docs)");
-      expect(iter1Tail).not.toContain("Pre-Act Orientation:");
-    });
-  });
-
-  describe("6. Short-horizon todo deferral, constant toolSurfaceHash & WIRE-01 parity", () => {
-    const todoSchema: ToolSchema = { ...tool("todo", "Task checklist"), scope: "domain" };
-    const baseSchemas = [tool("web-search"), tool("file-read"), todoSchema];
-    const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
-
-    const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
-      resolveToolSurface({
-        augmented: baseSchemas,
-        catalog: baseSchemas,
-        finalAnswerSchema: tool("final-answer"),
-        lazyMode: true,
-        pressureCritical: false,
-        hasClassification: false,
-        requiredTools: [],
-        relevantTools: [],
-        allowedTools: [],
-        toolsUsed: new Set(),
-        discovered: new Set(),
-        gateBlockedTools: [],
-        missingRequiredTools: [],
-        pruneMinTools: 15,
-        harness: autoHarness,
-        iteration: 0,
-        taskText: "What is the current Node LTS version?",
-        taskHorizon: "short",
-        ...overrides,
-      });
-
-    it("defers todo on short-horizon tasks while keeping it in universe/catalog and preserving WIRE-01 parity", () => {
+      const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
+        resolveToolSurface({
+          augmented: schemas,
+          catalog: schemas,
+          finalAnswerSchema: tool("final-answer"),
+          lazyMode: true,
+          pressureCritical: false,
+          hasClassification: false,
+          requiredTools: [],
+          relevantTools: [],
+          allowedTools: [],
+          toolsUsed: new Set(),
+          discovered: new Set(),
+          gateBlockedTools: [],
+          missingRequiredTools: [],
+          pruneMinTools: 15,
+          harness: resolveHarnessConfig(fromDisclosureMode("auto")),
+          iteration: 0,
+          taskText: "What is the current Node LTS version?",
+          ...overrides,
+        });
       const s0 = resolveWith({ iteration: 0 });
       const s1 = resolveWith({ iteration: 1, toolsUsed: new Set(["web-search"]) });
-
-      expect(s0.visible.map((t) => t.name)).not.toContain("todo");
-      expect(s0.callable.map((t) => t.name)).not.toContain("todo");
-      expect(s0.universe.map((t) => t.name)).toContain("todo");
-      expect(s0.allocation?.entries.has("todo")).toBe(false);
-      expect(s0.reasons.get("todo")).toContain("deferred on short-horizon");
+      expect(s0.callable.map((t) => t.name).sort()).toEqual(schemas.map((t) => t.name).sort());
 
       // Constant toolSurfaceHash across iterations (no mid-run auto-injection)
       expect(hashToolSurface(s0.callable.map((t) => t.name))).toBe(
@@ -410,18 +282,9 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
         .sort();
       expect(s0.visible.map((t) => t.name).sort()).toEqual(shippedFromAlloc);
     });
-
-    it("keeps todo eager on long-horizon tasks and when explicitly requested", () => {
-      expect(resolveWith({ taskHorizon: "long" }).visible.map((t) => t.name)).toContain("todo");
-      expect(resolveWith({ allowedTools: ["web-search", "todo"] }).visible.map((t) => t.name)).toContain("todo");
-      expect(resolveWith({ requiredTools: ["todo"] }).visible.map((t) => t.name)).toContain("todo");
-      expect(resolveWith({ taskText: "Use todo to track the 3 steps" }).visible.map((t) => t.name)).toContain("todo");
-      expect(resolveWith({ discovered: new Set(["todo"]) }).visible.map((t) => t.name)).toContain("todo");
-      expect(resolveWith({ toolsUsed: new Set(["todo"]) }).visible.map((t) => t.name)).toContain("todo");
-    });
   });
 
-  describe("7. Path C Wave 4 — 29-skill compact catalog prefix stability, activate-skill omission & brief/find Turn-0 deferral", () => {
+  describe("7. Path C Wave 4 — 29-skill compact catalog prefix stability, activate-skill & load_mcp_server omission", () => {
     const streamEvents: readonly StreamEvent[] = [
       { type: "text_delta", text: "Done." },
       { type: "content_complete", content: "Done." },
@@ -506,7 +369,6 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
           harness: autoHarness,
           iteration: 0,
           taskText: "What is the current Node LTS version?",
-          taskHorizon: "short",
           ...overrides,
         });
 
@@ -545,7 +407,6 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
           harness: autoHarness,
           iteration: 0,
           taskText: "What is the current Node LTS version?",
-          taskHorizon: "short",
           ...overrides,
         });
 
@@ -556,7 +417,7 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       expect(zeroLazy.allocation?.entries.has("load_mcp_server")).toBe(false);
       expect(zeroLazy.reasons.get("load_mcp_server")).toBe("hidden: no lazy MCP servers configured");
 
-      const withLazy = resolveWith({ hasLazyMcpServers: true, lazyLoadTools: ["load_mcp_server"] });
+      const withLazy = resolveWith({ hasLazyMcpServers: true });
       expect(withLazy.visible.map((t) => t.name)).toContain("load_mcp_server");
 
       const requiredOverride = resolveWith({ hasLazyMcpServers: false, requiredTools: ["load_mcp_server"] });
@@ -594,177 +455,7 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       expect(wireNames).not.toContain("load_mcp_server");
     });
 
-    it("defers brief and find on short-horizon auto-mode Turn 0 with constant toolSurfaceHash, WIRE-01 parity, and eagerness overrides", () => {
-      const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
-      const fullHarness = resolveHarnessConfig(fromDisclosureMode("full"));
-      const schemas = [
-        tool("web-search"),
-        tool("file-read"),
-        { ...tool("brief", "Context overview"), scope: "domain" as const },
-        { ...tool("find", "Search indexed docs"), scope: "domain" as const },
-      ];
-      const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
-        resolveToolSurface({
-          augmented: schemas,
-          catalog: schemas,
-          finalAnswerSchema: tool("final-answer"),
-          lazyMode: true,
-          pressureCritical: false,
-          hasClassification: false,
-          requiredTools: [],
-          relevantTools: [],
-          allowedTools: [],
-          toolsUsed: new Set(),
-          discovered: new Set(),
-          gateBlockedTools: [],
-          missingRequiredTools: [],
-          pruneMinTools: 15,
-          harness: autoHarness,
-          iteration: 0,
-          taskText: "What is the current Node LTS version?",
-          taskHorizon: "short",
-          planPosture: false,
-          documentsActive: false,
-          ...overrides,
-        });
-
-      const s0 = resolveWith({ iteration: 0 });
-      const s1 = resolveWith({ iteration: 1, toolsUsed: new Set(["web-search"]) });
-
-      expect(s0.visible.map((t) => t.name)).not.toContain("brief");
-      expect(s0.visible.map((t) => t.name)).not.toContain("find");
-      expect(s0.callable.map((t) => t.name)).not.toContain("brief");
-      expect(s0.callable.map((t) => t.name)).not.toContain("find");
-      expect(s0.universe.map((t) => t.name)).toContain("brief");
-      expect(s0.universe.map((t) => t.name)).toContain("find");
-      expect(s0.allocation?.entries.has("brief")).toBe(false);
-      expect(s0.allocation?.entries.has("find")).toBe(false);
-      expect(s0.reasons.get("brief")).toContain("deferred on short-horizon");
-      expect(s0.reasons.get("find")).toContain("deferred on short-horizon");
-
-      // Constant toolSurfaceHash across iterations
-      expect(hashToolSurface(s0.callable.map((t) => t.name))).toBe(
-        hashToolSurface(s1.callable.map((t) => t.name)),
-      );
-      // WIRE-01 parity: visible === schema-carrying allocation entries
-      const shippedFromAlloc = [...(s0.allocation?.entries.entries() ?? [])]
-        .filter(([, e]) => e.presentation === "full" || e.presentation === "compact")
-        .map(([n]) => n)
-        .sort();
-      expect(s0.visible.map((t) => t.name).sort()).toEqual(shippedFromAlloc);
-
-      // Eagerness overrides for brief
-      expect(resolveWith({ taskHorizon: "long" }).visible.map((t) => t.name)).toContain("brief");
-      expect(resolveWith({ planPosture: true }).visible.map((t) => t.name)).toContain("brief");
-      expect(resolveWith({ requiredTools: ["brief"] }).visible.map((t) => t.name)).toContain("brief");
-      expect(resolveWith({ allowedTools: ["web-search", "brief"] }).visible.map((t) => t.name)).toContain("brief");
-      expect(resolveWith({ taskText: "Call brief first to inspect context" }).visible.map((t) => t.name)).toContain("brief");
-      expect(resolveWith({ discovered: new Set(["brief"]) }).visible.map((t) => t.name)).toContain("brief");
-      expect(resolveWith({ toolsUsed: new Set(["brief"]) }).visible.map((t) => t.name)).toContain("brief");
-
-      // Eagerness overrides for find
-      expect(resolveWith({ taskHorizon: "long" }).visible.map((t) => t.name)).toContain("find");
-      expect(resolveWith({ documentsActive: true }).visible.map((t) => t.name)).toContain("find");
-      expect(resolveWith({ requiredTools: ["find"] }).visible.map((t) => t.name)).toContain("find");
-      expect(resolveWith({ allowedTools: ["web-search", "find"] }).visible.map((t) => t.name)).toContain("find");
-      expect(resolveWith({ taskText: "Use find to search the indexed docs" }).visible.map((t) => t.name)).toContain("find");
-      expect(resolveWith({ discovered: new Set(["find"]) }).visible.map((t) => t.name)).toContain("find");
-      expect(resolveWith({ toolsUsed: new Set(["find"]) }).visible.map((t) => t.name)).toContain("find");
-
-      // Full-disclosure mode preserves explicit .withMetaTools() contracts
-      const fullSurface = resolveWith({ lazyMode: false, harness: fullHarness });
-      expect(fullSurface.visible.map((t) => t.name)).toContain("brief");
-      expect(fullSurface.visible.map((t) => t.name)).toContain("find");
-
-      // Meta-only surface (zero domain tools) keeps brief and find visible
-      const metaOnlySchemas = [
-        { ...tool("brief", "Context overview"), scope: "domain" as const },
-        { ...tool("find", "Search indexed docs"), scope: "domain" as const },
-        tool("pulse", "Quick pulse"),
-      ];
-      const metaOnlySurface = resolveWith({ augmented: metaOnlySchemas, catalog: metaOnlySchemas });
-      expect(metaOnlySurface.visible.map((t) => t.name)).toContain("brief");
-      expect(metaOnlySurface.visible.map((t) => t.name)).toContain("find");
-    });
-
-    it("defers manage-processes, spawn-agent, spawn-agents, manage-agents, request_user_input on bloated (>10 domain tools) short-horizon auto Turn 0 while keeping them discoverable and honoring overrides", () => {
-      const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
-      const schemas = [
-        tool("web-search"),
-        tool("file-read"),
-        tool("file-write"),
-        tool("http-get"),
-        tool("shell-execute"),
-        tool("code-execute"),
-        tool("crypto-price"),
-        tool("discover-tools"),
-        tool("manage-processes"),
-        tool("spawn-agent"),
-        tool("spawn-agents"),
-        tool("manage-agents"),
-        tool("request_user_input"),
-      ];
-      const resolveWith = (overrides: Partial<Parameters<typeof resolveToolSurface>[0]>) =>
-        resolveToolSurface({
-          augmented: schemas,
-          catalog: schemas,
-          finalAnswerSchema: tool("final-answer"),
-          lazyMode: true,
-          pressureCritical: false,
-          hasClassification: false,
-          requiredTools: [],
-          relevantTools: [],
-          allowedTools: [],
-          toolsUsed: new Set(),
-          discovered: new Set(),
-          gateBlockedTools: [],
-          missingRequiredTools: [],
-          pruneMinTools: 15,
-          harness: autoHarness,
-          iteration: 0,
-          taskText: "What is the current Node LTS version?",
-          taskHorizon: "short",
-          ...overrides,
-        });
-
-      const s0 = resolveWith({});
-      const visible0 = s0.visible.map((t) => t.name);
-      for (const deferred of ["manage-processes", "spawn-agent", "spawn-agents", "manage-agents", "request_user_input"]) {
-        expect(visible0).not.toContain(deferred);
-        expect(s0.universe.map((t) => t.name)).toContain(deferred);
-        expect(s0.reasons.get(deferred)).toContain("deferred on short-horizon");
-      }
-      expect(visible0).toContain("discover-tools");
-      expect(visible0.length).toBeLessThanOrEqual(11);
-
-      // Long horizon keeps all of them eager
-      const longVisible = resolveWith({ taskHorizon: "long" }).visible.map((t) => t.name);
-      for (const name of ["manage-processes", "spawn-agent", "spawn-agents", "manage-agents", "request_user_input"]) {
-        expect(longVisible).toContain(name);
-      }
-
-      // Explicit task intent keeps the matching family eager
-      const delegationIntent = resolveWith({ taskText: "Delegate this to a sub-agent in parallel" }).visible.map((t) => t.name);
-      expect(delegationIntent).toContain("spawn-agent");
-      expect(delegationIntent).toContain("spawn-agents");
-      expect(delegationIntent).toContain("manage-agents");
-      expect(delegationIntent).not.toContain("manage-processes");
-
-      const processIntent = resolveWith({ taskText: "Check the background process logs" }).visible.map((t) => t.name);
-      expect(processIntent).toContain("manage-processes");
-
-      const userInputIntent = resolveWith({ taskText: "Ask the user which region they want" }).visible.map((t) => t.name);
-      expect(userInputIntent).toContain("request_user_input");
-
-      // Plan posture keeps request_user_input eager; explicit allowedTools/requiredTools keeps named tools eager
-      expect(resolveWith({ planPosture: true }).visible.map((t) => t.name)).toContain("request_user_input");
-      expect(resolveWith({ allowedTools: ["web-search", "manage-processes"] }).visible.map((t) => t.name)).toContain("manage-processes");
-      const pinnedDelegation = resolveWith({ requiredTools: ["spawn-agent"] }).visible.map((t) => t.name);
-      expect(pinnedDelegation).toContain("spawn-agent");
-      expect(pinnedDelegation).toContain("manage-agents");
-    });
-
-    it("preserves spawn-agent, spawn-agents, and manage-agents on Turn 0 for small focused short-horizon auto surfaces", () => {
+    it("shows spawn-agent, spawn-agents, and manage-agents on Turn 0 of a small focused auto surface", () => {
       const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
       const smallSchemas = [
         tool("file-read"),
@@ -796,7 +487,6 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
         },
         iteration: 0,
         taskText: "Do a quick check",
-        taskHorizon: "short",
       });
 
       const visible = surface.visible.map((t) => t.name);
@@ -804,76 +494,6 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       expect(visible).toContain("spawn-agent");
       expect(visible).toContain("spawn-agents");
       expect(visible).toContain("manage-agents");
-    });
-
-    it("includes <=160-char single-line deferred built-in tools summary in Pre-Act Orientation trailing PendingGuidance while keeping systemPrompt byte-identical", async () => {
-      const longList = Array.from({ length: 20 }, (_, i) => `builtin-tool-alpha-${i + 1}`);
-      const line = formatDeferredBuiltinsLine(longList);
-      expect(line.startsWith("Deferred built-in tools (call discover-tools): ")).toBe(true);
-      expect(line).not.toContain("\n");
-      expect(line.length).toBeLessThanOrEqual(160);
-      expect(line).toMatch(/\+\d+ more$/);
-
-      const block = buildPreActOrientation({
-        schemas: [tool("web-search")],
-        deferredBuiltins: ["crypto-price", "http-get"],
-        tier: "mid",
-        hasDeferredTools: true,
-      });
-      expect(block).toContain("Deferred built-in tools (call discover-tools): crypto-price, http-get");
-
-      const baseInput: KernelInput = {
-        task: "Check the latest commits in this repo.",
-        availableToolSchemas: [tool("web-search"), tool("shell-execute")],
-        allToolSchemas: [tool("web-search"), tool("shell-execute"), tool("crypto-price"), tool("http-get")],
-        harness: resolveHarnessConfig(fromDisclosureMode("auto")),
-      };
-      const mkCtx = (): KernelContext => ({
-        input: baseInput,
-        profile: CONTEXT_PROFILES.mid,
-        compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
-        toolService: Option.none(),
-        hooks: noopHooks,
-        toolCallingDriver: new NativeFCDriver(),
-        memoryService: Option.none(),
-      });
-
-      const iter0Sink: { systemPrompt?: string; messages?: unknown } = {};
-      const iter1Sink: { systemPrompt?: string; messages?: unknown } = {};
-      const captureWith = (sink: { systemPrompt?: string; messages?: unknown }) =>
-        Layer.succeed(LLMService, {
-          complete: () => Effect.succeed({ content: "ok", stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 }, model: "m" }) as never,
-          stream: (req: { systemPrompt?: string; messages?: unknown }) => {
-            sink.systemPrompt = req.systemPrompt;
-            sink.messages = req.messages;
-            return Effect.succeed(Stream.fromIterable(streamEvents) as never);
-          },
-          completeStructured: () => Effect.succeed({ ok: true }) as never,
-          embed: () => Effect.succeed([]),
-          countTokens: () => Effect.succeed(0),
-          getModelConfig: () => Effect.succeed({} as never),
-          getStructuredOutputCapabilities: () => Effect.succeed({} as never),
-          capabilities: () => Effect.succeed({} as never),
-        } as never);
-
-      const state0 = {
-        ...initialKernelState({ taskId: "t-deferred-orient", strategy: "reactive", kernelType: "react", maxIterations: 5 }),
-        iteration: 0,
-        messages: [{ role: "user" as const, content: baseInput.task }],
-      };
-      await Effect.runPromise(handleThinking(state0, mkCtx()).pipe(Effect.provide(captureWith(iter0Sink))));
-      await Effect.runPromise(
-        handleThinking({ ...state0, iteration: 1, toolsUsed: new Set(["shell-execute"]) }, mkCtx()).pipe(
-          Effect.provide(captureWith(iter1Sink)),
-        ),
-      );
-
-      expect(iter0Sink.systemPrompt).toBe(iter1Sink.systemPrompt);
-      expect(iter0Sink.systemPrompt).not.toContain("Deferred built-in tools");
-      expect(JSON.stringify(iter0Sink.messages)).toContain(
-        "Deferred built-in tools (call discover-tools): crypto-price, http-get",
-      );
-      expect(JSON.stringify(iter1Sink.messages)).not.toContain("Deferred built-in tools");
     });
   });
 
@@ -1068,7 +688,7 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
     });
   });
 
-  describe("10. Turn-0 explicit delegation surface promotion within <=11 tool budget", () => {
+  describe("10. Delegation tools stay behind the allowedTools policy", () => {
     const autoHarness = resolveHarnessConfig(fromDisclosureMode("auto"));
     const wideSurfaceSchemas: ToolSchema[] = [
       tool("web-search"),
@@ -1108,40 +728,11 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
         pruneMinTools: 15,
         harness: autoHarness,
         iteration: 0,
-        taskHorizon: "short",
         hasLazyMcpServers: true,
         ...overrides,
       });
 
-    it("promotes spawn-agents onto Turn 0 for 'Dispatch 2 workers...' within <= 11 tools", () => {
-      const surface = resolveDelegation({
-        taskText:
-          "Dispatch 2 workers, one to explore the reactive agents docs and the other to lookup airbnbs in kalamazoo mi",
-      });
-      const visibleNames = surface.visible.map((t) => t.name);
-      expect(visibleNames).toContain("spawn-agents");
-      expect(visibleNames).toContain("manage-agents");
-      expect(visibleNames.length).toBeLessThanOrEqual(11);
-      // Redundant spawn-agent stays deferred when promoting it would exceed the 11-tool budget
-      expect(visibleNames).not.toContain("spawn-agent");
-      expect(surface.universe.map((t) => t.name)).toContain("spawn-agent");
-    });
-
-    it("leaves non-delegation prompts unchanged (delegation tools remain deferred)", () => {
-      for (const taskText of [
-        "What is the current Node LTS version?",
-        "How do web workers work in JavaScript?",
-        "Explain reactive agents architecture",
-      ]) {
-        const surface = resolveDelegation({ taskText });
-        const visibleNames = surface.visible.map((t) => t.name);
-        expect(visibleNames).not.toContain("spawn-agents");
-        expect(visibleNames).not.toContain("spawn-agent");
-        expect(visibleNames).not.toContain("manage-agents");
-      }
-    });
-
-    it("never promotes delegation tools when disallowed by allowedTools policy", () => {
+    it("never shows delegation tools when disallowed by allowedTools policy", () => {
       const surface = resolveDelegation({
         taskText:
           "Dispatch 2 workers, one to explore the reactive agents docs and the other to lookup airbnbs in kalamazoo mi",

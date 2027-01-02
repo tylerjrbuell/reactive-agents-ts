@@ -15,8 +15,13 @@ import type { ToolSchema } from "../attend/tool-formatting.js";
 import { resolveHarnessConfig } from "../../../harness-config.js";
 
 const mk = (name: string): ToolSchema => ({ name, description: `zzq ${name}`, parameters: [] }) as ToolSchema;
+// Three domain tools come from MCP servers: only those can be hidden, so they
+// are the ones naming can promote.
+const LIST = "fs/list-directory";
+const SEARCH = "web/web-search";
+const PRICE = "coins/crypto-price";
 const DOMAIN = [
-  "web-search", "crypto-price", "http-get", "file-read", "list-directory", "file-write",
+  SEARCH, PRICE, "http-get", "file-read", LIST, "file-write",
   "file-edit", "grep", "code-execute", "load_mcp_server", "request_user_input",
 ].map(mk);
 const META = [mk("recall"), mk("discover-tools"), mk("todo")];
@@ -46,16 +51,16 @@ const visible = (r: { visible: readonly ToolSchema[] }) => r.visible.map((t) => 
 describe("a permitted tool the task names is on iteration 0's surface", () => {
   it("list-directory is visible and callable, with a reason", () => {
     const r = resolveToolSurface(base);
-    expect(visible(r)).toContain("list-directory");
-    expect(r.callable.map((t) => t.name)).toContain("list-directory");
-    expect(r.reasons.get("list-directory")).toMatch(/^visible: named in the task/);
+    expect(visible(r)).toContain(LIST);
+    expect(r.callable.map((t) => t.name)).toContain(LIST);
+    expect(r.reasons.get(LIST)).toMatch(/^visible: named in the task/);
     // Unnamed tools still prune.
-    expect(visible(r)).not.toContain("crypto-price");
+    expect(visible(r)).not.toContain(PRICE);
   });
 
   it("a task that does not name it leaves it hidden", () => {
     const r = resolveToolSurface({ ...base, taskText: "List what is in the directory." });
-    expect(visible(r)).not.toContain("list-directory");
+    expect(visible(r)).not.toContain(LIST);
   });
 
   // QA cycle 2: PR #531 skipped the named-tool pin under strict discover, so the
@@ -64,52 +69,52 @@ describe("a permitted tool the task names is on iteration 0's surface", () => {
   it("strict discover promotes a permitted tool the task names, and only that", () => {
     const harness = resolveHarnessConfig({ disclosureMode: "discover" });
     const r = resolveToolSurface({ ...base, harness });
-    expect(visible(r)).toContain("list-directory");
-    expect(r.callable.map((t) => t.name)).toContain("list-directory");
-    expect(r.reasons.get("list-directory")).toMatch(/^visible: named in the task/);
-    expect(visible(r)).not.toContain("crypto-price");
+    expect(visible(r)).toContain(LIST);
+    expect(r.callable.map((t) => t.name)).toContain(LIST);
+    expect(r.reasons.get(LIST)).toMatch(/^visible: named in the task/);
+    expect(visible(r)).not.toContain(PRICE);
     const unnamed = resolveToolSurface({ ...base, harness, taskText: "List what is in the directory." });
-    expect(visible(unnamed)).not.toContain("list-directory");
+    expect(visible(unnamed)).not.toContain(LIST);
   });
 
   it("strict discover never widens permission: deny-list and allowlist still beat the task", () => {
     const harness = resolveHarnessConfig({ disclosureMode: "discover" });
-    const denied = resolveToolSurface({ ...base, harness, forbiddenTools: ["list-directory"] });
-    expect(visible(denied)).not.toContain("list-directory");
+    const denied = resolveToolSurface({ ...base, harness, forbiddenTools: [LIST] });
+    expect(visible(denied)).not.toContain(LIST);
     const notCataloged = resolveToolSurface({ ...base, harness, taskText: "Use made-up-tool then list-directory." });
     expect(visible(notCataloged)).not.toContain("made-up-tool");
     const task = "Look it up with web-search, then read package.json using file-read.";
     const allowlisted = resolveToolSurface({ ...base, harness, taskText: task, allowedTools: ["file-read"] });
-    expect(visible(allowlisted)).not.toContain("web-search");
+    expect(visible(allowlisted)).not.toContain(SEARCH);
   });
 
   it("a named tool does not stop the never-zero floor from adding the required tools", () => {
     const r = resolveToolSurface({
       ...base,
       augmented: [mk("discover-tools")],
-      catalog: [mk("list-directory"), mk("file-read")],
+      catalog: [mk(LIST), mk("file-read")],
       requiredTools: ["file-read"],
       relevantTools: [],
       hasClassification: true,
     });
-    expect(visible(r)).toEqual(expect.arrayContaining(["list-directory", "file-read"]));
-    expect(visible(r).filter((n) => n === "list-directory")).toHaveLength(1);
+    expect(visible(r)).toEqual(expect.arrayContaining([LIST, "file-read"]));
+    expect(visible(r).filter((n) => n === LIST)).toHaveLength(1);
   });
 
   it("never widens permission: allowlist excluding it keeps it hidden", () => {
     // (file-read's sibling tools ride the file family, so name a tool outside it.)
     const task = "Look it up with web-search, then read package.json using file-read.";
     const open = resolveToolSurface({ ...base, taskText: task });
-    expect(visible(open)).toContain("web-search");
+    expect(visible(open)).toContain(SEARCH);
     const r = resolveToolSurface({ ...base, taskText: task, allowedTools: ["file-read"] });
-    expect(visible(r)).not.toContain("web-search");
+    expect(visible(r)).not.toContain(SEARCH);
   });
 
   it("never widens permission: the deny-list beats the task", () => {
-    const r = resolveToolSurface({ ...base, forbiddenTools: ["list-directory"] });
-    expect(visible(r)).not.toContain("list-directory");
-    expect(r.universe.map((t) => t.name)).not.toContain("list-directory");
-    expect(r.reasons.get("list-directory")).toMatch(/forbidden-by-contract/);
+    const r = resolveToolSurface({ ...base, forbiddenTools: [LIST] });
+    expect(visible(r)).not.toContain(LIST);
+    expect(r.universe.map((t) => t.name)).not.toContain(LIST);
+    expect(r.reasons.get(LIST)).toMatch(/forbidden-by-contract/);
   });
 });
 

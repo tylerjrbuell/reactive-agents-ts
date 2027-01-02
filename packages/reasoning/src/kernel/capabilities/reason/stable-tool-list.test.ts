@@ -53,7 +53,8 @@ const names = (xs: readonly { readonly name: string }[]) => xs.map((t) => t.name
 
 // ─── 1. Resolver ─────────────────────────────────────────────────────────────
 
-const DOMAIN = ["alpha", "beta", "gamma", "delta"].map((n) => schema(n));
+// MCP tools: the only ones the default surface hides or brings back mid-run.
+const DOMAIN = ["srv/alpha", "srv/beta", "srv/gamma", "srv/delta"].map((n) => schema(n));
 const surfaceInputs = (over: Partial<ToolSurfaceInputs> = {}): ToolSurfaceInputs => ({
   augmented: [...DOMAIN, schema("recall", "domain")],
   finalAnswerSchema: schema("final-answer"),
@@ -78,19 +79,20 @@ const surfaceInputs = (over: Partial<ToolSurfaceInputs> = {}): ToolSurfaceInputs
 });
 
 describe("resolver: a pinned list only grows", () => {
-  it("control (default): turn 1 narrows the turn-0 never-prune fallback and adds recall", () => {
+  it("control (default): turn 1 narrows the turn-0 never-prune fallback and adds recall once a result is stored", () => {
     const t0 = resolveToolSurface(surfaceInputs({ harness: DEFAULT }));
-    const t1 = resolveToolSurface(surfaceInputs({ harness: DEFAULT, toolsUsed: ["alpha"], iteration: 1 }));
-    expect(names(t0.visible)).not.toEqual(names(t1.visible));
+    const t1 = resolveToolSurface(surfaceInputs({ harness: DEFAULT, toolsUsed: ["srv/alpha"], resultStored: true, iteration: 1 }));
+    expect(names(t0.visible)).toEqual(names(DOMAIN));
+    expect(names(t1.visible).sort()).toEqual(["recall", "srv/alpha"]);
   });
 
   it("stable: turn 1 shows the turn-0 list, unchanged", () => {
     const t0 = resolveToolSurface(surfaceInputs());
     const pin = { pinned: names(t0.visible), shed: [], pinnedAt: 0 };
-    const t1 = resolveToolSurface(surfaceInputs({ toolsUsed: ["alpha"], iteration: 1, pin }));
+    const t1 = resolveToolSurface(surfaceInputs({ toolsUsed: ["srv/alpha"], iteration: 1, pin }));
     expect(names(t1.visible)).toEqual(names(t0.visible));
     expect(names(t1.callable)).toEqual(names(t0.visible));
-    expect(t1.reasons.get("beta")).toBe("visible: pinned at run start (stable tool list)");
+    expect(t1.reasons.get("srv/beta")).toBe("visible: pinned at run start (stable tool list)");
   });
 
   it("stable: recall is listed on turn 0 with a not-ready reason (not hidden)", () => {
@@ -110,23 +112,23 @@ describe("resolver: a pinned list only grows", () => {
   it("stable: gate narrowing no longer cuts callable below visible", () => {
     const s = resolveToolSurface(
       surfaceInputs({
-        requiredTools: ["alpha"],
-        relevantTools: ["beta"],
+        requiredTools: ["srv/alpha"],
+        relevantTools: ["srv/beta"],
         hasClassification: true,
-        gateBlockedTools: ["beta"],
-        missingRequiredTools: ["alpha"],
+        gateBlockedTools: ["srv/beta"],
+        missingRequiredTools: ["srv/alpha"],
       }),
     );
-    expect(names(s.visible)).toContain("beta");
+    expect(names(s.visible)).toContain("srv/beta");
     expect(names(s.callable)).toEqual(names(s.visible));
   });
 
   it("stable: a shed tool stays out of the list and says why", () => {
     const t0 = resolveToolSurface(surfaceInputs());
-    const pin = { pinned: names(t0.visible).filter((n) => n !== "delta"), shed: ["delta"], pinnedAt: 0 };
+    const pin = { pinned: names(t0.visible).filter((n) => n !== "srv/delta"), shed: ["srv/delta"], pinnedAt: 0 };
     const t1 = resolveToolSurface(surfaceInputs({ iteration: 1, pin }));
-    expect(names(t1.visible)).not.toContain("delta");
-    expect(t1.reasons.get("delta")).toContain("shed");
+    expect(names(t1.visible)).not.toContain("srv/delta");
+    expect(t1.reasons.get("srv/delta")).toContain("shed");
   });
 });
 
@@ -231,22 +233,20 @@ const afterAct = (s: KernelState, tool: string): KernelState =>
   transitionState(s, { toolsUsed: new Set([...s.toolsUsed, tool]), iteration: s.iteration + 1, status: "thinking" });
 
 describe("WIRING: one pass, several turns", () => {
-  it("control (default, LARGE set): the FC array changes after the first tool runs", async () => {
-    // A set within the disclosure budget (<= 15 domain tools) is fully
-    // visible on every turn (tool-surface.ts within-budget rule), so the
-    // churn this control demonstrates only exists above the budget.
+  it("control (default): only a hidden MCP tool coming into use changes the FC array", async () => {
+    // Every offered non-MCP tool is visible on every turn, so the churn this
+    // control demonstrates needs MCP tools that are permitted but hidden.
     const big = (): KernelInput => {
-      const extra = Array.from({ length: 16 }, (_, i) => ({ name: `extra-${i}`, description: `zzq${i}`, parameters: [] }));
+      const extra = Array.from({ length: 16 }, (_, i) => ({ name: `srv/extra-${i}`, description: `zzq${i}`, parameters: [] }));
       const base = passInput(DEFAULT);
-      return {
-        ...base,
-        availableToolSchemas: [...DOMAIN_INPUT, ...extra],
-        allToolSchemas: [...(base.allToolSchemas ?? []), ...extra],
-      };
+      return { ...base, allToolSchemas: [...(base.allToolSchemas ?? []), ...extra] };
     };
     const t0 = await turn(freshState(), big());
     const t1 = await turn(afterAct(t0.state, "alpha"), big());
-    expect(t1.fc).not.toEqual(t0.fc);
+    expect(t1.fc).toEqual(t0.fc);
+    discoveredSeed = ["srv/extra-3"];
+    const t2 = await turn(afterAct(t1.state, "beta"), big());
+    expect(t2.fc).toEqual([...t0.fc, "srv_extra-3"]);
   });
 
   it("default, SMALL set: the FC array is already stable across turns", async () => {

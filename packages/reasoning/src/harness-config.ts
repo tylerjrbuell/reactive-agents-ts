@@ -280,12 +280,12 @@ export interface HarnessConfig {
    */
   readonly inputPrefetch?: boolean;
   /**
-   * Recall from start. When calibration keeps `recall` on the tool list once a
-   * tool has run (`observationHandling: "uses-recall"`), `recall` is listed
-   * from the first think call instead of joining after the first tool, so the
-   * tool list (the head of every request) stays byte-stable for prompt and KV
-   * caching. A `recall` call made before anything is stored is refused with
-   * what to do first, the rule that hid it before. Other models are untouched.
+   * Recall from start. By default `recall` joins the tool list only once a
+   * result or note is stored. With this on, a model calibrated
+   * `observationHandling: "uses-recall"` has it listed from the first think
+   * call, so the tool list (the head of every request) stays byte-stable for
+   * prompt and KV caching. A `recall` call made before anything is stored is
+   * refused with what to do first. Other models are untouched.
    * Default OFF pending the adaptive gate. (`RA_RECALL_FROM_START=1`)
    */
   readonly recallFromStart?: boolean;
@@ -821,8 +821,9 @@ export function thinHarness(): HarnessConfig {
  *     and mid tiers; opt-in on large and frontier (ablation gate OPT-IN,
  *     2026-12-01, ledger entry 04f171eb).
  *   - `"full"` (public `"all"`): every permitted tool at full schema, no budget.
- *   - `"discover"`: no domain schemas until the model calls `discover-tools`;
- *     discovered tools then ship by the allocator's pinned rule. The default on
+ *   - `"discover"`: no MCP schemas until the model calls `discover-tools`;
+ *     discovered tools then ship by the allocator's pinned rule. Every other
+ *     permitted tool ships from the first call, as in `"auto"`. The default on
  *     large and frontier, as a tier default in its non-strict form (lazy
  *     disclosure with `discover-tools`).
  *   - `"index"`: deprecated alias of `"auto"`.

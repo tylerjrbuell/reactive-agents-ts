@@ -1,9 +1,9 @@
 // Run: bun run repo test packages/reasoning/tests/kernel/hil-r2-kv-cache-stability.test.ts
 //
 // Tier A red-on-cut pin for HIL Round 2: triple KV-cache prefix stability.
-// Drives a 6-turn (iter 0..5) native-FC reactKernel run with `recall` active
+// Drives a 6-turn (iter 0..5) native-FC reactKernel run with `recall` registered
 // and 2 large (>10KB) `file-read` results plus subsequent tool calls:
-//   1. Constant toolSurfaceHash across iter 0..5 (recall shipped stably from Turn 0)
+//   1. Constant toolSurfaceHash across iter 0..5 (nothing spills, so recall is never offered)
 //   2. Byte-identical messages[0..k-1] across turns (no retroactive tool-result rewriting)
 //   3. Zero msg[0] mutation between Turn 0 and Turn 1..5
 //   4. Zero no-op `[answer]` volatileTail on turns 0..5
@@ -146,6 +146,8 @@ const toolLayer = mockToolServiceLayer({
 const toolSurfaceHash = (req: CompletionRequest): string =>
   createHash("sha256").update(JSON.stringify(req.tools ?? [])).digest("hex");
 
+const toolNames = (req: CompletionRequest): readonly string[] => (req.tools ?? []).map((t) => t.name);
+
 const serializeMsg = (msg: CompletionRequest["messages"][number]): string => JSON.stringify(msg);
 
 describe("HIL R2 — 6-turn KV-cache prefix stability", () => {
@@ -198,10 +200,9 @@ describe("HIL R2 — 6-turn KV-cache prefix stability", () => {
     // Must observe all 6 think turns (iter 0..5).
     expect(captured.length).toBe(6);
 
-    // 1. Constant toolSurfaceHash across iter 0..5, with recall present from Turn 0.
+    // 1. Constant toolSurfaceHash across iter 0..5; nothing is stored, so recall is never offered.
     const hashes = captured.map(toolSurfaceHash);
-    const iter0ToolNames = (captured[0]!.tools ?? []).map((t) => t.name);
-    expect(iter0ToolNames).toContain("recall");
+    expect(toolNames(captured[0]!)).not.toContain("recall");
     for (let i = 1; i < captured.length; i++) {
       expect(hashes[i]).toBe(hashes[0]);
     }
@@ -343,6 +344,52 @@ describe("HIL R2 — 6-turn KV-cache prefix stability", () => {
     expect(hugeText).toContain("result_ref=");
     expect(hugeText).not.toContain("HUGE-TAIL-SENTINEL");
     expect(serializeMsg(captured[3]!.messages[4]!)).toBe(serializeMsg(hugeOnTurn2));
+
+    // recall joins on the turn that shows the spilled preview, never earlier, and stays.
+    expect(captured.map((r) => toolNames(r).includes("recall"))).toEqual([false, false, true, true]);
+  }, 20000);
+
+  it("an agent holding only MCP tools gains recall once a result has really spilled, not after a small one", async () => {
+    const DOCS: ToolSchema = {
+      name: "docs/fetch",
+      description: "Fetch a page.",
+      parameters: [{ name: "path", type: "string", description: "Page path", required: true }],
+    };
+    const tools = [DOCS, ...TOOLS.filter((t) => t.name === "recall")];
+    const captured: CompletionRequest[] = [];
+    const turns: readonly Turn[] = [
+      { calls: [{ name: "docs_fetch", args: { path: "small" } }] },
+      { calls: [{ name: "docs_fetch", args: { path: "huge" } }] },
+      { text: "Read both pages." },
+    ];
+    await Effect.runPromise(
+      runPass(
+        reactKernel,
+        {
+          task: "Fetch the small page and the huge page, then summarize both.",
+          availableToolSchemas: tools,
+          allToolSchemas: tools,
+          allowedTools: ["docs/*"],
+          providerName: "ollama",
+          modelId: "cogito:8b",
+          contextProfile: { tier: "local", maxTokens: 32_768, explicitNumCtx: 32_768 },
+        },
+        { maxIterations: 5, strategy: "reactive", kernelType: "react", taskId: "kv-mcp-only-recall", modelId: "cogito:8b" },
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            scriptedLLM(turns, captured),
+            mockToolServiceLayer({
+              execute: (req) =>
+                Effect.succeed({ success: true, result: (req.arguments as { path?: string } | undefined)?.path === "huge" ? HUGE_FILE_36KB : SMALL_FILE_C }),
+            }),
+            EventBusLive,
+          ),
+        ),
+        provideTestEnvelope,
+      ),
+    );
+    expect(captured.map(toolNames)).toEqual([["docs_fetch"], ["docs_fetch"], ["recall", "docs_fetch"]]);
   }, 20000);
 
   it("refuses premature blind recall reads on Turn 0 at call time with not-ready even without recallFromStart flag", async () => {

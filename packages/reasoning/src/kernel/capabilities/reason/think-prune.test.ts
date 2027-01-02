@@ -55,7 +55,7 @@ describe("computePromptSchemas — allowedTools floor (Fix 1)", () => {
 
   it("non-lazy (RA_LAZY_TOOLS=0) arm: allowlisted tool survives the classification prune", () => {
     // > pruneMinTools to force the non-lazy classification filter to run.
-    const domain = Array.from({ length: 20 }, (_, i) => schema(`tool-${i}`));
+    const domain = Array.from({ length: 20 }, (_, i) => schema(`srv/tool-${i}`));
     const effectiveSchemas = [schema(D), schema(R), ...domain, schema(META)];
     const out = computePromptSchemas({
       effectiveSchemas,
@@ -71,8 +71,8 @@ describe("computePromptSchemas — allowedTools floor (Fix 1)", () => {
     });
     expect(names(out)).toContain(D);
     expect(names(out)).toContain(R);
-    // The non-allowlisted, non-classified domain tools are still pruned away.
-    expect(names(out)).not.toContain("tool-0");
+    // The non-allowlisted, non-classified MCP tools are still pruned away.
+    expect(names(out)).not.toContain("srv/tool-0");
   });
 });
 

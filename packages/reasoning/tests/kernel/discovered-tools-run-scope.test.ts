@@ -112,8 +112,9 @@ const runStrict = (turns: TestTurn[]) => {
       taskDescription: "What is the weather in Paris and my next meeting?",
       taskType: "simple",
       memoryContext: "",
-      availableTools: [A, B, C].map((t) => t.name),
-      availableToolSchemas: [A, B, C],
+      // Permitted but not offered, so each needs discover-tools (an offered non-MCP tool is always visible).
+      availableTools: [],
+      availableToolSchemas: [],
       allToolSchemas: [A, B, C],
       allowedTools: ["weather-lookup", "calendar-events", "email-send"],
       config: defaultReasoningConfig,

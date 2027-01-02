@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { resolveToolSurface, type ToolSurfaceInputs } from "./tool-surface.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
-import { resolveHarnessConfig } from "../../../harness-config.js";
+import { fromDisclosureMode, resolveHarnessConfig } from "../../../harness-config.js";
 
 // Task 3 (harness-control-surface): `ToolSurfaceInputs.harness` is now
 // mandatory. Every construction site below gets the default resolution
@@ -27,6 +27,7 @@ const FINAL_ANSWER = schema("final-answer");
 const DOMAIN_POOL = [
   "web-search", "file-read", "file-write", "http-get", "code-execute",
   "rag-search", "shell-execute", "db-query", "send-email", "translate",
+  "github/list-issues", "notion/search",
 ];
 const META_POOL = [...META_TOOLS].slice(0, 4);
 
@@ -61,6 +62,10 @@ const arbInputs: fc.Arbitrary<ToolSurfaceInputs> = fc
     pruneMinTools: r.pruneMinTools,
     harness: defaultHarness,
   }));
+
+/** The act-time rule: a non-empty allowlist refuses every domain tool it leaves out. */
+const isPermitted = (inputs: ToolSurfaceInputs, name: string): boolean =>
+  inputs.allowedTools.length === 0 || inputs.allowedTools.includes(name) || inputs.requiredTools.includes(name);
 
 describe("resolveToolSurface — invariants (property-tested)", () => {
   test("callable ⊆ visible ⊆ augmented∪finalAnswer", () => {
@@ -124,9 +129,23 @@ describe("resolveToolSurface — invariants (property-tested)", () => {
       fc.property(arbInputs, (inputs) => {
         fc.pre(!(inputs.pressureCritical && !inputs.lazyMode));
         const { visible } = resolveToolSurface(inputs);
-        const preNonMeta = inputs.augmented.some((t) => !META_TOOLS.has(t.name));
+        const preNonMeta = inputs.augmented.some((t) => !META_TOOLS.has(t.name) && isPermitted(inputs, t.name));
         const postNonMeta = visible.some((t) => !META_TOOLS.has(t.name));
         if (preNonMeta) expect(postNonMeta).toBe(true);
+      }),
+    );
+  });
+
+  test("FLAT: an offered non-MCP tool is visible iff it is permitted, under auto, the lazy prune and strict discover", () => {
+    const harnesses = [resolveHarnessConfig(), defaultHarness, resolveHarnessConfig(fromDisclosureMode("discover"))];
+    fc.assert(
+      fc.property(arbInputs, fc.constantFrom(...harnesses), (inputs, harness) => {
+        fc.pre(!(inputs.pressureCritical && !inputs.lazyMode));
+        const visibleNames = new Set(resolveToolSurface({ ...inputs, harness }).visible.map((t) => t.name));
+        for (const t of inputs.augmented) {
+          if (META_TOOLS.has(t.name) || t.name.includes("/")) continue;
+          expect(visibleNames.has(t.name)).toBe(isPermitted(inputs, t.name));
+        }
       }),
     );
   });
@@ -163,7 +182,7 @@ describe("resolveToolSurface — pinned scenarios", () => {
     // The 2026-07-07 regression: requiredTools ["file-read"], file-write
     // explicitly requested (allowedTools), empty classifier output, lazy mode.
     const surface = resolveToolSurface({
-      augmented: [schema("file-read"), schema("file-write"), schema("web-search"), FINAL_ANSWER],
+      augmented: [schema("file-read"), schema("file-write"), schema("web/web-search"), FINAL_ANSWER],
       finalAnswerSchema: FINAL_ANSWER,
       lazyMode: true,
       pressureCritical: false,
@@ -181,9 +200,9 @@ describe("resolveToolSurface — pinned scenarios", () => {
     const names = new Set(surface.visible.map((t) => t.name));
     expect(names.has("file-write")).toBe(true);
     expect(names.has("file-read")).toBe(true);
-    expect(names.has("web-search")).toBe(false); // undisclosed — reachable via discover-tools
+    expect(names.has("web/web-search")).toBe(false); // undisclosed MCP tool — reachable via discover-tools
     expect(surface.reasons.get("file-write")).toBe("visible: relevant");
-    expect(surface.reasons.get("web-search")).toContain("lazy-undisclosed");
+    expect(surface.reasons.get("web/web-search")).toContain("lazy-undisclosed");
   });
 
   test("pressure arm (non-lazy): final-answer only, reasons say why", () => {

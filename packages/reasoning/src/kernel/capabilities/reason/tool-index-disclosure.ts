@@ -13,6 +13,13 @@
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { indexPurpose, isHarnessTool } from "./wire-parameter-schema.js";
 
+declare module "../../state/kernel-state.js" {
+  interface KernelMeta {
+    /** The index text this pass's first think turn sent; later turns resend it so the system prompt never changes. */
+    readonly toolIndexText?: string;
+  }
+}
+
 /** One index line: the tool's name and its one-line purpose (the same text a native-FC stub carries). */
 function indexLine(ts: ToolSchema): string {
   return `- ${ts.name}: ${indexPurpose(ts)}`;

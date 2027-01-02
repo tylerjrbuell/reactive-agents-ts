@@ -9,10 +9,10 @@
 import { filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
 import { DELEGATION_COMPANION, META_TOOLS as META_TOOL_SET, isDelegationTool } from "../../state/kernel-constants.js";
 import type { ResolvedHarness } from "../../../harness-config.js";
-import { classifyToolProvenance } from "./wire-facts.js";
 import {
   allocateToolSchemas,
   ATTACHED_TOOL_TOKENS,
+  isMcpTool,
   toolNeedSignals,
   DEFAULT_TOOL_SCHEMA_BUDGET,
   type AttachedTools,
@@ -22,14 +22,15 @@ import {
 } from "./tool-schema-allocator.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { toolsNamedInTask } from "./named-tools.js";
-import { computeShortHorizonExcludedTools, excludedToolHiddenReason } from "./short-horizon-deferral.js";
 import { rankAttachedMcpTools } from "./attached-mcp-ranking.js";
-import { matchesAllowedTool } from "@reactive-agents/tools";
+import { matchesAllowedTool, requestUserInputTool } from "@reactive-agents/tools";
+import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 
 /**
- * Pure prune-set computation for the think-phase tool disclosure.
- * Guarantees: explicit `allowedTools` survive the prune (FLOOR), and a non-meta
- * pre-prune set never prunes to meta-only (except under `strictDiscover`).
+ * Pure prune-set computation for the think-phase tool disclosure. Only MCP
+ * tools are ever pruned ({@link isMcpTool}). Guarantees: explicit
+ * `allowedTools` survive the prune (FLOOR), and a non-meta pre-prune set never
+ * prunes to meta-only (except under `strictDiscover`).
  */
 export function computePromptSchemas(opts: {
   effectiveSchemas: readonly ToolSchema[];
@@ -91,17 +92,17 @@ export function computePromptSchemas(opts: {
       ...allowedTools,
     ]);
     promptSchemas = effectiveSchemas.filter(
-      (ts) => allowed.has(ts.name) || matchesAllowedTool(ts.name, allowedTools) || META_TOOL_SET.has(ts.name),
+      (ts) => !isMcpTool(ts) || allowed.has(ts.name) || matchesAllowedTool(ts.name, allowedTools),
     );
   } else {
     promptSchemas =
       hasClassification && !pressureCritical && effectiveSchemas.length > pruneMinTools
         ? effectiveSchemas.filter(
             (ts) =>
+              !isMcpTool(ts) ||
               classifiedRequired.includes(ts.name) ||
               classifiedRelevant.includes(ts.name) ||
-              matchesAllowedTool(ts.name, allowedTools) ||
-              META_TOOL_SET.has(ts.name),
+              matchesAllowedTool(ts.name, allowedTools),
           )
         : effectiveSchemas;
   }
@@ -142,41 +143,20 @@ const DISCOVER_TOOLS = "discover-tools";
 
 /** Run state a meta-tool offer precondition reads (all already computed by the resolver). */
 export interface OfferState {
-  /** Permitted domain tools: run catalog ∪ offered set, minus deny-list and META. */
+  /**
+   * Permitted domain tools: run catalog ∪ offered set, minus the deny-list,
+   * META and whatever a non-empty allowlist leaves out. A non-MCP tool is
+   * missing from the surface only when the caller narrowed the offered set
+   * (`focusedTools`, `adaptive`, a plan step's scope).
+   */
   readonly permittedDomain: readonly ToolSchema[];
   /** Names on the surface after the prune and the never-zero floor. */
   readonly flooredNames: ReadonlySet<string>;
-  /** Tools the run has called so far. */
-  readonly usedSet: ReadonlySet<string>;
   /** The think turn being resolved. Absent: no rule gates on the iteration. */
   readonly iteration?: number;
-  /** True once a `recall(key, content)` write ran this pass. */
-  readonly notesSaved?: boolean;
-  /** Call time only: a tool result in the thread names a recall key (or calibration says the model uses recall). */
-  readonly recallKeySurfaced?: boolean;
-  /** True when unloaded lazy MCP servers exist that can still be discovered/loaded. */
-  readonly hasUnloadedLazyMcp?: boolean;
+  /** The run's scratchpad holds an entry: a spilled tool result or a saved note. */
+  readonly resultStored?: boolean;
 }
-
-/**
- * Tools whose result never reaches the stored-result path, so running them
- * leaves nothing for `recall` to fetch: the inline meta-tools (brief / pulse /
- * todo, no ToolService round-trip), the terminal tools, `discover-tools`
- * (compression-exempt in `compressToolResult`) and `recall` itself. Every
- * other tool (domain tools, `find`, `checkpoint`, `activate-skill`) goes
- * through `compressToolResult`, which may store the result and print a
- * `recall("<key>", …)` hint, so `recall` must be offered once one has run.
- */
-const RECALL_SILENT_TOOLS: ReadonlySet<string> = new Set([
-  "recall",
-  DISCOVER_TOOLS,
-  "brief",
-  "pulse",
-  "todo",
-  "final-answer",
-  "task-complete",
-  "context-status",
-]);
 
 /** The opt-in abstain meta-tool (`act/meta-tool-handlers.ts` `ABSTAIN_TOOL_NAME`). */
 const ABSTAIN = "abstain";
@@ -199,24 +179,20 @@ interface MetaReadiness {
  * state. Under the stable tool list (`harness.stableToolList`) the tool stays
  * listed and a call made before the predicate holds is refused with
  * `notReady` ({@link callNotReadyReason}). Required tools are exempt either
- * way. Why (2026-11-06): models spent early turns on `recall` before any tool
- * had run, when it could only answer "not found"; `discover-tools` with
- * nothing left to load can only answer "nothing new".
+ * way. Why (2026-11-06): models spent early turns on `recall` before anything
+ * was stored, when it could only answer "not found"; `discover-tools` with
+ * nothing left to load can only answer "nothing new". An unloaded lazy MCP
+ * server is reached through its load tool, so it does not offer `discover-tools`.
  */
 const META_OFFER_PRECONDITIONS: Readonly<Record<string, MetaReadiness>> = {
   [DISCOVER_TOOLS]: {
-    offered: (s) => s.hasUnloadedLazyMcp === true || s.permittedDomain.some((ts) => !s.flooredNames.has(ts.name)),
+    offered: (s) => s.permittedDomain.some((ts) => !s.flooredNames.has(ts.name)),
     hiddenReason: "hidden: nothing to discover (every permitted tool is visible)",
     notReady: "every tool you may use is already in your tool list. Call the one you need directly.",
   },
   recall: {
-    // `recallKeySurfaced` (set at call time) is the sharper test: a stored
-    // result named its key in the thread. The resolver falls back to "a
-    // non-silent tool has run".
-    offered: (s) =>
-      s.notesSaved === true ||
-      (s.recallKeySurfaced ?? [...s.usedSet].some((name) => !RECALL_SILENT_TOOLS.has(name))),
-    hiddenReason: "hidden: nothing to recall yet (no tool has run)",
+    offered: (s) => s.resultStored === true,
+    hiddenReason: "hidden: nothing to recall yet (no result is stored)",
     notReady:
       "nothing is saved yet. Save a note with recall(key, content), or call a tool first: a stored result names its recall key.",
     alwaysReady: (args) => typeof args.content === "string",
@@ -253,11 +229,9 @@ export const RECALL_FROM_START_GUARD = "recall-from-start";
 export const RECALL_FROM_START_REASON = "visible: listed from the first turn (recall from start)";
 
 /**
- * Recall from start is active when the harness switch is on and calibration
- * keeps `recall` on the wire once a tool has run (`uses-recall` forces the
- * recall overflow gate on, think.ts). Elsewhere `recall` joins only when a
- * stored result names a key, so listing it early would bring back the blind
- * recall the overflow gate removed: the switch does nothing there.
+ * Recall from start (opt-in) is active when the harness switch is on and the
+ * model is calibrated `uses-recall`. Elsewhere listing `recall` early would
+ * bring back blind recall, so the switch does nothing there.
  */
 export function recallFromStartActive(
   harness: Pick<ResolvedHarness, "recallFromStart">,
@@ -392,27 +366,17 @@ export interface ToolSurfaceInputs {
    */
   readonly allocator?: AllocatorSettings;
   /**
-   * Recall from start (`harness.recallFromStart`, active only when
-   * calibration keeps `recall` on the wire once a tool has run): `recall` is
-   * read the stable-list way, listed from the first turn and refused at call
-   * time until ready ({@link callNotReadyReason}), instead of joining the
-   * list after the first tool. Absent: the default hide.
+   * Recall from start ({@link recallFromStartActive}): `recall` is read the
+   * stable-list way, listed from the first turn and refused at call time until
+   * ready ({@link callNotReadyReason}). Absent: hidden until `resultStored`.
    */
   readonly recallFromStart?: boolean;
-  /** Lazy MCP loader tool names (e.g. `load_mcp_server`) kept visible on iter 0 under strictDiscover when unloaded servers exist. */
-  readonly lazyLoadTools?: readonly string[];
-  /** Task horizon (`"short" | "long"`). On `"short"`, `todo` (and in auto mode `brief`/`find`) are deferred unless explicitly requested. */
-  readonly taskHorizon?: "short" | "long";
-  /** True when the run already has an active checklist (initialAdvisory / ledger / checklistGuidance / plan posture). */
-  readonly checklistActive?: boolean;
-  /** True when at least one skill is activatable; `false` omits `activate-skill` from Turn-0 surface. */
+  /** See {@link OfferState.resultStored}. */
+  readonly resultStored?: boolean;
+  /** `false` omits `activate-skill`: the run has no skill to activate. */
   readonly hasActivatableSkills?: boolean;
-  /** True when at least one lazy MCP server is configured; `false` omits `load_mcp_server` from Turn-0 surface. */
+  /** `false` omits `load_mcp_server`: the run has no lazy MCP server to load. */
   readonly hasLazyMcpServers?: boolean;
-  /** True when the run is in plan posture (keeps `brief` eager on short-horizon auto Turn 0). */
-  readonly planPosture?: boolean;
-  /** True when indexed documents are active (keeps `find` eager on short-horizon auto Turn 0). */
-  readonly documentsActive?: boolean;
 }
 
 /** See {@link ToolSurfaceInputs.allocator}. */
@@ -477,6 +441,10 @@ export function isHarnessScopedTool(ts: ToolSchema): boolean {
   return ts.scope === "harness" || (ts.scope !== "domain" && META_TOOL_SET.has(ts.name));
 }
 
+/** A tool the harness adds by its own switch, so the user's `allowedTools` does not decide it. */
+export const isHarnessOwnedTool = (name: string): boolean =>
+  META_TOOL_SET.has(name) || name === requestUserInputTool.name || name === ABSTAIN_TOOL_NAME;
+
 /** Reason a harness-scope tool is not on the native-FC tool list. */
 export const OFF_NATIVE_WIRE_REASON =
   "hidden: harness-scope tool is off the native tool list (control rides the response shape)";
@@ -484,6 +452,7 @@ export const OFF_NATIVE_WIRE_REASON =
 /** First-match visibility reason for a tool that survived resolution. */
 function visibleReason(
   name: string,
+  isMcp: boolean,
   inputs: ToolSurfaceInputs,
   usedSet: ReadonlySet<string>,
   discoveredSet: ReadonlySet<string>,
@@ -509,7 +478,7 @@ function visibleReason(
   if (usedSet.has(name)) return "already-used";
   if (discoveredSet.has(name)) return "discovered";
   if ((inputs.allocator?.focused ?? []).includes(name)) return "focused";
-  if (autoMode && entry?.reason === "pinned") return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
+  if (!isMcp) return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
   if (autoMode && entry?.reason === "ranked") {
     return sliced ? "loaded or attached MCP server, within its own share of the tools array" : "admitted in relevance rank within the tool-schema budget";
   }
@@ -573,8 +542,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       : augmented;
 
   // Explicit `.withTools({ disclosure: "discover" })` (harness.disclosureMode,
-  // set from the config layer only, never a tier default): load on demand.
-  // Visible = meta + required + used + discovered. allowedTools and the
+  // set from the config layer only, never a tier default): load MCP tools on
+  // demand. Visible MCP = required + used + discovered. allowedTools and the
   // builtin floor bound PERMISSION here (the catalog discover-tools lists
   // from), never visibility; no relevance, keyword or never-zero picks —
   // discover-tools is the floor.
@@ -623,7 +592,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     focused: settings.focused ?? [],
     calledOk: called,
     discovered: discoveredSet,
-    floor: [...(strictDiscover ? (inputs.lazyLoadTools ?? []) : [...(inputs.floorTools ?? []), ...(inputs.lazyLoadTools ?? [])]), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
+    floor: [...(strictDiscover ? [] : (inputs.floorTools ?? [])), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
   });
   const change = autoMode ? changeRanking(inputs, effectiveSchemas, settings) : undefined;
   // The tools the task names outright (named-tools.ts) are a visibility pin
@@ -640,34 +609,26 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const focusedSet = new Set(
     (settings.focused ?? []).filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
   );
-  const excludedMeta = computeShortHorizonExcludedTools({
-    autoMode,
-    domainCount,
-    taskHorizon: inputs.taskHorizon,
-    taskText: inputs.taskText,
-    effectiveSchemas,
-    requiredTools: inputs.requiredTools,
-    goalRequiredSet,
-    allowedTools: inputs.allowedTools,
-    focusedSet,
-    floorTools: inputs.floorTools ?? [],
-    discoveredSet,
-    usedSet,
-    checklistActive: inputs.checklistActive === true,
-    planPosture: inputs.planPosture === true,
-    documentsActive: inputs.documentsActive === true,
-    hasActivatableSkills: inputs.hasActivatableSkills,
-    hasLazyMcpServers: inputs.hasLazyMcpServers,
-  });
-  const allocSchemas = excludedMeta.size > 0 ? effectiveSchemas.filter((ts) => !excludedMeta.has(ts.name)) : effectiveSchemas;
+  // The only non-MCP tools left out: one a non-empty allowlist refuses at call
+  // time, and the two whose call could do nothing this run.
+  const omitted = new Map<string, string>([
+    ...effectiveSchemas
+      .filter((ts) => !isMcpTool(ts) && !isHarnessOwnedTool(ts.name) && !allowedByWhitelist(ts.name))
+      .map((ts) => [ts.name, "hidden: not in allowedTools"] as const),
+    ...([
+      ...(inputs.hasActivatableSkills === false ? [["activate-skill", "hidden: no activatable skills available"] as const] : []),
+      ...(inputs.hasLazyMcpServers === false ? [["load_mcp_server", "hidden: no lazy MCP servers configured"] as const] : []),
+    ].filter(([n]) => !inputs.requiredTools.includes(n) && !goalRequiredSet.has(n) && !usedSet.has(n) && !discoveredSet.has(n))),
+  ]);
+  const offerable = effectiveSchemas.filter((ts) => !omitted.has(ts.name));
   const essential = new Set([...(change?.essential ?? []), ...namedPinnedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in
   // (compact), unless it needed promotion to full first.
   const compactSuccess = settings.compactSuccess ?? new Set<string>();
   const autoAllocation = autoMode ? allocateToolSchemas({
     mode: "auto",
-    tools: allocSchemas,
-    pinned: need(allocSchemas, calledOk.filter((n) => !compactSuccess.has(n))),
+    tools: offerable,
+    pinned: need(offerable, calledOk.filter((n) => !compactSuccess.has(n))),
     succeeded: compactSuccess,
     promoted: settings.argumentErrors ?? new Set(),
     ranked: change?.ranked ?? [],
@@ -685,12 +646,12 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // allocator, which decides the same thing by need, rank and budget.
   // A tool ships when it carries a schema; an index line or a dropped stub (no entry) does not.
   const pruned = autoAllocation !== undefined
-    ? effectiveSchemas.filter((ts) => {
+    ? offerable.filter((ts) => {
         const p = autoAllocation.entries.get(ts.name)?.presentation;
         return p === "full" || p === "compact";
       })
-    : withinBudget ? effectiveSchemas : computePromptSchemas({
-    effectiveSchemas,
+    : withinBudget ? offerable : computePromptSchemas({
+    effectiveSchemas: offerable,
     lazyMode: inputs.lazyMode,
     pressureCritical,
     hasClassification: inputs.hasClassification,
@@ -701,7 +662,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     discovered: discoveredSet,
     pruneMinTools: inputs.pruneMinTools,
     heuristicRelevant,
-    floorTools: strictDiscover ? (inputs.lazyLoadTools ?? []) : [...(inputs.floorTools ?? []), ...(inputs.lazyLoadTools ?? [])],
+    floorTools: strictDiscover ? [] : (inputs.floorTools ?? []),
     strictDiscover,
   });
 
@@ -730,10 +691,10 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       return [...top, ...xs.filter((t) => !topNames.has(t.name))];
     };
     const loadedCands = effectiveSchemas.filter(
-      (ts) => settings.attached!.loaded.has(ts.name) && !baseBudgetedNames.has(ts.name) && !excludedMeta.has(ts.name),
+      (ts) => settings.attached!.loaded.has(ts.name) && !baseBudgetedNames.has(ts.name),
     );
     const attachedCands = effectiveSchemas.filter(
-      (ts) => settings.attached!.attached.has(ts.name) && !settings.attached!.loaded.has(ts.name) && !baseBudgetedNames.has(ts.name) && !excludedMeta.has(ts.name),
+      (ts) => settings.attached!.attached.has(ts.name) && !settings.attached!.loaded.has(ts.name) && !baseBudgetedNames.has(ts.name),
     );
     const share = Math.min(ATTACHED_TOOL_TOKENS, settings.budget);
     let spentAttached = 0;
@@ -762,24 +723,21 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const floored = [...preCompanion, ...companion];
   const flooredNames = new Set(floored.map((ts) => ts.name));
   const offerState: OfferState = {
-    permittedDomain: excludedMeta.has("load_mcp_server") ? permittedDomain.filter((ts) => ts.name !== "load_mcp_server") : permittedDomain,
+    permittedDomain: permittedDomain.filter((ts) => !omitted.has(ts.name) && allowedByWhitelist(ts.name)),
     flooredNames,
-    usedSet,
     ...(inputs.iteration !== undefined ? { iteration: inputs.iteration } : {}),
-    ...((inputs.lazyLoadTools?.length ?? 0) > 0 ? { hasUnloadedLazyMcp: true } : {}),
+    ...(inputs.resultStored === true ? { resultStored: true } : {}),
   };
   const offerHidden = new Map<string, string>();
   const notReady = new Map<string, string>();
   for (const [name, rule] of Object.entries(META_OFFER_PRECONDITIONS)) {
     if (flooredNames.has(name) && !inputs.requiredTools.includes(name) && !rule.offered(offerState)) {
-      const listed = stable || name === "recall";
+      const listed = stable || (name === "recall" && inputs.recallFromStart === true);
       (listed ? notReady : offerHidden).set(name, rule.hiddenReason);
     }
   }
-  for (const name of excludedMeta) {
-    if (effectiveSchemas.some((ts) => ts.name === name)) {
-      offerHidden.set(name, excludedToolHiddenReason(name));
-    }
+  for (const [name, why] of omitted) {
+    if (effectiveSchemas.some((ts) => ts.name === name)) offerHidden.set(name, why);
   }
   const fresh = agentToolsFirst(offerHidden.size > 0 ? floored.filter((ts) => !offerHidden.has(ts.name)) : floored);
   const floorNames = new Set(floor.map((ts) => ts.name));
@@ -836,6 +794,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const visibleNames = new Set(visible.map((ts) => ts.name));
   const callableNames = new Set(callable.map((ts) => ts.name));
   const freshNames = new Set(fresh.map((ts) => ts.name));
+  const mcpNames = new Set(visible.filter(isMcpTool).map((ts) => ts.name));
   const allNames = new Set([
     ...inputs.augmented.map((ts) => ts.name),
     ...discoveredFromCatalog.map((ts) => ts.name),
@@ -876,9 +835,9 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       } else if (pressureCritical && !inputs.lazyMode) {
         reasons.set(name, "hidden: pressure-critical (final-answer only)");
       } else if (inputs.lazyMode) {
-        reasons.set(name, "hidden: lazy-undisclosed (not required/relevant/used/discovered/allowed/meta)");
+        reasons.set(name, "hidden: lazy-undisclosed MCP tool (not required/relevant/used/discovered/allowed)");
       } else {
-        reasons.set(name, "hidden: classification-pruned (not required/relevant/allowed/meta)");
+        reasons.set(name, "hidden: classification-pruned MCP tool (not required/relevant/allowed)");
       }
     } else if (!callableNames.has(name)) {
       reasons.set(
@@ -893,7 +852,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       const entry = autoMode ? allocation.entries.get(name) : undefined;
       reasons.set(
         name,
-        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, autoMode, entry, namedSet, allocation.sliced?.has(name) === true)}`,
+        `visible: ${visibleReason(name, mcpNames.has(name), inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, autoMode, entry, namedSet, allocation.sliced?.has(name) === true)}`,
       );
     }
   }
@@ -978,7 +937,7 @@ function shippedAllocation(allocation: ToolSchemaAllocation, visible: readonly T
  * off arm). Stable across turns: it depends on provenance only, not on use.
  */
 function agentToolsFirst(xs: readonly ToolSchema[]): readonly ToolSchema[] {
-  const mcp = xs.filter((ts) => classifyToolProvenance(ts.name, ts.scope) === "mcp");
+  const mcp = xs.filter(isMcpTool);
   const base = mcp.length === 0 || mcp.length === xs.length ? xs : [...xs.filter((ts) => !mcp.some((m) => m.name === ts.name)), ...mcp];
   const webIdx = base.findIndex((ts) => ts.name === "web-search");
   if (webIdx < 0 || !base.some((ts) => ts.name !== "web-search" && !META_TOOL_SET.has(ts.name))) return base;

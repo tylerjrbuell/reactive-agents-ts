@@ -42,11 +42,12 @@ import { resolveHarnessConfig } from "../../../harness-config.js";
 const mk = (name: string, description: string): ToolSchema =>
   ({ name, description, parameters: [] }) as ToolSchema;
 
+// The domain tools are MCP tools (`server/tool`): only those are ever pruned.
 const SCHEMAS: readonly ToolSchema[] = [
-  mk("file-write", "Write content to a file"),
-  mk("sql-query", "Run a read-only SQL query against the analytics warehouse"),
+  mk("fs/file-write", "Write content to a file"),
+  mk("db/sql-query", "Run a read-only SQL query against the analytics warehouse"),
   mk("slack-post", "Post a message to a Slack channel"),
-  mk("geocode", "Convert a street address into latitude and longitude"),
+  mk("maps/geocode", "Convert a street address into latitude and longitude"),
   mk("recall", "Recall a stored value"),
   mk("discover-tools", "List tools available beyond the current surface"),
 ];
@@ -83,13 +84,13 @@ describe("lazy disclosure on an UNCLASSIFIED run", () => {
       ...base,
       hasClassification: false,
       taskText: TASK,
-      floorTools: ["file-write"],
+      floorTools: ["fs/file-write"],
     });
 
     // The load-bearing assertion. Before the fix this was hidden and the model
     // had to call discover-tools to reach it.
-    expect(visibleNames(r)).toContain("sql-query");
-    expect(r.reasons.get("sql-query")).toContain("heuristic-relevant");
+    expect(visibleNames(r)).toContain("db/sql-query");
+    expect(r.reasons.get("db/sql-query")).toContain("heuristic-relevant");
   });
 
   it("still prunes tools the task has nothing to do with", () => {
@@ -97,13 +98,13 @@ describe("lazy disclosure on an UNCLASSIFIED run", () => {
       ...base,
       hasClassification: false,
       taskText: TASK,
-      floorTools: ["file-write"],
+      floorTools: ["fs/file-write"],
     });
 
     // Guards against "fix by showing everything" — the surface must still be a
     // surface. Without this, deleting the prune entirely would pass the cell
     // above.
-    expect(visibleNames(r)).not.toContain("geocode");
+    expect(visibleNames(r)).not.toContain("maps/geocode");
   });
 
   it("keeps the builtins floor visible even when the heuristic misses it", () => {
@@ -123,15 +124,15 @@ describe("lazy disclosure on an UNCLASSIFIED run", () => {
       // own, making the assertion pass for the wrong reason. An earlier draft
       // of this cell did exactly that and survived its own red-on-cut.)
       taskText: "Use the sql-query tool to run `SELECT answer FROM t` and tell me the value.",
-      floorTools: ["file-write"],
+      floorTools: ["fs/file-write"],
     });
 
-    expect(visibleNames(r)).toContain("file-write");
-    expect(r.reasons.get("file-write")).toContain("builtins-floor");
+    expect(visibleNames(r)).toContain("fs/file-write");
+    expect(r.reasons.get("fs/file-write")).toContain("builtins-floor");
     // Pins the precondition above — if the heuristic ever starts surfacing
     // file-write from this text, the guard changes and this cell silently stops
     // testing the floor.
-    expect(visibleNames(r)).toContain("sql-query");
+    expect(visibleNames(r)).toContain("db/sql-query");
   });
 });
 
@@ -140,19 +141,19 @@ describe("lazy disclosure on a CLASSIFIED run", () => {
     const r = resolveToolSurface({
       ...base,
       hasClassification: true,
-      relevantTools: ["file-write"],
+      relevantTools: ["fs/file-write"],
       // Keyword-matches sql-query's description WITHOUT naming it: a tool the
       // task names outright is pinned even on a classified run
       // (named-tools.ts, QA 2026-12-22); keyword noise still never widens it.
       taskText: "Run a read-only SQL query against the analytics warehouse and report the answer value it returns.",
-      floorTools: ["file-write"],
+      floorTools: ["fs/file-write"],
     });
 
     // A live classification is the better signal, so the heuristic must stay
     // out of the way. If it fired unconditionally, sql-query would appear here
     // despite the classifier having excluded it — that is the regression this
     // cell exists to catch.
-    expect(visibleNames(r)).toContain("file-write");
-    expect(visibleNames(r)).not.toContain("sql-query");
+    expect(visibleNames(r)).toContain("fs/file-write");
+    expect(visibleNames(r)).not.toContain("db/sql-query");
   });
 });

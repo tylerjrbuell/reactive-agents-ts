@@ -11,8 +11,8 @@
  * compaction and the per-call schema manifest bill the same unit.
  *
  * Fill order ("auto"), highest first:
- *   1. pinned, full: required, focused, discovered, the agent's own tools
- *      (and harness tools). Never hidden by the budget; an overrun is
+ *   1. pinned, full: required, focused, discovered, and every non-MCP tool
+ *      (builtins, the agent's own, harness tools). Never hidden by the budget; an overrun is
  *      recorded instead. On the `local` tier a pinned tool ships compact (the
  *      needed tools are most of a small model's cost).
  *   1c. succeeded, compact: a tool pinned only by a successful call stays at
@@ -161,14 +161,11 @@ export interface AllocatorInput {
 export { DEFAULT_TOOL_SCHEMA_BUDGET, MIN_TOOL_SCHEMA_BUDGET } from "../../../harness-config.js";
 
 /**
- * True for a domain tool the agent itself brought (a `defineTool` tool or a
- * builtin), as opposed to one an MCP server's catalog brought. Same rule as
- * the wire facts' provenance (`classifyToolProvenance`: MCP = `server/tool`).
+ * THE disclosure rule: only a tool an MCP server brought may be disclosed
+ * lazily or budgeted. Every other offered tool (builtin, `defineTool`, harness)
+ * is visible from iteration 0, in every disclosure mode.
  */
-export const isAgentTool = (ts: ToolSchema): boolean => {
-  const provenance = classifyToolProvenance(ts.name, ts.scope);
-  return provenance === "user" || provenance === "builtin";
-};
+export const isMcpTool = (ts: ToolSchema): boolean => classifyToolProvenance(ts.name, ts.scope) === "mcp";
 
 /** The need signals a run has gathered; their union pins a tool (rule 1). */
 export interface NeedSignals {
@@ -180,7 +177,7 @@ export interface NeedSignals {
   readonly floor: readonly string[];
 }
 
-/** The pinned set: every need signal plus the agent's own and harness tools among `tools`. */
+/** The pinned set: every need signal plus every non-MCP tool among `tools` ({@link isMcpTool}). */
 export function toolNeedSignals(tools: readonly ToolSchema[], need: NeedSignals): ReadonlySet<string> {
   return new Set([
     ...need.required,
@@ -188,7 +185,7 @@ export function toolNeedSignals(tools: readonly ToolSchema[], need: NeedSignals)
     ...need.calledOk,
     ...need.discovered,
     ...need.floor,
-    ...tools.filter((ts) => META_TOOL_SET.has(ts.name) || ts.scope === "harness" || isAgentTool(ts)).map((ts) => ts.name),
+    ...tools.filter((ts) => !isMcpTool(ts)).map((ts) => ts.name),
   ]);
 }
 

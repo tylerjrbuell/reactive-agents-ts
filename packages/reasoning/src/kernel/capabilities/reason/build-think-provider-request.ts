@@ -16,7 +16,6 @@ import type { ContextProfile } from "../../../context/context-profile.js";
 import type { KernelState } from "../../../kernel/state/kernel-state.js";
 import type { ResolvedHarness } from "../../../harness-config.js";
 import type { RunPosture } from "@reactive-agents/core";
-import type { AvailableLazyServer } from "@reactive-agents/tools";
 
 /**
  * Assemble the think-phase ProviderRequest via the canonical project() seam.
@@ -77,18 +76,13 @@ export function buildThinkProviderRequest(
   resourceMeter?: string,
   /** Run id + base directory for `observationMasking.spillover`; absent ⇒ previews carry no path. */
   spillover?: { readonly runId: string; readonly baseDir: string },
-  /** Optional Turn-0 orientation context (unloaded lazy MCP servers + deferred tools flag). */
-  orientationContext?: {
-    readonly lazyServers?: readonly AvailableLazyServer[];
-    readonly hasDeferredTools?: boolean;
-  },
   /** Whether the active provider/model supports prompt caching (from `resolveCapability`). */
   supportsPromptCaching?: boolean,
 ): Projection {
   const sanitize = (list: readonly ToolSchema[]) =>
     list.map((ts) => ({ ...ts, name: sanitizeToolName(ts.name) }));
   // A withheld call ships zero wire tools and omits the text-parse tool reference,
-  // while preserving run-level schemas/orientation for `systemPromptStage` so the
+  // while preserving run-level schemas for `systemPromptStage` so the
   // cached system-prompt prefix stays byte-identical on exit-gate answer turns.
   const displaySchemas = toolsWithheld ? [] : sanitize(promptSchemas);
   const withheldFromSchemas =
@@ -97,12 +91,6 @@ export function buildThinkProviderRequest(
     schemas: displaySchemas,
     ...(withheldFromSchemas !== undefined ? { withheldFromSchemas } : {}),
     ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}),
-    ...(orientationContext?.lazyServers && orientationContext.lazyServers.length > 0
-      ? { lazyServers: orientationContext.lazyServers }
-      : {}),
-    ...(orientationContext?.hasDeferredTools === true
-      ? { hasDeferredTools: true }
-      : {}),
   };
   const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText, supportsPromptCaching);
   const metered = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;

@@ -30,7 +30,7 @@ import { emitGuardFired } from "../../utils/diagnostics.js";
 import { META_TOOLS, TOOL_GATE_ACTOR } from "../../state/kernel-constants.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { callNotReadyReason, recallFromStartActive, type OfferState } from "../reason/tool-surface.js";
-import { recallKeyVisibleInWindow } from "../reason/think-guards.js";
+import { hasStoredResult } from "../reason/think-guards.js";
 import { gateNativeToolCallsForRequiredTools, type GateRefusal, type QuotaBudgetConflict } from "./tool-gating.js";
 import { chargeToolCall, runToolCallCounts, type ToolCallCounts } from "./run-tool-call-counts.js";
 import { isLoopResumeMarker } from "../reflect/loop-resume-epoch.js";
@@ -259,7 +259,7 @@ export function gateTurnToolCalls(
  *
  * Recall from start (`harness.recallFromStart`, `recallFromStartActive`)
  * applies the same table to `recall` calls only, with the default surface's
- * own rule ("a non-silent tool has run, or a note was saved"): the call the
+ * own rule ("a result or a note is stored", `hasStoredResult`): the call the
  * default surface prevents by hiding `recall` is refused here instead.
  */
 export function notReadyRefusals(
@@ -285,16 +285,8 @@ export function notReadyRefusals(
   const offer: OfferState = {
     permittedDomain: [...permittedDomain.values()],
     flooredNames: new Set(state.meta.stableToolList?.pinned ?? []),
-    usedSet: state.toolsUsed,
     iteration: state.iteration,
-    notesSaved: state.steps.some(
-      (s) => s.type === "action" && s.metadata?.toolCall?.name === "recall" && typeof s.metadata.toolCall.arguments?.content === "string",
-    ),
-    // Recall from start reads the resolver's fallback rule (no key test), the
-    // one that hid `recall` on the default surface.
-    ...(stable
-      ? { recallKeySurfaced: input.calibration?.observationHandling === "uses-recall" || recallKeyVisibleInWindow(state.messages) }
-      : {}),
+    resultStored: hasStoredResult(state),
   };
   return checked.flatMap((call): GateRefusal<ToolCallSpec>[] => {
     const reason = callNotReadyReason(call.name, call.arguments, offer, input.requiredTools ?? []);

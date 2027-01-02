@@ -12,17 +12,17 @@
  * `scripts/check-projection.sh`); this stage supplies its inputs.
  */
 import { Effect, Option, Ref } from "effect";
-import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool, BUILTIN_TOOL_NAMES } from "@reactive-agents/tools";
-import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
+import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool } from "@reactive-agents/tools";
+import { isHarnessOwnedTool, resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
 import "./attached-mcp-ranking.js";
 import { filterHydratedMcpBySessionLru, MCP_IDLE_LRU_HIDDEN_REASON } from "./mcp-session-lru.js";
-import { SHORT_HORIZON_DEFERRED_BUILTINS } from "./short-horizon-deferral.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture, planPostureSurface } from "../../policy/run-posture.js";
 import { finalAnswerTool, shouldShowFinalAnswer, requestUserInputTool } from "@reactive-agents/tools";
 import { missingRequired } from "../verify/requirement-state.js";
 import { transitionState, asKernelStateLike, hasActivatableSkills, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
+import { hasStoredResult } from "./think-guards.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import {
   connectedMcpServerPatterns,
@@ -33,17 +33,14 @@ import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
-import { classifyTaskHorizon } from "../comprehend/task-horizon.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { resolveCapability as resolveModelCapability, estimateTokenCount } from "@reactive-agents/llm-provider";
-import { classifyToolProvenance } from "./wire-facts.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
-import { argumentErrorTools, calledOkTools, compactSuccessTools } from "./tool-schema-allocator.js";
+import { argumentErrorTools, calledOkTools, compactSuccessTools, isMcpTool } from "./tool-schema-allocator.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";
-import { META_TOOLS } from "../../state/kernel-constants.js";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
 export interface ResolveThinkSurfaceParams {
@@ -95,9 +92,6 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       hasNonMetaToolCalled: hasAnyToolWork,
     });
     const finalAnswerVisible = stableList || finalAnswerReady;
-    // Recall from start: active only where `recall` would join the wire list
-    // after the first tool anyway (calibration forces the recall overflow gate
-    // on, think.ts), so listing it from the first turn changes no later turn.
     const recallFromStart = recallFromStartActive(h, input.calibration?.observationHandling);
     const abstainEnabled = input.metaTools?.abstain === true;
     const abstainOffered = shouldOfferAbstain({
@@ -191,12 +185,12 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const lazyMode = h.lazyDisclosure;
 
     // ── Tool surface resolution (Overhaul Phase 2) ───────────────────────────
-    // One resolver computes the entire per-iteration surface — classification
-    // pruning (attention-load reduction: e.g. 38 GitHub MCP tools → 3, only
-    // when the set is > 15 since small-set classifier output is incomplete),
-    // RA_LAZY_TOOLS per-iteration disclosure (default-on since 2026-04-26,
-    // visible = required + relevant + used + discovered + meta; the rest is
-    // reachable via discover-tools), and the required-tools gate FC narrowing
+    // One resolver computes the entire per-iteration surface. Every offered
+    // non-MCP tool is visible; MCP tools go through classification pruning
+    // (attention-load reduction: e.g. 38 GitHub MCP tools → 3, only when the
+    // set is > 15 since small-set classifier output is incomplete) or
+    // RA_LAZY_TOOLS per-iteration disclosure (default-on since 2026-04-26;
+    // the rest is reachable via discover-tools), then the required-tools gate FC narrowing
     // — plus a per-tool reason map surfaced as the `tool-surface-resolved`
     // trace event. See tool-surface.ts for the invariants.
     const PRUNE_MIN_TOOLS = 15;
@@ -217,11 +211,12 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     // Compute offload (opt-in): an aggregate-over-data task keeps code-execute visible.
     const offload = h.computeOffload === true && asksForComputedAggregate(input.task);
     const toolServiceOpt = yield* Effect.serviceOption(ToolService);
-    const liveCatalog = yield* liveToolCatalog(input.allToolSchemas ?? [], Option.getOrUndefined(toolServiceOpt));
     // Tools of a connected MCP server join the pre-prune set, so the allocator
     // budgets them (full / compact / index) instead of leaving them to a name in
     // the task. Never `discovered`: that pins full schemas outside the allocator.
     const loaded = yield* connectedMcpServerPatterns(Option.getOrUndefined(toolServiceOpt));
+    // Same connection bound as the discover-tools catalog (tool-capabilities.ts).
+    const liveCatalog = yield* liveToolCatalog(input.allToolSchemas ?? [], Option.getOrUndefined(toolServiceOpt), { connectedPatterns: loaded });
     const loadedPatterns = [...loaded];
     const allowedNow = expandAllowedWithConnectedMcp(input.allowedTools, loaded);
     const have = new Set(augmentedToolSchemas.map((t) => t.name));
@@ -247,33 +242,11 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     }
     const isLoaded = (t: ToolSchema): boolean =>
       midRunMcp && matchesAllowedTool(t.name, loadedPatterns);
-    const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
-    const lazyServers = envelope?.rails.availableLazyServers?.() ?? [];
-    const unloadedLazyLoadTools = [
-      ...new Set(
-        lazyServers
-          .filter((s) => (s.status ?? "unloaded") === "unloaded")
-          .map((s) => s.loadToolName ?? "load_mcp_server"),
-      ),
-    ];
+    const mcpOffered = augmentedToolSchemas.filter(isMcpTool);
     const allowFilteredAugmented =
       allowedNow !== undefined && allowedNow.length === 0
-        ? augmentedToolSchemas.filter(
-            (t) => META_TOOLS.has(t.name) || t.name === requestUserInputTool.name || t.name === ABSTAIN_TOOL_NAME,
-          )
+        ? augmentedToolSchemas.filter((t) => isHarnessOwnedTool(t.name))
         : [...augmentedToolSchemas, ...hydrated];
-    const taskHorizon: "short" | "long" =
-      input.horizonProfile === "long" ||
-      state.meta.runContract?.horizon === "long" ||
-      classifyTaskHorizon(input.task).horizon === "long"
-        ? "long"
-        : "short";
-    const checklistActive =
-      isPlanPosture(input) ||
-      input.checklistGuidance?.reminder === true ||
-      input.checklistGuidance?.systemLine === true ||
-      (input.initialAdvisory?.length ?? 0) > 0 ||
-      (state.ledger?.some((e) => e.kind === "checklist-item") ?? false);
     const resolvedSurface = resolveToolSurface({
       augmented: withComputeToolSchema(allowFilteredAugmented, input.allToolSchemas, offload && (allowedNow === undefined || matchesAllowedTool("code-execute", allowedNow))),
       finalAnswerSchema: {
@@ -296,7 +269,8 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       // `source: "mcp"` tools from ToolService). Discovered names resolve their
       // schema here when the engine's pre-filtered availableToolSchemas
       // withheld it — without this, mid-run hydrated MCP tools stayed hidden.
-      catalog: liveCatalog,
+      // An explicit empty allowlist permits nothing, so nothing is discoverable.
+      catalog: allowedNow?.length === 0 ? [] : liveCatalog,
       gateBlockedTools,
       // Same missing-required computation the pressure gate used above — the
       // gate narrowing keys off the identical unsatisfied set.
@@ -310,16 +284,12 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       // Consumer-intent floor, carried separately from classifier relevance so
       // `hasClassification` above stays honest.
       floorTools: offload ? [...(input.builtinFloorTools ?? []), COMPUTE_TOOL] : (input.builtinFloorTools ?? []),
-      ...(unloadedLazyLoadTools.length > 0 ? { lazyLoadTools: unloadedLazyLoadTools } : {}),
       harness: h,
       iteration: state.iteration,
       withheld,
-      taskHorizon,
-      ...(checklistActive ? { checklistActive: true } : {}),
       hasActivatableSkills: hasActivatableSkills(input.skillsContext),
-      hasLazyMcpServers: lazyServers.length > 0,
-      planPosture: isPlanPosture(input),
-      documentsActive: (input.metaTools?.staticBriefInfo?.indexedDocuments?.length ?? 0) > 0,
+      hasLazyMcpServers: (envelope?.rails.availableLazyServers?.() ?? []).length > 0,
+      resultStored: hasStoredResult(state),
       ...(recallFromStart ? { recallFromStart: true } : {}),
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
       // Tool schema allocator (tool-schema-allocator.ts): an absolute budget
@@ -436,47 +406,11 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       : rawSystemPrompt;
 
 
-    const visibleNameSet = new Set(promptSchemas.map((t) => t.name));
-    const deniedNameSet = new Set(deniedToolNames);
-    const deferredBuiltins: string[] = [];
-    const seenDeferred = new Set<string>();
-    for (const ts of [...toolSurface.universe, ...liveCatalog]) {
-      if (
-        seenDeferred.has(ts.name) ||
-        visibleNameSet.has(ts.name) ||
-        deniedNameSet.has(ts.name) ||
-        META_TOOLS.has(ts.name) ||
-        ts.name === ABSTAIN_TOOL_NAME ||
-        ts.name === "load_mcp_server"
-      ) {
-        continue;
-      }
-      const isDeferredBuiltin =
-        BUILTIN_TOOL_NAMES.has(ts.name) || SHORT_HORIZON_DEFERRED_BUILTINS.has(ts.name);
-      if (!isDeferredBuiltin) continue;
-      if (allowedNow !== undefined && allowedNow.length > 0 && !matchesAllowedTool(ts.name, allowedNow)) {
-        continue;
-      }
-      seenDeferred.add(ts.name);
-      deferredBuiltins.push(ts.name);
-    }
-
-    const skillsActivatable = hasActivatableSkills(input.skillsContext);
-    const activeCatalogCount = liveCatalog.filter(
-      (t) => !((!skillsActivatable && t.name === "activate-skill") || (lazyServers.length === 0 && t.name === "load_mcp_server")),
-    ).length;
-    const hasDeferredTools =
-      deferredBuiltins.length > 0 ||
-      activeCatalogCount > promptSchemas.length ||
-      toolSurface.allocation?.entries !== undefined &&
-      [...toolSurface.allocation.entries.values()].some((e) => e.presentation === "index");
-
     // Payload seam — inputs the request core and downstream stages need.
     return {
       state,
       toolSurface,
       promptSchemas,
-      deferredBuiltins,
       pipeline,
       effectiveSystemPrompt,
       missingRequiredForPressure,
@@ -485,8 +419,6 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       surfaceGateNarrowed,
       deniedToolNames,
       h,
-      lazyServers,
-      hasDeferredTools,
     };
   });
 }
