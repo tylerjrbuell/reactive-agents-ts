@@ -30,6 +30,9 @@ const gpt6Row = (model: string, tier: "large" | "frontier"): Capability => ({
 });
 
 const OPENAI_GPT6_BASE_MODELS: readonly string[] = [
+  "gpt-5.6-sol",
+  "gpt-5.6-luna",
+  "gpt-5.6",
   "gpt-6-sol",
   "gpt-6-luna",
   "gpt-6-astra",
@@ -42,12 +45,15 @@ const OPENAI_GPT6_BASE_MODELS: readonly string[] = [
   "gpt-6-rosalind",
 ];
 
-/** Static capability rows for the legacy hosted models and OpenAI GPT-6 family. */
+/** Static capability rows for the legacy hosted models and OpenAI GPT-5.6 / GPT-6 families. */
 export const HOSTED_STATIC_CAPABILITIES: Readonly<Record<string, Capability>> = {
-  // ── OpenAI GPT-6 family ──────────────────────────────────────────────────
+  // ── OpenAI GPT-5.6 / GPT-6 families ──────────────────────────────────────
   // 1M context / 128K output, prompt caching, vision, reasoning (max_completion_tokens).
   // Chat Completions tool restrictions (`chatToolsRequireNoReasoning` /
   // `chatToolsRequireResponses`) are layered on by `withChatToolRules` in the resolver.
+  "openai/gpt-5.6": gpt6Row("gpt-5.6", "frontier"),
+  "openai/gpt-5.6-sol": gpt6Row("gpt-5.6-sol", "large"),
+  "openai/gpt-5.6-luna": gpt6Row("gpt-5.6-luna", "large"),
   "openai/gpt-6-sol": gpt6Row("gpt-6-sol", "large"),
   "openai/gpt-6-luna": gpt6Row("gpt-6-luna", "large"),
   "openai/gpt-6-astra": gpt6Row("gpt-6-astra", "frontier"),

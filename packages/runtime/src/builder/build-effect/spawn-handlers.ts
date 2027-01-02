@@ -277,10 +277,17 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         sharedEventBus: Option.getOrUndefined(busOpt),
         sharedChildDashboardRegistry: Option.getOrUndefined(registryOpt),
       };
-      const task =
-        typeof args.task === "string"
-          ? args.task
-          : JSON.stringify(args.task ?? "");
+      const rawTask = typeof args.task === "string" ? args.task.trim() : "";
+      if (rawTask.length === 0) {
+        return {
+          ok: false,
+          success: false,
+          error:
+            'spawn-agent: "task" must be a non-empty string. ' +
+            'Example: { "name": "researcher", "task": "Summarize the latest API pricing docs" }',
+        };
+      }
+      const task = rawTask;
       const subName =
         typeof args.name === "string" && args.name.trim().length > 0
           ? args.name.trim()
@@ -336,9 +343,48 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
           ? Math.max(1, args.maxConcurrency)
           : Math.max(1, rawTasks.length);
 
+      // Upfront batch validation BEFORE spawning any child: reject blank/missing
+      // `task` on object entries and duplicate explicit names within the same
+      // batch so 0 ghost children are ever started.
+      const defaultAllowDuplicate = args.allowDuplicateName === true;
+      const validationErrors: string[] = [];
+      const seenExplicitBatchNames = new Set<string>();
+      for (let i = 0; i < rawTasks.length; i++) {
+        const item = rawTasks[i];
+        if (!isRecord(item)) continue;
+        const rawName = typeof item.name === "string" ? item.name.trim() : "";
+        const trimmedTask = typeof item.task === "string" ? item.task.trim() : "";
+        if (trimmedTask.length === 0) {
+          validationErrors.push(
+            `tasks[${i}]${rawName.length > 0 ? ` ("${rawName}")` : ""} is missing a non-empty "task" string.`,
+          );
+        }
+        const allowDup =
+          typeof item.allowDuplicateName === "boolean" ? item.allowDuplicateName : defaultAllowDuplicate;
+        if (!allowDup && rawName.length > 0) {
+          const norm = normalizeSubAgentName(rawName);
+          if (seenExplicitBatchNames.has(norm)) {
+            validationErrors.push(
+              `tasks[${i}] duplicates explicit sub-agent name "${rawName}" within the same batch (each sub-agent must have a distinct name, or set allowDuplicateName: true).`,
+            );
+          } else {
+            seenExplicitBatchNames.add(norm);
+          }
+        }
+      }
+      if (validationErrors.length > 0) {
+        return {
+          ok: false,
+          success: false,
+          error:
+            `spawn-agents validation failed (0 sub-agents started): ${validationErrors.join(" ")} ` +
+            'Example: { "tasks": [{ "name": "docs-worker", "task": "Summarize the API docs" }, { "name": "code-worker", "task": "Inspect the CLI handler" }] }',
+          errors: validationErrors,
+        };
+      }
+
       // Normalise the batch once. A model-supplied element that is not an object
       // (null, a string, an array) becomes a refused task, never a TypeError.
-      const defaultAllowDuplicate = args.allowDuplicateName === true;
       const childRegistry = yield* getRunSlot(childAgentsSlot);
       const seenBatchNames = new Set<string>();
       const entries: BatchEntry[] = rawTasks.map((item, i) => {

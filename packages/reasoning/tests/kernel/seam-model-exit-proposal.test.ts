@@ -514,7 +514,9 @@ describe("2b — the model's final answer is a proposal the exit gate disposes",
     const obs = result.state.steps[result.state.steps.length - 1];
     expect(obs?.type).toBe("observation");
     expect(obs?.content).toContain("Worker found answer = 42.");
-    expect(result.state.pendingGuidance?.qualityGateHint).toContain("Worker found answer = 42.");
+    const lastMsg = result.state.messages[result.state.messages.length - 1];
+    expect(lastMsg?.role).toBe("user");
+    expect(typeof lastMsg?.content === "string" ? lastMsg.content : "").toContain("Worker found answer = 42.");
   });
 
   it("proposeExit (stall_deliverable path) auto-joins pending background children before finalization (P0-2)", async () => {
@@ -574,6 +576,8 @@ describe("2b — the model's final answer is a proposal the exit gate disposes",
     const obs = result.state.steps[result.state.steps.length - 1];
     expect(obs?.type).toBe("observation");
     expect(obs?.content).toContain("Wave 2 completed with finding = 99.");
-    expect(result.state.pendingGuidance?.qualityGateHint).toContain("Wave 2 completed with finding = 99.");
+    const lastMsg = result.state.messages[result.state.messages.length - 1];
+    expect(lastMsg?.role).toBe("user");
+    expect(typeof lastMsg?.content === "string" ? lastMsg.content : "").toContain("Wave 2 completed with finding = 99.");
   });
 });

@@ -427,7 +427,7 @@ export function handleActing(
           const hasNonMetaToolCalled = [...newToolsUsed].some((t) => !META_TOOLS.has(t));
           const requiredTools = input.requiredTools ?? [];
           const allRequiredMet = missingRequiredNow().length === 0;
-          let canComplete = allRequiredMet && (hasNonMetaToolCalled || requiredTools.length === 0);
+          let canComplete = allRequiredMet && (hasNonMetaToolCalled || requiredTools.every((t) => META_TOOLS.has(t)));
 
           // ── Dynamic task completion guard (FC) ──────────────────────────────
           let completionGapMessage: string | undefined;

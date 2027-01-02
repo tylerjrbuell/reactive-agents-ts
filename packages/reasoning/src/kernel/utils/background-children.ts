@@ -16,7 +16,6 @@
  */
 import { Effect } from "effect";
 import { getRunSlot, runControllerSlot, runSlot } from "@reactive-agents/core/internal/run-scope";
-import { contributeGuidance } from "../state/guidance-channel.js";
 import { transitionState, type KernelState } from "../state/kernel-state.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import { makeObservationResult } from "./observation-helpers.js";
@@ -31,6 +30,8 @@ export interface BackgroundChildrenJoinItem {
   readonly summary: string;
   /** Optional concise error reason when the child failed. */
   readonly error?: string;
+  /** Optional terminal reason (e.g. max_iterations, abstained, timeout) when failed/partial. */
+  readonly terminatedBy?: string;
 }
 
 /** Result of waiting for all currently in-flight background children. */
@@ -75,20 +76,33 @@ export function formatJoinedBackgroundChildren(result: BackgroundChildrenJoinRes
         const mark = item.success ? "✓" : "✗";
         const trimmedSummary = item.summary.trim();
         const trimmedError = item.error?.trim();
+        const trimmedTerminatedBy = item.terminatedBy?.trim();
         const conciseError =
           trimmedError !== undefined && trimmedError.length > 0
             ? trimmedError.length > 240
               ? `${trimmedError.slice(0, 239)}…`
               : trimmedError
             : undefined;
+        const reasonDetail =
+          conciseError !== undefined
+            ? trimmedTerminatedBy !== undefined &&
+              trimmedTerminatedBy.length > 0 &&
+              !conciseError.includes(trimmedTerminatedBy)
+              ? `${conciseError} (terminatedBy: ${trimmedTerminatedBy})`
+              : conciseError
+            : trimmedTerminatedBy !== undefined && trimmedTerminatedBy.length > 0
+              ? `terminatedBy: ${trimmedTerminatedBy}`
+              : undefined;
         const body =
-          !item.success && conciseError !== undefined
-            ? trimmedSummary.length > 0 && !trimmedSummary.includes(conciseError)
-              ? `${trimmedSummary}\nError: ${conciseError}`
-              : `Error: ${conciseError}`
+          !item.success && reasonDetail !== undefined
+            ? trimmedSummary.length > 0 && !trimmedSummary.includes(reasonDetail)
+              ? `${trimmedSummary}\nError: ${reasonDetail}`
+              : `Error: ${reasonDetail}`
             : trimmedSummary.length > 0
               ? trimmedSummary
-              : `(no summary; status: ${item.status})`;
+              : reasonDetail !== undefined
+                ? `(no summary; status: ${item.status}, ${reasonDetail})`
+                : `(no summary; status: ${item.status})`;
         return `${mark} Sub-agent "${item.name}" (${item.id}, ${item.status}):\n${body}`;
       }),
     );
@@ -162,9 +176,10 @@ export function tryAutoJoinBackgroundChildren(
     return transitionState(state, {
       status: "thinking",
       steps: [...state.steps, obsStep],
-      pendingGuidance: contributeGuidance(state.pendingGuidance, [
-        { kind: "qualityGateHint", text: content },
-      ]),
+      messages: [
+        ...state.messages,
+        { role: "user" as const, content, durableReport: true as const },
+      ],
       error: null,
       meta: { ...state.meta, terminatedBy: undefined },
     });

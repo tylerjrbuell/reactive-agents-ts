@@ -94,6 +94,112 @@ export const classifyMCPToolMutation = (
   return undefined;
 };
 
+/** Read-only verbs/tokens permitted for unannotated MCP tool names under read-only sub-agent access. */
+const READ_ONLY_MCP_VERBS: ReadonlySet<string> = new Set([
+  "list",
+  "get",
+  "search",
+  "read",
+  "fetch",
+  "find",
+  "query",
+  "describe",
+  "lookup",
+  "show",
+  "check",
+  "version",
+  "info",
+  "status",
+  "browse",
+]);
+
+/** Mutating or destructive verbs/tokens that ALWAYS disqualify an MCP tool from read-only eligibility. */
+const MUTATING_MCP_VERBS: ReadonlySet<string> = new Set([
+  "create",
+  "write",
+  "update",
+  "delete",
+  "remove",
+  "edit",
+  "put",
+  "post",
+  "patch",
+  "send",
+  "exec",
+  "execute",
+  "run",
+  "eval",
+  "evaluate",
+  "book",
+  "reserve",
+  "pay",
+  "drop",
+  "set",
+  "modify",
+  "insert",
+]);
+
+/** Tokenize an MCP tool's local name (after `<server>/`) on `[-_]` and camelCase boundaries. */
+function tokenizeMcpLocalName(name: string): readonly string[] {
+  const slash = name.lastIndexOf("/");
+  const local = (slash >= 0 ? name.slice(slash + 1) : name).trim();
+  if (local.length === 0) return [];
+  return local
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[-_\s]+/)
+    .filter((t) => t.length > 0);
+}
+
+/**
+ * True when an MCP tool's name (including after `<server>/`) matches a
+ * read-only verb/token AND contains no mutating/destructive verb/token.
+ */
+export const isReadOnlyMCPToolName = (name: string): boolean => {
+  const tokens = tokenizeMcpLocalName(name);
+  if (tokens.length === 0) return false;
+  let hasReadOnlyVerb = false;
+  for (const tok of tokens) {
+    if (MUTATING_MCP_VERBS.has(tok) || tok.startsWith("exec") || tok.startsWith("eval")) {
+      return false;
+    }
+    if (READ_ONLY_MCP_VERBS.has(tok)) {
+      hasReadOnlyVerb = true;
+    }
+  }
+  return hasReadOnlyVerb;
+};
+
+/** Input for {@link isReadOnlyMCPTool}. */
+export interface ReadOnlyMCPToolInput {
+  readonly name: string;
+  readonly annotations?: MCPToolAnnotations;
+  readonly destructive?: boolean;
+  readonly mutatesExternalState?: boolean;
+  readonly requiresApproval?: boolean;
+}
+
+/**
+ * Shared read-only eligibility check for MCP tools (used by read-only
+ * sub-agent access filtering). Fails closed:
+ * - Always rejects when `requiresApproval`, `destructive`, `mutatesExternalState: true`,
+ *   `annotations.destructiveHint: true`, or `annotations.readOnlyHint: false`.
+ * - Allows when (a) `annotations.readOnlyHint === true` (and not destructive),
+ *   (b) `mutatesExternalState === false`, OR (c) {@link isReadOnlyMCPToolName}
+ *   matches a read-only verb and no mutating/destructive verb.
+ */
+export const isReadOnlyMCPTool = (tool: ReadOnlyMCPToolInput): boolean => {
+  if (tool.requiresApproval === true) return false;
+  if (tool.destructive === true) return false;
+  if (tool.annotations?.destructiveHint === true) return false;
+  if (tool.annotations?.readOnlyHint === false) return false;
+  if (tool.mutatesExternalState === true) return false;
+  if (tool.annotations?.readOnlyHint === true) return true;
+  if (tool.mutatesExternalState === false) return true;
+  return isReadOnlyMCPToolName(tool.name);
+};
+
 /**
  * Compute a deterministic SHA-256 hash over an MCP tool's annotations and
  * optional static {@link ToolEffect} for rug-pull detection.

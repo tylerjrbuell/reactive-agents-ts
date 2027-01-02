@@ -157,6 +157,8 @@ export interface FinishedChild {
   readonly result: SubAgentResult;
   /** Concise error reason when the child failed or was stopped. */
   readonly error?: string;
+  /** Terminal reason (e.g. `max_iterations`, `timeout`, `abstained`) when settled. */
+  readonly terminatedBy?: string;
   readonly startedAt: number;
   readonly finishedAt: number;
   /** Bounded conversation/config snapshot retained for `continue`. */
@@ -314,6 +316,7 @@ const clipError = (raw: string): string => {
 export const extractChildError = (child: {
   readonly status: string;
   readonly error?: string;
+  readonly terminatedBy?: string;
   readonly result: SubAgentResult;
 }): string | undefined => {
   if (child.status === "completed" && child.result.success) return undefined;
@@ -323,15 +326,26 @@ export const extractChildError = (child: {
   if (typeof child.result.verificationWarning === "string" && child.result.verificationWarning.trim().length > 0) {
     return clipError(child.result.verificationWarning);
   }
-  if (child.status === "failed" || child.status === "stopped" || !child.result.success) {
+  const tb =
+    typeof child.terminatedBy === "string" && child.terminatedBy.trim().length > 0
+      ? child.terminatedBy.trim()
+      : undefined;
+  if (child.status === "failed" || child.status === "stopped" || child.status === "partial" || !child.result.success) {
     if (child.result.summary.trim().length > 0) {
       return clipError(child.result.summary);
     }
     if (child.result.budgetTerminalPartial) {
-      return "Sub-agent reached budget or iteration limit before completing";
+      return tb !== undefined
+        ? `Sub-agent reached budget or iteration limit (${tb}) before completing`
+        : "Sub-agent reached budget or iteration limit before completing";
     }
     if (child.result.harnessAuthoredOutput) {
-      return "Sub-agent failed without producing a valid final answer";
+      return tb !== undefined
+        ? `Sub-agent failed without producing a valid final answer (${tb})`
+        : "Sub-agent failed without producing a valid final answer";
+    }
+    if (tb !== undefined) {
+      return child.status === "stopped" ? `Sub-agent was stopped (${tb})` : `Sub-agent failed (${tb})`;
     }
     return child.status === "stopped" ? "Sub-agent was stopped" : "Sub-agent failed";
   }
@@ -464,6 +478,7 @@ export const makeChildAgents = (): ChildAgents => {
     const resolvedError = extractChildError({
       status: child.status,
       ...(child.error !== undefined ? { error: child.error } : {}),
+      ...(child.terminatedBy !== undefined ? { terminatedBy: child.terminatedBy } : {}),
       result: accumulatedResult,
     });
     const recorded: FinishedChild = {
@@ -695,13 +710,18 @@ export const makeChildAgents = (): ChildAgents => {
           const err = extractChildError(f);
           const status = f.status === "partial" ? (f.result.success ? "completed" : "failed") : f.status;
           const summary = f.result.summary.trim().length > 0 ? f.result.summary : (err ?? "");
-          const item: BackgroundChildrenJoinItem & { readonly error?: string } = {
+          const terminatedBy =
+            typeof f.terminatedBy === "string" && f.terminatedBy.trim().length > 0
+              ? f.terminatedBy.trim()
+              : undefined;
+          const item: BackgroundChildrenJoinItem = {
             id: f.id,
             name: f.name,
             status,
             success: f.result.success,
             summary,
             ...(err !== undefined ? { error: err } : {}),
+            ...(!f.result.success && terminatedBy !== undefined ? { terminatedBy } : {}),
           };
           return [item];
         });

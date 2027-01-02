@@ -109,6 +109,46 @@ describe("F1a — shell-execute structural input hardening", () => {
       const r = await run("sleep 1 2>&1 & ls");
       expect(r.executed).toBe(false);
     }, 15000);
+
+    test("blocks unquoted URL '&' with quoting hint instead of background: true (01MBA99A)", async () => {
+      const ghApi = await run("gh api repos/x/y/pulls?state=open&per_page=100", {
+        additionalCommands: ["gh"],
+      });
+      expect(ghApi.executed).toBe(false);
+      expect(ghApi.error ?? "").toContain("quote");
+      expect(ghApi.error ?? "").not.toContain("background: true");
+
+      const curlUrl = await run("curl https://example.com/api?a=1&b=2", {
+        additionalCommands: ["curl"],
+      });
+      expect(curlUrl.executed).toBe(false);
+      expect(curlUrl.error ?? "").toContain("quote");
+      expect(curlUrl.error ?? "").not.toContain("background: true");
+    }, 15000);
+
+    test("keeps real backgrounding and chained '&' strictly blocked with appropriate hints", async () => {
+      const trailingSleep = await run("sleep 5 &");
+      expect(trailingSleep.executed).toBe(false);
+
+      const trailingSleepGranted = await run("sleep 5 &", { additionalCommands: ["sleep"] });
+      expect(trailingSleepGranted.executed).toBe(false);
+      expect(trailingSleepGranted.error ?? "").toContain("background: true");
+
+      const trailingEcho = await run("echo hi &");
+      expect(trailingEcho.executed).toBe(false);
+      expect(trailingEcho.error ?? "").toContain("background: true");
+
+      const chained = await run("echo a & echo b");
+      expect(chained.executed).toBe(false);
+      expect(chained.error ?? "").toContain("background operator");
+      expect(chained.error ?? "").not.toContain("quote the URL");
+
+      const curlSmuggle = await run("curl https://example.com & rm -rf /", {
+        additionalCommands: ["curl"],
+      });
+      expect(curlSmuggle.executed).toBe(false);
+      expect(curlSmuggle.error ?? "").not.toContain("quote the URL");
+    }, 15000);
   });
 
   // Run 01M7622DY0G1D8VEKYV2FVYZW7: `bun run repo test 2>&1 | tail -20` was refused

@@ -403,7 +403,15 @@ export const makeDiscoverToolsHandler =
       // complete permitted set so the model stops assuming a hidden tool exists.
       const RELEVANCE_FLOOR = 2;
       const cap = disclosureCap(state, requestedLimit);
-      const ranked = rankByQuery(all, query);
+      const lazyServers = state.availableLazyServers?.() ?? [];
+      const rankOptions =
+        lazyServers.length > 0
+          ? {
+              lazyServerNames: lazyServers.map((s) => s.name),
+              mcpLoaderNames: new Set(lazyServers.map((s) => s.loadToolName ?? "load_mcp_server")),
+            }
+          : undefined;
+      const ranked = rankByQuery(all, query, rankOptions);
       const confident = ranked.filter((r) => r.score >= RELEVANCE_FLOOR).slice(0, cap);
 
       // The kernel catalog carries the meta tools offered this run, so a meta

@@ -356,4 +356,31 @@ describe("SkillEvolutionService", () => {
       expect(result.promoted).toBe(false);
     }), layer));
   });
+
+  it("passes purpose 'extract', thinking: false, and maxTokens <= 512 on all refine and variant LLM calls", async () => {
+    const captured: Array<Parameters<MemoryLLM["complete"]>[0]> = [];
+    const spyLLM: MemoryLLM = {
+      complete: (req) => {
+        captured.push(req);
+        return mockLLM.complete(req);
+      },
+    };
+    const layer = makeLayer(spyLLM);
+    const skill = makeSkill();
+    await Effect.runPromise(Effect.provide(Effect.gen(function* () {
+      const store = yield* SkillStoreService;
+      yield* store.store(skill);
+      const evo = yield* SkillEvolutionService;
+      yield* evo.refine(skill, [makeEpisode("Task succeeded with fast convergence")]);
+    }), layer));
+
+    // 1 refine call + 2 generateVariants calls (summary, condensed)
+    expect(captured.length).toBe(3);
+    for (const req of captured) {
+      expect(req.purpose).toBe("extract");
+      expect(req.thinking).toBe(false);
+      expect(req.maxTokens).toBeDefined();
+      expect(req.maxTokens!).toBeLessThanOrEqual(512);
+    }
+  });
 });

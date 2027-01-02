@@ -116,6 +116,10 @@ function renderThread(
       flush();
       messages = [...messages, { role: "user", content: e.text, steering: true }];
       trace = recordMessage(trace, { role: "user", chars: e.text.length });
+    } else if (e.kind === "durable_report") {
+      flush();
+      messages = [...messages, { role: "user", content: e.text }];
+      trace = recordMessage(trace, { role: "user", chars: e.text.length });
     } else if (e.kind === "tool_called") {
       pending.push({ id: e.callId, name: e.tool, arguments: e.args });
     } else if (e.kind === "tool_result") {

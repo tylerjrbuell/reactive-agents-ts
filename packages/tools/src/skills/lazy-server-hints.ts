@@ -1,4 +1,5 @@
 import type { AvailableLazyServer, DiscoverableTool, DiscoverToolsState } from "./discover-tools.js";
+import { hasMcpQueryTerm, normalizeSep } from "./discover-tools-ranking.js";
 
 const GENERIC_HINT_TOKENS = new Set([
   "the", "and", "for", "with", "from", "that", "this", "into", "over", "under",
@@ -59,27 +60,56 @@ export function lazyServerHints(
     return out;
   }));
   const needles = new Set<string>();
+  const normalizedNeedles = new Set<string>();
   const queryCapTokens = new Set<string>();
+  let mentionsMcpTerms = false;
   for (const raw of inputs) {
     const lower = raw.toLowerCase().trim();
     if (!lower) continue;
+    if (hasMcpQueryTerm(lower)) mentionsMcpTerms = true;
     needles.add(lower);
+    const normWhole = normalizeSep(lower);
+    if (normWhole.length >= 2) normalizedNeedles.add(normWhole);
     const slash = lower.indexOf("/");
-    if (slash > 0) needles.add(lower.slice(0, slash));
+    if (slash > 0) {
+      const prefix = lower.slice(0, slash);
+      needles.add(prefix);
+      const normPrefix = normalizeSep(prefix);
+      if (normPrefix.length >= 2) normalizedNeedles.add(normPrefix);
+    }
+    for (const word of lower.split(/[\s,]+/)) {
+      const cleaned = word.replace(/^[*'"`(\[]+|[*'"`)\]]+$/g, "");
+      if (cleaned.length < 2) continue;
+      needles.add(cleaned);
+      const normWord = normalizeSep(cleaned);
+      if (normWord.length >= 2) normalizedNeedles.add(normWord);
+      const wordSlash = cleaned.indexOf("/");
+      if (wordSlash > 0) {
+        const prefix = cleaned.slice(0, wordSlash);
+        needles.add(prefix);
+        const normPrefix = normalizeSep(prefix);
+        if (normPrefix.length >= 2) normalizedNeedles.add(normPrefix);
+      }
+    }
     for (const tok of lower.split(/[\s,/_\-*]+/)) {
-      if (tok.length >= 2) needles.add(tok);
+      if (tok.length >= 2) {
+        needles.add(tok);
+        normalizedNeedles.add(tok);
+      }
     }
     for (const tok of extractCapabilityTokens(lower)) queryCapTokens.add(tok);
   }
 
   const matched: Array<{ readonly server: AvailableLazyServer; readonly score: number; readonly index: number }> = [];
   const seen = new Set<string>();
+  const fallbackUnloaded: Array<{ readonly server: AvailableLazyServer; readonly index: number }> = [];
   for (let i = 0; i < servers.length; i++) {
     const s = servers[i]!;
     const key = s.name.toLowerCase().trim();
     if (!key || seen.has(key) || loadedPrefixes.has(key) || matchedPrefixes.has(key)) continue;
     const status = s.status ?? "unloaded";
-    const directHit = needles.has(key);
+    const normKey = normalizeSep(key);
+    const directHit = needles.has(key) || (normKey.length >= 2 && normalizedNeedles.has(normKey));
     let score = directHit ? 100 : 0;
     if (!directHit && queryCapTokens.size > 0) {
       const capTokens = serverCapabilityTokens(s);
@@ -87,9 +117,19 @@ export function lazyServerHints(
         if (capTokens.has(tok)) score += 1;
       }
     }
-    if (score === 0 && !(includeAllPendingOrFailed && (status === "pending" || status === "failed"))) continue;
+    if (score === 0 && !(includeAllPendingOrFailed && (status === "pending" || status === "failed"))) {
+      if (mentionsMcpTerms && status === "unloaded") {
+        fallbackUnloaded.push({ server: s, index: i });
+      }
+      continue;
+    }
     seen.add(key);
     matched.push({ server: s, score, index: i });
+  }
+  if (matched.length === 0 && mentionsMcpTerms && fallbackUnloaded.length > 0) {
+    for (const entry of fallbackUnloaded.slice(0, 5)) {
+      matched.push({ server: entry.server, score: 1, index: entry.index });
+    }
   }
 
   matched.sort((a, b) => b.score - a.score || a.index - b.index);

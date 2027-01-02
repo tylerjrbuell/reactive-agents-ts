@@ -1,4 +1,4 @@
-import { Layer, Effect } from "effect";
+import { Layer, Effect, type Context } from "effect";
 import { LLMService } from "@reactive-agents/llm-provider";
 import type { EventBus } from "@reactive-agents/core";
 import {
@@ -41,6 +41,43 @@ export const selfNamesOverride = (
   const selfNames = memorySelfNames(options);
   return selfNames.length > 0 ? { selfNames } : {};
 };
+
+/** Maximum output tokens for post-turn memory/skill utility LLM calls. */
+export const MEMORY_UTILITY_MAX_TOKENS = 512;
+
+/** Clamp utility call `maxTokens` into `(0, MEMORY_UTILITY_MAX_TOKENS]`. */
+export const clampMemoryUtilityMaxTokens = (requested?: number): number =>
+  requested !== undefined && Number.isFinite(requested) && requested > 0
+    ? Math.min(Math.floor(requested), MEMORY_UTILITY_MAX_TOKENS)
+    : MEMORY_UTILITY_MAX_TOKENS;
+
+/**
+ * Bridge `LLMService` into `MemoryLLM` with utility-call defaults:
+ * `purpose: req.purpose ?? "extract"`, `thinking: req.thinking ?? false`, and
+ * `maxTokens` clamped to `<= 512` so post-turn memory extraction never triggers
+ * runaway thinking or multi-thousand-token generations.
+ */
+export const bridgeMemoryLLM = (
+  llm: Pick<Context.Tag.Service<typeof LLMService>, "complete" | "embed">,
+): MemoryLLM => ({
+  complete: (req) =>
+    llm.complete({
+      messages: req.messages.map((m) => ({
+        role: m.role as "user" | "assistant" | "system",
+        content: m.content,
+      })),
+      temperature: req.temperature,
+      maxTokens: clampMemoryUtilityMaxTokens(req.maxTokens),
+      purpose: req.purpose ?? "extract",
+      thinking: req.thinking ?? false,
+    }).pipe(
+      Effect.map((r) => ({
+        content: r.content,
+        usage: r.usage ? { totalTokens: r.usage.totalTokens } : undefined,
+      })),
+    ),
+  embed: (texts, model) => llm.embed(texts, model),
+});
 
 /**
  * Build the ambient memory layer (overrides + LLM.embed bridge). Extracted
@@ -88,23 +125,7 @@ export function buildMemoryLayer(
   const memoryLayer = Layer.unwrapEffect(
     Effect.gen(function* () {
       const llm = yield* LLMService;
-      const bridgedLLM: MemoryLLM = {
-        complete: (req) =>
-          llm.complete({
-            messages: req.messages.map((m) => ({
-              role: m.role as "user" | "assistant" | "system",
-              content: m.content,
-            })),
-            temperature: req.temperature,
-            maxTokens: req.maxTokens,
-          }).pipe(
-            Effect.map((r) => ({
-              content: r.content,
-              usage: r.usage ? { totalTokens: r.usage.totalTokens } : undefined,
-            })),
-          ),
-        embed: (texts, model) => llm.embed(texts, model),
-      };
+      const bridgedLLM = bridgeMemoryLLM(llm);
       return withMemoryGuardrails(
         createMemoryLayer(
           config.memoryTier,

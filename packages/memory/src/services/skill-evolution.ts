@@ -150,7 +150,9 @@ export const makeSkillEvolutionService = (llm?: MemoryLLM, options: SkillEvoluti
                 },
               ],
               temperature: 0.3,
-              maxTokens: 600,
+              maxTokens: 512,
+              purpose: "extract",
+              thinking: false,
             })
             .pipe(Effect.option);
 
@@ -164,6 +166,8 @@ export const makeSkillEvolutionService = (llm?: MemoryLLM, options: SkillEvoluti
               ],
               temperature: 0.3,
               maxTokens: 200,
+              purpose: "extract",
+              thinking: false,
             })
             .pipe(Effect.option);
 
@@ -211,7 +215,9 @@ export const makeSkillEvolutionService = (llm?: MemoryLLM, options: SkillEvoluti
                   },
                 ],
                 temperature: 0.5,
-                maxTokens: 2000,
+                maxTokens: 512,
+                purpose: "extract",
+                thinking: false,
               })
               .pipe(Effect.option);
 

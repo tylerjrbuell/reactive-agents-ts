@@ -78,6 +78,7 @@ export function isExcusedUpstreamRequiredTool(
   if (isCallerExplicitRequiredTool(toolName, ctx.taskContract, ctx.runContract)) return false;
   const ev = ctx.evidence ?? toolEvidence(ctx.ledger);
   if (!ev.substantive) return false;
+  if (toolName === "discover-tools") return true;
   if ((ev.successfulCounts[toolName] ?? 0) > 0) return false;
   if ((ev.attemptedCounts[toolName] ?? 0) === 0) return false;
   return failedWithUpstreamError(toolName, ctx.steps, ctx.ledger);

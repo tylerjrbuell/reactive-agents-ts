@@ -72,6 +72,8 @@ export {
 } from "./mcp/mcp-client.js";
 export {
   classifyMCPToolMutation,
+  isReadOnlyMCPTool,
+  isReadOnlyMCPToolName,
   resolveEffectiveMCPTrustMode,
   mcpToolAnnotationsHash,
   mcpToolDefinitionsHash,
@@ -81,6 +83,7 @@ export {
   type MCPReadOnlyDeclaration,
   type MCPToolDefinitionHashInput,
   type MCPTrustModeResolutionOptions,
+  type ReadOnlyMCPToolInput,
 } from "./mcp/read-only-classification.js";
 
 // ─── Typed tool-result content (Plan 9 Phase 4 stage E) ───

@@ -572,20 +572,28 @@ describe("same-name subagent spawn dedup (Wave 7c Fix 1)", () => {
     await h.registry.close().pipe(Effect.runPromise);
   }, 30_000);
 
-  it("catches within-batch duplicate names in spawn-agents while allowing distinct-name parallel fan-out", async () => {
+  it("catches within-batch duplicate names in spawn-agents upfront with 0 ghost children while allowing distinct-name parallel fan-out", async () => {
     const h = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: ok" }] });
-    const out = (await h.spawnMany({
+    const dupOut = (await h.spawnMany({
       tasks: [
         { task: "a", name: "alpha" },
         { task: "b", name: "beta" },
         { task: "a2", name: "  ALPHA " },
       ],
+    })) as { ok: boolean; success: boolean; error: string; errors: string[] };
+    expect(dupOut.ok).toBe(false);
+    expect(dupOut.success).toBe(false);
+    expect(dupOut.error.toLowerCase()).toContain("duplicate");
+    expect(dupOut.error).toContain("0 sub-agents started");
+    expect(h.registry.finished()).toHaveLength(0);
+
+    const okOut = (await h.spawnMany({
+      tasks: [
+        { task: "a", name: "alpha" },
+        { task: "b", name: "beta" },
+      ],
     })) as { results: SubAgentResult[]; summary: { total: number; succeeded: number; failed: number } };
-    expect(out.summary).toEqual({ total: 3, succeeded: 2, failed: 1 });
-    expect(out.results[0]?.success).toBe(true);
-    expect(out.results[1]?.success).toBe(true);
-    expect(out.results[2]?.success).toBe(false);
-    expect(out.results[2]?.summary.toLowerCase()).toContain("duplicate");
+    expect(okOut.summary).toEqual({ total: 2, succeeded: 2, failed: 0 });
   }, 30_000);
 
   it("honors allowDuplicateName: true opt-in for both spawn-agent and spawn-agents", async () => {

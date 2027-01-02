@@ -3,6 +3,7 @@ import {
   filterToolsByAccess,
   buildSubAgentCharter,
   SUB_AGENT_DIRECTIVE,
+  isReadOnlyMCPTool,
 } from "../src/index.js";
 import { classifyMCPToolMutation } from "../src/mcp/read-only-classification.js";
 
@@ -42,6 +43,61 @@ describe("filterToolsByAccess", () => {
       mk("ro-untrusted", { readOnlyHint: true }, {} as typeof trusted),
     ];
     expect(filterToolsByAccess(mcp, "read-only").map((d) => d.name)).toEqual(["ro"]);
+  });
+
+  it("MCP read-only eligibility allows provably read-only MCP tools and strictly blocks mutating/destructive ones", () => {
+    const mcpDef = (
+      name: string,
+      annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean },
+    ) => ({
+      name,
+      source: "mcp" as const,
+      requiresApproval: false,
+      ...(annotations ? { annotations } : {}),
+    });
+
+    const allowed = [
+      mcpDef("reactive-agents-docs/list_docs"),
+      mcpDef("airbnb/airbnb_search"),
+      mcpDef("docs/custom_op", { readOnlyHint: true }),
+      mcpDef("service/get_info"),
+      mcpDef("service/describe_schema"),
+      mcpDef("service/version"),
+      mcpDef("service/browse_catalog"),
+      mcpDef("service/fetch_page"),
+      mcpDef("service/check_status"),
+    ];
+
+    const blocked = [
+      mcpDef("github/delete_repo"),
+      mcpDef("stripe/create_charge"),
+      mcpDef("db/execute_sql"),
+      mcpDef("fs/write_file"),
+      mcpDef("svc/get_or_delete"),
+      mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: false }),
+      mcpDef("reactive-agents-docs/list_docs", { readOnlyHint: true, destructiveHint: true }),
+      mcpDef("svc/opaque_action"),
+      mcpDef("airbnb/book_listing"),
+      mcpDef("airbnb/reserve_room"),
+      mcpDef("stripe/pay_invoice"),
+      mcpDef("runner/eval_code"),
+      mcpDef("db/run_query"),
+      mcpDef("config/set_flag"),
+      mcpDef("db/drop_table"),
+      mcpDef("db/insert_row"),
+      mcpDef("crm/modify_record"),
+      mcpDef("mail/send_message"),
+    ];
+
+    for (const tool of allowed) {
+      expect(isReadOnlyMCPTool(tool)).toBe(true);
+    }
+    for (const tool of blocked) {
+      expect(isReadOnlyMCPTool(tool)).toBe(false);
+    }
+
+    const filtered = filterToolsByAccess([...allowed, ...blocked], "read-only").map((d) => d.name);
+    expect(filtered).toEqual(allowed.map((d) => d.name));
   });
 });
 

@@ -63,6 +63,15 @@ export type AgentEvent =
       readonly text: string;
     }
   | {
+      /**
+       * Durable harness-authored report appended mid-run (e.g. settled
+       * `background_auto_join` sub-agent results). Rendered as a user turn in
+       * chronological thread order in both non-session and session runs.
+       */
+      readonly kind: "durable_report";
+      readonly text: string;
+    }
+  | {
       /** Carried prior session user turn (structured multi-turn ChatSession). */
       readonly kind: "session_user";
       readonly text: string;

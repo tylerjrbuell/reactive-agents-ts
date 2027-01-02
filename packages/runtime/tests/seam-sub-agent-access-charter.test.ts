@@ -21,9 +21,11 @@ import {
   accessGate,
   allOf,
   composeCharterPrompt,
+  isReadOnlyAccessDef,
   narrowAllowedByAccess,
   narrowRequestedTools,
   parseAccess,
+  rewriteLoadMcpServerResult,
   tightenAccess,
 } from "../src/builder/build-effect/sub-agent-access.js";
 import {
@@ -427,4 +429,114 @@ describe("config: access keys round-trip", () => {
       .toConfig();
     expect(out.dynamicSubAgents?.tools?.access).toBe("read-only");
   });
+});
+
+describe("Fix 4a+4b: read-only MCP classification & truthful load_mcp_server", () => {
+  const mcpDefs: ToolDefinition[] = [
+    def("reactive-agents-docs/list_docs"),
+    def("airbnb/airbnb_search"),
+    def("github/delete_repo"),
+    def("docs/get_page", { annotations: { destructiveHint: true } }),
+    def("docs/read_entry", { annotations: { readOnlyHint: false } }),
+    def("docs/list_secret", { requiresApproval: true }),
+    def("docs/safe_op", { annotations: { readOnlyHint: true } }),
+  ];
+
+  it("read-only access admits provably read-only MCP tools and strictly blocks mutating/destructive ones", () => {
+    const gate = accessGate("read-only", mcpDefs);
+    if (gate === undefined) throw new Error("gate expected");
+    expect(gate("reactive-agents-docs/list_docs")).toBe(true);
+    expect(gate("airbnb/airbnb_search")).toBe(true);
+    expect(gate("docs/safe_op")).toBe(true);
+    expect(gate("github/delete_repo")).toBe(false);
+    expect(gate("docs/get_page")).toBe(false);
+    expect(gate("docs/read_entry")).toBe(false);
+    expect(gate("docs/list_secret")).toBe(false);
+  });
+
+  it("rewriteLoadMcpServerResult reports only admittedTools/admittedCount (including alreadyLoaded) and returns loaded:false when 0 permitted", () => {
+    const serverTools: ToolDefinition[] = [
+      def("github/list_repos"),
+      def("github/delete_repo"),
+    ];
+    const mixedRaw = {
+      toolName: "load_mcp_server",
+      success: true,
+      executionTimeMs: 1,
+      result: JSON.stringify({
+        loaded: true,
+        alreadyLoaded: true,
+        name: "github",
+        toolCount: 2,
+        sampleTools: ["github/list_repos", "github/delete_repo"],
+      }),
+    };
+    const mixed = rewriteLoadMcpServerResult(mixedRaw, { server: "github" }, serverTools, isReadOnlyAccessDef);
+    expect(mixed.admittedTools).toEqual(["github/list_repos"]);
+    expect(mixed.blockedTools).toEqual(["github/delete_repo"]);
+    const mixedParsed = JSON.parse((mixed.rewrittenResult as { result: string }).result) as Record<string, unknown>;
+    expect(mixedParsed.loaded).toBe(true);
+    expect(mixedParsed.alreadyLoaded).toBe(true);
+    expect(mixedParsed.admittedTools).toEqual(["github/list_repos"]);
+    expect(mixedParsed.admittedCount).toBe(1);
+    expect(mixedParsed.toolCount).toBe(1);
+    expect(mixedParsed.sampleTools).toEqual(["github/list_repos"]);
+    expect(mixedParsed.blockedTools).toEqual(["github/delete_repo"]);
+
+    const mutatingOnly: ToolDefinition[] = [
+      def("github/delete_repo"),
+      def("github/create_issue"),
+    ];
+    const zero = rewriteLoadMcpServerResult(mixedRaw, { server: "github" }, mutatingOnly, isReadOnlyAccessDef);
+    expect(zero.admittedTools).toEqual([]);
+    expect(zero.blockedTools).toEqual(["github/delete_repo", "github/create_issue"]);
+    const zeroParsed = JSON.parse((zero.rewrittenResult as { result: string }).result) as Record<string, unknown>;
+    expect(zeroParsed.loaded).toBe(false);
+    expect(zeroParsed.admittedTools).toEqual([]);
+    expect(zeroParsed.admittedCount).toBe(0);
+    expect(zeroParsed.blockedTools).toEqual(["github/delete_repo", "github/create_issue"]);
+  });
+
+  it("read-only child calling load_mcp_server admits only permitted MCP tools and can execute them while mutating ones stay blocked", async () => {
+    const calls: string[] = [];
+    let loaded = false;
+    const loadDef = def("load_mcp_server", { source: "function", mutatesExternalState: false });
+    const service: ParentToolService = {
+      listTools: () =>
+        Effect.succeed(
+          loaded
+            ? [loadDef, def("github/list_repos"), def("github/delete_repo")]
+            : [loadDef],
+        ),
+      execute: (p: { toolName: string }) =>
+        Effect.sync(() => {
+          calls.push(p.toolName);
+          if (p.toolName === "load_mcp_server") {
+            loaded = true;
+            return {
+              success: true,
+              toolName: "load_mcp_server",
+              executionTimeMs: 0,
+              result: JSON.stringify({
+                loaded: true,
+                name: "github",
+                toolCount: 2,
+                sampleTools: ["github/list_repos", "github/delete_repo"],
+              }),
+            };
+          }
+          return { success: true, result: "repos-ok", toolName: p.toolName, executionTimeMs: 0 };
+        }),
+    };
+    const scenario: TestTurn[] = [
+      { match: "LOAD_RO_CHILD", toolCall: { name: "load_mcp_server", args: { server: "github" } } },
+      { match: "admittedTools", toolCall: { name: "github/list_repos", args: {} } },
+      { match: "repos-ok", toolCall: { name: "github/delete_repo", args: { repo: "x" } } },
+      { text: "FINAL ANSWER: checked repos." },
+    ];
+    await run(service, { task: "LOAD_RO_CHILD inspect github repos", access: "read-only" }, scenario);
+    expect(calls).toContain("load_mcp_server");
+    expect(calls).toContain("github/list_repos");
+    expect(calls).not.toContain("github/delete_repo");
+  }, 30_000);
 });

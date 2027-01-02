@@ -169,7 +169,9 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM, selfNames?: readonly st
               { role: "user", content: conversationText },
             ],
             temperature: 0.1,
-            maxTokens: 1024,
+            maxTokens: 512,
+            purpose: "extract",
+            thinking: false,
           })
           .pipe(
             Effect.catchAll(() =>
