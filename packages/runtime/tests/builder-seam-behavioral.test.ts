@@ -689,7 +689,7 @@ describe("builder→runtime seam — wither batch 2 (#213, RED-ON-CUT)", () => {
   // threshold 5 and hit the model on run 2 → RED.
   it("withCircuitBreaker({ failureThreshold: 1 }) opens after 1 failure and fast-fails run 2", async () => {
     const makeFailingModel = (onCall: () => void): AiSdkLanguageModel => ({
-      specificationVersion: "v2",
+      specificationVersion: "v3",
       provider: "fake.breaker",
       modelId: "fake-breaker-model",
       doGenerate: () => {

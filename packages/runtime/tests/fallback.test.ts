@@ -106,7 +106,7 @@ describe(".withFallbacks() — removed knobs are compile errors (P0-3)", () => {
 // ─── Helpers for builder seam tests ───────────────────────────────────────────
 
 const makeAiSdkQuotaFailureModel = (modelId: string, onCall: () => void): AiSdkLanguageModel => ({
-  specificationVersion: "v2",
+  specificationVersion: "v3",
   provider: "fake.quota",
   modelId,
   doGenerate: () => {
@@ -124,15 +124,18 @@ const makeAiSdkQuotaFailureModel = (modelId: string, onCall: () => void): AiSdkL
 });
 
 const makeAiSdkSuccessModel = (modelId: string, text: string, onCall: () => void): AiSdkLanguageModel => ({
-  specificationVersion: "v2",
+  specificationVersion: "v3",
   provider: "fake.ok",
   modelId,
   doGenerate: () => {
     onCall();
     return Promise.resolve({
       content: [{ type: "text", text }],
-      finishReason: "stop",
-      usage: { inputTokens: 8, outputTokens: 6, totalTokens: 14 },
+      finishReason: { unified: "stop", raw: "stop" },
+      usage: {
+        inputTokens: { total: 8, noCache: 8, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 6, text: 6, reasoning: 0 },
+      },
       warnings: [],
     });
   },
@@ -143,8 +146,11 @@ const makeAiSdkSuccessModel = (modelId: string, text: string, onCall: () => void
         controller.enqueue({ type: "text-delta", id: "t1", delta: text });
         controller.enqueue({
           type: "finish",
-          finishReason: "stop",
-          usage: { inputTokens: 8, outputTokens: 6, totalTokens: 14 },
+          finishReason: { unified: "stop", raw: "stop" },
+          usage: {
+            inputTokens: { total: 8, noCache: 8, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: 6, text: 6, reasoning: 0 },
+          },
         });
         controller.close();
       },

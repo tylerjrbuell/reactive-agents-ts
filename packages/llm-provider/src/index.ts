@@ -248,7 +248,12 @@ export { LocalProviderLive } from "./providers/local.js";
 export { GeminiProviderLive } from "./providers/gemini.js";
 export { LiteLLMProviderLive } from "./providers/litellm.js";
 export { AiSdkProviderLive } from "./providers/ai-sdk-bridge.js";
-export type { AiSdkLanguageModel, AiSdkLanguageModelV2, AiSdkLanguageModelV3 } from "./providers/ai-sdk-messages.js";
+export type {
+  AiSdkLanguageModel,
+  AiSdkLanguageModelV3,
+  AiSdkLanguageModelV4,
+  AiSdkProviderV4,
+} from "./providers/ai-sdk-messages.js";
 export { BedrockProviderLive } from "./providers/bedrock.js";
 
 // ─── Testing ───
