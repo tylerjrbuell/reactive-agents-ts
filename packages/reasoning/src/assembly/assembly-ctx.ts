@@ -55,6 +55,8 @@ export interface AssemblyInput {
   readonly longHorizon?: boolean;
   /** Current kernel iteration (0-indexed); Turn 0 suppresses standing-frame `msg[0]` mutation. */
   readonly iteration?: number;
+  /** Remaining iterations in the run/pass budget (including the current one); drives reactive wrap-up cue when <= 2. */
+  readonly remainingIterations?: number;
   /**
    * This call ships with zero tool schemas (think.ts `shouldWithholdTools`).
    * volatileTailStage then renders outstanding requirements as facts, never as

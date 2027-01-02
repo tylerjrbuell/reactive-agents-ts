@@ -16,6 +16,9 @@ export const DEFAULT_LOCAL_MIN_PROMPT_TOKENS_TO_MASK = 0;
 /** Default prompt-token floor before masking runs when prompt caching is supported (cloud). */
 export const DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK = 2_000;
 
+/** Default context-window utilization threshold (55%) that triggers a coarse batched masking sweep. */
+export const DEFAULT_MASKING_PRESSURE_THRESHOLD = 0.55;
+
 /** Default minimum size (chars) for an aged result to spill to disk. */
 export const DEFAULT_SPILLOVER_MIN_CHARS = 2000;
 
@@ -53,6 +56,12 @@ export interface ObservationMaskingConfig {
    */
   readonly minPromptTokensToMask?: number;
   /**
+   * Context-window utilization ratio in `(0, 1]` that triggers a coarse batched masking sweep.
+   * Defaults to {@link DEFAULT_MASKING_PRESSURE_THRESHOLD} (0.55). Below this ratio, batched
+   * masking performs zero rewrites so the prompt remains append-only with a warm KV cache.
+   */
+  readonly pressureThreshold?: number;
+  /**
    * Opt-in restorable spillover. An aged result longer than `minChars` is written to
    * `<baseDir>/.rax/runs/<runId>/obs/<seq>.txt` and its inline copy becomes a head+tail
    * preview naming that path. Absent or `enabled: false`: the one-line mask.
@@ -69,9 +78,10 @@ export type ResolvedObservationSpillover = Readonly<Required<ObservationSpillove
  * own `enabled` is `true`; `minPromptTokensToMask` is present only when set.
  */
 export type ResolvedObservationMasking = Readonly<
-  Required<Omit<ObservationMaskingConfig, "spillover" | "minPromptTokensToMask">>
+  Required<Omit<ObservationMaskingConfig, "spillover" | "minPromptTokensToMask" | "pressureThreshold">>
 > & {
   readonly minPromptTokensToMask?: number;
+  readonly pressureThreshold?: number;
   readonly spillover?: ResolvedObservationSpillover;
 };
 
@@ -92,6 +102,12 @@ export function resolveObservationMasking(
     config?.minPromptTokensToMask !== undefined && Number.isFinite(config.minPromptTokensToMask)
       ? Math.max(0, Math.floor(config.minPromptTokensToMask))
       : undefined;
+  const pressureThreshold =
+    config?.pressureThreshold !== undefined &&
+    Number.isFinite(config.pressureThreshold) &&
+    config.pressureThreshold > 0
+      ? Math.min(1, config.pressureThreshold)
+      : undefined;
   const defaultMinChars =
     toolResultBudgetChars !== undefined && Number.isFinite(toolResultBudgetChars) && toolResultBudgetChars > 0
       ? toolResultBudgetChars
@@ -103,6 +119,7 @@ export function resolveObservationMasking(
     cadence: config?.cadence === "immediate" ? ("immediate" as const) : DEFAULT_MASKING_CADENCE,
     batchStride: wholeAtLeastOne(config?.batchStride, DEFAULT_BATCH_STRIDE),
     ...(minPromptTokensToMask !== undefined ? { minPromptTokensToMask } : {}),
+    ...(pressureThreshold !== undefined ? { pressureThreshold } : {}),
     ...(spill?.enabled === true
       ? {
           spillover: Object.freeze({

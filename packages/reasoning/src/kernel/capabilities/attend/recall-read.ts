@@ -104,6 +104,50 @@ export function conversationChars(messages: unknown): number {
 }
 
 /**
+ * Current context utilization in chars for bounding a recall read.
+ * Prefers the actual projected prompt utilization (`meta.lastProjectedContextChars`,
+ * post observation-masking and compaction) over cumulative unmasked `state.messages`
+ * so masked/compacted history does not starve recall headroom. Pure.
+ */
+export function resolveRecallUsedChars(state: unknown): number {
+  if (typeof state !== "object" || state === null) return 0;
+  const s = state as { meta?: { lastProjectedContextChars?: unknown }; messages?: unknown };
+  const projected = s.meta?.lastProjectedContextChars;
+  if (typeof projected === "number" && Number.isFinite(projected) && projected >= 0) {
+    return projected;
+  }
+  return conversationChars(s.messages);
+}
+
+/**
+ * True when a `recall` tool response is already sized by `shapeRecallRead` or
+ * by the recall tool's bounded read modes (`chars`, `lines`, `array`,
+ * `in-entry-search`, or bounded `found: true` payload within the recall chunk
+ * ceiling). Generic tool-result clipping must never re-truncate these below
+ * the `showing chars a-b` range they report. Pure.
+ */
+export function isAlreadySizedRecallResponse(content: string): boolean {
+  if (content.startsWith('[recall "')) return true;
+  if (content.length > MAX_RECALL_CHUNK_CHARS + 1024) return false;
+  try {
+    const parsed: unknown = JSON.parse(content);
+    if (typeof parsed !== "object" || parsed === null) return false;
+    const rec = parsed as Record<string, unknown>;
+    if (
+      rec.mode === "chars" ||
+      rec.mode === "lines" ||
+      rec.mode === "array" ||
+      rec.mode === "in-entry-search"
+    ) {
+      return true;
+    }
+    return rec.found === true && typeof rec.content === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Characters still free in the context window: the window (chars) minus the
  * reserved share (system prompt + reply) minus what the conversation holds.
  * Never negative. Pure.

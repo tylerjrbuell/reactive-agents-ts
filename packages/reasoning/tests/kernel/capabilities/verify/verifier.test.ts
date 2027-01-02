@@ -847,6 +847,47 @@ describe("defaultVerifier — uninspected spilled observation honesty", () => {
     expect(r.checks.find((c) => c.reason === "uninspected-spilled-observation")).toBeDefined();
   });
 
+  it("degrades uninspected docs/prose spill on a conversational chat turn to severity:'warn' (verified=false, softFail=true) instead of hard-failing", () => {
+    const docsSpill = makeObs(
+      "o1",
+      "reactive-agents-docs/get_doc",
+      '[reactive-agents-docs/get_doc result — compressed preview]\n# Builder API\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
+      { storedKey: "_tool_result_1" },
+    );
+    const r = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Reactive Agents stands out for its composable Effect-TS architecture, explicit builder API, and observable execution kernel.",
+      actionSuccess: true,
+      task: "Whats special about it?",
+      priorSteps: [docsSpill],
+      terminal: true,
+      toolsUsed: new Set(["reactive-agents-docs/get_doc"]),
+    });
+    // Zero false-verified: Receipt still marks verified=false + spilled-observation-inspected failed
+    expect(r.verified).toBe(false);
+    expect(r.softFail).toBe(true);
+    expect(r.severity).toBe("warn");
+    expect(r.checks.find((c) => c.name === "spilled-observation-inspected")).toEqual({
+      name: "spilled-observation-inspected",
+      passed: false,
+      severity: "warn",
+      reason: "uninspected-spilled-observation",
+    });
+
+    // Strict quantitative/exact task on the same docs tool still hard-rejects
+    const strictR = defaultVerifier.verify({
+      action: "final-answer",
+      content: "There are 12 methods.",
+      actionSuccess: true,
+      task: "Count all methods and output JSON table from builder-api",
+      priorSteps: [docsSpill],
+      terminal: true,
+      toolsUsed: new Set(["reactive-agents-docs/get_doc"]),
+    });
+    expect(strictR.verified).toBe(false);
+    expect(strictR.severity).toBe("reject");
+  });
+
   it("preserves verified=true when a subsequent recall inspected the spilled key", () => {
     const spilledObs = makeObs(
       "o1",

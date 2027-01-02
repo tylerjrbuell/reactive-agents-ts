@@ -24,6 +24,7 @@ import { applyPlanBudgetClass, type LlmCallIntent } from "../kernel/llm-gateway.
 import { guardOutputReserve } from "../kernel/capabilities/reason/head-truncation-guard.js";
 import { downshiftBudgetBand } from "../kernel/assessment/pace-actions.js";
 import { toGatewayBudgetClass } from "../kernel/policy/harness-plan.js";
+import { maxIterationsOf } from "../kernel/state/max-iterations.js";
 
 // ── fromKernelState ───────────────────────────────────────────────────────────
 
@@ -391,12 +392,22 @@ export function fromKernelState(
   const actions = state.steps.filter((s) => s.type === "action");
   const harnessActedFirst = actions.length > 0 && actions.every((s) => s.metadata?.initiator === "harness");
 
+  const remainingIterations =
+    state.meta.maxIterations !== undefined || state.meta.runIterationsLeft !== undefined
+      ? Math.max(
+          0,
+          (state.meta.runIterationsLeft ?? maxIterationsOf(state.meta)) -
+            Math.max(state.iteration, state.llmCalls ?? 0),
+        )
+      : undefined;
+
   return {
     log,
     capability,
     store,
     persona: personaWithEnv,
     iteration: state.iteration,
+    ...(remainingIterations !== undefined ? { remainingIterations } : {}),
     ...(harnessActedFirst ? { restateTask: true } : {}),
     ...(state.skillsContext ? { skillsContext: state.skillsContext } : {}),
     tools: toolsWithPolicy,

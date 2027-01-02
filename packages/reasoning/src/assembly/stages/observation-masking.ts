@@ -8,8 +8,20 @@ import { textTokens, threadTokens } from "../result-headroom.js";
 import {
   DEFAULT_CLOUD_MIN_PROMPT_TOKENS_TO_MASK,
   DEFAULT_LOCAL_MIN_PROMPT_TOKENS_TO_MASK,
+  DEFAULT_MASKING_PRESSURE_THRESHOLD,
 } from "../../harness-observation-masking.js";
 import { DELEGATION_COMPANION, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../kernel/state/kernel-constants.js";
+
+/** Canonical prefix for write-once immutable masked observation placeholders. */
+export const MASKED_OBSERVATION_PREFIX = "[observation masked:";
+
+/** True when a tool result is already a canonical masked placeholder (write-once immutable). */
+export function isMaskedObservation(content: string): boolean {
+  return content.startsWith(MASKED_OBSERVATION_PREFIX);
+}
+
+/** Estimated token size of a single canonical compact masked placeholder line. */
+const COMPACT_PLACEHOLDER_TOKENS = 28;
 
 /**
  * Tools whose results are never masked: control and meta tools (the harness and
@@ -23,29 +35,27 @@ const NEVER_MASK_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Observation masking (harness switch `observationMasking`, default OFF).
+ * Observation masking (harness switch `observationMasking`, default ON with
+ * pressure-gated coarse batched cadence).
  *
  * Runs after `projectResultsStage` and before `compactHistoryStage`. Keeps the
  * newest `keepRecentToolResults` executed tool results verbatim; each older
- * tool result longer than `minCharsToMask` becomes one deterministic line that
- * names the tool, its size and its ref. Zero tokens: no summarizer, no model
- * call. Pure: the same ctx gives the same output. The system prompt is never
- * touched, so the cached prefix stays byte-identical.
+ * tool result longer than `minCharsToMask` becomes one canonical compact
+ * placeholder naming the tool, its size, its ref, and (when offered) its recall
+ * cue. Masked placeholders are write-once immutable: an already-masked message
+ * is never re-rewritten or stripped.
  *
- * `cadence: "batched"` moves the keep window in steps of `batchStride`, so passes
- * between boundaries leave the older messages byte-identical. `spillover` writes
- * an aged result longer than `spillover.minChars` to disk (`observation-spill.ts`)
- * and keeps a head+tail preview with its restore path; the file is the source,
- * the preview never claims a path that was not written.
+ * `cadence: "batched"` (default) is pressure-gated: it performs ZERO masking
+ * below `pressureThreshold` (default 55% of `capability.window`). When
+ * utilization crosses `>= pressureThreshold`, a single deterministic coarse
+ * sweep masks all eligible older observations outside `keepRecentToolResults`,
+ * opening real headroom (~35-40%+) so subsequent turns remain append-only with
+ * a warm KV cache until the next coarse epoch threshold is crossed.
  *
  * Never masked: control and meta tools, calls that failed (`preserve`) or never
- * ran (`notRun`), results carrying media parts, and content already short.
- * Message order, `toolCallId` and `toolName` are kept, so every tool_use stays
- * answered. Switch off (absent or `enabled: false`): returns `c` itself.
+ * ran (`notRun`), results carrying media parts, already-masked placeholders,
+ * and content already short.
  */
-const LOW_PRESSURE_THRESHOLD = 0.55;
-const LOW_PRESSURE_MODEST_MAX_CHARS = 4000;
-
 export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
   const cfg = c.harness?.observationMasking;
   if (cfg === undefined) return c;
@@ -58,8 +68,6 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
   const promptTokens =
     textTokens(c.systemPrompt) + threadTokens(c.messages) + (c.tools.schemaTokens ?? 0);
   if (minPromptTokens > 0 && promptTokens < minPromptTokens) return c;
-  const lowPressure =
-    c.capability.window > 0 && promptTokens / c.capability.window < LOW_PRESSURE_THRESHOLD;
 
   const resultEvents = new Map<string, Extract<AgentEvent, { kind: "tool_result" }>>();
   for (const e of c.log.events) if (e.kind === "tool_result") resultEvents.set(e.callId, e);
@@ -76,14 +84,60 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
     }
   }
 
-  // Executed tool results in thread order; the last `keep` stay verbatim.
+  // Executed tool results in thread order; the last `keepRecentToolResults` stay verbatim.
   const executed: number[] = [];
+  const executedSet = new Set<number>();
   c.messages.forEach((m, i) => {
-    if (m.role === "tool_result" && resultEvents.get(m.toolCallId ?? "")?.notRun !== true) executed.push(i);
+    if (m.role === "tool_result" && resultEvents.get(m.toolCallId ?? "")?.notRun !== true) {
+      executed.push(i);
+      executedSet.add(i);
+    }
   });
   const past = Math.max(0, executed.length - cfg.keepRecentToolResults);
-  // Batched: the masked prefix only grows at stride boundaries, so passes between them leave it byte-identical.
-  const boundary = cfg.cadence === "batched" ? Math.floor(past / cfg.batchStride) * cfg.batchStride : past;
+
+  const isEligible = (msgIdx: number): boolean => {
+    const m = c.messages[msgIdx];
+    if (m === undefined || m.role !== "tool_result" || typeof m.content !== "string") return false;
+    if (isMaskedObservation(m.content)) return false;
+    const ev = resultEvents.get(m.toolCallId ?? "");
+    if (ev === undefined || ev.preserve === true || ev.parts !== undefined) return false;
+    const tool = m.toolName ?? "tool";
+    return !NEVER_MASK_TOOLS.has(tool) && m.content.length > cfg.minCharsToMask;
+  };
+
+  let boundary: number;
+  if (cfg.cadence === "immediate") {
+    boundary = past;
+  } else if (c.capability.window > 0) {
+    // Pure deterministic coarse-epoch simulation: replay executed results in
+    // chronological order so turns between pressure sweeps compute the EXACT
+    // same masked prefix and stay 100% append-only for warm KV cache.
+    const pressureThreshold = cfg.pressureThreshold ?? DEFAULT_MASKING_PRESSURE_THRESHOLD;
+    const nonExecutedTokens = threadTokens(c.messages.filter((_, i) => !executedSet.has(i)));
+    let runningTokens = textTokens(c.systemPrompt) + (c.tools.schemaTokens ?? 0) + nonExecutedTokens;
+    const itemTokens = executed.map((msgIdx) => {
+      const m = c.messages[msgIdx]!;
+      return m.role === "tool_result" && typeof m.content === "string" ? textTokens(m.content) : 0;
+    });
+    const itemEligible = executed.map((msgIdx) => isEligible(msgIdx));
+    let maskedEnd = 0;
+    for (let seq = 0; seq < executed.length; seq++) {
+      runningTokens += itemTokens[seq]!;
+      const eligibleEnd = Math.max(maskedEnd, seq + 1 - cfg.keepRecentToolResults);
+      if (runningTokens / c.capability.window >= pressureThreshold && eligibleEnd > maskedEnd) {
+        for (let j = maskedEnd; j < eligibleEnd; j++) {
+          if (itemEligible[j]) {
+            runningTokens -= Math.max(0, itemTokens[j]! - COMPACT_PLACEHOLDER_TOKENS);
+          }
+        }
+        maskedEnd = eligibleEnd;
+      }
+    }
+    boundary = maskedEnd;
+  } else {
+    boundary = Math.floor(past / cfg.batchStride) * cfg.batchStride;
+  }
+
   const older = new Set(
     executed.slice(0, boundary).filter((idx) => {
       const callId = c.messages[idx]?.role === "tool_result" ? c.messages[idx]?.toolCallId : undefined;
@@ -100,13 +154,12 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
 
   const messages = c.messages.map((m, i) => {
     if (!older.has(i) || m.role !== "tool_result" || typeof m.content !== "string") return m;
+    // Write-once immutable: never re-rewrite or strip an already-masked placeholder.
+    if (isMaskedObservation(m.content)) return m;
     const ev = resultEvents.get(m.toolCallId ?? "");
     if (ev === undefined || ev.preserve === true || ev.parts !== undefined) return m;
     const tool = m.toolName ?? "tool";
     if (NEVER_MASK_TOOLS.has(tool) || m.content.length <= cfg.minCharsToMask) return m;
-    if (lowPressure && m.content.length <= LOW_PRESSURE_MODEST_MAX_CHARS) {
-      return m;
-    }
 
     const prior = traceMessages[i];
     const sameMessage = prior !== undefined && prior.role === "tool_result" && prior.ref === ev.ref;
@@ -122,7 +175,7 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
           ? renderRecallHint(ev.ref, "full")
           : undefined;
     const header =
-      `[observation masked: ${tool} returned ${chars} chars / ${lines} lines; ref ${ev.ref}` +
+      `${MASKED_OBSERVATION_PREFIX} ${tool} returned ${chars} chars / ${lines} lines; ref ${ev.ref}` +
       `${pointer !== undefined ? `; re-read with ${pointer}` : ""}]`;
     let content = header;
     const spillCfg = cfg.spillover;

@@ -30,6 +30,7 @@ import { sanitizeToolName } from "../attend/context-utils.js";
 import { buildContextAttribution, buildToolSchemaManifest, newLlmCallId, type ThinkAttribution } from "./context-attribution.js";
 import { applyStrictCallGate } from "./strict-call-gate.js";
 import { shippedMcpTools, toolTraceFields } from "./tool-surface-change.js";
+import { conversationChars } from "../attend/recall-read.js";
 import type { CompletionRequest, LLMMessage } from "@reactive-agents/llm-provider";
 
 /** Meta-tools the harness depends on — never shed by the head-truncation ladder. */
@@ -39,6 +40,10 @@ declare module "../../../kernel/state/kernel-state.js" {
   interface KernelMeta {
     /** Exact systemPrompt last sent on a think call (per-pass; reused by terminal synthesis to preserve KV-cache prefix). */
     readonly lastSystemPrompt?: string;
+    /** Exact cache-stable wire conversation prefix last sent on a think call (per-pass; reused by terminal synthesis). */
+    readonly lastProjectedMessages?: readonly LLMMessage[];
+    /** Actual projected conversation chars last sent on a think call (per-pass; bounds recall headroom). */
+    readonly lastProjectedContextChars?: number;
   }
 }
 
@@ -356,6 +361,11 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     const attribution = params.attribution
       ? buildContextAttribution(firstRequest ? params.attribution : { ...params.attribution, changes: [] }, wireMessages, wireTokenizerFamily)
       : undefined;
+    // The head-truncation guard sheds the OLDEST messages, so the stable prefix
+    // shrinks by as many; the cache boundary stays on the same message.
+    const stableOnWire = Math.max(0, (params.stableMessageCount ?? 0) - (guardWire?.droppedMessageCount ?? 0));
+    const lastProjectedMessages = stableOnWire > 0 ? wireMessages.slice(0, stableOnWire) : wireMessages;
+    const lastProjectedContextChars = conversationChars(wireMessages);
     state = transitionState(state, {
       meta: {
         ...state.meta,
@@ -363,12 +373,10 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
         lastToolSchemaHash: toolSchemas.hash,
         lastShippedMcpTools: shippedMcpTools(shippedNames, params.toolProvenance ?? new Map()),
         ...(systemPromptWithDriver.length > 0 ? { lastSystemPrompt: systemPromptWithDriver } : {}),
+        ...(lastProjectedMessages.length > 0 ? { lastProjectedMessages } : {}),
+        lastProjectedContextChars,
       },
     });
-
-    // The head-truncation guard sheds the OLDEST messages, so the stable prefix
-    // shrinks by as many; the cache boundary stays on the same message.
-    const stableOnWire = Math.max(0, (params.stableMessageCount ?? 0) - (guardWire?.droppedMessageCount ?? 0));
     const emptyArgsRecovery =
       state.iteration > 0 &&
       (input.providerName === "ollama" || profile.tier === "local") &&

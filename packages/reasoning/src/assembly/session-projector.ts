@@ -544,6 +544,7 @@ export function projectSession(input: SessionProjectionInput): SessionProjection
 
       const eligibleForSpillover =
         typeof normContent === "string" &&
+        entry.toolName !== "recall" &&
         olderToolResultSet.has(i) &&
         text.length > resolved.spilloverMinChars;
 

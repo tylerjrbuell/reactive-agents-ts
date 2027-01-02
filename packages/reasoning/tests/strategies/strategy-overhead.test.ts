@@ -48,11 +48,14 @@ const CEILINGS: Readonly<Record<string, { readonly llmCalls: number; readonly to
   // run ended as failed max_iterations with the batch unexecuted; now it calls, observes, answers.
   // 2026-12-28 HIL R2: 612 -> 560 (-52 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
   // 2026-12-29 G7: 560 -> 559 (-1 tok: goal-only tail unlabeled)
-  direct: { llmCalls: 2, tokensUsed: 559 },
+  // 2027-01-02 v0241 Fix 4: 559 -> 544 (-15 tok: Turn-0 duplicate Goal: prompt deduped)
+  direct: { llmCalls: 2, tokensUsed: 544 },
   // 2026-12-28 HIL R2: 623 -> 561 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
-  reactive: { llmCalls: 2, tokensUsed: 561 },
+  // 2027-01-02 v0241 Fix 4: 561 -> 546 (-15 tok: Turn-0 duplicate Goal: prompt deduped)
+  reactive: { llmCalls: 2, tokensUsed: 546 },
   // 2026-12-28 HIL R2: 623 -> 561 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
-  adaptive: { llmCalls: 2, tokensUsed: 561 },
+  // 2027-01-02 v0241 Fix 4: 561 -> 546 (-15 tok: Turn-0 duplicate Goal: prompt deduped)
+  adaptive: { llmCalls: 2, tokensUsed: 546 },
   // 2026-11-17 tokens 1001 -> 965: the planner's tool block is the shared dense catalog
   // (renderCatalog) and its role sentence is the shared plan-only posture
   // (kernel/policy/plan-producer-context.ts).
@@ -74,7 +77,8 @@ const CEILINGS: Readonly<Record<string, { readonly llmCalls: number; readonly to
   // scripted reflect said UNSATISFIED, so the old run also paid an augment).
   "plan-execute-reflect": { llmCalls: 2, tokensUsed: 1260 },
   // 2026-12-28 HIL R2: 1585 -> 1532 (-53 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
-  "tree-of-thought": { llmCalls: 8, tokensUsed: 1532 },
+  // 2027-01-02 v0241 Fix 4: 1532 -> 1517 (-15 tok: Turn-0 duplicate Goal: prompt deduped)
+  "tree-of-thought": { llmCalls: 8, tokensUsed: 1517 },
   // 2026-11-05 6/2305 -> 5/1830: one run-wide tool evidence (Plan 9 Phase 1
   // close) — the second pass no longer forgets pass 1's file-write and pays a
   // grounding-redirect turn.
@@ -83,7 +87,8 @@ const CEILINGS: Readonly<Record<string, { readonly llmCalls: number; readonly to
   // 2026-11-10: 1838 -> 1829: the budget answer turn is opt-in (ablation
   // 2026-11-10, +1.9pp within noise), so that +9 hint is gone by default.
   // 2026-12-28 HIL R2: 1845 -> 1783 (-62 tok: no Turn-0 msg[0] standing-frame mutation & no-op [answer] tail suppressed)
-  reflexion: { llmCalls: 5, tokensUsed: 1783 },
+  // 2027-01-02 v0241 Fix 4: 1783 -> 1744 (-39 tok: Turn-0 duplicate Goal: prompt deduped)
+  reflexion: { llmCalls: 5, tokensUsed: 1744 },
 };
 
 /** Aliases resolve to the same implementation; measure each implementation once. */

@@ -8,7 +8,7 @@ import type {
 import { loadTrace } from "./replay.js"
 import { verdictRejected } from "./verdict-severity.js"
 
-/** Canonical identifier for one of the 14 deterministic Path C trace invariant lint rules. */
+/** Canonical identifier for one of the 15 deterministic Path C trace invariant lint rules. */
 export type TraceLintRuleId =
   | "turn0-surface-bloat" | "prefix-hash-drift" | "utility-thinking-runaway"
   | "silent-tool-extraction-stall" | "shell-error-marked-ok" | "premature-low-pressure-masking"
@@ -16,6 +16,7 @@ export type TraceLintRuleId =
   | "uninspected-spill-verified"
   | "false-success-uninspected-spill" | "false-success-masked-or-explicit-failure"
   | "pre-synthesis-context-wipe" | "runaway-max-tokens-escalation"
+  | "history-prefix-churn"
 
 /** Severity level of a trace lint finding. */
 export type TraceLintSeverity = "error" | "warn"
@@ -41,6 +42,7 @@ export interface TraceLintOptions {
   readonly maxUtilityDurationMs?: number
   readonly modestResultMaxChars?: number
   readonly lowPressureMaxRatio?: number
+  readonly minHistoryMutationTurns?: number
 }
 
 /** Complete lint result for a single trace. */
@@ -95,7 +97,17 @@ const MASKED_OR_EXPLICIT_FAILURE_PATTERNS: readonly { readonly label: string; re
   { label: "explicit fetch/retrieve failure", re: /\b(?:unable\s+to|could\s+not|failed\s+to)\s+(?:fetch|retrieve|load|access|obtain|inspect)\s+(?:the\s+)?(?:data|payload|response|commits?|records?|file|endpoint|url)\b/i },
 ]
 
+const MASKED_OBSERVATION_STUB_RE = /^\s*\[observation masked:/i
+const VOLATILE_TAIL_PREFIXES: readonly string[] = [
+  "[Harness status; not the user]",
+  "Goal: ",
+  "Guidance:",
+  "Outstanding requirements:",
+  "[Prefetched inputs above; answer the user's request]",
+]
+
 type ModelLookup = (runId: string) => string
+type ExchangeMessage = LLMExchangeEvent["messages"][number]
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
 const isEmptyObj = (v: unknown): boolean => isRec(v) && Object.keys(v).length === 0
 const isRoot = (e: TraceEvent): boolean => e.depth === undefined || e.depth === 0
@@ -611,8 +623,101 @@ function lintRunawayMaxTokensEscalation(events: readonly TraceEvent[], modelOf: 
   return out
 }
 
+const isVolatileTailMessage = (m: ExchangeMessage): boolean => {
+  if (m.role !== "user") return false
+  const trimmed = m.content.trimStart()
+  return VOLATILE_TAIL_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
+}
+
+function stripVolatileTail(messages: readonly ExchangeMessage[]): readonly ExchangeMessage[] {
+  let end = messages.length
+  while (end > 1 && isVolatileTailMessage(messages[end - 1]!)) {
+    end--
+  }
+  return end === messages.length ? messages : messages.slice(0, end)
+}
+
+function lintHistoryPrefixChurn(
+  events: readonly TraceEvent[],
+  modelOf: ModelLookup,
+  minMutationTurns: number,
+): TraceLintViolation[] {
+  const out: TraceLintViolation[] = []
+  const byRun = new Map<string, LLMExchangeEvent[]>()
+  for (const e of events) {
+    if (e.kind !== "llm-exchange" || !isMainEx(e)) continue
+    const list = byRun.get(e.runId)
+    if (list) list.push(e)
+    else byRun.set(e.runId, [e])
+  }
+  for (const runExchanges of byRun.values()) {
+    if (runExchanges.length < 2) continue
+    const ordered = [...runExchanges].sort((a, b) => a.seq - b.seq || a.timestamp - b.timestamp)
+    let mutationTurns = 0
+    let totalMutatedMessages = 0
+    let firstChurnExchange: LLMExchangeEvent | undefined
+    let remutatedStubCount = 0
+    let firstRemutatedStubExchange: LLMExchangeEvent | undefined
+    let firstRemutatedStubDetail: string | undefined
+
+    let prevHist = stripVolatileTail(ordered[0]!.messages)
+    for (let idx = 1; idx < ordered.length; idx++) {
+      const curr = ordered[idx]!
+      const currHist = stripVolatileTail(curr.messages)
+      const sharedLen = Math.min(prevHist.length, currHist.length)
+      let mutatedThisTurn = 0
+      for (let i = 0; i < sharedLen; i++) {
+        const prevM = prevHist[i]!
+        const currM = currHist[i]!
+        if (prevM.role === currM.role && prevM.content === currM.content) continue
+        mutatedThisTurn++
+        if (MASKED_OBSERVATION_STUB_RE.test(prevM.content)) {
+          remutatedStubCount++
+          if (firstRemutatedStubExchange === undefined) {
+            firstRemutatedStubExchange = curr
+            firstRemutatedStubDetail = `msg[${i}] (${prevM.content.length}->${currM.content.length} chars)`
+          }
+        }
+      }
+      if (mutatedThisTurn > 0) {
+        mutationTurns++
+        totalMutatedMessages += mutatedThisTurn
+        if (mutationTurns === minMutationTurns && firstChurnExchange === undefined) {
+          firstChurnExchange = curr
+        }
+      }
+      prevHist = currHist
+    }
+
+    const hasRepeatedChurn = mutationTurns >= minMutationTurns
+    const hasRemutatedStub = remutatedStubCount > 0
+    if (!hasRepeatedChurn && !hasRemutatedStub) continue
+
+    const anchor =
+      firstRemutatedStubExchange !== undefined && firstChurnExchange !== undefined
+        ? firstRemutatedStubExchange.seq <= firstChurnExchange.seq
+          ? firstRemutatedStubExchange
+          : firstChurnExchange
+        : (firstRemutatedStubExchange ?? firstChurnExchange!)
+
+    const reasons: string[] = []
+    if (hasRepeatedChurn) {
+      reasons.push(
+        `${mutationTurns}/${ordered.length - 1} consecutive turns mutated mid-history prefix (${totalMutatedMessages} message slot(s))`,
+      )
+    }
+    if (hasRemutatedStub) {
+      reasons.push(
+        `re-mutated already-masked [observation masked: ...] stub ${remutatedStubCount} time(s) (first at ${firstRemutatedStubDetail})`,
+      )
+    }
+    out.push(viol("history-prefix-churn", "error", anchor, modelOf, `History prefix churn: ${reasons.join("; ")}`))
+  }
+  return out
+}
+
 /**
- * Lint a trace event stream against all 14 deterministic Path C invariant rules.
+ * Lint a trace event stream against all 15 deterministic Path C invariant rules.
  * Pure and zero-token: never invokes an LLM or performs I/O.
  *
  * @param events Trace events for one run (or delegation tree).
@@ -641,6 +746,7 @@ export function lintTraceEvents(events: readonly TraceEvent[], options?: TraceLi
     ...lintFalseSuccessMaskedOrExplicitFailure(events, modelOf),
     ...lintPreSynthesisContextWipe(events, modelOf),
     ...lintRunawayMaxTokensEscalation(events, modelOf),
+    ...lintHistoryPrefixChurn(events, modelOf, options?.minHistoryMutationTurns ?? 3),
   ]
   const errorCount = violations.filter((v) => v.severity === "error").length
   const warnCount = violations.length - errorCount
@@ -652,7 +758,7 @@ export function lintTraceEvents(events: readonly TraceEvent[], options?: TraceLi
 
 /**
  * Load a JSONL trace file from disk via {@link loadTrace} and lint its events
- * against all 14 deterministic Path C invariant rules.
+ * against all 15 deterministic Path C invariant rules.
  *
  * @param filePath Path to a `.jsonl` trace file.
  * @param options Optional metadata overrides and rule thresholds.

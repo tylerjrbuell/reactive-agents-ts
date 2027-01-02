@@ -7,7 +7,13 @@
  * landed). No heuristic prose scanning, no open-work todo/action guessing.
  */
 import { Effect } from "effect";
-import { deliverableToContent, modelSynthesisDeliverable, type Deliverable } from "@reactive-agents/core";
+import { LLMService } from "@reactive-agents/llm-provider";
+import {
+  deliverableToContent,
+  harnessSynthesisDeliverable,
+  modelSynthesisDeliverable,
+  type Deliverable,
+} from "@reactive-agents/core";
 import type { ReasoningStep } from "../../types/index.js";
 import {
   transitionState,
@@ -38,6 +44,11 @@ import {
   passthroughOutputDeliverable,
 } from "./runner-helpers/deliverable.js";
 import { artifactAnswer, deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
+import { runTerminalSynthesis } from "./terminal-synthesis.js";
+import { collectToolData } from "./finalize.js";
+import { buildSynthesisPrompt } from "./output-synthesis.js";
+import { extractOutputFormat } from "../capabilities/comprehend/task-intent.js";
+import { detectContinuationIntent } from "../capabilities/verify/quality-utils.js";
 
 export type ExitProposer =
   | "stall_deliverable"
@@ -575,6 +586,104 @@ export function proposeCapExit(args: {
     if (onWork !== undefined) {
       return (yield* proposeExit({ state, proposal: { ...proposal, deliverable: onWork }, input: currentInput, maxIterations: max, taskId })).state;
     }
+
+    const hasEmptyOutput = !(typeof state.output === "string" && state.output.trim().length > 0);
+    const successfulToolCalls = Object.values(state.evidence.successfulCounts).reduce((a, b) => a + b, 0);
+    const hasGatheredEvidence = successfulToolCalls > 0 || collectValidatedObservations(state).length > 0;
+    const isIntermediatePass =
+      state.meta.runIterationsLeft !== undefined && state.meta.runIterationsLeft > max;
+    const hasThinkContext =
+      state.meta.lastProjectedMessages !== undefined && state.meta.lastProjectedMessages.length > 0;
+    if (
+      hasEmptyOutput &&
+      hasGatheredEvidence &&
+      hasThinkContext &&
+      !isIntermediatePass &&
+      state.meta.pendingBatchDrained !== true &&
+      state.meta.outputSynthesized !== true
+    ) {
+      const llmOpt = yield* Effect.serviceOption(LLMService);
+      if (llmOpt._tag === "Some") {
+        const hasCachedPrefix =
+          state.meta.lastProjectedMessages !== undefined && state.meta.lastProjectedMessages.length > 0;
+        const intent = extractOutputFormat(currentInput.task);
+        const toolData = hasCachedPrefix ? "" : collectToolData(state.messages);
+        const limitInstruction =
+          `Iteration limit reached (${max}/${max} iterations). Synthesize your best possible final answer strictly from the tool evidence already gathered above.${intent.format ? ` Format as ${intent.format}.` : ""} Clearly note that the iteration limit was reached and state any gaps honestly; do not emit continuation promises.`;
+        const prompt = hasCachedPrefix
+          ? limitInstruction
+          : `${buildSynthesisPrompt(toolData, intent.format, currentInput.task, intent)}\n\n${limitInstruction}`;
+        const synth = yield* runTerminalSynthesis(llmOpt.value, {
+          prompt,
+          ...(state.meta.lastSystemPrompt !== undefined || currentInput.systemPrompt !== undefined
+            ? { systemPrompt: state.meta.lastSystemPrompt ?? currentInput.systemPrompt }
+            : {}),
+          ...(hasCachedPrefix ? { conversationMessages: state.meta.lastProjectedMessages } : {}),
+          traceContext: { taskId, iteration: state.iteration },
+        });
+        const candidate = synth.content.trim();
+        const withSpend = transitionState(state, {
+          tokens: state.tokens + synth.tokens,
+          inputTokens: (state.inputTokens ?? 0) + (synth.inputTokens ?? 0),
+          outputTokens: (state.outputTokens ?? 0) + (synth.outputTokens ?? 0),
+          cost: state.cost + synth.cost,
+          llmCalls: (state.llmCalls ?? 0) + 1,
+        });
+        if (candidate.length > 0 && !detectContinuationIntent(candidate).isContinuation) {
+          const synthesized = commitDeliverable(
+            withSpend,
+            harnessSynthesisDeliverable([], undefined, candidate),
+            {
+              terminatedBy: "max_iterations",
+              terminalSite: "iteration-cap",
+              outputSynthesized: true,
+              harnessAuthoredOutput: true,
+              verificationWarning: `Reached iteration limit (${max}); synthesized from gathered evidence.`,
+            },
+          );
+          yield* emitDisposition(taskId, synthesized, {
+            proposedBy: "max_iterations",
+            gateDecision: "accept",
+            reason: "max_iterations",
+            outstanding,
+          });
+          return synthesized;
+        }
+        // Synthesis timed out / failed / returned continuation preamble: never ship stale interim progress text.
+        if (outstanding.length === 0) {
+          const fallbackBody = deliverableToContent(deliverable).trim();
+          const usableFallback =
+            fallbackBody.length > 0 && !detectContinuationIntent(fallbackBody).isContinuation;
+          const settled = usableFallback
+            ? commitDeliverable(
+                withSpend,
+                harnessSynthesisDeliverable([], undefined, fallbackBody),
+                {
+                  terminatedBy: "max_iterations",
+                  terminalSite: "iteration-cap",
+                  outputSynthesized: true,
+                  harnessAuthoredOutput: true,
+                  verificationWarning: `Reached iteration limit (${max}); final synthesis unavailable, returning gathered evidence summary.`,
+                },
+              )
+            : transitionState(withSpend, {
+                meta: {
+                  ...withSpend.meta,
+                  terminatedBy: "max_iterations",
+                  terminalSite: "iteration-cap",
+                },
+              });
+          yield* emitDisposition(taskId, settled, {
+            proposedBy: "max_iterations",
+            gateDecision: "accept",
+            reason: "max_iterations",
+            outstanding: [],
+          });
+          return settled;
+        }
+      }
+    }
+
     if (outstanding.length === 0 || !hasHandoffMaterial(state)) {
       yield* emitDisposition(taskId, state, {
         proposedBy: "max_iterations",

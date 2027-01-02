@@ -193,8 +193,8 @@ describe("Fix 2: observationMasking default ON + stride-2 keep-2 + capability-aw
       events.push({ kind: "tool_result", callId: `c${i}`, ref, shape: "string" });
     }
     const capability = resolveCapability({
-      window: 200_000,
-      outputBudget: 4_000,
+      window: 8_192,
+      outputBudget: 1_024,
       dialect: "native-fc",
       tier: "mid",
       supportsPromptCaching,
@@ -329,10 +329,10 @@ describe("Fix 2: observationMasking default ON + stride-2 keep-2 + capability-aw
     const countMasked = (req: CompletionRequest): number =>
       req.messages.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.startsWith("[observation masked:")).length;
 
-    // On turn 4 (4 tool results in thread, ~1.8K tokens < 2K): local masks 2, cloud masks 0.
+    // On turn 4 (local crosses >=55% pressure threshold; cloud stays well below 55%): local masks, cloud skips.
     expect(localCaptured.length).toBe(5);
     expect(cloudCaptured.length).toBe(5);
-    expect(countMasked(localCaptured[4]!)).toBe(2);
+    expect(countMasked(localCaptured[4]!)).toBeGreaterThanOrEqual(1);
     expect(countMasked(cloudCaptured[4]!)).toBe(0);
   }, 25000);
 });

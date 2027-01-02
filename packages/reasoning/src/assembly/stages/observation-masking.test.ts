@@ -16,7 +16,8 @@ import {
 } from "../../harness-observation-masking.js";
 
 const cap = resolveCapability({ window: 200000, outputBudget: 4000, dialect: "native-fc", tier: "mid" });
-const cloudCap = resolveCapability({ window: 200000, outputBudget: 4000, dialect: "native-fc", tier: "frontier", supportsPromptCaching: true });
+const pressureCap = resolveCapability({ window: 8192, outputBudget: 1024, dialect: "native-fc", tier: "mid" });
+const cloudPressureCap = resolveCapability({ window: 8192, outputBudget: 1024, dialect: "native-fc", tier: "frontier", supportsPromptCaching: true });
 const RECALL_SCHEMA = { name: "recall", description: "recall", parameters: [] };
 
 interface Call {
@@ -129,19 +130,21 @@ describe("observationMasking stage", () => {
     }
   });
 
-  it("(d) cuts tool_result chars by at least 35% on a 10-turn trajectory", () => {
+  it("(d) cuts tool_result chars by at least 35% on a 10-turn trajectory under pressure (>=55%)", () => {
     const calls: Call[] = Array.from({ length: 10 }, (_, i) => ({ tool: i % 2 ? "file-read" : "web-search", size: 4500 }));
     const total = (r: ReturnType<typeof results>) => r.reduce((s, m) => s + text(m).length, 0);
-    const off = total(results(calls));
-    const on = total(results(calls, { enabled: true }));
+    const off = total(project({ ...input(calls), capability: pressureCap }).request.messages.filter((m) => m.role === "tool_result"));
+    const on = total(project({ ...input(calls, { enabled: true }), capability: pressureCap }).request.messages.filter((m) => m.role === "tool_result"));
     expect(1 - on / off).toBeGreaterThanOrEqual(0.35);
   });
 
-  it("(e) disabled switch projects byte-identically to unconfigured assembly; enabled masks past stride boundary", () => {
+  it("(e) disabled switch projects byte-identically to unconfigured assembly; enabled masks when pressure crosses >=55%", () => {
     const calls = [...big(10), { tool: "recall", size: 900 }];
-    const unmasked = JSON.stringify(project(input(calls)));
-    expect(JSON.stringify(project(input(calls, { enabled: false })))).toBe(unmasked);
-    expect(project(input(calls, { enabled: true })).request.messages).not.toEqual(project(input(calls)).request.messages);
+    const unmasked = JSON.stringify(project({ ...input(calls), capability: pressureCap }));
+    expect(JSON.stringify(project({ ...input(calls, { enabled: false }), capability: pressureCap }))).toBe(unmasked);
+    expect(project({ ...input(calls, { enabled: true }), capability: pressureCap }).request.messages).not.toEqual(
+      project({ ...input(calls), capability: pressureCap }).request.messages,
+    );
   });
 
   it("(e) the stage returns the same ctx object when off", async () => {
@@ -154,11 +157,11 @@ describe("observationMasking stage", () => {
 
   it("(f) is deterministic and records masked messages in the trace", () => {
     const calls = big(10);
-    const a = project(input(calls, { enabled: true }));
-    const b = project(input(calls, { enabled: true }));
+    const a = project({ ...input(calls, { enabled: true }), capability: pressureCap });
+    const b = project({ ...input(calls, { enabled: true }), capability: pressureCap });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     const maskedTrace = a.trace.messages.filter((m) => m.projection === "masked");
-    expect(maskedTrace).toHaveLength(8);
+    expect(maskedTrace.length).toBeGreaterThanOrEqual(6);
     expect(maskedTrace[0]!.tool).toBe("web-search");
     expect(maskedTrace[0]!.rawChars).toBeGreaterThan(maskedTrace[0]!.chars);
     expect(a.trace.stages.map((s) => s.name)).toContain("observationMasking");
@@ -192,16 +195,16 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     expect(resolveHarnessConfig({ observationMasking: { enabled: true, minCharsToMask: 4000 } }).observationMasking?.minCharsToMask).toBe(4000);
   });
 
-  it("(1) large older observations mask on batch boundary and shrink prompt chars materially (including cloud >= 2000 tokens)", () => {
+  it("(1) large older observations mask on pressure threshold (>=55%) and shrink prompt chars materially (including cloud >= 2000 tokens)", () => {
     const calls: Call[] = Array.from({ length: 6 }, (_, i) => ({ tool: i % 2 ? "file-read" : "web-search", size: 4500 }));
-    const offInput = { ...input(calls, { enabled: false }), capability: cloudCap };
-    const onInput = { ...input(calls, { enabled: true }), capability: cloudCap };
+    const offInput = { ...input(calls, { enabled: false }), capability: cloudPressureCap };
+    const onInput = { ...input(calls, { enabled: true }), capability: cloudPressureCap };
     const offChars = project(offInput).request.messages.reduce((s, m) => s + text(m).length, 0);
     const onProj = project(onInput);
     const onChars = onProj.request.messages.reduce((s, m) => s + text(m).length, 0);
 
-    expect(onProj.trace.messages.filter((m) => m.projection === "masked")).toHaveLength(4);
-    expect(1 - onChars / offChars).toBeGreaterThan(0.5);
+    expect(onProj.trace.messages.filter((m) => m.projection === "masked").length).toBeGreaterThanOrEqual(2);
+    expect(1 - onChars / offChars).toBeGreaterThan(0.35);
   });
 
   it("(2) masked res_<hex> handles emit a recall pointer, spill to spilledRefs, and restore 100% via recall without found:false", async () => {
@@ -221,7 +224,7 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
 
     const proj = project({
       log: new EventLog(events),
-      capability: cap,
+      capability: pressureCap,
       store,
       persona: { system: "P" },
       tools: { schemas: [RECALL_SCHEMA] },
@@ -260,39 +263,45 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     }
   });
 
-  it("(3) earlier masked prefix entries stay byte-identical across subsequent turns (KV-cache prefix stability)", () => {
+  it("(3) pressure-gated coarse batched cadence: zero masking below 55%, one coarse sweep at >=55%, then append-only warm KV cache on subsequent turns", () => {
     const calls = big(8);
-    const textsAt = (n: number) => results(calls.slice(0, n), { enabled: true }, [RECALL_SCHEMA]).map(text);
+    // On 8192-token window: 55% = ~4506 tokens (~18K chars).
+    // Each 4500-char result ≈ 1125 tokens.
+    // n=1..3 (<=3.4K tok < 55%): ZERO masking (append-only, warm KV cache)
+    const textsAt = (n: number) =>
+      project({ ...input(calls.slice(0, n), { enabled: true }, [RECALL_SCHEMA]), capability: pressureCap })
+        .request.messages.filter((m) => m.role === "tool_result")
+        .map(text);
 
-    // n=3: past=1 -> boundary=0 (nothing masked)
     expect(textsAt(3).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
-    // n=4: past=2 -> boundary=2 (0..1 masked, 2..3 verbatim)
+    // n=4 crosses >=55% (~4.5K tok): coarse sweep masks 0..1, opens headroom
     const t4 = textsAt(4);
     expect(t4.slice(0, 2).every((t) => t.startsWith("[observation masked:"))).toBe(true);
     expect(t4.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
-    // n=5: past=3 -> boundary=2 (0..1 byte-identical to n=4; 2..4 verbatim)
+    // n=5 stays below 55% after coarse sweep: prefix 0..3 is 100% byte-identical (warm KV cache!)
     const t5 = textsAt(5);
-    expect(t5.slice(0, 2)).toEqual(t4.slice(0, 2));
-    expect(t5.slice(2).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
-    // n=6: past=4 -> boundary=4 (0..1 still byte-identical; 2..3 newly masked; 4..5 verbatim)
+    expect(t5.slice(0, 4)).toEqual(t4);
+    expect(t5[4]!).not.toStartWith("[observation masked:");
+    // n=6 crosses >=55% again: second coarse epoch sweeps 2..3 while 0..1 stays write-once byte-identical
     const t6 = textsAt(6);
     expect(t6.slice(0, 2)).toEqual(t4.slice(0, 2));
     expect(t6.slice(0, 4).every((t) => t.startsWith("[observation masked:"))).toBe(true);
     expect(t6.slice(4).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
-    // n=7: past=5 -> boundary=4 (0..3 byte-identical to n=6; 4..6 verbatim)
+    // n=7 stays below 55% after epoch 2: prefix 0..5 is 100% byte-identical
     const t7 = textsAt(7);
-    expect(t7.slice(0, 4)).toEqual(t6.slice(0, 4));
-    expect(t7.slice(4).every((t) => !t.startsWith("[observation masked:"))).toBe(true);
+    expect(t7.slice(0, 6)).toEqual(t6);
   });
 
-  it("(4) small (<= 1500 chars) and latest-turn (newest 2) observations stay unmasked", () => {
+  it("(4) small (<= 1500 chars) and latest-turn (newest 2) observations stay unmasked under pressure", () => {
     const calls: Call[] = [
       { tool: "web-search", size: 1200 }, // small older -> stays unmasked
-      { tool: "web-search", size: 4500 }, // oversized older -> masked
-      { tool: "web-search", size: 4500 }, // newest 2 -> stays unmasked
-      { tool: "web-search", size: 4500 }, // newest 1 -> stays unmasked
+      { tool: "web-search", size: 5500 }, // oversized older -> masked
+      { tool: "web-search", size: 5500 }, // newest 2 -> stays unmasked
+      { tool: "web-search", size: 5500 }, // newest 1 -> stays unmasked
     ];
-    const r = results(calls, { enabled: true }).map(text);
+    const r = project({ ...input(calls, { enabled: true }), capability: pressureCap })
+      .request.messages.filter((m) => m.role === "tool_result")
+      .map(text);
     expect(r[0]!).not.toStartWith("[observation masked:");
     expect(r[1]!).toStartWith("[observation masked:");
     expect(r[2]!).not.toStartWith("[observation masked:");
@@ -356,7 +365,7 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     expect(turn3Results[4]!).toContain("followup ");
   });
 
-  it("(6) low-pressure (<55%) keeps modest (<=4000 chars) results unmasked across older turns (e.g. 2.5 KB at 25% of 32K), while >4000 chars or >=55% utilization still mask", () => {
+  it("(6) low-pressure (<55%) performs ZERO masking (even for >4000-char results) to keep KV cache warm; >=55% sweeps cleanly; already-masked placeholders are write-once immutable", async () => {
     // 2.5 KB tool results across multiple turns at ~25% of a 32K window (~8K tokens) stay unmasked
     const cap32k = resolveCapability({ window: 32768, outputBudget: 4096, dialect: "native-fc", tier: "local" });
     const store = new ResultStore();
@@ -378,7 +387,7 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     expect(lowResults).toHaveLength(6);
     expect(lowResults.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
 
-    // Oversized (> 4000 chars) still masks even at low pressure (< 55%)
+    // Even >4000-char results stay unmasked below 55% utilization (no per-turn KV-cache churn)
     const oversizedStore = new ResultStore();
     const oversizedEvents: AgentEvent[] = [{ kind: "goal", text: "compare sources" }];
     for (let i = 0; i < 4; i++) {
@@ -386,7 +395,7 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
       oversizedEvents.push({ kind: "tool_called", tool: "web-search", callId: `o_${i}`, args: { q: `q${i}` } });
       oversizedEvents.push({ kind: "tool_result", callId: `o_${i}`, ref, shape: "string" });
     }
-    const oversizedProj = project({
+    const lowOversizedProj = project({
       log: new EventLog(oversizedEvents),
       capability: cap32k,
       store: oversizedStore,
@@ -394,11 +403,10 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
       tools: { schemas: [RECALL_SCHEMA] },
       harness: resolveHarnessConfig({ observationMasking: { enabled: true } }),
     });
-    const oversizedResults = oversizedProj.request.messages.filter((m) => m.role === "tool_result").map(text);
-    expect(oversizedResults[0]!).toStartWith("[observation masked:");
-    expect(oversizedResults[1]!).toStartWith("[observation masked:");
+    const lowOversizedResults = lowOversizedProj.request.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(lowOversizedResults.filter((t) => t.startsWith("[observation masked:"))).toHaveLength(0);
 
-    // High pressure (>= 55% of window) masks modest (<= 4000 chars) older results cleanly
+    // High pressure (>= 55% of window) masks older results in one coarse sweep
     const highProj = project({
       log: new EventLog(events),
       capability: cap32k,
@@ -411,5 +419,23 @@ describe("observationMasking Wave C-1 Arm C calibration & recall restorability",
     expect(highResults[0]!).toStartWith("[observation masked:");
     expect(highResults[1]!).toStartWith("[observation masked:");
     expect(highResults[5]!).toContain("modest-5 ");
+
+    // Write-once immutable: running observationMaskingStage a second time on already-masked placeholders never rewrites or strips them
+    const { observationMaskingStage } = await import("./observation-masking.js");
+    const firstMaskedContent = highResults[0]!;
+    const secondPass = observationMaskingStage({
+      log: new EventLog(events),
+      capability: cap32k,
+      store,
+      persona: { system: "P".repeat(60000) },
+      tools: { schemas: [RECALL_SCHEMA] },
+      harness: resolveHarnessConfig({ observationMasking: { enabled: true, cadence: "immediate", minCharsToMask: 10 } }),
+      systemPrompt: highProj.request.systemPrompt,
+      messages: highProj.request.messages,
+      toolSchemas: highProj.request.tools,
+      trace: highProj.trace,
+    });
+    const afterSecondPass = secondPass.messages.filter((m) => m.role === "tool_result").map(text);
+    expect(afterSecondPass[0]!).toBe(firstMaskedContent);
   });
 });

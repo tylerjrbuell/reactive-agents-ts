@@ -128,4 +128,32 @@ describe("volatile content lives in the message tail, not the cached prefix", ()
     // The tail is its own message; the persisted thread is untouched by it.
     expect(project(bare).request).toEqual(before.request);
   });
+
+  it("reactive wrap-up cue: zero tokens when remainingIterations > 2; warns at 2; final synthesis cue at <= 1; never touches system prompt", () => {
+    const makeInput = (remainingIterations: number | undefined): AssemblyInput => ({
+      log: new EventLog().append({ kind: "goal", text: "Research quantum batteries" }),
+      capability: CAPABILITY,
+      store: new ResultStore(),
+      persona: { system: "You are a careful assistant." },
+      tools: { schemas: [] },
+      iteration: 1,
+      ...(remainingIterations !== undefined ? { remainingIterations } : {}),
+    });
+
+    const baseline = project(makeInput(undefined));
+    const plenty = project(makeInput(5));
+    const threeLeft = project(makeInput(3));
+    expect(plenty.request).toEqual(baseline.request);
+    expect(threeLeft.request).toEqual(baseline.request);
+
+    const twoLeft = project(makeInput(2));
+    expect(twoLeft.request.systemPrompt).toBe(baseline.request.systemPrompt);
+    expect(messageText(twoLeft.request.messages.slice(-1))).toContain("2 iterations remaining");
+    expect(twoLeft.request.messages[0]).toEqual(baseline.request.messages[0]);
+
+    const oneLeft = project(makeInput(1));
+    expect(oneLeft.request.systemPrompt).toBe(baseline.request.systemPrompt);
+    expect(messageText(oneLeft.request.messages.slice(-1))).toContain("final iteration remaining");
+    expect(oneLeft.request.messages[0]).toEqual(baseline.request.messages[0]);
+  });
 });

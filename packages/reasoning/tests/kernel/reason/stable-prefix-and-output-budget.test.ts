@@ -164,8 +164,8 @@ describe("stable prefix: the think call sends stableMessageCount", () => {
   it("a later think request carries the thread before the rewritten tail as stable, and that prefix never changes between iterations", async () => {
     const { requests } = await run({ iterations: 4, requiredTools: ["file-read"] });
     expect(requests.length).toBeGreaterThanOrEqual(3);
-    // Iteration 0: msg[0] is never mutated by the request tail (the goal line rides in its own trailing message, G7), so msg[0] is stable from Turn 0.
-    expect(requests[0]!.messages).toHaveLength(2);
+    // Iteration 0: msg[0] is never mutated and omits redundant Goal: tail when msg[0] already has exact task.
+    expect(requests[0]!.messages).toHaveLength(1);
     expect(requests[0]!.stableMessageCount).toBe(1);
     // Later iterations: the trailing labelled frame is the only rewritten message.
     for (const req of requests.slice(1)) {

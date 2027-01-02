@@ -132,11 +132,10 @@ function renderThread(
           ? c.capability.toolResultPreserveBudget
           : c.capability.recencyBudgetChars;
       // Bounded recall output is never re-spilled into preview+ref res_<hex>,
-      // which would create an un-recallable spillover loop on paged reads.
-      const RECALL_PASSTHROUGH_CAP_CHARS = 20_000;
+      // which would clip or create an un-recallable spillover loop on paged reads.
       let content: string;
       let projection: "full" | "preview+ref";
-      if (fullText.length <= budget || (toolName === "recall" && fullText.length <= RECALL_PASSTHROUGH_CAP_CHARS)) {
+      if (fullText.length <= budget || toolName === "recall") {
         content = fullText;
         projection = "full";
         full++;

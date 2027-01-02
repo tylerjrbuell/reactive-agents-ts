@@ -34,6 +34,9 @@ import type { KernelMessage } from "../../kernel/state/kernel-state.js";
 import type { PassResult } from "../../kernel/loop/run-pass.js";
 import { META_TOOLS } from "../../kernel/state/kernel-constants.js";
 import { collectToolData, enforceQualityGate } from "../../kernel/loop/finalize.js";
+import { detectContinuationIntent } from "../../kernel/capabilities/verify/quality-utils.js";
+import { assembleDeliverable } from "../../kernel/loop/runner-helpers/deliverable.js";
+import { deliverableToContent } from "@reactive-agents/core";
 import { CurrentRunBudgetLimits, type TokenSpend } from "../../kernel/run-budget.js";
 import { makeStep } from "../../kernel/capabilities/sense/step-utils.js";
 import { authorityOf } from "../../kernel/capabilities/decide/authority.js";
@@ -148,6 +151,13 @@ export function synthesizeUnreadResults(input: {
   return Effect.gen(function* () {
     // A failed answering pass (a provider error) is the error terminal's (answer-pass-error.ts), not a draft to refresh.
     if (passEndedInLlmError(input.pass)) return NONE;
+    // Already synthesized on max_iterations in proposeCapExit: do not run a second synthesis pass.
+    if (
+      input.pass.state.meta.outputSynthesized === true &&
+      input.pass.state.meta.terminatedBy === "max_iterations"
+    ) {
+      return NONE;
+    }
     const limits = yield* FiberRef.get(CurrentRunBudgetLimits);
     const decision = decideUnreadResults({
       messages: input.pass.messages,
@@ -178,20 +188,52 @@ export function synthesizeUnreadResults(input: {
       taskDescription: input.taskDescription,
       output: decision.draft,
       toolData: decision.toolData,
+      ...(input.pass.state.meta.lastSystemPrompt !== undefined
+        ? { systemPrompt: input.pass.state.meta.lastSystemPrompt }
+        : {}),
+      ...(input.pass.state.meta.pendingBatchDrained !== true &&
+      input.pass.state.meta.lastProjectedMessages !== undefined &&
+      input.pass.state.meta.lastProjectedMessages.length > 0
+        ? { conversationMessages: input.pass.state.meta.lastProjectedMessages }
+        : {}),
       force: true,
       traceContext: { taskId: input.taskId, iteration: iter },
     });
     const synthesized = gated.output !== decision.draft;
+    const draftWasToolUsePreamble = input.pass.messages.some(
+      (m) =>
+        m.role === "assistant" &&
+        (m.toolCalls?.length ?? 0) > 0 &&
+        contentText(m.content).trim() === decision.draft,
+    );
+    let fallbackOutput: string | undefined;
+    if (!synthesized && (detectContinuationIntent(decision.draft).isContinuation || draftWasToolUsePreamble)) {
+      // Never ship a stale interim progress preamble (e.g. "Continuing the deep investigation...")
+      // when synthesis timed out or failed; fall back to deterministic evidence or honest empty.
+      const assembled = deliverableToContent(assembleDeliverable(input.pass.state)).trim();
+      fallbackOutput =
+        assembled.length > 0 && !detectContinuationIntent(assembled).isContinuation ? assembled : "";
+    }
     const what = synthesized
       ? "answer synthesized over the task, the pass's tool results and the draft"
-      : "synthesis returned nothing usable; the earlier draft ships";
+      : fallbackOutput !== undefined
+        ? "synthesis returned nothing usable; dropped stale interim preamble in favor of deterministic evidence fallback"
+        : "synthesis returned nothing usable; the earlier draft ships";
     const { output: _rendered, ...spend } = gated;
     return {
       ...spend,
       llmCalls: 1,
-      ...(synthesized ? { output: gated.output } : {}),
+      ...(synthesized
+        ? { output: gated.output }
+        : fallbackOutput !== undefined
+          ? { output: fallbackOutput }
+          : {}),
       step: step(what),
-      record: { unread: decision.tools.length, tools: decision.tools, outcome: synthesized ? "synthesized" : "draft-kept" },
+      record: {
+        unread: decision.tools.length,
+        tools: decision.tools,
+        outcome: synthesized ? "synthesized" : fallbackOutput !== undefined ? "fallback-evidence" : "draft-kept",
+      },
     };
   });
 }
