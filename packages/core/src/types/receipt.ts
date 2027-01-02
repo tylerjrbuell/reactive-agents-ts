@@ -108,6 +108,20 @@ export interface ReceiptCheckEntry {
   readonly strength?: "strong" | "weak" | "none";
 }
 
+/**
+ * A concrete evidence problem behind a `"partially-grounded"` verdict:
+ *
+ * - `"unresolved-tool-failure"`: a tool call failed, no later call to the same
+ *   tool and target succeeded, and the run did not report the goal as achieved.
+ * - `"no-tool-content"`: at least one call succeeded, but none returned domain
+ *   content (every result was empty or came from a harness plumbing tool).
+ * - `"goal-not-achieved"`: the run reported that it did not achieve the goal.
+ */
+export type ReceiptEvidenceGap =
+  | "unresolved-tool-failure"
+  | "no-tool-content"
+  | "goal-not-achieved";
+
 export interface TrustReceipt {
   /**
    * Model escalation that happened on this run, if any. Absent on every run
@@ -139,6 +153,18 @@ export interface TrustReceipt {
    * answer has evidence; read `verdict` for that.
    */
   readonly toolCallStats: { readonly ok: number; readonly failed: number };
+  /**
+   * Which evidence problems apply to a `"partially-grounded"` run. It lets a
+   * consumer tell such a run apart from a clean one that only lacks a
+   * deterministic Check. Never empty, and absent on every other verdict.
+   *
+   * Absent does NOT mean the run is clean, only that none of the
+   * {@link ReceiptEvidenceGap} conditions was recorded. A missing deliverable,
+   * a verifier rejection, a failed Check, or failed calls on a run that
+   * reported its goal achieved do not appear here: also read `deliverables`,
+   * `verifierVerdict`, `checkVerdict` and `toolCallStats`.
+   */
+  readonly evidenceGaps?: readonly ReceiptEvidenceGap[];
   /**
    * Declared deliverables and whether each was produced (B2 / meta-loop 4a).
    * Present only when the RunContract declared at least one concrete
@@ -519,12 +545,23 @@ export function computeTrustReceipt(input: {
     }
   })();
 
+  // Descriptive only: reads the verdict, never changes it.
+  const evidenceGaps: ReceiptEvidenceGap[] = [];
+  if (verdict === "partially-grounded") {
+    if (unresolvedFailures > 0 && input.goalAchieved !== true) {
+      evidenceGaps.push("unresolved-tool-failure");
+    }
+    if (ok > 0 && !returnedContent) evidenceGaps.push("no-tool-content");
+    if (input.goalAchieved === false) evidenceGaps.push("goal-not-achieved");
+  }
+
   return {
     verdict,
     method: "heuristic",
     confidence,
     toolsUsed,
     toolCallStats: { ok, failed },
+    ...(evidenceGaps.length > 0 ? { evidenceGaps } : {}),
     ...(input.terminatedBy !== undefined ? { terminatedBy: input.terminatedBy } : {}),
     ...(input.verifierVerdict !== undefined ? { verifierVerdict: input.verifierVerdict } : {}),
     ...(effectiveCheckVerdict !== undefined ? { checkVerdict: effectiveCheckVerdict } : {}),

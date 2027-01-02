@@ -268,6 +268,7 @@ export { evaluateCheck } from "./types/check.js";
 export type {
   TrustReceipt,
   ReceiptCheckEntry,
+  ReceiptEvidenceGap,
   DeliverableReceipt,
   EffectReceiptRecord,
   InterventionReceipt,
