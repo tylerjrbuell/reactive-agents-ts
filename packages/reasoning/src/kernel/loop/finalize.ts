@@ -22,7 +22,7 @@
  * Spec: wiki/Architecture/Design-Specs/2026-05-24-strategy-composability-design.md
  */
 import { Effect } from "effect";
-import { LLMService } from "@reactive-agents/llm-provider";
+import { LLMService, type LLMMessage } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
 import { NO_OUTPUT_TEXT } from "../capabilities/act/tool-result-content.js";
 import { extractOutputFormat } from "../capabilities/comprehend/task-intent.js";
@@ -129,6 +129,7 @@ export function enforceQualityGate(input: {
   output: string;
   toolData?: string;
   systemPrompt?: string;
+  conversationMessages?: readonly LLMMessage[];
   traceContext?: { taskId?: string; iteration?: number };
   force?: boolean;
 }): Effect.Effect<
@@ -147,15 +148,20 @@ export function enforceQualityGate(input: {
   // the one the request states (compression-echo synthesis for free-form tasks,
   // MCP probe M4). A "prose" default rewrote missed markdown reports as prose (H3 F1).
   const synthesisFormat = intent.format;
-  const synthesisPrompt = buildSynthesisPrompt(
-    decision.rawForSynthesis,
-    synthesisFormat,
-    input.taskDescription,
-  );
+  const hasCachedConversation =
+    input.conversationMessages !== undefined && input.conversationMessages.length > 0;
+  const synthesisPrompt = hasCachedConversation
+    ? `Synthesize the final answer for the user's request above using the concrete tool results already gathered in this conversation.${synthesisFormat ? ` Format the response as ${synthesisFormat}.` : ""} Present the actual values directly and note any gaps honestly.`
+    : buildSynthesisPrompt(
+        decision.rawForSynthesis,
+        synthesisFormat,
+        input.taskDescription,
+      );
 
   return runTerminalSynthesis(input.llm, {
     prompt: synthesisPrompt,
     systemPrompt: input.systemPrompt ?? withEnvContext(undefined),
+    ...(hasCachedConversation ? { conversationMessages: input.conversationMessages } : {}),
     ...(input.traceContext ? { traceContext: input.traceContext } : {}),
   }).pipe(
     Effect.map((synth) => {

@@ -197,6 +197,9 @@ export function runTerminalVerifierGate(args: {
         const { content: repairedContent } = yield* runTerminalSynthesis(llmOpt.value, {
           prompt: repairPrompt,
           ...(synthesisSystemPrompt !== undefined ? { systemPrompt: synthesisSystemPrompt } : {}),
+          ...(state.meta.lastProjectedMessages !== undefined && state.meta.lastProjectedMessages.length > 0
+            ? { conversationMessages: state.meta.lastProjectedMessages }
+            : {}),
           traceContext: { taskId, iteration: state.iteration },
         });
         if (repairedContent && repairedContent.trim().length > 0) {

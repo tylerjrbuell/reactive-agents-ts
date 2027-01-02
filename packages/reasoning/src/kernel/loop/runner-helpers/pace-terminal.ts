@@ -79,9 +79,14 @@ export function forceTerminalSynthesis(
     let synthesized = false;
     if (llm && rawForSynthesis.length > 0) {
       const synthesisSystemPrompt = args.systemPrompt ?? state.meta.lastSystemPrompt;
+      const hasCachedPrefix =
+        state.meta.lastProjectedMessages !== undefined && state.meta.lastProjectedMessages.length > 0;
       const { content } = yield* runTerminalSynthesis(llm, {
-        prompt: buildSynthesisPrompt(rawForSynthesis, format, task, intent),
+        prompt: hasCachedPrefix
+          ? `Budget limit reached. Produce a clean, professional final answer for the user's request above using the evidence already gathered in this conversation.${format ? ` Format as ${format}.` : ""} Clearly note anything incomplete due to the budget limit.`
+          : buildSynthesisPrompt(rawForSynthesis, format, task, intent),
         ...(synthesisSystemPrompt !== undefined ? { systemPrompt: synthesisSystemPrompt } : {}),
+        ...(hasCachedPrefix ? { conversationMessages: state.meta.lastProjectedMessages } : {}),
         traceContext: { taskId, iteration: state.iteration },
       });
       const candidate = content.trim();

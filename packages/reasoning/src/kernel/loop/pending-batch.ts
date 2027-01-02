@@ -61,6 +61,13 @@ import { sanitizeToolName } from "../capabilities/attend/context-utils.js";
 
 export type PendingBatchSettlement = "none" | "paused" | "drained" | "dropped";
 
+declare module "../state/kernel-state.js" {
+  interface KernelMeta {
+    /** True when `settlePendingBatch` drained a pending tool batch at the iteration cap (per-pass). */
+    readonly pendingBatchDrained?: boolean;
+  }
+}
+
 export function pendingBatch(state: KernelState): readonly ToolCallSpec[] {
   return state.meta.pendingNativeToolCalls ?? [];
 }
@@ -174,7 +181,8 @@ export function settlePendingBatch(
             : { calls, cause: "pass-cap", runIterationsLeft: runIterationsLeftAfterPass(state) ?? null },
       });
       const acted = yield* ctx.kernel(state, ctx.context);
-      return yield* assessAfterAct({ state: acted, currentOptions: ctx.currentOptions });
+      const assessed = yield* assessAfterAct({ state: acted, currentOptions: ctx.currentOptions });
+      return transitionState(assessed, { meta: { ...assessed.meta, pendingBatchDrained: true } });
     }
     const terminatedBy = state.meta.terminatedBy ?? null;
     // On the iteration cap (nothing finalized yet) the run's budget is spent:

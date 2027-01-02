@@ -451,7 +451,7 @@ export const defaultVerifier: Verifier = {
       }
       const allFailed = allToolCallsFailedCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (allFailed !== undefined) checks.push(allFailed);
-      const uninspectedSpill = uninspectedSpillCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal, { inlineRefs: ctx.inlineRefs, recallAvailable: ctx.recallAvailable });
+      const uninspectedSpill = uninspectedSpillCheck(ctx.priorSteps, ctx.terminatedBy, safetyRefusal, { inlineRefs: ctx.inlineRefs, recallAvailable: ctx.recallAvailable, task: ctx.task, hasStrictContract: (ctx.requiredTools?.length ?? 0) > 0 || (ctx.runContract?.deliverables?.length ?? 0) > 0 });
       if (uninspectedSpill !== undefined) checks.push(uninspectedSpill);
       const placeholderOrFailure = placeholderOrFailureAbstentionCheck(ctx.content, ctx.priorSteps, ctx.terminatedBy, safetyRefusal);
       if (placeholderOrFailure !== undefined) checks.push(placeholderOrFailure);

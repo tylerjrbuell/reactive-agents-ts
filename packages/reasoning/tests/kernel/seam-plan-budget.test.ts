@@ -327,21 +327,27 @@ describe("umami-shaped run: 18 unchecked seeded steps, maxIterations 10", () => 
     expect(pass.state.iteration).toBeLessThanOrEqual(17);
   });
 
-  it("opted out (planBudget false): today's bound, no signal, no answer inside 10", async () => {
+  it("opted out (planBudget false): today's bound, no signal, stops at cap 10 (not done)", async () => {
     const pass = await run({ harness: resolveHarnessConfig({ planBudget: false }) });
     expect(raiseSteps(pass.state)).toHaveLength(0);
-    expect(pass.state.output ?? "").not.toContain("The spike came from site-a on Tuesday.");
+    expect(pass.state.iteration).toBeLessThanOrEqual(10);
+    expect(pass.state.status).not.toBe("done");
+    expect(pass.state.meta.terminatedBy).toBe("max_iterations");
   });
 
-  it("not opted in (the default harness): today's bound, no signal, no answer inside 10", async () => {
+  it("not opted in (the default harness): today's bound, no signal, stops at cap 10 (not done)", async () => {
     const pass = await run({ harness: resolveHarnessConfig() });
     expect(raiseSteps(pass.state)).toHaveLength(0);
-    expect(pass.state.output ?? "").not.toContain("The spike came from site-a on Tuesday.");
+    expect(pass.state.iteration).toBeLessThanOrEqual(10);
+    expect(pass.state.status).not.toBe("done");
+    expect(pass.state.meta.terminatedBy).toBe("max_iterations");
   });
 
-  it("unseeded: identical to today (no signal, no answer inside 10)", async () => {
+  it("unseeded: identical to today (no signal, stops at cap 10, not done)", async () => {
     const pass = await run({ initialAdvisory: undefined });
     expect(raiseSteps(pass.state)).toHaveLength(0);
-    expect(pass.state.output ?? "").not.toContain("The spike came from site-a on Tuesday.");
+    expect(pass.state.iteration).toBeLessThanOrEqual(10);
+    expect(pass.state.status).not.toBe("done");
+    expect(pass.state.meta.terminatedBy).toBe("max_iterations");
   });
 });

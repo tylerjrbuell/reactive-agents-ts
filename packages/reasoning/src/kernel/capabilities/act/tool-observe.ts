@@ -64,7 +64,7 @@ import type {
   ToolServiceInstance,
 } from "../../state/kernel-state.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
-import { conversationChars } from "../attend/recall-read.js";
+import { resolveRecallUsedChars } from "../attend/recall-read.js";
 import { standingRunControl } from "../../utils/run-control-race.js";
 
 /**
@@ -764,8 +764,8 @@ export function executeToolAndObserve(
         ...(config.scratchpad ? { scratchpad: config.scratchpad } : {}),
         ...(config.profile ? { profile: config.profile } : {}),
         ...(config.preprocess ? { preprocess: config.preprocess } : {}),
-        // The kernel's state carries its conversation; a synthetic view has none (0 used).
-        contextUsedChars: conversationChars("messages" in ctx.state ? ctx.state.messages : undefined),
+        // Prefer actual projected context utilization (post masking/compaction) over cumulative raw messages.
+        contextUsedChars: resolveRecallUsedChars(ctx.state),
         // Recovery hints may only name tools exposed to the model this turn.
         exposedToolNames: new Set((ctx.schemas ?? []).map((s) => s.name)),
         ...(calledSchema !== undefined ? { toolSchema: calledSchema } : {}),

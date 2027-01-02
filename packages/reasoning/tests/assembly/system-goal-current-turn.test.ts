@@ -61,21 +61,29 @@ describe("request-tail Goal carries only the current turn", () => {
     expect(firstUser(r)).toContain(TURN);
   });
 
-  it("no currentTurnText: byte-equal to baseline (full goal)", () => {
-    const r = render(TASK);
-    expect(tail(r)).toContain(`Goal: ${TASK}`);
-    const blank = render(TASK, "   ");
-    expect(tail(blank)).toBe(tail(r));
+  it("no currentTurnText: Turn 0 omits redundant Goal: when messages[0] already has exact task; Turn 1+ retains Goal: in tail", () => {
+    const turn0 = render(TASK, undefined, undefined, 0);
+    expect(turn0.messages).toHaveLength(1);
+    expect(firstUser(turn0)).toBe(TASK);
+    const blankTurn0 = render(TASK, "   ", undefined, 0);
+    expect(blankTurn0.messages).toEqual(turn0.messages);
+
+    const turn1 = render(TASK, undefined, undefined, 1);
+    expect(tail(turn1)).toContain(`Goal: ${TASK}`);
+    const blankTurn1 = render(TASK, "   ", undefined, 1);
+    expect(tail(blankTurn1)).toBe(tail(turn1));
   });
 
-  it("currentTurnText not contained in task: full goal fallback", () => {
-    const r = render(TASK, "something unrelated");
-    expect(tail(r)).toBe(tail(render(TASK)));
+  it("currentTurnText not contained in task: full goal fallback (Turn 0 deduped, Turn 1 in tail)", () => {
+    const r0 = render(TASK, "something unrelated", undefined, 0);
+    expect(r0.messages).toEqual(render(TASK, undefined, undefined, 0).messages);
+    const r1 = render(TASK, "something unrelated", undefined, 1);
+    expect(tail(r1)).toBe(tail(render(TASK, undefined, undefined, 1)));
   });
 
   it("plan posture still frames the current-turn goal", () => {
     const r = render(TASK, TURN, "plan");
-    expect(tail(r)).toBe(tail(render(TASK, undefined, "plan")).replace(TASK, TURN));
+    expect(tail(r)).toBe(tail(render(TASK, undefined, "plan", 1)).replace(TASK, TURN));
     expect(tail(r)).not.toContain("tulips");
   });
 

@@ -594,4 +594,69 @@ describe("Structured multi-turn assembly: fromKernelState -> project()", () => {
     expect(out.request.messages[1]!.content).toBe("");
     expect(out.request.messages[2]!.content).toBe("hello");
   });
+
+  it("never re-spills recall tool_result entries even when older and above spilloverMinChars", () => {
+    const recallPayload = `[recall "_tool_result_3": 16000 chars; showing chars 0-8000 of 16000]\n${"R".repeat(8000)}`;
+    const entries: SessionEntry[] = [
+      mkTurn("e1", null, "user", "Read _tool_result_3", 1),
+      {
+        entryId: "e2",
+        parentEntryId: "e1",
+        sessionId: SESSION_ID,
+        timestamp: 2,
+        kind: "tool_call",
+        toolCallId: "tc-r1",
+        toolName: "recall",
+        arguments: { key: "_tool_result_3", full: true },
+      },
+      {
+        entryId: "e3",
+        parentEntryId: "e2",
+        sessionId: SESSION_ID,
+        timestamp: 3,
+        kind: "tool_result",
+        toolCallId: "tc-r1",
+        toolName: "recall",
+        content: recallPayload,
+        rawChars: recallPayload.length,
+      },
+      {
+        entryId: "e4",
+        parentEntryId: "e3",
+        sessionId: SESSION_ID,
+        timestamp: 4,
+        kind: "tool_call",
+        toolCallId: "tc-2",
+        toolName: "web-search",
+        arguments: { q: "follow up" },
+      },
+      {
+        entryId: "e5",
+        parentEntryId: "e4",
+        sessionId: SESSION_ID,
+        timestamp: 5,
+        kind: "tool_result",
+        toolCallId: "tc-2",
+        toolName: "web-search",
+        content: "short follow-up",
+      },
+    ];
+    const projected = projectSession({
+      entries,
+      staticSystemPrompt: STATIC_SYSTEM,
+      tools: [],
+      options: {
+        keepRecentToolResults: 1,
+        spilloverMinChars: 2000,
+        preserveCachedPrefix: false,
+      },
+    });
+    const recallMsg = projected.kernelMessages.find(
+      (m) => m.role === "tool_result" && m.toolName === "recall",
+    );
+    expect(recallMsg).toBeDefined();
+    expect(recallMsg!.content).toBe(recallPayload);
+    expect(String(recallMsg!.content)).not.toContain("[tool_result spillover:");
+    expect(projected.spillovers.some((s) => s.toolName === "recall")).toBe(false);
+  });
 });

@@ -716,4 +716,140 @@ describe("trace invariant linter (Wave 8a)", () => {
     ]);
     expect(rWithTools.clean).toBe(true);
   });
+
+  it("rule 15 (history-prefix-churn): flags repeated mid-history mutation (>=3 turns) and re-mutated masked stubs, while staying clean on append-only growth, volatile tail changes, and single coarse masking sweep", () => {
+    const u0 = { role: "user" as const, content: "Inspect the repository and summarize findings." };
+    const a1 = { role: "assistant" as const, content: "[tool_use:file-read]" };
+    const t1Full = { role: "tool" as const, content: "file1 full content ".repeat(10) };
+    const a2 = { role: "assistant" as const, content: "[tool_use:file-read]" };
+    const t2Full = { role: "tool" as const, content: "file2 full content ".repeat(10) };
+    const a3 = { role: "assistant" as const, content: "[tool_use:file-read]" };
+    const t3Full = { role: "tool" as const, content: "file3 full content ".repeat(10) };
+    const a4 = { role: "assistant" as const, content: "[tool_use:file-read]" };
+    const t4Full = { role: "tool" as const, content: "file4 full content ".repeat(10) };
+
+    const t1MaskedLong = {
+      role: "tool" as const,
+      content: "[observation masked: file-read returned 4200 chars / 95 lines; ref res_1111aaaa — call recall(ref) to retrieve the full unmasked observation payload]",
+    };
+    const t1MaskedShort = {
+      role: "tool" as const,
+      content: "[observation masked: file-read returned 4200 chars; ref res_1111aaaa]",
+    };
+    const t2Masked = {
+      role: "tool" as const,
+      content: "[observation masked: file-read returned 3800 chars / 80 lines; ref res_2222bbbb]",
+    };
+    const t3Masked = {
+      role: "tool" as const,
+      content: "[observation masked: file-read returned 3100 chars / 60 lines; ref res_3333cccc]",
+    };
+
+    // Positive 1: repeated mid-history mutation (>=3 consecutive mutation turns)
+    const rChurn = lintTraceEvents([
+      runStarted("churn-repeat", "qwen3:14b"),
+      mainExchange("churn-repeat", 2, 1, {
+        messages: [u0, a1, t1Full, a2, t2Full, a3, t3Full],
+      }),
+      mainExchange("churn-repeat", 3, 2, {
+        messages: [u0, a1, t1MaskedShort, a2, t2Full, a3, t3Full, a4, t4Full],
+      }),
+      mainExchange("churn-repeat", 4, 3, {
+        messages: [u0, a1, t1MaskedShort, a2, t2Masked, a3, t3Full, a4, t4Full],
+      }),
+      mainExchange("churn-repeat", 5, 4, {
+        messages: [u0, a1, t1MaskedShort, a2, t2Masked, a3, t3Masked, a4, t4Full],
+      }),
+    ]);
+    const churnHits = rChurn.violations.filter((v) => v.ruleId === "history-prefix-churn");
+    expect(churnHits).toHaveLength(1);
+    expect(churnHits[0]?.severity).toBe("error");
+    expect(churnHits[0]?.detail).toContain("3/3 consecutive turns mutated mid-history prefix");
+
+    // Positive 2: re-mutating an already-masked observation stub (149 -> 69 chars, even in 1 turn)
+    const rRemutate = lintTraceEvents([
+      runStarted("churn-remutate", "qwen3:14b"),
+      mainExchange("churn-remutate", 2, 1, {
+        messages: [u0, a1, t1MaskedLong, a2, t2Full],
+      }),
+      mainExchange("churn-remutate", 3, 2, {
+        messages: [u0, a1, t1MaskedShort, a2, t2Full, a3, t3Full],
+      }),
+    ]);
+    const remutateHits = rRemutate.violations.filter((v) => v.ruleId === "history-prefix-churn");
+    expect(remutateHits).toHaveLength(1);
+    expect(remutateHits[0]?.severity).toBe("error");
+    expect(remutateHits[0]?.detail).toContain("re-mutated already-masked");
+    expect(remutateHits[0]?.detail).toContain("msg[2]");
+
+    // Negative 1: append-only growth + trailing volatile harness/Goal tail changes every turn
+    const rAppendVolatile = lintTraceEvents([
+      runStarted("churn-append-ok", "qwen3:14b"),
+      mainExchange("churn-append-ok", 2, 1, {
+        messages: [u0, { role: "user", content: "Goal: Inspect the repository\n[resources: 1/10 steps]" }],
+      }),
+      mainExchange("churn-append-ok", 3, 2, {
+        messages: [
+          u0,
+          a1,
+          t1Full,
+          { role: "user", content: "[Harness status; not the user]\nGoal: Inspect the repository\n[resources: 2/10 steps]" },
+        ],
+      }),
+      mainExchange("churn-append-ok", 4, 3, {
+        messages: [
+          u0,
+          a1,
+          t1Full,
+          a2,
+          t2Full,
+          { role: "user", content: "Outstanding requirements:\n- [answer] answer the user" },
+          { role: "user", content: "Guidance:\n- Synthesize your findings now." },
+        ],
+      }),
+      mainExchange("churn-append-ok", 5, 4, {
+        messages: [
+          u0,
+          a1,
+          t1Full,
+          a2,
+          t2Full,
+          a3,
+          t3Full,
+          { role: "user", content: "[Harness status; not the user]\n[resources: 4/10 steps]" },
+        ],
+      }),
+    ]);
+    expect(rAppendVolatile.violations.filter((v) => v.ruleId === "history-prefix-churn")).toHaveLength(0);
+    expect(rAppendVolatile.clean).toBe(true);
+
+    // Negative 2: single coarse masking sweep followed by byte-identical append-only turns
+    const rCoarseSweep = lintTraceEvents([
+      runStarted("churn-coarse-ok", "qwen3:14b"),
+      mainExchange("churn-coarse-ok", 2, 1, {
+        messages: [u0, a1, t1Full, a2, t2Full],
+      }),
+      mainExchange("churn-coarse-ok", 3, 2, {
+        // One coarse sweep masks t1 and t2 together
+        messages: [u0, a1, t1MaskedShort, a2, t2Masked, a3, t3Full],
+      }),
+      mainExchange("churn-coarse-ok", 4, 3, {
+        // Subsequent turns keep masked stubs byte-identical and only append
+        messages: [
+          u0,
+          a1,
+          t1MaskedShort,
+          a2,
+          t2Masked,
+          a3,
+          t3Full,
+          a4,
+          t4Full,
+          { role: "user", content: "[Harness status; not the user]\n[resources: 3/10 steps]" },
+        ],
+      }),
+    ]);
+    expect(rCoarseSweep.violations.filter((v) => v.ruleId === "history-prefix-churn")).toHaveLength(0);
+    expect(rCoarseSweep.clean).toBe(true);
+  });
 });

@@ -25,7 +25,7 @@ import type { ObservationResult } from "../../../types/observation.js";
 import { makeObservationResult } from "../../utils/observation-helpers.js";
 import { resolveEffectiveNumCtx, type ContextProfile } from "../../../context/context-profile.js";
 import { withEnvContext } from "../../../context/context-engine.js";
-import { shapeRecallRead } from "../attend/recall-read.js";
+import { isAlreadySizedRecallResponse, shapeRecallRead } from "../attend/recall-read.js";
 import {
   ToolNotFoundError,
   currentFileRoot,
@@ -548,15 +548,7 @@ export function executeToolCall(
       .pipe(
         Effect.flatMap((r) => Effect.gen(function* () {
           const delegatedToolsUsed = extractDelegatedToolsUsed(r.result);
-          // Wave C.2 — same display-trimming as executeNativeToolCall below: a
-          // sub-agent tool result carries the child's stamped `childRunLedger`,
-          // which must never reach the model (large, noise, and — since the
-          // ledger's tool-invocation entries echo original task args verbatim —
-          // capable of spuriously re-matching an unrelated later scenario/guard
-          // on whatever consumes this text, e.g. a deterministic test provider's
-          // own pending pattern cursor). `executeNativeToolCall` was fixed for
-          // this; this sibling function serializes the same `SubAgentResult`
-          // shape and was missed.
+          // Wave C.2: strip childRunLedger before display serialization (matches executeNativeToolCall).
           const stringified =
             typeof r.result === "string"
               ? { content: r.result, ok: true }
@@ -595,11 +587,14 @@ export function executeToolCall(
             } satisfies ToolExecutionResult;
           }
 
-          // Structured compression / auto-preview (tier-adaptive)
-          const budget = toolResultBudget(toolRequest.tool, compressionConfig?.budget ?? profile?.toolResultMaxChars ?? 800, profile?.maxTokens);
+          // Structured compression / auto-preview (tier-adaptive); skip already-sized recall reads.
+          const effectiveWindow = profile ? resolveEffectiveNumCtx(profile) : undefined;
+          const budget = toolResultBudget(toolRequest.tool, compressionConfig?.budget ?? profile?.toolResultMaxChars ?? 800, effectiveWindow);
           const previewItems = compressionConfig?.previewItems ?? profile?.toolResultPreviewItems ?? 3;
           const autoStore = compressionConfig?.autoStore ?? true;
-          const compressed = compressOrDelegation(r.result, normalized, toolRequest.tool, budget, previewItems, scratchpadStore, profile?.maxTokens);
+          const compressed = toolRequest.tool === "recall" && resultOk && isAlreadySizedRecallResponse(normalized)
+            ? { content: normalized }
+            : compressOrDelegation(r.result, normalized, toolRequest.tool, budget, previewItems, scratchpadStore, effectiveWindow);
           if (autoStore && compressed.stored && scratchpadStore) {
             setScratchpadBounded(
               scratchpadStore,
@@ -805,12 +800,13 @@ export function executeNativeToolCall(
         let storedKey: string | undefined;
         let spilled: ScratchpadSpills = [];
         let fidelity: ObservationFidelitySignal | undefined;
-        if (config?.compression && recallRead === undefined) {
-          // A recall read gets a window-bounded budget, not the per-result one (R1).
-          const budget = toolResultBudget(toolCall.name, config.compression.budget ?? config.profile?.toolResultMaxChars ?? 800, config.profile?.maxTokens);
+        const skipCompression = recallRead !== undefined || (toolCall.name === "recall" && success && isAlreadySizedRecallResponse(content));
+        if (config?.compression && !skipCompression) {
+          const effWin = config.profile ? resolveEffectiveNumCtx(config.profile) : undefined;
+          const budget = toolResultBudget(toolCall.name, config.compression.budget ?? config.profile?.toolResultMaxChars ?? 800, effWin);
           const previewItems = config.compression.previewItems ?? config.profile?.toolResultPreviewItems ?? 5;
           const spillReserve = config.scratchpad && budget > 500 && Buffer.byteLength(content, "utf8") > 16 * 1024 ? 140 : 0;
-          const compressed = compressOrDelegation(r.result, content, toolCall.name, budget - spillReserve, previewItems, config.scratchpad, config.profile?.maxTokens);
+          const compressed = compressOrDelegation(r.result, content, toolCall.name, budget - spillReserve, previewItems, config.scratchpad, effWin);
           fidelity = compressed.fidelity;
           content = compressed.content;
           let spilledPath: string | undefined;

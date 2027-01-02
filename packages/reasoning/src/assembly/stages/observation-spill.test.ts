@@ -141,24 +141,27 @@ describe("observationMasking spillover", () => {
     expect(JSON.stringify(project(off).request)).toBe(JSON.stringify(project(plain).request));
   });
 
-  it("default config (no cadence, no spillover) projects as batched masking with stride 2 and keep 2", () => {
-    const a = input(11, { enabled: true });
-    const b = input(11, { enabled: true, cadence: "batched", batchStride: 2, keepRecentToolResults: 2 });
+  it("default config (no cadence, no spillover) projects as pressure-gated batched masking with keep 2", () => {
+    const pressureCap = resolveCapability({ window: 8192, outputBudget: 1024, dialect: "native-fc", tier: "mid" });
+    const a = { ...input(11, { enabled: true }), capability: pressureCap };
+    const b = { ...input(11, { enabled: true, cadence: "batched", batchStride: 2, keepRecentToolResults: 2 }), capability: pressureCap };
     expect(JSON.stringify(project(a))).toBe(JSON.stringify(project(b)));
     expect(project(a).trace.spills).toBeUndefined();
-    expect(project(a).trace.stages.find((s) => s.name === "observationMasking")?.note).toBe("8 masked");
+    expect(project(a).trace.messages.filter((m) => m.projection === "masked").length).toBeGreaterThanOrEqual(6);
   });
 });
 
 describe("observationMasking batched cadence", () => {
   const batched: ObservationMaskingConfig = { enabled: true, cadence: "batched", batchStride: 4, keepRecentToolResults: 4 };
 
-  it("leaves the older prefix byte-identical between boundaries and grows it at the boundary", () => {
+  it("leaves the older prefix byte-identical between coarse pressure sweeps and grows it at the next threshold", () => {
     const base = tmp();
-    const at = (n: number) => texts(input(n, { ...batched, spillover: SPILL }, { runId: "r", baseDir: base }));
-    // executed 8..11 => boundary floor((n-4)/4)*4 = 0 for n 4..7, 4 for n 8..11, 8 for n 12
+    // 16K window: 55% ≈ 9011 tok. Each 4500-char result ≈ 1125 tok -> crosses 55% at n=8 (4 masked, 4 kept),
+    // stays below 55% for n=9..11 (byte-identical!), crosses 55% again at n=12 (8 masked, 4 kept).
+    const cap16k = resolveCapability({ window: 16384, outputBudget: 2048, dialect: "native-fc", tier: "mid" });
+    const at = (n: number) => texts({ ...input(n, { ...batched, spillover: SPILL }, { runId: "r", baseDir: base }), capability: cap16k });
     const prefixOf = (n: number, k: number) => at(n).slice(0, k);
-    expect(at(7).every((t) => t.startsWith("r"))).toBe(true); // below first boundary: nothing masked
+    expect(at(7).every((t) => t.startsWith("r"))).toBe(true); // below 55% pressure: nothing masked
     const p8 = prefixOf(8, 4);
     expect(p8.every((t) => t.includes("restore:"))).toBe(true);
     for (const n of [9, 10, 11]) expect(prefixOf(n, 4)).toEqual(p8);

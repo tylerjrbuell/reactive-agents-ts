@@ -24,8 +24,13 @@ import { join, relative } from "node:path";
 import { LLMError, LLMService, TestLLMService, type TestTurn } from "@reactive-agents/llm-provider";
 import type { CompletionRequest } from "@reactive-agents/llm-provider";
 import { KERNEL_TERMINAL_STEPS, terminalFences } from "../../src/kernel/loop/terminal-pipeline.js";
-import { runTerminalSynthesis } from "../../src/kernel/loop/terminal-synthesis.js";
-import { initialKernelState, type KernelState } from "../../src/kernel/state/kernel-state.js";
+import {
+  DEFAULT_TERMINAL_SYNTHESIS_MAX_TOKENS,
+  runTerminalSynthesis,
+} from "../../src/kernel/loop/terminal-synthesis.js";
+import { proposeCapExit } from "../../src/kernel/loop/exit-gate.js";
+import { synthesizeUnreadResults } from "../../src/strategies/substrate/unread-results.js";
+import { initialKernelState, transitionState, type KernelInput, type KernelRunOptions, type KernelState } from "../../src/kernel/state/kernel-state.js";
 
 const SRC = join(import.meta.dir, "../../src");
 
@@ -141,5 +146,164 @@ describe("terminal synthesis — one call", () => {
   it("(d) provider error → empty content, zero spend, never fails", async () => {
     const { r } = await run([{ text: "unused" }], true);
     expect(r).toEqual({ content: "", tokens: 0, cost: 0 });
+  });
+
+  it("(e) preserves KV-cache prefix (systemPrompt + conversationMessages), bounds maxTokens, sets thinking:false, and enforces bounded timeout", async () => {
+    const seen: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "Synthesized answer from cached prefix." }]);
+    const spy = LLMService.of({
+      ...base,
+      complete: (req) => {
+        seen.push(req);
+        return base.complete(req);
+      },
+    });
+    const prefix = [
+      { role: "user" as const, content: "Investigate system metrics" },
+      { role: "assistant" as const, content: "Checking metrics..." },
+    ];
+    const r = await Effect.runPromise(
+      runTerminalSynthesis(spy, {
+        prompt: "Synthesize final answer now.",
+        systemPrompt: "Full cached system prompt",
+        conversationMessages: prefix,
+        traceContext: { taskId: "t-kv", iteration: 9 },
+      }),
+    );
+    expect(r.content).toBe("Synthesized answer from cached prefix.");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.systemPrompt).toBe("Full cached system prompt");
+    expect(seen[0]!.messages).toEqual([...prefix, { role: "user", content: "Synthesize final answer now." }]);
+    expect(seen[0]!.maxTokens).toBe(DEFAULT_TERMINAL_SYNTHESIS_MAX_TOKENS);
+    expect(seen[0]!.thinking).toBe(false);
+
+    // Hung provider times out cleanly to empty content without hanging
+    const hung = LLMService.of({
+      ...base,
+      complete: () => Effect.never,
+    });
+    const timedOut = await Effect.runPromise(
+      runTerminalSynthesis(hung, {
+        prompt: "Synthesize now",
+        timeoutMs: 25,
+      }),
+    );
+    expect(timedOut).toEqual({ content: "", tokens: 0, cost: 0 });
+  });
+
+  it("(f) proposeCapExit on max_iterations with gathered evidence and empty output runs 1 bounded synthesis pass while keeping terminatedBy/status honest", async () => {
+    const seen: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "Iteration limit reached: gathered findings show CPU at 42%." }]);
+    const spy = LLMService.of({
+      ...base,
+      complete: (req) => {
+        seen.push(req);
+        return base.complete(req);
+      },
+    });
+    const baseState = initialKernelState({ maxIterations: 5, strategy: "reactive", kernelType: "react" });
+    const cappedState = transitionState(baseState, {
+      iteration: 5,
+      llmCalls: 5,
+      status: "thinking",
+      output: null,
+      toolsUsed: new Set(["web-search"]),
+      steps: [
+        {
+          id: "obs-1",
+          type: "observation",
+          content: "CPU usage is 42% across 4 cores.",
+          timestamp: new Date(),
+          metadata: { observationResult: { success: true, toolName: "web-search" } },
+        },
+      ],
+      meta: {
+        ...baseState.meta,
+        lastSystemPrompt: "Cached research system prompt",
+        lastProjectedMessages: [{ role: "user", content: "Check CPU metrics" }],
+      },
+    });
+    const input = { task: "Check CPU metrics" } as KernelInput;
+    const options = { maxIterations: 5, strategy: "reactive", kernelType: "react", taskId: "cap-1" } as KernelRunOptions;
+
+    const settled = await Effect.runPromise(
+      proposeCapExit({ state: cappedState, currentInput: input, currentOptions: options }).pipe(
+        Effect.provide(Layer.succeed(LLMService, spy)),
+      ),
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.systemPrompt).toBe("Cached research system prompt");
+    expect(seen[0]!.thinking).toBe(false);
+    expect(settled.output).toContain("CPU at 42%");
+    expect(settled.meta.terminatedBy).toBe("max_iterations");
+    expect(settled.meta.outputSynthesized).toBe(true);
+    // Honest status: NOT promoted to "done" on max_iterations
+    expect(settled.status).not.toBe("done");
+  });
+
+  it("(g) synthesizeUnreadResults preserves cached prefix and drops stale continuation preamble on synthesis failure", async () => {
+    const seen: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "unused" }]);
+    const failingLlm = LLMService.of({
+      ...base,
+      complete: (req) => {
+        seen.push(req);
+        return Effect.fail(new LLMError({ message: "LLMTimeoutError", provider: "ollama" }));
+      },
+    });
+    const baseState = initialKernelState({ maxIterations: 10, strategy: "reactive", kernelType: "react" });
+    const passState = transitionState(baseState, {
+      iteration: 9,
+      status: "thinking",
+      toolsUsed: new Set(["web-search"]),
+      steps: [
+        {
+          id: "obs-1",
+          type: "observation",
+          content: "Verified metric: latency p99 = 14ms.",
+          timestamp: new Date(),
+          metadata: { observationResult: { success: true, toolName: "web-search" } },
+        },
+      ],
+      messages: [
+        { role: "user", content: "Investigate p99 latency" },
+        { role: "assistant", content: "Continuing the deep investigation...", toolCalls: [{ id: "c0", name: "web-search", arguments: {} }] },
+        { role: "tool_result", toolCallId: "c0", toolName: "web-search", content: "Initial probe ok." },
+        { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "web-search", arguments: {} }] },
+        { role: "tool_result", toolCallId: "c1", toolName: "web-search", content: "Verified metric: latency p99 = 14ms." },
+      ],
+      meta: {
+        ...baseState.meta,
+        lastSystemPrompt: "Full cached system prompt for investigation",
+        lastProjectedMessages: [{ role: "user", content: "Investigate p99 latency" }],
+      },
+    });
+    const outcome = await Effect.runPromise(
+      synthesizeUnreadResults({
+        llm: failingLlm,
+        taskDescription: "Investigate p99 latency",
+        taskId: "t-unread",
+        pass: {
+          state: passState,
+          output: "Continuing the deep investigation...",
+          messages: passState.messages,
+          steps: passState.steps,
+          tokens: 0,
+          cost: 0,
+          llmCalls: 9,
+          iterations: 9,
+        } as never,
+        output: "Continuing the deep investigation...",
+        earlierPasses: [],
+        runSpend: { tokens: 0, cost: 0, startedAt: Date.now() },
+      }),
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.systemPrompt).toBe("Full cached system prompt for investigation");
+    expect(seen[0]!.messages[0]).toEqual({ role: "user", content: "Investigate p99 latency" });
+    expect(seen[0]!.thinking).toBe(false);
+    // Must NEVER ship stale continuation-intent preamble as final output
+    expect(outcome.output).not.toBe("Continuing the deep investigation...");
+    expect(outcome.output).toContain("latency p99 = 14ms");
   });
 });

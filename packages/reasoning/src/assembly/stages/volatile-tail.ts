@@ -1,3 +1,4 @@
+import { contentText } from "@reactive-agents/core";
 import type { AssemblyCtx } from "../assembly-ctx.js";
 import { pushStage, recordContextParts } from "../trace.js";
 import { renderStandingFrame, type StandingFrameSection } from "../standing-frame.js";
@@ -58,14 +59,36 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   // byte prefix. `systemGoal` is the current-turn text when the task inlines
   // the chat history. After input prefetch (`restateTask`) the tail's marker
   // already points at the request, so the goal is not repeated there.
+  // On Turn 0 when messages[0] already carries the exact task, omit the
+  // redundant `Goal:` line so the user prompt is not duplicated verbatim.
   const goal = c.systemGoal ?? c.log.byKind("goal").at(-1)?.text ?? "";
-  if (goal && c.restateTask !== true) parts.push(`${GOAL_LINE_PREFIX}${goal}`);
+  const turnZeroAlreadyHasExactGoal =
+    isTurnZero &&
+    goal.length > 0 &&
+    c.messages[0]?.role === "user" &&
+    contentText(c.messages[0].content) === goal;
+  if (goal && c.restateTask !== true && !turnZeroAlreadyHasExactGoal) {
+    parts.push(`${GOAL_LINE_PREFIX}${goal}`);
+  }
   const standingSections: StandingFrameSection[] = [];
   for (const s of frame.sections) {
     parts.push(s.text);
     standingSections.push(s);
   }
   if (remaining.length) parts.push(`Remaining steps: ${remaining.join(", ")}`);
+  // Reactive, self-retiring iteration-budget wrap-up cue: zero tokens when
+  // remainingIterations > 2 or on Turn 0; warns at 2 and instructs final synthesis at <= 1.
+  if (
+    c.iteration !== 0 &&
+    c.remainingIterations !== undefined &&
+    c.remainingIterations <= 2
+  ) {
+    parts.push(
+      c.remainingIterations === 2
+        ? "Iteration budget: 2 iterations remaining (including this one). Finish any essential tool call and prepare to synthesize your final answer."
+        : "Iteration budget: final iteration remaining. Synthesize your final answer now from the gathered evidence; do not start new exploratory tool calls.",
+    );
+  }
   // Resource meter (opt-in): the last line of the block. It changes every
   // iteration, so it lives here and never in the cached system prompt.
   const meter = c.resourceMeter !== undefined && c.resourceMeter.length > 0 ? c.resourceMeter : undefined;

@@ -21,9 +21,14 @@ const EXPLICIT_FETCH_FAILURE_RE =
 const UNRETRIEVED_DATA_RE =
   /\bdata\s+(?:has\s+)?not\s+(?:yet\s+)?been\s+retrieved\b|\bdata\s+not\s+yet\s+retrieved\b/i;
 
+const DOCS_OR_PROSE_TOOL_RE = /(?:docs?|get_doc|search_docs|wiki|web-search|http-get|fetch|browse)/i;
+const STRICT_EXACT_TASK_RE =
+  /\b(sum|total|count|average|avg|min|max|exact|json|csv|yaml|sql|table|all \d+|every single|list all|extract all|verify all|catalog\.json|schema)\b/i;
+
 interface SpilledObservation {
   readonly index: number;
   readonly refs: readonly string[];
+  readonly toolName?: string;
   readonly toolTargetKey?: string;
 }
 
@@ -32,6 +37,10 @@ export interface UninspectedSpillOptions {
   readonly inlineRefs?: ReadonlySet<string>;
   /** Whether `recall` is available on the run's tool surface (defaults to `true`). */
   readonly recallAvailable?: boolean;
+  /** User task / prompt text; used to distinguish conversational docs/prose questions from strict quantitative/structured tasks. */
+  readonly task?: string;
+  /** True when the run declares requiredTools or file deliverables in its contract. */
+  readonly hasStrictContract?: boolean;
 }
 
 const TARGET_ARG_KEYS = [
@@ -171,7 +180,12 @@ function detectSpilledObservation(
   if (handleMatch !== undefined && !refs.includes(handleMatch)) refs.push(handleMatch);
   const toolCallId = typeof meta?.toolCallId === "string" ? meta.toolCallId : undefined;
   const toolTargetKey = findToolTargetKey(priorSteps, index, toolName, toolCallId);
-  return { index, refs, ...(toolTargetKey !== undefined ? { toolTargetKey } : {}) };
+  return {
+    index,
+    refs,
+    ...(toolName !== undefined ? { toolName } : {}),
+    ...(toolTargetKey !== undefined ? { toolTargetKey } : {}),
+  };
 }
 
 /** True when a tool_result message text does NOT look like a truncated/spilled preview. */
@@ -220,7 +234,7 @@ export function uninspectedSpillCheck(
   | {
       readonly name: "spilled-observation-inspected";
       readonly passed: false;
-      readonly severity: "reject";
+      readonly severity: "reject" | "warn";
       readonly reason: "uninspected-spilled-observation";
     }
   | undefined {
@@ -249,6 +263,7 @@ export function uninspectedSpillCheck(
     evaluated.push({ spill, inspected });
   }
 
+  const uninspected: SpilledObservation[] = [];
   for (let idx = 0; idx < evaluated.length; idx++) {
     const entry = evaluated[idx]!;
     if (entry.inspected) continue;
@@ -264,15 +279,24 @@ export function uninspectedSpillCheck(
         );
     if (superseded) continue;
 
-    return {
-      name: "spilled-observation-inspected",
-      passed: false,
-      severity: "reject",
-      reason: "uninspected-spilled-observation",
-    };
+    uninspected.push(entry.spill);
   }
 
-  return undefined;
+  if (uninspected.length === 0) return undefined;
+
+  const taskText = opts?.task?.trim() ?? "";
+  const conversationalDocsTurn =
+    opts?.hasStrictContract !== true &&
+    taskText.length > 0 &&
+    !STRICT_EXACT_TASK_RE.test(taskText) &&
+    uninspected.every((s) => s.toolName !== undefined && DOCS_OR_PROSE_TOOL_RE.test(s.toolName));
+
+  return {
+    name: "spilled-observation-inspected",
+    passed: false,
+    severity: conversationalDocsTurn ? "warn" : "reject",
+    reason: "uninspected-spilled-observation",
+  };
 }
 
 /**

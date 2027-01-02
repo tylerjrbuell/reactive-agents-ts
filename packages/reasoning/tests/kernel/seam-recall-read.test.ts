@@ -35,11 +35,13 @@ import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import {
   conversationChars,
+  isAlreadySizedRecallResponse,
   MAX_RECALL_CHUNK_CHARS,
   MIN_RECALL_SECTION_CHARS,
   RECALL_HEADROOM_SHARE,
   recallReadRequest,
   remainingContextChars,
+  resolveRecallUsedChars,
   shapeRecallRead,
 } from "../../src/kernel/capabilities/attend/recall-read.js";
 import { EventLog } from "../../src/assembly/event-log.js";
@@ -440,5 +442,71 @@ describe("recall-spillover unification (Phase 2 trace pins)", () => {
       cost: schemaCostFor({ nativeFC: true }),
     });
     expect(allocation.overrun).toBe(0);
+  });
+
+  it("Fix 3: resolveRecallUsedChars uses actual projected context chars (not cumulative unmasked messages) so a 4.7KB recall entry fits in 1 read, and already-sized recall responses are never double-truncated", async () => {
+    // Simulate a 30-turn run where cumulative unmasked state.messages holds 180KB,
+    // while the actual projected (masked) prompt is only 12KB in a 32K-token window.
+    const hugeRawMessages = Array.from({ length: 18 }, (_, i) => ({
+      role: "tool_result",
+      content: `raw-${i}-${"x".repeat(10_000)}`,
+    }));
+    const stateWithProjected = {
+      messages: hugeRawMessages,
+      meta: { lastProjectedContextChars: 12_000 },
+    };
+    expect(conversationChars(hugeRawMessages)).toBeGreaterThan(180_000);
+    expect(resolveRecallUsedChars(stateWithProjected)).toBe(12_000);
+    // Fallback when no projection has run yet
+    expect(resolveRecallUsedChars({ messages: [{ content: "hello" }], meta: {} })).toBe(5);
+
+    const entry4700 = "E".repeat(4700);
+    const scratch = new Map([["res_abc123", entry4700]]);
+    // With actual projected chars (12KB on 32K window -> ~86KB remaining), 4.7KB returns in 1 single turn
+    const shaped = shapeRecallRead({
+      toolArgs: { key: "res_abc123", full: true },
+      toolResult: "{}",
+      scratchpad: scratch,
+      windowTokens: 32_768,
+      usedChars: resolveRecallUsedChars(stateWithProjected),
+    })!;
+    expect(shaped).toContain(`[recall "res_abc123": full content, 4700 chars]`);
+    expect(shaped.endsWith(entry4700)).toBe(true);
+
+    // Already-sized recall responses (mode: "chars" with Showing chars a-b) must NOT be clipped below their reported range
+    const modeCharsPayload = JSON.stringify({
+      found: true,
+      key: "res_abc123",
+      mode: "chars",
+      content: entry4700,
+      totalChars: 4700,
+      start: 0,
+      maxChars: 4700,
+      hasMore: false,
+      hint: "Showing chars 0-4700 of 4700.",
+    });
+    expect(isAlreadySizedRecallResponse(modeCharsPayload)).toBe(true);
+    expect(isAlreadySizedRecallResponse(shaped)).toBe(true);
+
+    const recallToolMock: ToolServiceInstance = {
+      execute: () => Effect.succeed({ success: true, result: JSON.parse(modeCharsPayload) }),
+      getTool: () => Effect.succeed({ parameters: [] }),
+      listTools: () => Effect.succeed([]),
+    };
+    const nativeRecall = await Effect.runPromise(
+      executeNativeToolCall(
+        recallToolMock,
+        { id: "rc-1", name: "recall", arguments: { key: "res_abc123", start: 0, maxChars: 4700 } },
+        "agent",
+        "session",
+        {
+          compression: { budget: 1500, previewItems: 5 },
+          profile: { tier: "local", toolResultMaxChars: 1500, toolResultPreviewItems: 5, toolSchemaDetail: "names-and-types", maxTokens: 32_768 },
+          exposedToolNames: new Set(["recall"]),
+        },
+      ),
+    );
+    expect(nativeRecall.content).toContain(entry4700);
+    expect(nativeRecall.content).not.toContain("compressed preview");
   });
 });
