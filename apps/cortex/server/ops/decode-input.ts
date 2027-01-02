@@ -8,10 +8,8 @@ import { ParseResult, Schema, type Either } from "effect";
 import type { AnyCortexOp } from "./types.js";
 
 /** One invalid field of an op input; `path` is empty when the whole input is wrong. */
-export interface CortexOpInputIssue {
-  readonly path: string;
-  readonly message: string;
-}
+const CortexOpInputIssueSchema = Schema.Struct({ path: Schema.String, message: Schema.String });
+type CortexOpInputIssue = typeof CortexOpInputIssueSchema.Type;
 
 function withCallerBot(op: AnyCortexOp, rawInput: unknown, callerBotId: string | undefined): unknown {
   const field = op.callerBotField;
