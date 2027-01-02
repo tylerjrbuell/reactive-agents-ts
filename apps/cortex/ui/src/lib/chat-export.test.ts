@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRunTrees, exportFilename, exportUrl, fetchExport, RECENT_TRACE_WINDOW_MS, runViewHref, traceNotFoundMessage, traceUrl, transcriptText } from "./chat-export.js";
+import { buildRunTrees, exportFilename, exportUrl, fetchExport, parseTurnTraceResponse, RECENT_TRACE_WINDOW_MS, runViewHref, traceNotFoundMessage, traceUrl, transcriptText } from "./chat-export.js";
 
 test("runViewHref links a run id to its run view page", () => {
   expect(runViewHref("01ABC")).toBe("/run/01ABC");
@@ -151,5 +151,55 @@ describe("harness rows from a chat turn's tracer JSONL (Notion failure streak, r
     const rows = buildRunTrees(text)[0]!.timeline.flatMap((g) => g.rows);
     expect(rows.filter((x) => x.category === "harness").map((x) => x.harness?.kind)).toEqual(["failure-streak", "redirect", "early-stop"]);
     expect(countByCategory(rows).harness).toBe(3);
+  });
+});
+
+describe("parseTurnTraceResponse", () => {
+  test("treats HTTP 200 { trace: null, reason: 'no-trace' } JSON as friendly unavailable state without error", async () => {
+    const now = 1_800_000_000_000;
+    const recentRes = new Response(JSON.stringify({ trace: null, reason: "no-trace" }), {
+      status: 200,
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+    expect(await parseTurnTraceResponse(recentRes, now - 1_000, now)).toEqual({
+      kind: "no-trace",
+      reason: "Trace indexing or unavailable for this turn.",
+    });
+
+    const oldRes = new Response(JSON.stringify({ trace: null, reason: "no-trace" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+    expect(await parseTurnTraceResponse(oldRes, now - RECENT_TRACE_WINDOW_MS - 1_000, now)).toEqual({
+      kind: "no-trace",
+      reason: "No trace file was found for this turn. It may have been cleaned up.",
+    });
+  });
+
+  test("preserves 404 fallback, NDJSON parsing, empty NDJSON, and 5xx errors", async () => {
+    const now = 1_800_000_000_000;
+    expect(await parseTurnTraceResponse(new Response("Not found", { status: 404 }), now - 1_000, now)).toEqual({
+      kind: "no-trace",
+      reason: "Trace indexing or unavailable for this turn.",
+    });
+
+    const ndjsonRes = new Response(jsonl, {
+      status: 200,
+      headers: { "content-type": "application/x-ndjson; charset=utf-8" },
+    });
+    const parsed = await parseTurnTraceResponse(ndjsonRes, now, now);
+    expect(parsed.kind).toBe("ready");
+    if (parsed.kind === "ready") expect(parsed.runs).toHaveLength(1);
+
+    const emptyRes = new Response("", {
+      status: 200,
+      headers: { "content-type": "application/x-ndjson" },
+    });
+    expect(await parseTurnTraceResponse(emptyRes, now, now)).toEqual({ kind: "empty" });
+
+    expect(await parseTurnTraceResponse(new Response("boom", { status: 500 }), now, now)).toEqual({
+      kind: "error",
+      message: "HTTP 500",
+    });
   });
 });

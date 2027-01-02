@@ -233,7 +233,7 @@ export function traceUrl(base: string, sessionId: string, turnId: number): strin
 export const RECENT_TRACE_WINDOW_MS = 5 * 60 * 1000;
 
 /**
- * Empty-state copy when a turn's trace endpoint returns 404.
+ * Empty-state copy when a turn's trace endpoint reports no trace (HTTP 200 `{ trace: null }` or legacy 404).
  * Recent turns avoid falsely claiming the trace file was cleaned up.
  */
 export function traceNotFoundMessage(turnTs: number | undefined, now: number = Date.now()): string {
@@ -241,4 +241,43 @@ export function traceNotFoundMessage(turnTs: number | undefined, now: number = D
     return "Trace indexing or unavailable for this turn.";
   }
   return "No trace file was found for this turn. It may have been cleaned up.";
+}
+
+/** Parsed result of `GET /api/chat/sessions/:sessionId/turns/:turnId/trace`. */
+export type TurnTraceResponse =
+  | { readonly kind: "no-trace"; readonly reason: string }
+  | { readonly kind: "empty" }
+  | { readonly kind: "ready"; readonly text: string; readonly runs: RunTraceView[] }
+  | { readonly kind: "error"; readonly message: string };
+
+/**
+ * Interpret a response from `GET /api/chat/sessions/:sessionId/turns/:turnId/trace`.
+ * Handles both HTTP 200 `{ trace: null, reason: "no-trace" }` (JSON) and legacy HTTP 404
+ * as a friendly missing-trace state with zero console/HTTP errors.
+ */
+export async function parseTurnTraceResponse(
+  res: Pick<Response, "ok" | "status" | "headers" | "text">,
+  turnTs: number | undefined,
+  now: number = Date.now(),
+): Promise<TurnTraceResponse> {
+  if (res.status === 404) {
+    return { kind: "no-trace", reason: traceNotFoundMessage(turnTs, now) };
+  }
+  if (!res.ok) {
+    return { kind: "error", message: `HTTP ${res.status}` };
+  }
+  const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+  const text = await res.text();
+  if (contentType.includes("application/json")) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed !== null && typeof parsed === "object" && "trace" in parsed && (parsed as { trace: unknown }).trace === null) {
+        return { kind: "no-trace", reason: traceNotFoundMessage(turnTs, now) };
+      }
+    } catch {
+      /* fall through to NDJSON parser */
+    }
+  }
+  const runs = buildRunTrees(text);
+  return runs.length === 0 ? { kind: "empty" } : { kind: "ready", text, runs };
 }

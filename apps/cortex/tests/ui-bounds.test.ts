@@ -29,13 +29,13 @@ describe("Cortex UI bounds (headless Chromium, populated states)", () => {
   });
 
   test(
-    "no layout violations in the toast-stack and Inspector-open states at 1280x720 and 1440x900",
+    "no layout violations in toast-stack, Inspector-open, and empty-chat-inspector states at 1280x720 and 1440x900",
     async () => {
       const result = await runUiBoundsCheck();
       console.log(`[ui-bounds] ${result.assertions} assertions`, result.perCell);
       expect(result.failures).toEqual([]);
       // Every state ran at every viewport (a silently empty run must not pass).
-      expect(Object.keys(result.perCell)).toHaveLength(VIEWPORTS.length * 2);
+      expect(Object.keys(result.perCell)).toHaveLength(VIEWPORTS.length * 3);
       expect(result.assertions).toBeGreaterThan(0);
     },
     240_000,

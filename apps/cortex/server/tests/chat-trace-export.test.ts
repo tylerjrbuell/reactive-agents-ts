@@ -187,14 +187,47 @@ describe("GET /sessions/:id/turns/:turnId/trace", () => {
     }
   });
 
-  it("404s when the turn has no run id, the file is missing, or the turn is unknown", async () => {
+  it("returns 200 { trace: null, reason: 'no-trace' } for existing sessions without a trace file, and 404 only for unknown sessions", async () => {
     const { db, get, cleanup } = setup();
     try {
       const noRun = seed(db);
-      expect((await get(`/api/chat/sessions/${noRun.sessionId}/turns/${noRun.turnId}/trace`)).status).toBe(404);
+      const rNoRun = await get(`/api/chat/sessions/${noRun.sessionId}/turns/${noRun.turnId}/trace`);
+      expect(rNoRun.status).toBe(200);
+      expect(await rNoRun.json()).toEqual({ trace: null, reason: "no-trace" });
+
       const missing = seed(db, "GONE");
-      expect((await get(`/api/chat/sessions/${missing.sessionId}/turns/${missing.turnId}/trace`)).status).toBe(404);
-      expect((await get(`/api/chat/sessions/${missing.sessionId}/turns/99999/trace`)).status).toBe(404);
+      const rMissing = await get(`/api/chat/sessions/${missing.sessionId}/turns/${missing.turnId}/trace`);
+      expect(rMissing.status).toBe(200);
+      expect(await rMissing.json()).toEqual({ trace: null, reason: "no-trace" });
+
+      const rUnknownTurn = await get(`/api/chat/sessions/${missing.sessionId}/turns/99999/trace`);
+      expect(rUnknownTurn.status).toBe(200);
+      expect(await rUnknownTurn.json()).toEqual({ trace: null, reason: "no-trace" });
+
+      const rUnknownSession = await get(`/api/chat/sessions/does-not-exist/turns/1/trace`);
+      expect(rUnknownSession.status).toBe(404);
+      expect(await rUnknownSession.json()).toEqual({ error: "Session not found" });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("resolves One Log session_entries turns by 1-based seq and by runId", async () => {
+    const { db, get, cleanup } = setup();
+    try {
+      const { sessionId } = seed(db, "ONELOG_RUN1");
+      writeFileSync(join(traceDir, "ONELOG_RUN1.jsonl"), ev("ONELOG_RUN1", { timestamp: 100 }) + "\n");
+
+      // In One Log, user turn is entry 1 (seq 1) and assistant turn is entry 2 (seq 2, projected id 4).
+      const bySeq = await get(`/api/chat/sessions/${sessionId}/turns/2/trace`);
+      expect(bySeq.status).toBe(200);
+      expect(bySeq.headers.get("content-type")).toContain("application/x-ndjson");
+      expect(await bySeq.text()).toContain("ONELOG_RUN1");
+
+      const byRunId = await get(`/api/chat/sessions/${sessionId}/turns/ONELOG_RUN1/trace`);
+      expect(byRunId.status).toBe(200);
+      expect(byRunId.headers.get("content-type")).toContain("application/x-ndjson");
+      expect(await byRunId.text()).toContain("ONELOG_RUN1");
     } finally {
       await cleanup();
     }
@@ -205,7 +238,9 @@ describe("GET /sessions/:id/turns/:turnId/trace", () => {
     try {
       mkdirSync(join(traceDir, "sub"));
       const { sessionId, turnId } = seed(db, "../../etc/passwd");
-      expect((await get(`/api/chat/sessions/${sessionId}/turns/${turnId}/trace`)).status).toBe(404);
+      const res = await get(`/api/chat/sessions/${sessionId}/turns/${turnId}/trace`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ trace: null, reason: "no-trace" });
       expect(readRunTraceFile("../x", [traceDir])).toBeUndefined();
       expect(readRunTreeTraces("../x", [traceDir])).toEqual([]);
     } finally {

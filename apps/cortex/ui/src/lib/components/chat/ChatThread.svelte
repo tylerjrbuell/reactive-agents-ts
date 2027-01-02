@@ -237,6 +237,12 @@
     padding-top: 16px;
     padding-bottom: 24px;
   }
+  @media (max-height: 780px) {
+    .thread-scroll.is-empty {
+      padding-top: 8px;
+      padding-bottom: 56px;
+    }
+  }
   /* One reading column, centred, shared with the to-do dock and composer (`--cortex-chat-col`). */
   .thread { max-width: var(--cortex-chat-col); margin: 0 auto; display: grid; gap: 32px; min-width: 0; }
   .thread > :global(*) { min-width: 0; }

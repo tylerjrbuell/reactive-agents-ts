@@ -33,6 +33,8 @@ export const VIEWPORTS = [
 
 /** Sub-pixel tolerance (CSS px) for containment and overlap comparisons. */
 const EPS = 0.5;
+/** Minimum vertical clearance (CSS px) between starter chips and the floating running pill. */
+const STARTER_PILL_CLEARANCE_PX = 12;
 
 /** A rectangle in viewport CSS px. */
 export interface Rect {
@@ -63,6 +65,8 @@ interface Snapshot {
   readonly drawer: Rect | null;
   readonly strip: { readonly rect: Rect; readonly scrollWidth: number; readonly clientWidth: number } | null;
   readonly tabs: ReadonlyArray<{ readonly name: string; readonly rect: Rect }>;
+  readonly starterChips: readonly Rect[];
+  readonly floatingPill: Rect | null;
   readonly controls: readonly ControlProbe[];
 }
 
@@ -173,6 +177,12 @@ async function snapshot(page: Page): Promise<Snapshot> {
       if (rect) tabs.push({ name, rect });
       controls.push(probe(`inspector tab ${name}`, '[data-testid="inspector-tablist"] [role="tab"]', el));
     });
+    const starterChips: Rect[] = [];
+    document.querySelectorAll('[data-testid="chat-empty"] .suggest button').forEach((el, i) => {
+      const rect = r(el);
+      if (rect) starterChips.push(rect);
+      controls.push(probe(`starter chip #${i + 1}`, '[data-testid="chat-empty"] .suggest button', el));
+    });
     return {
       vw: window.innerWidth,
       vh: window.innerHeight,
@@ -185,6 +195,8 @@ async function snapshot(page: Page): Promise<Snapshot> {
       drawer: one('[data-testid="chat-trace-drawer"]'),
       strip: strip ? { rect: r(strip) as Rect, scrollWidth: strip.scrollWidth, clientWidth: strip.clientWidth } : null,
       tabs,
+      starterChips,
+      floatingPill: one('[data-testid="floating-running-pill"]'),
       controls,
     };
   });
@@ -273,11 +285,31 @@ function inspectorChecks(c: Cell, s: Snapshot): void {
   }
 }
 
-/** One browser context at `viewport`: load the chat, measure state A, open the Inspector, measure state B. */
+/** State C: empty chat with Inspector open; all 3 starter chips clear floating-running-pill by >= 12px. */
+function emptyChatInspectorChecks(c: Cell, s: Snapshot): void {
+  commonChecks(c, s);
+  c.inViewport(s, '[data-testid="chat-trace-drawer"]', s.drawer, "Inspector drawer inside the viewport");
+  c.check(s.starterChips.length === 3, '[data-testid="chat-empty"] .suggest button', "all 3 starter chips rendered", `found ${s.starterChips.length}`);
+  c.inViewport(s, '[data-testid="floating-running-pill"]', s.floatingPill, "floating running pill inside the viewport");
+  if (s.floatingPill !== null) {
+    s.starterChips.forEach((chip, i) => {
+      const clearance = s.floatingPill!.top - chip.bottom;
+      c.check(
+        chip.bottom + STARTER_PILL_CLEARANCE_PX <= s.floatingPill!.top + EPS,
+        `starter chip #${i + 1} vs [data-testid="floating-running-pill"]`,
+        `must clear floating-running-pill by >= ${STARTER_PILL_CLEARANCE_PX}px`,
+        `chip ${fmt(chip)}, pill ${fmt(s.floatingPill)}, clearance ${clearance.toFixed(1)}px`,
+      );
+    });
+  }
+}
+
+/** One browser context at `viewport`: load the chat, measure state A, open the Inspector, measure state B, then empty chat state C. */
 async function measureViewport(
   browser: Browser,
   base: string,
   sessionId: string,
+  emptySessionId: string,
   viewport: (typeof VIEWPORTS)[number],
   failures: string[],
   perCell: Record<string, number>,
@@ -306,6 +338,43 @@ async function measureViewport(
     inspectorChecks(b, await snapshot(page));
     perCell[b.label] = b.count;
     total += b.count;
+
+    await page.route("**/api/processes", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          processes: [
+            {
+              id: "proc-bounds-1",
+              label: "dev server",
+              command: "bun run dev",
+              isDaemon: true,
+              status: "running",
+              startedAt: Date.now() - 5_000,
+              durationMs: 5_000,
+              lastLine: "listening",
+              tail: "listening",
+              truncated: false,
+              canStop: true,
+            },
+          ],
+        }),
+      });
+    });
+    await page.goto(`${base}/chat?session=${encodeURIComponent(emptySessionId)}`, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-testid="chat-empty"] .suggest button').first().waitFor({ timeout: 30_000 });
+    await page.locator('[data-testid="floating-running-pill"]').waitFor({ timeout: 30_000 });
+    const toggleEmpty = page.locator('[data-tour="inspector-toggle"]');
+    if ((await toggleEmpty.getAttribute("aria-pressed")) !== "true") await toggleEmpty.click();
+    await page.locator('[data-testid="chat-trace-drawer"]').waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(600);
+    const c = new Cell(`${vp} / C empty-chat-inspector`, failures);
+    emptyChatInspectorChecks(c, await snapshot(page));
+    perCell[c.label] = c.count;
+    total += c.count;
+    await page.unroute("**/api/processes");
   } finally {
     await ctx.close().catch(() => undefined);
   }
@@ -375,11 +444,21 @@ export async function runUiBoundsCheck(): Promise<UiBoundsResult> {
     });
     if (!pref.ok) throw new Error(`failed to suppress first-run modals (${pref.status})`);
 
+    const emptyRes = await fetch(`${base}/api/chat/sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Empty bounds check", provider: "test", model: "demo-model" }),
+    });
+    if (!emptyRes.ok) throw new Error(`failed to create empty chat session (${emptyRes.status})`);
+    const emptyBody = (await emptyRes.json()) as { sessionId?: unknown; id?: unknown };
+    const emptySessionId = String(emptyBody.sessionId ?? emptyBody.id ?? "");
+    if (!emptySessionId) throw new Error("empty chat session creation returned no sessionId");
+
     browser = await pw.chromium.launch({ headless: true });
     const failures: string[] = [];
     const perCell: Record<string, number> = {};
     let assertions = 0;
-    for (const viewport of VIEWPORTS) assertions += await measureViewport(browser, base, sessionId, viewport, failures, perCell);
+    for (const viewport of VIEWPORTS) assertions += await measureViewport(browser, base, sessionId, emptySessionId, viewport, failures, perCell);
     return { assertions, failures, perCell };
   } finally {
     await browser?.close().catch(() => undefined);

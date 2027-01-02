@@ -36,7 +36,7 @@
   import { sliceInspectorFacts } from "$lib/bot-inbox.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { chatCauseLoops } from "$lib/chat-cause.js";
-  import { buildRunTrees, runViewHref, traceNotFoundMessage, traceUrl, type RunTraceView } from "$lib/chat-export.js";
+  import { parseTurnTraceResponse, runViewHref, traceUrl, type RunTraceView } from "$lib/chat-export.js";
   import { saveTextFile } from "$lib/chat-download.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
@@ -270,15 +270,23 @@
     void fetch(traceUrl(CORTEX_SERVER_URL, sessionId, turnId))
       .then(async (res) => {
         if (loadedKey !== key) return;
-        if (res.status === 404) {
-          trace = { kind: "empty", reason: traceNotFoundMessage(t.ts) };
+        const parsed = await parseTurnTraceResponse(res, t.ts);
+        if (loadedKey !== key) return;
+        if (parsed.kind === "no-trace") {
+          trace = { kind: "empty", reason: parsed.reason };
           return;
         }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = await res.text();
-        const runs = buildRunTrees(text);
-        trace = runs.length === 0 ? { kind: "empty", reason: "The trace file is empty." } : { kind: "ready", text, runs };
-        openRuns = Object.fromEntries(runs.map((r) => [r.runId, true]));
+        if (parsed.kind === "error") {
+          loadedKey = "";
+          trace = { kind: "error", message: parsed.message };
+          return;
+        }
+        if (parsed.kind === "empty") {
+          trace = { kind: "empty", reason: "The trace file is empty." };
+          return;
+        }
+        trace = { kind: "ready", text: parsed.text, runs: parsed.runs };
+        openRuns = Object.fromEntries(parsed.runs.map((r) => [r.runId, true]));
       })
       .catch((e: unknown) => {
         if (loadedKey === key) {
