@@ -165,8 +165,12 @@ jobs:
             echo "release artifacts already synced — nothing to commit"
             exit 0
           fi
-          git commit -m "chore(release): sync VERSION/CHANGELOG/changesets → ${{ steps.ver.outputs.version }} [skip ci]"
-          git push origin main
+          # Bypass local .githooks (installed by postinstall): release-preflight
+          # already ran build/typecheck/tests/clean-install before publish, and
+          # .githooks/pre-push would re-run the local CI mirror inside GitHub
+          # Actions (v0.24.0 run 53225346546).
+          git commit --no-verify -m "chore(release): sync VERSION/CHANGELOG/changesets → ${{ steps.ver.outputs.version }} [skip ci]"
+          git push --no-verify origin main
 
       - name: Create consolidated GitHub release
         env:
