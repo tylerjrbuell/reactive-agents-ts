@@ -6,6 +6,7 @@
   import ChatLiveApproval from "$lib/components/ChatLiveApproval.svelte";
   import { groupToolNames } from "$lib/tool-groups.js";
   import { deliverablesOf, statusOfSubAgent, toolBadgesOf, type TranscriptTools } from "@reactive-agents/ui-core";
+  import ChatElapsed from "$lib/components/ChatElapsed.svelte";
   import ChatModelWait from "$lib/components/ChatModelWait.svelte";
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
   import SubAgentSessionSheet from "$lib/components/chat/SubAgentSessionSheet.svelte";
@@ -40,7 +41,7 @@
   import ChatCompactionIndicator from "$lib/components/chat/ChatCompactionIndicator.svelte";
   import { splitBodyAtCompaction } from "$lib/chat-compaction.js";
   import { shouldCollapseWorkAccordion, workStepSummary } from "$lib/work-step-accordion.js";
-  import { displayLivePhaseOf } from "$lib/live-phase.js";
+  import { displayLivePhaseOf, isModelLoadWait } from "$lib/live-phase.js";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
 
@@ -206,9 +207,9 @@
       : undefined,
   );
   // The strategy's current phase ("Critiquing 1", "Exploring options, level 2") names what the idle
-  // line is doing; otherwise fall back to the truthful live runtime phase ("Loading model", etc.).
+  // line is doing; otherwise fall back to the truthful live runtime phase ("Thinking", etc.).
   const phaseLine = $derived(turn.strategyRun ? strategyStatusOf(turn.strategyRun) : undefined);
-  const livePhase = $derived(displayLivePhaseOf(turn.livePhase, phaseLine));
+  const livePhase = $derived(displayLivePhaseOf(turn.livePhase, phaseLine, isModelLoadWait(turn)));
   // The goal-checks card already draws a plan strategy's plan: the strategy card adds nothing then.
   const hasPlan = $derived(turn.checklist !== undefined && planCardModel(turn.checklist, { ended: !turn.streaming }).plan.length > 0);
   // The ReAct loop the reactive card draws: thought, action, observation per iteration (args redacted by previewArgs).
@@ -300,7 +301,8 @@
                 <span class="chev" class:open={thinkOpen}><Icon name="chevron" size="sm" /></span>
               </button>
               {#if thinkOpen}
-                <div class="tool-steps"><p class="think-text" data-testid="thinking-text">{thinking.text}</p></div>
+                <!-- Auto-open while live: a bounded window on the newest lines; pinned open shows it all. -->
+                <div class="tool-steps"><div class="think-clip" class:tail={thinking.live && thinkPinned !== true}><p class="think-text" data-testid="thinking-text">{thinking.text}</p></div></div>
               {/if}
             </div>
           {/if}
@@ -418,8 +420,8 @@
     <ChatCompactionIndicator state={turn.compaction} />
   {/if}
 
-  {#if showIdle && turn.awaitingModelSince !== undefined && (!turn.livePhase || turn.livePhase.kind === "loading-model")}
-    <ChatModelWait since={turn.awaitingModelSince} provider={turn.provider} {stepLine} />
+  {#if showIdle && turn.awaitingModelSince !== undefined && (!turn.livePhase || turn.livePhase.kind === "thinking")}
+    <ChatModelWait since={turn.ts} label={livePhase.label} provider={turn.provider} {stepLine} />
   {:else if showIdle}
     <p
       class="thinking live-phase"
@@ -439,6 +441,7 @@
       </span>
       <span class="phase-label">{livePhase.label}</span>
       {#if stepLine}<span class="wait">{stepLine}</span>{/if}
+      {#if turn.ts > 0}<span class="wait"><ChatElapsed since={turn.ts} bare /></span>{/if}
       <span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
     </p>
   {/if}
@@ -597,6 +600,8 @@
   .chev { display: inline-flex; color: var(--cortex-text-3); transition: transform var(--cortex-d-fast); }
   .chev.open { transform: rotate(90deg); }
   .tool-steps { padding-left: 12px; border-left: 1px solid var(--cortex-line); }
+  /* column-reverse anchors the newest lines at the bottom; older ones clip off the top. */
+  .think-clip.tail { display: flex; flex-direction: column-reverse; max-height: 9em; overflow: hidden; }
   /* Reasoning streams in muted colour, never in the answer's. */
   .think-text { margin: 4px 0; font-size: var(--cortex-t-sm); line-height: var(--cortex-lh-read); color: var(--cortex-text-3); white-space: pre-wrap; overflow-wrap: anywhere; max-width: var(--cortex-prose-measure); }
   .names { display: flex; flex-wrap: wrap; gap: 4px; }

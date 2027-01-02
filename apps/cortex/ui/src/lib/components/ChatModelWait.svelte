@@ -1,19 +1,21 @@
 <script lang="ts">
   /**
-   * "Waiting for Ollama (loading the model or queued) · 1m 39s": a call is out and
-   * no token is back yet (ui-core `foldModelWait`), so a loading or busy model never
-   * reads as the model thinking. Mounted only while the turn waits, so idle turns never tick.
+   * "Loading model · 1m 39s": a call is out and no token is back yet (ui-core
+   * `foldModelWait`). The caller picks the label (live-phase.ts); the tooltip keeps
+   * the wait's full wording (loading or queued). `since` is the turn's start, so the
+   * time survives rejoining a live run. Mounted only while the turn waits.
    */
   import { formatTurnDuration, modelWaitLabel } from "@reactive-agents/ui-core";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import { secondClock } from "$lib/stores/clock.js";
   import Icon from "$lib/components/kit/Icon.svelte";
 
-  const { since, provider, stepLine }: { since: number; provider?: string; stepLine?: string } = $props();
+  const { since, label, provider, stepLine }: { since: number; label: string; provider?: string; stepLine?: string } = $props();
   const elapsed = $derived(formatTurnDuration(Math.max($secondClock, since) - since));
 </script>
 
-<p class="wait" data-testid="model-wait">
-  <Icon name="clock" size="sm" />{modelWaitLabel(provider)}
+<p class="wait" data-testid="model-wait" use:tooltip={modelWaitLabel(provider)}>
+  <Icon name="clock" size="sm" />{label}
   <span class="meta">{#if stepLine}{stepLine} · {/if}<span class="tabular-nums">{elapsed}</span></span>
   <span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
 </p>
