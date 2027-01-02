@@ -10,7 +10,7 @@
  * `assembleDeliverable` grounding fix (c2418864) had to work around on the
  * READ side). This closes the WRITE-side gap: entries past a byte budget
  * spill to `<baseDir>/.rax/runs/<runId>/obs/<key>.txt`, the single canonical
- * run-scoped artifact spillover store shared with observation masking, and the
+ * run-scoped artifact spillover store shared with oversize tool results, and the
  * in-memory map keeps only a small marker string instead of the full value —
  * so the map itself is what gets durably checkpointed either way, unchanged
  * in shape, but bounded in size.
@@ -35,20 +35,6 @@ export const DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES = 5 * 1024 * 1024;
 
 /** Single-entry size (bytes, UTF-8) past which a write spills to disk under the default threshold. Default: 16 KB. */
 export const DEFAULT_SINGLE_ENTRY_SPILL_THRESHOLD_BYTES = 16 * 1024;
-
-/** Maximum UTF-8 byte size for pretty-printing valid spilled JSON (2 MB). */
-export const MAX_PRETTY_PRINT_SPILL_BYTES = 2 * 1024 * 1024;
-
-function formatSpillContent(content: string): string {
-  if (Buffer.byteLength(content, "utf8") > MAX_PRETTY_PRINT_SPILL_BYTES) return content;
-  const trimmed = content.trim();
-  if (trimmed.length === 0 || (trimmed[0] !== "{" && trimmed[0] !== "[")) return content;
-  try {
-    return JSON.stringify(JSON.parse(trimmed), null, 2);
-  } catch {
-    return content;
-  }
-}
 
 /** Default base directory for run-scoped spillover when callers omit `baseDir`. */
 export function defaultSpillBaseDir(): string {
@@ -133,8 +119,9 @@ export interface WriteRunSpillFileOptions {
 /**
  * Write a spilled observation or scratchpad entry to the canonical run-scoped
  * store (`<baseDir>/.rax/runs/<runId>/obs/<keyOrSeq>.txt`) with owner-only
- * permissions (`0o700` dir, `0o600` file). Never throws; returns `undefined`
- * on invalid segments or any I/O failure.
+ * permissions (`0o700` dir, `0o600` file). `content` is written exactly as
+ * given: JSON is never re-indented or parsed. Never throws; returns
+ * `undefined` on invalid segments or any I/O failure.
  */
 export function writeRunSpillFile(
   runId: string,
@@ -148,15 +135,14 @@ export function writeRunSpillFile(
   const absPath = resolveRunSpillPath(runId, keyOrSeq, baseDir);
   if (relPath === undefined || dir === undefined || absPath === undefined) return undefined;
 
-  const formatted = formatSpillContent(content);
-  const bytes = Buffer.byteLength(formatted, "utf8");
+  const bytes = Buffer.byteLength(content, "utf8");
   try {
     if (options?.skipIfSameSize && existsSync(absPath) && statSync(absPath).size === bytes) {
       return { absPath, relPath, bytes };
     }
     // Spilled tool output is unredacted: owner-only dir and file.
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(absPath, formatted, { encoding: "utf8", mode: 0o600 });
+    writeFileSync(absPath, content, { encoding: "utf8", mode: 0o600 });
     chmodSync(dir, 0o700); // tighten dirs/files left by older versions
     chmodSync(absPath, 0o600);
     return { absPath, relPath, bytes };

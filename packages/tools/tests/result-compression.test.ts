@@ -50,30 +50,31 @@ describe("compressToolResult", () => {
     expect(compressed.stored!.value).toBe(longText);
   });
 
-  // ─── Test 3: JSON array result gets structured preview ────────────────────
+  // ─── Test 3: JSON array result is stored exactly, notice names its key ────
 
-  it("large JSON array produces a structured preview capped at previewItems", () => {
+  it("large JSON array is stored exactly and replaced by a notice with its size, key and start", () => {
     const items = Array.from({ length: 100 }, (_, i) => ({ id: i, name: `item-${i}` }));
     const jsonArray = JSON.stringify(items);
     expect(jsonArray.length).toBeGreaterThan(BUDGET);
 
     const compressed = compressToolResult(jsonArray, "list-tool", BUDGET, PREVIEW_ITEMS);
 
-    // Content should describe it as an array
-    expect(compressed.content).toContain("Array(100)");
-    // Preview should show at most PREVIEW_ITEMS entries (indices 0, 1, 2)
-    expect(compressed.content).toContain("[0]");
-    expect(compressed.content).toContain("[1]");
-    expect(compressed.content).toContain("[2]");
-    // Index 3 should NOT appear in the preview (it's beyond previewItems)
-    expect(compressed.content).not.toContain("[3]");
-    // Overflow must be stored
+    // The whole text is kept under the key the notice names
     expect(compressed.stored).toBeDefined();
+    const { key, value } = compressed.stored!;
+    expect(value).toBe(jsonArray);
+    expect(compressed.content).toContain(`[list-tool result: ${jsonArray.length} bytes, too large to show here (preview only).`);
+    expect(compressed.content).toContain(`Saved in full as ${key}.`);
+    expect(compressed.content).toContain(`recall({"key": "${key}"`);
+    // The notice shows the start of the array, not its end
+    expect(compressed.content).toContain("item-0");
+    expect(compressed.content).not.toContain("item-99");
+    expect(compressed.content.length).toBeLessThan(jsonArray.length);
   });
 
-  // ─── Test 4: JSON object result gets a key/value preview ─────────────────
+  // ─── Test 4: JSON object result is stored exactly too ────────────────────
 
-  it("large JSON object produces a key-based preview", () => {
+  it("large JSON object is stored exactly and replaced by a notice with its size and key", () => {
     const bigObject = Object.fromEntries(
       Array.from({ length: 50 }, (_, i) => [`key_${i}`, `value_${"v".repeat(30)}_${i}`]),
     );
@@ -82,14 +83,14 @@ describe("compressToolResult", () => {
 
     const compressed = compressToolResult(jsonObj, "obj-tool", BUDGET, PREVIEW_ITEMS);
 
-    // Should describe it as an Object
-    expect(compressed.content).toContain("Object(50 keys)");
-    // At least a few keys should appear
-    expect(compressed.content).toContain("key_0");
-    // Overflow must be stored
+    // The whole text is kept under the key the notice names
     expect(compressed.stored).toBeDefined();
-    // The full JSON must be in the stored value
-    expect(compressed.stored!.value).toBe(jsonObj);
+    const { key, value } = compressed.stored!;
+    expect(value).toBe(jsonObj);
+    expect(compressed.content).toContain(`[obj-tool result: ${jsonObj.length} bytes, too large to show here (preview only).`);
+    expect(compressed.content).toContain(`Saved in full as ${key}.`);
+    expect(compressed.content).toContain(`recall({"key": "${key}"`);
+    expect(compressed.content.length).toBeLessThan(jsonObj.length);
   });
 
   // ─── Test 5: Plain text result is truncated with storage hint ─────────────
