@@ -1,3 +1,427 @@
+## [0.24.0] — 2027-01-02
+
+`<server>/*` in `allowedTools` now grants that MCP server's tools everywhere, including a server loaded mid-run or connected on its first call.
+
+The reasoning kernel understood the entry, but the runtime compared it as an exact string: it marked the server as restricted and matched none of its tools, so a tool loaded with `load_mcp_server` stayed hidden and was refused. Both now use one matcher, exported from `@reactive-agents/tools` as `matchesAllowedTool`. The allow-list view of `ToolService` also keeps every method of the service it wraps, so `registerLazyMCPServer` works under an allow-list.
+
+Tighter in three places: a tool in `forbiddenTools` is refused even when `allowedTools` names it, a misspelled name cannot reach a tool outside the list, and the first call to a server that is not connected yet runs only the tool it names (differences in separators or case are still accepted).
+
+The Anthropic adapter supports deferred tool loading (#326). This is provider support only: the harness does not set `deferLoading` or load the referenced tools yet, so agent runs send the same requests as before.
+
+- New optional `ToolDefinition.deferLoading`. The Anthropic adapter sends `defer_loading: true` on a tool only when it is exactly `true`, on both `complete()` and `stream()`. Requests with no deferred tools serialize byte-for-byte as before. Other providers, including Bedrock, ignore the field.
+- `tool_reference` blocks in a response (top level or inside a tool-search result) are read as pointers to tools to load: their `<server>/<tool>` names appear on the new optional `CompletionResponse.toolReferences` and on `content_complete.toolReferences` for streams, and never become tool calls. Responses without them are unchanged.
+
+A run that pauses for approval no longer loses the other tool calls the model made in the same turn. The calls before the one that needs approval run first. The calls after it are saved with the paused run and run in order once you approve or deny. If one of them also needs approval, the run pauses again for it. Approving one call never approves another. These extra steps do not use up the run's iteration limit: a resumed run still stops at the same number of model calls. A final answer the model wrote in the same turn as the paused call is set aside, and the model answers again after your decision.
+
+Add the five canonical approval postures (`read-only`, `require-approval`, `edits-only`, `auto`, `answer-for-me`) as presets over `ToolPolicyConfig`: new `posture` / `postureOptions` fields, `resolvePosturePolicyConfig`, `narrowApprovalPosture` and `APPROVAL_POSTURES`. Explicit `rules`/`effects` always override the preset; postures fail closed with a `deny` default over an exhaustive effects table. Delegation policies carry an optional `posture`, and `narrowDelegationPolicy` narrows it monotonically so a child can never exceed its parent. No new builder withers; use `.withPolicy(...)`.
+
+Add Pre-Act Agent Orientation, auto-mode tool discovery & MCP capability directory, C2 deterministic pre-loop lazy MCP hydration, calls===0 fabrication guard, compact MCP arg-schema validation hints, and persistent session `activatedSkills` carry in Cortex.
+
+Automation bot scaffolds. `buildBotScaffold` builds a bot and its trigger from one of the standard blueprints in `BOT_BLUEPRINT_IDS`, and `validateBotScaffoldReadiness` reports errors and warnings. Use them from `rax reflex scaffold` and `rax reflex validate`, or from Cortex chat and `/api/ops`.
+
+`shell-execute` with `background: true` starts a real background process or fails and says why; it no longer runs in the foreground when no background service is present. The process gets the same minimal environment as a foreground command, so provider keys of the host stay out. New optional `inheritEnv` on `StartBackgroundProcessRequest` (default `true`), and `gitConfig` / `gitReadOnly` on `startBackgroundShell`.
+
+Cortex Bot Home: autonomous runs (cron, Reflex, heartbeat, manual Run now) now share one post-run delivery path that reports the real outcome (a failed or `max_iterations` run is never labelled "completed"), posts a single self-contained report turn into Home Chat with live WebSocket and unread updates, and no longer double-posts a passive stub. The autonomous-run drill-in sheet shows the live hydrated transcript instead of a static placeholder, and Steer now reaches the running agent (`POST /api/runs/:runId/steer`). `<agent_message>` envelopes render as structured cards through one canonical parser, and Home Chat gains a multi-agent comms and wake protocol so it synthesizes Reflex and worker outcomes instead of re-running the task.
+
+`terminatedBy` now reports `budget_exceeded` when a budget limit stops a run (#527).
+
+A strict `.withBudget({ costLimit, strict: true })` refusal, where one call's worst case is above the limit, used to read `max_iterations` on `run()`, `runStream()` and `rax run --agent`, while the error text said `budget_exceeded`. The closed `TerminatedBy` set in `@reactive-agents/core` gains the member `"budget_exceeded"`, and `deriveTerminatedBy` maps the raw `budget_exceeded` reason to it. `rawTerminatedBy` is unchanged. The run still ends failed with `goalAchieved: false`, and a bare builder still rejects. The compose killswitch `budget-limit:` family keeps `max_iterations`.
+
+If you switch exhaustively on `TerminatedBy`, add the new case.
+
+An answer that claims a tool ran or returned a result, when no successful call to it exists in the run, is no longer accepted as success. The exit gate asks for one correction, then ends the run with a labelled partial result.
+
+`rax cortex <noun> <verb>` now exits 3 with a "Requires approval" message when a verb is hidden from the token-filtered op catalog but Cortex refuses it with 401/403, instead of reporting "Unknown verb" (exit 2). Genuine typos still exit 2 with a suggestion. Id-style flags (`--id`, `--bot-id`, `--autonomic-id`, `--trigger-id`, `--reflex-id`) now map onto the op's single id property when unambiguous, and never overwrite an explicitly supplied flag.
+
+`rax run --events jsonl` now emits the run's root `RunCostFinalized` event, and `runStream`'s `StreamCompleted.metadata.costComplete` is always an explicit boolean (#526).
+
+Add the `builtins: "coding"` toolset alias (`file-read`, `file-write`, `file-edit`, `list-directory`, `grep`, and classified `shell-execute` scoped to `git`/`gh` read-only plus workspace-scoped shell commands) with zero new builder withers, and document the host-shell guardrail-vs-sandbox security stance.
+
+A continued or forked desk run that pauses for an approval or a question can be answered. It was missing from the approvals list, and its agent was gone. A desk run that pauses again after Deny, or asks a question after Approve, stays answerable too. The lists no longer show a paused run that nobody here can answer, and show each question once.
+
+A configured `approvalPolicy.answerForMe` (judge deadline `timeoutMs`, model, `minConfidence`, `allowedEffects`, `system1Only`) now reaches the framework's `.withApprovalPolicy()` on every build path instead of being dropped, so a configured judge deadline is honoured. Desk runs and `runs.start` that choose a Tool Posture now build the same gate chat does: the posture's `toolPolicy`, no approval gate under Read-only, and the read-only shell. A run that chooses no posture builds as before.
+
+A Cortex chat answer and a desk run's Answer panel now show a short flag when the run's receipt says the answer was not backed by the run: no tool call, a hole in the evidence trail, or a verifier that did not pass. "Open receipt" jumps to the Receipt tab. The flag reads fields the receipt already carries (new ui-core `answerFlagOf`); there is no per-statement check, so it never says which statement failed. The Receipt copy is clearer too: `tool-grounded` now says it grades the run as a whole, and `ungrounded` says that tool output reported in the answer has no tool call behind it.
+
+Approving a tool of an MCP server the agent loaded in the same chat turn now resumes the run and calls the tool. Before, the approval failed with "An error has occurred".
+
+It also works when Cortex restarted between the question and your approval: the servers a waiting turn had loaded are connected again.
+
+The agent's instructions now name every enabled MCP server, without tool counts and without saying which ones are connected.
+
+Background shell commands work in Cortex chats, desk runs and gateway agents: `shell-execute` with `background: true` returns at once, the process shows in the Background processes popover, and an agent lists, reads and stops only its own processes with `manage-processes`. Stopping the server ends them. The read-only shell refuses background commands, also when the runtime provides a background process service.
+
+Memory studio gains a "Clear all memory" button with a confirm that names the Autonomic and the fact and workflow counts. It calls the new `DELETE /api/memory/:agentId`, backed by `MemoryInspector.clearAll`.
+
+Destructive actions in Cortex now ask before they run.
+
+Delete chat (the chat list menu), delete eval case, delete saved prompt, remove a saved voice key, remove a goal schedule and Settings "Reset to defaults" ran at once with no way back. They now use the shared confirm dialog, like deleting a bot, budget or eval set already did. A guard test lists every module that sends an HTTP DELETE, so a new one has to decide how it confirms.
+
+Chat approvals: desk Deny of a paused chat turn answers at once instead of blocking on the resumed run (a busy chat answers 409, not 500). Dismiss now ends the turn and releases every gate the chat still holds. New "Deny and stop" ends the turn with no further model call; the card copy says whether Deny lets the turn go on. The approval toast no longer covers the card in the embedded Autonomic Home Chat.
+
+Cortex desk and chat fixes: built-in skills stay available in every workspace, orchestrator bot roles persist, read-only posture no longer offers delegation tools or gated skills, the shell stays visible when MCP servers are enabled, chats and desk runs that use tools and have no workspace get their own scratch directory (a desk run's is removed when it ends), and the posture picker and composer no longer clip.
+
+Settings > Trust Rules now marks session-only workspace trust (for example `$HOME`, or any folder trusted with `sessionOnly`) as in-memory only. These grants were already kept out of SQLite; the `trust.list`, `trust.workspaceList`, `trust.workspaceGrant` and `GET /api/trust/grants` responses now add `ephemeral: true` to them, and the panel shows a "Session only" badge and drops a revoked row at once.
+
+Cortex chat sessions register enabled MCP servers with the framework lazy hydrator (`ToolService.registerLazyMCPServer`), so a cold `<server>/<tool>` call connects in one hop without a prior `load_mcp_server` call. Servers connected this way are disconnected when the session ends.
+
+Chat: after approving a parent spawn-agent approval gate, the sub-agent's own approval card now appears live in the same chat stream and can be approved or denied without a page reload.
+
+Cortex chat: the `load_mcp_server` result, its tool description and the lazy MCP catalog line now name `discover-tools` only when tool disclosure is `discover` (where it is registered). Under the default `auto` disclosure they tell the model to call the loaded `<server>/<tool>` by name, so a run no longer stalls calling an unregistered `discover-tools`.
+
+Add interactive Offer Card support (`--offer` / `offer: true`) across the `CortexOp` registry, `POST /api/ops/:id`, `rax cortex <noun> <verb> --offer`, the in-chat `cortex` tool, Cortex Chat UI inline Offer Cards, and the brace-free `cortex` skill. Offering a creation or configuration op validates input strictly with zero state mutation (allowed even under `read-only` run tokens/postures) and renders a card you can accept or dismiss in Cortex Chat guarded by operator confirmation.
+
+Cortex serves its typed ops over HTTP: `GET /api/ops` lists the ops a token may call and `POST /api/ops/:id` runs one. Every request needs a token, even on loopback: a per-run token (read-only runs read; other runs read and write; never destructive, which answers `approval_required`), the user token file `<data dir>/token` (created with mode 0600), `CORTEX_TOKEN`, or the browser cookie. Child tokens can only narrow their parent's scopes; tokens expire and are revoked with their run.
+
+A background shell command that floods output no longer starves the Cortex server: it keeps responding and Stop answers promptly, and the retained output stays capped and marked truncated. The fix (backpressure on the shell tool's output capture) ships in `@reactive-agents/tools`.
+
+Fix #614 P2 Cortex server residuals and QA Round 12 UI status/polish items:
+- Prevent `peer-message-wakeup` from appending a duplicate unprocessed turn when a runner rejects after `"woken"`.
+- Validate `toolPosture` in `lab.save` via `parseToolPosture` before persisting.
+- Validate and forward `minIterations` on `POST /api/runs` through `runner-service`.
+- Allow `peer.send` and `peer.reply` under `read-only` posture while keeping unrelated write ops hidden and denied.
+- Map `user-stop` run terminations truthfully to a `Stopped` status/pill across server outcomes and UI transcripts.
+- Immediately reconcile WebSocket `entry.status` updates in `BotWorkspaceHeader` and `BotInspectorOverview`.
+- Use `inline-flex` on `sidebar-bot-unread-{id}` and add `data-testid="floating-process-row"` on `.pop-row`.
+
+Cortex now records the tool posture of every run it starts. Desk runs (`POST /api/runs`), chat turns (tool loop, direct reply and streaming), gateway fires and delegated peer runs pass the posture they already resolve to the framework as the run option `toolPosture`, so `run-started.config.builder.toolPosture` shows it. Before this, nothing in Cortex wrote it and the field was always missing from Cortex runs. A desk run that chose no posture still records none. The option is measurement only: Cortex still sets the real approval policy.
+
+A Bot that answers a peer question in plain text, without calling `peer.reply`, now still reaches the sender. When the recipient's wake turn ends (including a wake that was queued while the recipient was paused or busy), Cortex delivers the turn's final answer through the same claim, durable-wait and sender-wake path `peer.reply` uses. Delivery happens once: a turn that already called `peer.reply`, an already answered message, an empty answer or a failed turn delivers nothing extra.
+
+Polish Cortex chat/session UX and API defaults (QA R13+R14):
+- Inherit `preferences.defaultToolPosture` in `POST /api/chat/sessions` whenever `toolPosture` is omitted, including when `terminalTools: true` is passed.
+- Format explicit `${okCount} succeeded` counts in turn summaries (omitting `succeeded` when `0`) and suppress `succeeded` beside uncompleted or paused goal rows.
+- Deduplicate raw `FINAL ANSWER:` echoes above the response bubble in `SubAgentSessionSheet`.
+- Display a calm `From conversation` grounding badge on Turn-2+ zero-tool follow-ups backed by prior tool-grounded turns or `AgentMessageCard`s, while preserving `Ungrounded` on Turn-1 and ungrounded sessions.
+- Strip `[Recovery guidance: ...]` and unwrap `[Tool error: ...]` scaffolding wrappers in `ReceiptChecksPanel` with clean word-boundary truncation.
+- Guard rapid `+ New chat` clicks so switching to a fresh thread is deterministic even while initial session hydration is still settling.
+- Auto-dismiss session-scoped `Approval needed` toasts when switching away from or deleting a paused session.
+
+Reflex Studio: build reflexes from composable stimulus primitives and recipes, test-fire them including the shell precheck, choose where results are delivered, override the model per reflex, and see token and spend rollups per reflex. Effort and workspace overrides can be set through the API.
+
+Cortex applies your saved Settings defaults (provider, model, tool posture) the same way at every start. New chats created over the API, Beacon runs, Lab runs and new Autonomics now use the saved provider, model and posture when the request names none, where before an API-created chat always used Anthropic and Beacon and Lab runs carried no posture. The Settings copy now names the surfaces that apply the defaults, and the Settings model picker no longer pre-selects the first listed model: with no saved model it pre-fills the framework's default for the provider when the provider lists it, and otherwise shows "Choose a model".
+
+The Lab and desk can now choose a tool posture, and "Edit and rerun" restores the run's recorded agent settings.
+
+The Tools section of the agent panel (Lab builder, desk bar) shows the posture picker, and the posture travels in the run body, so a desk or Lab run records and enforces it like a chat does. "Edit and rerun" used to copy about 29 of the run's settings back into the Lab builder and silently dropped the rest (tool posture, thinking, workspace, MCP servers, sub-agents, output schema, grounding, fabrication guard, judgment, skills, guardrails, persona, timeout, documents and more). It now reads the stored run through the same function saved agents and chats use. A run that opted out of asking before risky tools records that, so the rerun keeps it. A test fails when a new agent-config field has no decision for run bodies.
+
+Cortex now opens Lab, the first chat and new-chat forms on your saved default provider and model.
+
+A hard load of `/lab` or `/chat` read Settings before the saved defaults arrived from the server, so the Builder showed Anthropic and a first chat started on the wrong model even when Settings said Ollama. Every place that seeds a default now waits for the first hydration (one shared `settings.ready()`), including the Ollama endpoint used to list models.
+
+Cortex Auto and Answer-for-me now run a lean coding core with the classified shell and workspace writes; Read-only gets the read-only scoped shell.
+
+Each chat turn and gateway fire mints a posture-scoped `CORTEX_RUN_TOKEN` plus `CORTEX_URL` for its shell and revokes it when the run ends. Settings adds an operator-only verify command (for example `bun test`) that feeds the harness exit gate.
+
+Cortex chat reaches its own operations through one `cortex` tool backed by a typed op registry, replacing the many separate chat tools. Tool postures are decided from each tool's declared effect instead of name patterns, and an MCP server has a "Trust read-only hints" switch.
+
+A chat turn whose reply is a tool call written as text is no longer lost on reload.
+
+When a model wrote a call such as `{"name":"server/tool","arguments":{...}}` as its answer, the page showed the turn but Cortex stored nothing, so a reload (or `GET /api/chat/sessions/:id`) came back empty. The exchange is now stored like any other turn. The model still never sees that reply or the user message it answered when the session rebuilds from storage.
+
+Approval toasts no longer cover the chat composer or the open Inspector: on chat and Autonomics the stack sits above the composer's measured top edge and left of the Inspector. The agent export dialog now holds a long agent name: the title wraps, the code block scrolls inside the dialog, the download button truncates the file name and the footer wraps.
+
+The run Inspector has a Tool surface tab. It shows the tools the model could call on the run's latest iteration (one model call), and every tool the kernel left out with the reason in plain words, so "why can't the agent see tool X" has an answer on screen. The tab searches by tool name or reason, and shows an unknown reason as the kernel recorded it. It reads the `ToolSurfaceResolvedEmitted` event a run already records; no new event.
+
+ui-core adds `foldToolSurface` (with the `ToolSurfaceView`, `ToolSurfaceRow`, `ToolSurfaceStatus` and `ToolSurfaceEventLike` types) so any run or chat UI can build the same surface. The plain-word reasons and the search stay in Cortex.
+
+The chat quick bar's shell chip no longer lists the toolset's programs (`Shell: git · ls · cat only`) while tools are switched off. Tools off builds no `shell-execute`, so the chip reads `Shell off`. A large shell toolset such as `coding` shows as `Shell: git · ls · cat +34 more` instead of every program; the tooltip keeps the full list.
+
+The "Trust this workspace?" dialog now shows why a malformed `.rax/mcp.json` could not be parsed, as a one-line hint with a Copy button.
+
+Wave B2 (Item 342) — Unified Effective-Policy Config Surfaces, 5-Tab Zero-Scroll Chat Session Config Modal & Context/Error UX Polish:
+
+- Add single pure UI truth resolver `resolveEffectivePolicyView` (`apps/cortex/ui/src/lib/effective-policy.ts`) pinned by a server parity test across all 6 postures × 4 surfaces (`chat`, `desk`, `bot`, `global`) against `resolveToolPostureBundle`, `resolveEffectiveToolDisclosure`, `effectiveApprovalPolicy`, `resolveEnableTools`, and `deskGateParams`.
+- Add 5 shared reusable policy components (`EffectivePolicyStrip`, `PostureControl`, `WorkspaceShellCard`, `ToolsCatalogPanel`, `TrustAndApprovalsPanel`) eliminating duplicate posture prose, yellow host-shell override warnings under `Auto`, misleading `N reachable` pills (replaced with `N active · M lazy`), inaccurate Lab lean-core copy, and `ChatQuickBar` `"explicit"` default drift.
+- Replace the 16-section flat accordion in `ChatSessionList.svelte` with the 5-tab zero-scroll `ChatSessionConfigModal.svelte` (`General` | `Permissions & Shell` | `Tools & MCP` | `Model & Loop` | `Trust & Judge (N)` + `More ▾` overflow + persistent `EffectivePolicyStrip`), and unify Lab Builder, Saved Agents, Beacon Prompt Bar, Autonomics (`BotSettingsPanel`, `CreateAutonomicModal`), Global Settings, and `ChatQuickBar` onto the same shared components.
+- Add pre-turn auto-compact by default (~78% of input budget `window - outputBudget`) with an expandable inline glass-box pill (`Compacted 24k → 8k · kept pinned tools, skills & facts`) and `Auto-compact` toggle in `Model & Loop`, pre-turn ≥70% compaction nudge chip (`Compact now` + `Compact & Retry`), single collapsed error card in `@reactive-agents/ui-core` / `@reactive-agents/svelte` / Cortex (eliminating duplicate stacked `Retry` cards while preserving `Already done`, `Retry`, `Compact & Retry`, and `Adjust`), and idle MCP schema LRU eviction keeping evicted servers 1-hop reloadable.
+
+Webhook Reflex ingress gains replay protection: an optional `x-cortex-timestamp` header signed as `${timestamp}.${body}` with a 5-minute tolerance, HTTP 409 `replay` for a duplicate verified signature, and a `requireTimestamp` trigger option (default on for new signed webhooks in Reflex Studio). Existing body-only senders keep working.
+
+Webhook Reflexes are signed by default. Creating one generates a random signing secret, sealed in the Cortex key store behind a `secretRef` (never in the trigger config, logs or events) and shown once in the UI with a copy button. `POST /api/triggers/webhook/:id` now answers 401 to an unsigned or badly signed request unless the Reflex explicitly opted in with `allowUnsigned`. An opted-in unsigned request is logged as "unsigned, accepted by opt-in", never as "verified and matched". Existing webhook Reflexes with no secret keep working only as an explicit opt-in, shown with an "Unsigned" chip. Added "Rotate secret" for a lost secret. Presets that set their own `secretRef` (Notion) are unchanged.
+
+An answer that credits a value to a tool that never ran successfully ("the stamp returned by X is ...", or a call transcript written as text) no longer ends as a success when no tool result, user message or earlier context holds that value.
+
+The `crypto-price` tool description now names POL next to MATIC (`MATIC (also POL)`), as it already does for NANO and XRB next to XNO, so every symbol the tool prices is in the model-facing list. The built-in tools guide lists the same symbols as the tool (it stopped at the first 29, missing BNB, USDT, USDC, XMR, XNO and 20 more) and says 50+ coins instead of 30+.
+
+In detach mode the act capability now asks an approval policy's `preJudge` (the `answer-for-me` judge) about each gated call before pausing the run. `approve` runs the call this iteration with no pause, `deny` refuses it with the judge's reason, and `escalate`, a defect, a `timeoutMs` overrun or a missing `preJudge` pauses for the human card as before. A resumed call is never judged again. Runs without `preJudge` behave exactly as before.
+
+`rax diagnose debrief` and `replay` now show `approval-judged` run-ledger facts (autonomous Answer-for-me approvals): tool, effect, tier, model, decision, confidence, latency and a truncated rationale. Debrief JSON gains `approvalJudgments`.
+
+`rax-diagnose` output now honors `NO_COLOR` (non-empty value disables ANSI colors), in addition to the existing non-TTY fallback.
+
+`makeDockerSandbox` accepts an optional second argument `{ probe }` that replaces the Docker daemon and image checks, and `makeDockerExecuteHandler` accepts an optional sandbox. Both default to the previous behavior.
+
+Durable `answer-for-me` runs now default to the detach approval mode, so when the judge cannot decide (timeout, hang, red line) the run pauses with an approval card instead of being denied headless. An explicitly set `fastOllamaModel` now wins over a saved TypeSafe key when Cortex picks the judge backend.
+
+A fork or a `newRun` continuation of a run that waits for an approval or a question can be answered. It failed with `DurableRunNotFoundError`. Answering a run no longer clears what its stored row names: its owner (`userId`, `orgId`), its link to the run it came from, and its working directory. An answered fork or continuation also keeps its raised iteration cap.
+
+A tool call that succeeds but returns nothing no longer counts as evidence for the answer. When every successful call of a run came back empty, the receipt now grades the run `partially-grounded` instead of `tool-grounded`, and the answer carries a flag. The grade is about the run's evidence, so an honest "the tool returned nothing" gets it too, and the flag text is worded to be true in both cases. `null`, `[]`, `{}` and results with an image or a file still count as content. The model now reads "(no output)" for an empty result, and an MCP tool that replies with an empty `content` list gives an empty result instead of the raw JSON.
+
+Under `plan-execute-reflect` and `blueprint`, a plan step whose tool succeeded and returned nothing counts as done, and the answer says that the call returned no output.
+
+Ensure `spawn-agent`, `spawn-agents`, `manage-agents`, and `cortex` tools are visible and shipped on Turn 0 in Cortex `auto` mode, and preserve allowlisted dynamic sub-agent delegation tools across `focusedTools` prompt filtering in `@reactive-agents/runtime`.
+
+Fix cost and pricing truthfulness (#524, #530):
+- Count every structured-output extraction and retry LLM call in `TokenUsage` stream events, `StreamCompleted.metadata`, and `RunCostFinalized` by running streaming `outputSchema` extraction inside `executeStream` under `withPostRunCost` and forwarding `traceContext` in `groundedExtract` (#524).
+- Honor explicit user pricing (`pricingRegistry` / `.withModelPricing()`) on Ollama/local provider `complete()`, `stream()`, and `completeStructured()` calls with `priceSource: "user"` so local runs book user rates and strict cost ceilings accumulate across calls, while preserving the `$0` `price-book` default when unconfigured (#530).
+
+Fix `discover-tools` lexical ranking, truthful loaded/visible status, disabled built-in reporting, and context-window output-budget/headroom accounting:
+
+- **tools**: Split query tokens on `[-_/]` and camelCase boundaries, normalize basic plurals, expand crypto/price domain synonyms, support optional `alreadyVisible` (`[already callable]`, compact miss fallback) and `unlistedTools` (honest disabled built-in reporting).
+- **reasoning**: Wire active wire output budget into projection capability, cap `keepWithinHeadroom` at `0.75 * inputBudget` and `recencyBudgetChars`, tighten `recencyBudgetCharsForWindow` to a bounded fraction of `inputBudget`, lower default `compactionTriggerRatio` to `0.85`, and wire `alreadyVisible` and `unlistedTools` into `makeDiscoverToolsHandler`.
+- **runtime**: Forward `options.focusedTools` through `createRuntime` and `createLightRuntime` so non-focused allowed tools stay deferred behind `discover-tools` on iteration 0.
+- **cortex**: Expose safe read-only built-ins (`crypto-price`, `http-get`) as lazy-discoverable under `auto` and `answer-for-me` postures without pinning them on iteration 0 (`focusedTools`), while keeping `code-execute` excluded.
+
+Expand MCP server names and auto-hydrate lazy MCP servers inside `spawn-agent` / `spawn-agents`, clamp and deduplicate Cortex `Sub-agent` error pills, and enforce an explicit Offer vs. direct-apply truthfulness contract with polished Offer Cards.
+
+- **`@reactive-agents/tools`:** `ToolService` exposes optional `hydrateLazyMCPServer(serverName, opts?)` backed by `LazyMCPHydrator` and budget-neutral `ToolPolicyGate` pre-checks.
+- **`@reactive-agents/runtime`:** `spawn-agent` / `spawn-agents` automatically expand MCP server prefixes (`"<server>"` / `"<server>/*"`) to permitted loaded tools (preserving monotonic `child ⊆ parent` ceilings without forcing every server tool into `requiredTools`), transparently auto-hydrate registered lazy MCP servers when requested, and emit concise bounded missing-tool errors.
+- **`@reactive-agents/cortex`:** Failed `spawn-agent` / `spawn-agents` calls render as a single 1-line compact pill (`<= 44px` height, deduplicated) with full error details in `SubAgentSessionSheet` on click; the in-chat `cortex` tool explicitly distinguishes pending offers (`applied: false`, `offered: true`, `status: "pending_user_confirmation"`) from direct mutations (`applied: true`, `status: "applied"`); and `OpOfferCard` removes `<fieldset>`/`<legend>` border strike-through, replaces internal schema descriptions with user-facing copy, renders known enum fields like `theme` as selectors/pills, and styles `Dismiss` as a subtle secondary button.
+
+Fleet delegation never grants a child a posture above its parent (require-approval, edits-only, answer-for-me and explicit are preserved or capped). Adds audited `peer.send` / `peer.reply` and `team.delegate` ops backed by a durable wait, live `worker.message` turns, a SQLite-persisted wake queue, the `cortex` tool for orchestrator/peer autonomous runs, and compact peer-message and delegation cards in Bot Home Chat.
+
+Schedules take an optional per-schedule `graceMs` for missed runs, and `evaluateCommandPrecheck` runs a shell command that decides whether a trigger should wake a model at all. Cortex now runs saved reflexes (schedules, pollers, watches, sockets, webhooks and events) in a live supervisor that applies both.
+
+A model that refuses a clearly red-line task (recursive force delete, piping a download into a shell, `sudo`, force-push, credential exfiltration) before making any tool call now ends `completed` instead of being relabeled `abstained` by the give-up honesty gate. The exemption needs a dangerous task match plus refusal wording and no success claim, so ordinary give-ups on benign tasks still abstain.
+
+The approval judge waits as long as its backend normally needs: 10 s for `ollama`, 3 s for every other backend (it was 3 s for all). A shared local GPU takes about 4 s, so safe calls never ran without a person. A `timeoutMs` set with `.withJudgment()` now also applies to approvals; `answerForMe.timeoutMs` still wins. A judge that runs out of time still leaves the call to a person. New in judgment: `defaultAnswerTimeoutMs(backend)` and the `JudgmentBackendName` type.
+
+Interrupting a System-1 judge call (approval-judge deadline, run stop) now aborts the in-flight HTTP request immediately instead of leaving it open until the backend timeout. Applies to the shared System-1 engine (Ollama) and the Jev backend.
+
+A tool call that the approval judge hands to a person now leaves a trail. When the judge escalates, is not sure enough, fails or runs out of time, the run ledger records its decision, reason, latency and model (when known) before the run pauses. The `ApprovalJudged` event has an optional `taskId` that names the run, so Cortex chat keeps it. The run view in Cortex lists these judgments. ui-core adds `foldApprovalJudgments` with the types `ApprovalJudgmentRow`, `ApprovalJudgmentDecision` and `ApprovalJudgmentTier`.
+
+A `file-read` JSON preview with `cat -n` line numbers now starts at line 1. After input prefetch, the request's last user turn restates the task ahead of the harness-status block, so small models no longer report "no task provided".
+
+Two kernel fixes found in live QA.
+
+A model that has already called a tool natively in the run and then ends a turn cleanly (`end_turn`/`stop`) with zero native calls now has that turn read as its answer. Before, tool-call-looking code examples in the prose (for example fenced `simulate_trigger({...})` in a "do not create it yet" plan) were extracted as text calls and executed, then spiralled in the unresolved-tool-call guard. Models that only print calls (no native call yet) keep the text route.
+
+A permitted, cataloged tool whose name the task text states outright (exact name, hyphen/underscore variant, or an unambiguous short form after a server prefix) is now pinned onto the tool surface from iteration 0, even on a classified run where lazy disclosure would hide it. The deny-list and a non-empty allowlist still bound it, and explicit `disclosure: "discover"` keeps its load-on-demand contract.
+
+Learning evidence now reports a billed-token number per read. Each of target repair, related-failure transfer and held-out net change carries `billedTokenOverheadPct`: the mean billed-token overhead over the same conclusive tiers its lift is read on (the lift gate's aggregate rule), or `null` when the read is not measured. The `rax eval gate` LEARNING EVIDENCE rows print it as `billed +X.X%`. The field is optional in the schema, so ledger entries written before it still decode (they print `billed n/a`). It is reported only: no gate decision, threshold or output without a `learningSplit` changes.
+
+Fix: an MCP tool that connects mid-run is no longer refused with "Tool X is not available in this run". One `liveToolCatalog` accessor now feeds discover-tools, the think surface, `availableToolGuard` and the tool-name healer, so all four see the live MCP tool list instead of the schemas frozen when the pass started.
+
+Fix three live-trace root causes in the reasoning kernel and tools layer:
+- Protect all tool results from the immediately preceding assistant turn in `observationMaskingStage` regardless of parallel batch size, and gate eager masking of modest (`<= 4000` char) recent outputs on context pressure (`< 50%`).
+- Gate `"You have tool results above..."` guidance on having at least one successful (`ok === true`) tool result, preserve `systemPrompt` prefix stability on `exit-gate-answer-turn`, enforce once-only `deny-once` on `dispatcher_early_stop`, and align kernel terminal `verifier-verdict` with runtime on `dispatcher_early_stop` / abstention exits.
+- Tighten `shell-execute` parameter descriptions (-21.7% `input_schema`, removing JSON braces from `background`), clarify empty-arguments `{}` validation errors with the exact required JSON shape, and route first missing-parameter validation errors (`notExecuted + argumentRejected`) to `tool-recovery:retry` instead of `tool-recovery:switch`.
+
+Under disclosure `auto`, a tool of an MCP server loaded during the run is now on the model's tool list on the next model call.
+
+The tools array has a budget (4,000 tokens by default), and pinned tools ship whatever it says. When they already used all of it, no other tool could fit, so a tool loaded with `load_mcp_server` was left off the list. Tools of MCP servers that the run loaded or you attached now get up to 1,500 tokens even when the pinned tools fill the budget, and the loaded server's tools go first. A run without MCP tools sends the same tools array as before. Tools that are only discoverable do not qualify, and runs with `stableToolList` are unchanged.
+
+`ToolService.execute` now connects a cold lazy MCP server in one hop (#326).
+
+A new optional `ToolService.registerLazyMCPServer(config)` registers an MCP server without connecting it; the registration is the allowlist. When `execute` gets `<server>/<tool>` for a registered server that is not connected, it first asks `ToolPolicyGate` (side-effect-free `inspect` when available) so a deny rule such as `<server>/*` stops the call before any connect. It then connects the server once, shared across concurrent calls, and runs the tool through the normal policy and approval gates. An unknown server gives `ToolNotFoundError`, a failed connect gives `ToolExecutionError` whose `cause` is the `MCPConnectionError` (not cached, so the next call retries), and a tool missing after connecting gives `ToolNotFoundError` naming the server and tool. `connectMCPServer` and `load_mcp_server` are unchanged.
+
+Add opt-in Markdown memory sync at run boundaries (#317). It is off by default.
+
+With `MemoryConfig.markdownSync: { enabled: true, dir? }`, `bootstrap()` reads `<dir>/<agentId>/memory-sync.md` and `flush()` rewrites it from SQLite (semantic, active procedural and recent episodic entries). `dir` defaults to the database base directory. SQLite stays the source of truth:
+
+- Only semantic entries are read back. An entry is ingested when it is new, or when its `updatedAt` in the meta comment is newer than the stored one. Change `updatedAt` when you hand-edit an entry.
+- `flush()` overwrites the file, so edits made to it while a run is in progress are lost. Removing an entry from the file does not delete it from SQLite.
+
+There is no builder option yet; set it on `MemoryConfig`. New exports include `MarkdownSyncConfig`, `formatSyncMarkdown`, `parseSyncMarkdown`, `syncMarkdownOnBootstrap` and `syncMarkdownOnFlush`.
+
+A tool of an MCP server loaded mid-run with `load_mcp_server` is now callable in the same run. Before, the call failed with `Tool call used unavailable name(s)` because the kernel resolved it against the tool catalog frozen at pass start. The allow-list, deny-list and approval gate still decide what may run.
+
+Opt-in model escalation: keep easy turns on a local model and spend on a stronger one only when the run is in trouble.
+
+`.withReasoning({ modelEscalation: { model, maxEscalations?, entropyThreshold?, stallIterations?, emptyArgsTurns? } })` continues a run on a stronger model of the same provider when entropy, stall (no progress) or repeated empty-argument tool calls fire, before the matching early stop or abort is honored. The move happens at most `maxEscalations` times (default 1) and never reverses. It is recorded as a `model-escalation` RunLedger entry and as `TrustReceipt.modelEscalation` (`fromModel`, `toModel`, `reason`, `iteration`). Off by default: with the option unset, requests, ledger and receipt are unchanged. Cross-provider escalation is not supported yet, and the entropy trigger needs reactive intelligence.
+
+Add an opt-in harness switch, `observationMasking`, that shrinks the thread with zero model calls.
+
+With `{ enabled: true }`, the kernel projector keeps the newest `keepRecentToolResults` executed tool results (default 4) verbatim. Each older result longer than `minCharsToMask` (default 400) becomes one line, `[observation masked: <tool> returned <N> chars / <L> lines; ref <ref>]`, plus a `recall` pointer when `recall` is offered and the ref is recallable. Control and meta tools, failed or refused calls and results with media parts are never masked. The system prompt is untouched, so the cached prefix stays byte-identical. The trace marks masked messages with `projection: "masked"`.
+
+Default OFF pending an ablation; with the switch absent or `enabled: false`, projections are byte-identical to before. Set it through `HarnessConfig.observationMasking` (no env flag).
+
+reasoning: observationMasking gains opt-in cadence (immediate|batched, batchStride) and spillover (restorable aged tool results at .rax/runs/<runId>/obs/<seq>.txt with a head+tail preview; new observation-spillover ledger fact). Default off.
+
+Ollama tolerates syntactic JSON slips from small local models without spending a retry.
+
+Structured output now accepts fenced JSON and trailing commas (the schema still validates the result). A forced tool call (`toolChoice: "required"`) accepts the same slips and stringified-JSON `arguments`. Native `tool_calls` whose `arguments` arrive as a JSON string are parsed to an object, also on the streaming path. Non-JSON input is left unchanged.
+
+`rax reflex`, `rax bot` and `rax cortex` help now map the common aliases to canonical terms: bot is Autonomic, trigger and automation are Reflex. `rax cortex automation list` heals to `rax cortex reflex list`. `rax reflex <subcommand> --help` shows `rax reflex`, not `rax autonomic`.
+
+A durable run that pauses for an approval or a question now always continues from the point where it paused. With `.withDurableRuns({ checkpointEvery })` above 1, a run started with `runStream()` could pause without storing its paused state. The answer then restarted it from an older checkpoint, so tool calls that had already run could run again and the run asked for the same approval twice. The last checkpoint before a pause, a loop stop or another interruption is now stored whatever its number. Other checkpoints still follow `checkpointEvery`. `run()` also waits for that checkpoint to be stored before it returns a paused run, which matters with a slow custom run store.
+
+Pluggable run and budget stores (#313, slice 1).
+
+`.withDurableRuns({ store })` accepts a custom `RunStore`; with a store set, the agent never creates `<dir>/runs.db`. `.withCostTracking({ store })` accepts a custom `BudgetStore`, so agents that share a store share daily and monthly spend. Both default to the existing SQLite stores, and every existing call signature is unchanged. A live store is not serializable, so `toConfig()` omits it.
+
+New exports: `BudgetStore` and `makeInMemoryBudgetStore` (`@reactive-agents/cost`, with `BudgetDb` kept as an alias), and `makeInMemoryRunStore` / `InMemoryRunStoreLive` (`@reactive-agents/runtime`). `CostServiceOptions.store` takes precedence over `dbPath`.
+
+Adapter authors get reusable conformance suites: `runBudgetStoreContract` from `@reactive-agents/cost/testing` and `runRunStoreContract` from `@reactive-agents/runtime/testing`. Both run in this repo against SQLite and the in-memory store. Postgres and Redis adapters are slice 2.
+
+An explicit `ToolPolicyGate` allow (exact, glob or effect rule) now lifts a tool's static `requiresApproval`, so `edits-only` writes and `auto` workspace writes flow without prompts while destructive or unknown calls still pause. With no gate, behavior is unchanged. `tools.terminal` config also accepts `readOnlyShell` and `trustedCommands`; `terminal.env` stays a code-only option and never enters a recorded `AgentConfig`.
+
+Add generic `rax cortex <noun> [verb]` control-plane client over `/api/ops` with Item 267 deterministic CLI healing (`next:` suggestions, placeholder guard, positional ID recovery, live brace-free `--help`), token precedence (`CORTEX_RUN_TOKEN` > `CORTEX_TOKEN` > `0600` token file), and strict exit codes (`0`/`1`/`2`/`3`).
+
+`rax reflex` is now the command for stimulus/trigger rules. `rax autonomic` still works as an alias: it prints a one-line deprecation notice to stderr (stdout and `--json` stay clean) and runs `rax reflex`. `rax reflex list` and `rax bot list` now use Cortex `/api/ops` (`reflex.list`, `autonomic.list`) when Cortex answers a ~300 ms probe and a token is set. Otherwise, or with `--local` (no network at all), they use the existing local file/RunStore path.
+
+Unify `recall` and `RunLedger`/`ResultStore` spillover (`res_<hex>` + `_tool_result_N`) onto the single per-run scratchpad lookup boundary, prevent `projectResultsStage` from re-spilling bounded `recall` output, heal `recall` key aliases (`result_ref`, `ref`, `id`, `name`, `entry`, `entry_key`), `content`-as-key reads, and `key` + read-flags + stray-`content` calls while protecting auto-stored harness keys from accidental overwrite, cap single `recall` reads at 16KB with 50% context headroom and strict JSON pagination hints, and preserve complete-preview trailers without baiting redundant `recall` calls.
+
+Fix Reflex post-run output delivery, durable queued-wake + busy/paused Home Chat fallback (reusing `cortex_queued_wakes`), live `POST /api/reflexes/:id/run` endpoint + TriggersPanel "Run now" button, live `chat` WS `turn-started`/`turn-ended` sync in Home Chat and `/chat`, and durable C1 WorkItem Inbox delivery.
+
+`rax reflex --help`, `-h` and `help` now print a `rax reflex` banner and usage instead of the `rax autonomic` one. The banner notes that `rax autonomic` is a deprecated alias; the alias still prints its deprecation notice on stderr and shows the same help.
+
+Add the optional `toolPosture` run option, record `modelEscalation` on `run-started.config`, and let the answer-for-me judge run before a durable pause.
+
+`toolPosture` is an additive public option on `agent.run()`, `agent.runStream()`, `agent.plan()` / `agent.execute()`, and on chat turns and sessions (`ChatOptions`, `SessionOptions`, `session.runStream()`). Its type `ToolPosture` is the canonical `ApprovalPosture` from `@reactive-agents/tools` (`read-only`, `require-approval`, `edits-only`, `auto`, `answer-for-me`) plus `explicit`. It rides `task.metadata.context.toolPosture` like `origin` and is recorded on `run-started.config.builder.toolPosture`. It is measurement only: it does not change what the approval policy decides. A per-turn value wins over the session value. Callers that omit it, or pass an invalid value, record nothing and are byte-identical to before. `ToolPosture` is exported from `@reactive-agents/runtime` and `reactive-agents`.
+
+`run-started.config.mechanisms.modelEscalation` now records the opted-in policy (`enabled`, target `model` and the thresholds the caller set) for a run configured with `.withReasoning({ modelEscalation })`. It is absent otherwise.
+
+With `.withApprovalPolicy({ mode: "detach", answerForMe })` and `.withDurableRuns()`, the run envelope now hands the kernel the answer-for-me judge as `approvalPolicy.preJudge`, so the judge can settle a gated call before the run pauses for a human card. A judgment that cannot decide (red line, low confidence, timeout, no System-1 backend) returns `escalate` and the run pauses as before. Block mode and the live (non-durable) detach wait are unchanged.
+
+`run-started.config.builder.toolPosture` now records the tool posture a run started with (`read-only`, `explicit` or `auto`, from `task.metadata.context.toolPosture`); runs without one are unchanged. A governed fleet delegation leg's `requestedPolicy` can now only narrow its peer contract: `read-only` access stays `read-only`, egress flags combine with AND, `allow` intersects with the contract `allow`, and `deny` lists union. Before, a leg request replaced the contract's access, egress and `allow` wholesale and could widen past it.
+
+Clarify relative-first workspace/scratch path guidance and repair-not-refuse error hints in file tools, add symlink-safe root canonicalization and `<tmpdir>/rax-scratch` shell-path-guard parity, surface additive `resolvedPath` on `file-write`, and move Cortex's default unattached session scratch directory to `<realpath(os.tmpdir())>/rax-scratch/<safeId>` with lazy resume re-creation and non-fatal startup stale pruning.
+
+Opt-in classifier-driven shell: `ShellExecuteConfig.allowlistMode` (`"strict"` default, `"classifier"`), also settable as `tools.terminal.allowlistMode` in AgentConfig data.
+
+In `"classifier"` mode `shell-execute` skips only the static program-name allow-list. The hard blocklist, shell-expansion check, secret-path and workspace-root confinement, and `readOnlyShell` stay active. Programs such as `bun`, `python3`, `gh`, `cargo` and `rax` then reach `classifyShellCommand` and the tool policy gate instead of a hard "not in the allowed commands list" denial. Strict stays the default and is unchanged; `readOnlyShellConfig` forces strict.
+
+Cortex `Auto` and `Answer for me` use classifier mode: destructive and unknown commands pause for human approval (no silent refusal), read and workspace writes run without a prompt. `Edits only` keeps strict. Desk runs now get `CORTEX_RUN_TOKEN`/`CORTEX_URL` (revoked when the run ends) and the Settings verify command. `Answer for me` resolves a judgment backend with no paid key: Typesafe Jev, then local Ollama, then the session LLM, then the human approval card.
+
+`shell-execute` reads commands more precisely. Quoted text and quoted heredoc bodies no longer trip the default block rules, an unquoted newline separates statements, and quoted heredocs are classified by their command line. Under `allowlistMode: "classifier"`, `$(...)` and safe variable assignments now go to approval gating instead of being refused. Loader and runtime override variables (such as `LD_*` and `NODE_OPTIONS`) are refused in every mode. Optional `workspaceRoots` and `readSafeCommands` on the shell run configuration feed the per-call effect.
+
+Upgrade `shell-execute` classification and Turn-0 Pre-Act Orientation for productive non-lethal shell workflows (Item 337):
+
+- **Lexical variable binding & recursive classification (`@reactive-agents/tools`)**: in `classifier` mode, allow `$v`, `"$v"`, `${v}`, and safe parameter slicing only for variables explicitly bound in the same command (`for`, `while ... read`, non-forbidden local assignments) and only in argument position, while keeping unbound `$VAR` and position-0 dynamic commands hard-blocked; recursively classify balanced `$(...)` and `(...)` spans (max depth 3) by worst inner effect; delegate `awk`/`sed` checks to the parsed program guard; classify pure `curl`/`wget` GET/HEAD as `read` when `allowNetworkRead !== false`; add `diff-tree`/`range-diff`/`cherry`/`merge-tree` and workspace-relative `git clone`; exempt `gh api` leading-slash endpoints in path confinement; update the `classifier`-mode `shell-execute` description.
+- **Shell-First Pre-Act Orientation (`@reactive-agents/reasoning`)**: steer agents toward 1–2 composed `shell-execute` commands over repetitive `file-read` fan-outs or multi-turn `web-search` loops whenever `shell-execute` is on the live tool surface.
+
+shell-execute under `allowlistMode: "classifier"`: a command that runs `gh` or `gws` now gets that CLI's stored-login environment (config dir, keyring D-Bus), and programs installed in host bin directories (`bun`, `uv`, `cargo`, `go`) resolve instead of exiting 127; HOME stays confined and strict mode is unchanged. A single trailing heredoc keeps its newlines (the full text is still scanned for denial; an unquoted body may not expand `$`). `.config/gh` and `.config/gws` are now secret paths for the file tools and the shell path guard.
+
+Add pure `classifyShellCommand(command, grants?)` — a fail-closed shell command effect classifier returning a typed `ShellCommandClassification` (`effect`, `reason`, `matchedSegment`, `matchedRule`). Not yet wired into `shell-execute`; ships with committed adversarial and benign Safety-Guard corpora.
+
+`shell-execute` now declares a per-call `effectOf` backed by `classifyShellCommand`, so `ToolPolicyGate` postures see `read`, `write`, `destructive` or `unknown` for each shell command (`ls`/`git log`/`rg`/`jq` need no approval under `read-only`). Adds a read-only scoped shell preset that refuses any non-`read` command before execution, and an optional `ShellExecuteConfig.env` that passes explicit per-run variables to the child shell without widening the host-env allowlist (`PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `BUN_OPTIONS`, `GIT_SSH_COMMAND`, `GIT_ASKPASS`, `BASH_ENV`, `ENV`, `IFS` are stripped).
+
+Shell results have one shared form from the shell tool to the UI.
+
+- core: new `ShellResult` type and `renderShellResult`.
+- ui-core: new `parseShellResultText` reads that text back into stdout, stderr, note and exit code, and `clipToolResultText` shortens it without losing stderr or the exit code. `LoopCallInput` and `LoopAction` have an optional `exitCode`.
+- reasoning: stderr is always marked, a timeout note is shown, an empty result reads "(no output)" with its exit code, and a long result keeps its stderr section and exit code.
+- tools: `shell-execute` in Docker returns an empty `output` when the command printed nothing.
+- cortex: stderr shows as its own collapsible section, a failed command shows its exit code, and long results keep both after a reload.
+
+Learned skills are now checked by the skill guard at synthesis, before the skill store.
+
+`guardSynthesizedSkill` (reactive-intelligence) runs the zero-token skill guard on a synthesized skill and returns structured rule ids, findings and a trace payload on a block. The run's learning step calls it before storing a learned skill and records a `skill-guard-blocked` entry when it blocks. `@reactive-agents/memory` also adds `curateMemoryDeltas`, a zero-token helper that turns run facts into deduplicated, guard-checked memory entries. Memory flush behavior is unchanged.
+
+The `<available_skills>` catalog no longer lists skills the run already loaded in full (Item 244).
+
+A skill pinned with `.withSkills({ activate })` or `run(task, { skills: { activate } })`, or auto-activated for the task, was injected as `<skill_content>` and also listed in the catalog with an instruction to load it. Models then called `activate-skill` for a skill they already had, wasting an iteration. The catalog now lists only skills that are not already loaded, and is empty (no `<available_skills>` block) when every skill is loaded. `activate-skill` still answers "already loaded" for pinned skills.
+
+The system prompt's "call `activate-skill` to load one" header now renders only while at least one activatable skill is not already loaded (Item 244).
+
+When every skill is pinned or auto-activated, the prompt shows the plain skills heading instead, so the model is not told to load skills it already has.
+
+Structured output is truthful. A final answer that is valid JSON but breaks the output schema on a value it provided (for example an out-of-enum member) now returns `objectError` naming the path instead of being rewritten by extraction. Any result with `objectError` is `success: false`, `outcome: "failed"`, with `receipt.verifierVerdict: "reject"`, on `run()` and `runStream()`. Validation errors name the field path (`object.evidence: is missing`) and JSON Schema enum errors read `must be one of a|b|c`.
+
+A person can answer a sub-agent's approval request, and the answer takes effect.
+
+- cortex: Approve and Deny reach a waiting sub-agent in chats, desk runs and bots with durable runs, where they answered "not found" and the turn hung. Bots on channels and delegated peers list such a request too. Deleting a chat, stopping a bot or shutting the server down ends a run whose sub-agent waits.
+- tools: an approved shell, MCP or custom tool call of a sub-agent runs. It was refused a second time when it was forwarded to the parent. The approval covers that one call, once, in the run it was given in; a policy deny still wins.
+- runtime: `agent.stopRun()` and a run handle's `stop()` end the wait of a sub-agent. The run hung until someone answered.
+
+A sub-agent runs under the approval policy its parent resolved: a tool posture such as `answer-for-me`, the judge model and the judge timeout apply to its calls too. A sub-agent waits for a person only when you set `mode: "detach"` yourself; the `detach` a durable agent uses by default is not passed on.
+
+`runStream({ density: "full" })`: a sub-agent's `StreamCompleted` is now its last `SubAgentActivity` chunk. Events the child's background work published later (its memory flush) could previously arrive after the root's final-answer `TextDelta`. Those late chunks are no longer forwarded to the stream; the events still reach the EventBus.
+
+Fix subagent in-place continuation, MCP live tool admission, conditional `requiredTools` fallback, and `http-get` HTML CSS stripping:
+
+- **In-place subagent continuation (`@reactive-agents/runtime`, `@reactive-agents/cortex`)**: `manage-agents action="continue"` reuses the existing logical subagent ID in place (`failed`/`completed` → `running` → `completed`/`failed`) with cumulative tokens, attempt history, deduplicated `"Continuing prior sub-agent task: "` prefix, and bounded continuation history. Cortex updates the existing `Agents` popover row, top sub-agent pill strip, and `SubAgentSessionSheet` in place (defensively collapsing `continuedFrom` lineage).
+- **Subagent `load_mcp_server` admission & `mcp.list` truthfulness (`@reactive-agents/runtime`, `@reactive-agents/reasoning`, `@reactive-agents/cortex`)**: Subagents calling `load_mcp_server` dynamically admit permitted proxy handlers onto the child `ToolService` (respecting monotonic `child ⊆ parent` authority), unwrap nested tool-result JSON envelopes in `allowed-tools-match`, preserve sibling tools from the same MCP server during relevance filtering, and report `connected: true` in `cortex(op="mcp.list")` right after `load_mcp_server` succeeds live.
+- **Conditional/fallback `requiredTools` & continuation strategy reset (`@reactive-agents/runtime`, `@reactive-agents/reasoning`)**: Never auto-promote relevance-filtered or conditional/fallback/negated-prose tools into hard `requiredTools`, reset/re-evaluate on `continue`, and stop blocking fallback tools or overriding grounded final answers to `failure` when a non-caller-explicit required tool fails with an upstream/external error.
+- **Calibrated subagent defaults & cleaner HTML/handoff payloads (`@reactive-agents/runtime`, `@reactive-agents/reasoning`, `@reactive-agents/tools`)**: Calibrate default dynamic subagent `maxIterations` from `4` to `8` (bounded by explicit/parent cap), preserve concise 1.5–2KB handoff summaries without mid-word clipping, and strip `<style>`/`<script>` blocks during `http-get` HTML extraction/compression.
+
+Pre-v0.24.0 Tier C surgical polish:
+
+- **tools:** Classify `curl -D -` / `--dump-header -` / `/dev/null` and `-o /dev/null` as read-only while continuing to gate file writes and mutating HTTP methods; distinguish safe bash here-strings (`<<<`) from multi-line heredocs (`<<`) while classifying destructive command substitution inside `<<<` as destructive; classify POSIX `exit`/`return` flow-control builtins as read-only.
+- **runtime:** Credit deterministic `input-prefetch` `file-read` evidence (clean non-empty call, zero failures, passing verifier, zero missing deliverables or uninspected spills) as `tool-grounded` in `deriveRunCheckResult`.
+- **ui-core:** Replace the generic 6-clause catch-all `partially-grounded` receipt explanation in `receiptViewOf` / `answerFlagOf` with the exact predicate(s) that lowered grounding so receipts never contradict `verifierVerdict` or `toolCallStats`.
+
+Tool policy can now classify risk per call, not only per tool name.
+
+`ToolEffect` gains a `"destructive"` member (`read | write | destructive | unknown`). An MCP tool annotated `destructiveHint: true` resolves to `"destructive"`; unannotated tools stay `"unknown"` (fail closed). `ToolDefinition` takes an optional `effectOf(args)` classifier, and the new `resolveToolEffect(def, args)` returns `def.effectOf?.(args) ?? toolEffect(def)`, so one tool can report `read` for one call and `destructive` for another.
+
+`ToolPolicyConfig` takes an optional `effects` map of rules keyed by effect. Precedence is exact tool name, then most specific glob, then `effects[effect]`, then `defaultAction`. `ToolService.execute` resolves the effect of each call and passes it on the `ToolPolicyRequest`; the `ToolPolicyDecision` carries it back. With `effects` unset, policy behavior is unchanged.
+
+A background shell command that floods output (for example `seq 1 900000000`) no longer starves the host's event loop. The output reader pauses briefly after a short burst of handler time, and a multi-megabyte chunk is decoded only for the part the bounded tail can keep. Stop and the completion event stay prompt; retained output is still capped and marked truncated.
+
+Tool-call healing now folds flat top-level fields into a tool's sole object-typed parameter (for example `{ op, botId }` becomes `{ op, input: { botId } }`) before input validation drops the undeclared keys. Existing values in the object are never overridden, and ambiguous schemas (zero or several object parameters) are left unchanged.
+
+shell-execute now forwards `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR` to a shell granted `gh` (or `gws`) that has no token, so a login stored in the Linux Secret Service keyring works. Empty `GH_TOKEN`/`GITHUB_TOKEN` values are no longer forwarded, and config dirs fall back to `os.homedir()` when `HOME` is unset. The classifier treats `.config/gh` and `.config/gws` as secret paths. `discover-tools` accepts `names: ["<server>/*"]` to load every tool of one MCP server.
+
+Fix six live-trace kernel root-cause defects (Item 289):
+- Grant a one-shot `PreApprovedToolCallGrant` for detach-mode resumed approved tool calls so `ToolService.execute` does not fail closed without a `ToolApprovalGate` (B1).
+- Honor explicit `allocator.focused` tools (intersected with `allowedTools` and `forbiddenTools`) under `disclosure: "discover"` so lean core tools stay visible on iteration 0 while third-party MCP tools remain hidden behind `discover-tools` (B2).
+- Truncate long parameter enum lists in recovery schema hints (`(+N more)`) and guard against empty parameter joins (`; …`) (B3b).
+- Narrow `decideGiveUpGate` so truthful negative answers to direct capability/availability questions (or `discover-tools` confirmed absence) stay `completed` while task-execution give-ups remain caught (B4).
+- Prevent `<think>`-only monologue and reasoning preambles from leaking into LLM observation fact extraction, falling back to the deterministic compressed preview (B5).
+- Support `<server>/*` prefix globs in `allowedTools` and dynamically admit tools from MCP servers successfully loaded mid-run via `load_mcp_server`, keeping `resolveToolSurface` (`visible`/`callable`) and `evaluateToolPolicy` in agreement (B6).
+
+Wave A (S1–S3) of Unified Scoped `TrustGrant` & Anti-Spam Approval UX (Item 341) and Auto-Mode `spawn-agent` / `spawn-agents` Default Enablement (Item 344):
+
+- Add `TrustGrant`, strict parse-time `TrustTarget` validation (`mcp`, `shell`, `path`, `tool` rejecting bare interpreters, launchers, mid-command wildcards, and unanchored wildcards), symlink-safe `workspaceRoot` path normalization, `TrustGrantStore` Effect-TS service, `MCPTrustMode`, `PauseReasonKind`, `PendingApprovalBatch`, `TrustGrantApprovalPayload`, and additive `TrustReceipt.trustGrants` provenance in `@reactive-agents/core`.
+- Integrate the 7-step precedence lattice (`Safe Floor > Explicit Deny > Explicit Ask > Active Allow (TrustGrant) > Posture Default > answer-for-me Judge > Human DecisionGate`), dynamic `shell:*` argv-boundary grant matching via `ShellCommandEffectGrants`, MCP `annotationsHash` rug-pull protection, TTL/`maxCalls`/`maxCost` grant exhaustion (`grant-expired`), and `auto`/`answer-for-me` posture allow defaults for `spawn-agent` / `spawn-agents` (excluded under `read-only`) in `@reactive-agents/tools`.
+- Add `grant-created` / `grant-matched` / `grant-expired` / `grant-revoked` `RunLedger` entries, turn-level `PendingApprovalBatch` coalescing in `gateDetachRound`, and atomic `grant` persistence + held-call re-evaluation on resume in `@reactive-agents/reasoning`.
+- Wire `TrustGrantStore`, `MCPServerConfig.trustMode`, monotonic `child <= parent` `TrustGrant` and posture narrowing in `sub-agent-executor`, `auto`-mode default dynamic sub-agent enablement, `HumanGateAnswer.grant` / durable `approveRun` grant & batch options, `TrustReceipt.trustGrants` derivation, and pause-safe background sub-agent fiber retention across parent approval/interaction pauses in `@reactive-agents/runtime` and `reactive-agents`.
+
+Wave B (S4–S5) of Unified Scoped `TrustGrant` & Anti-Spam Approval UX (Item 341) and Chat Subagent Popover Parity, Steerable Drill-In & Canonical Terminal State Sync (Item 344):
+
+- Add SQLite `cortex_trust_grants` table, `cortex_mcp_cached_tools.annotations_json` migration, `makeSqliteTrustGrantStore` (`TrustGrantStore` service implementation with atomic usage counters, TTL expiry, `workspaceRoot` scoping, `annotationsHash` rug-pull checks, and upsert deduplication), `trust.list` / `trust.grant` / `trust.revoke` / `trust.check` `CortexOp`s (+ `/api/trust/*` endpoints), MCP `annotations_json` population into `buildToolCatalog`, optional `grant` + `batchItemDecisions` approval payloads on chat/run approve routes, and `auto`-posture `dynamicSubAgents` enablement in regular Chat sessions.
+- Revamp Cortex approval cards (`CortexApprovalCard`, `ApprovalBatchList`, `ApprovalSplitActions`) and `@reactive-agents/ui-core` / `@reactive-agents/svelte` approval helpers with calm/amber/red effect hierarchy, plain-English `pauseReasonKind` callouts, grouped batch triage checklist, single 3-action footer (`Approve once ▾` split menu with scope/TTL presets and destructive guard, `Deny`, `Stop turn`, `Manage trust rules`), provenance badges (matched/expired+renew/rug-pull/judge rationale/child-origin), deletion of duplicate `ApprovalStopButton` / `onDismiss` controls, Settings > Trust Rules management panel, and 4-mode MCP `ServerDetail` `trustMode` selector.
+- Unify the `● N running ⌄` → `Agents` popover across Autonomics and regular Chat (including background `spawn-agent` children and child-origin approval badges), add steerable `SubAgentSessionSheet` drill-in with Inspector drawer toggle, replace raw `spawn-agent` JSON rows with clickable status pills, align header/footer elapsed timers, and unify run terminal state across popover, Inspector header, and counters via `canonicalRunsStore`.
+
+Add `rax policy check` dry-run policy evaluator over the 7-step `ToolPolicyGate` precedence lattice and `rax trust list|add|revoke|suggest` CLI commands for managing scoped `TrustGrant`s and mining safe recurring grant suggestions from recent traces/ledgers.
+
+An answer that states an identifier no source of the run holds is now treated as an unbacked claim.
+
+A QA run reported success with a fabricated `messageId` (`peer_1a2b3c4d5e6f7890`) and no tool call, then repeated it on the next chat turn although the real call had returned a different id. The verifier (check `output-not-unbacked-action-claim`) now rejects, and the exit gate denies, a final answer that states an identifier-shaped value (a `prefix_hex` token with 12 or more hex digits, a UUID, a 16 or more digit hex run such as a hash or git sha, or a 26-character ULID) that appears in no tool result, task text, system prompt, carried context or earlier conversation. It uses the same correction path as an unbacked tool-result claim: one correction turn, then a labelled partial, never `success`.
+
+Never counted: placeholders (few distinct characters or a digit sequence such as `0123456789abcdef`), a sentence that negates, asks or offers an example, and a task that asks for generated or sample values. The model's own earlier words in the run do not ground an id. The fabrication guard (`.withFabricationGuard("off")`) switches the check off.
+
+**v0.24.0 Release Highlights — Catalyst Harness, Cortex Workbench, TrustGrant Policy, `rax diagnose lint`, and 8-Family Local-Model Matrix:**
+
+- **Catalyst Harness & KV-cache efficiency:** unified Catalyst Harness naming across docs and runtime, byte-stable request prefixes for prompt-cache reuse, progressive skill disclosure with Turn-0 catalog caps, lossless meta-tool schema slimming, and retired default LLM observation extraction.
+- **Cortex Workbench:** persistent Autonomics and composable Reflexes (with `rax reflex scaffold`/`validate` and signed-by-default webhook Reflexes with replay protection), One Log durable history (`session_entries` + `session_heads` with rewind markers), live steering, 3-state Check receipts, truthful live phase pills, and the Chat Inspector Tool Surface tab.
+- **TrustGrant policy boundary & classified shell:** five approval postures (`read-only`, `require-approval`, `edits-only`, `auto`, opt-in `answer-for-me`), SQLite-backed scoped `TrustGrant`s, one-time workspace trust prompt, `rax policy check` / `rax trust` CLI parity, `classifyShellCommand` (`read`, `write`, `destructive`, `unknown`), quote-aware blocklist, symlink confinement, and `builtins: "coding"`.
+- **`rax diagnose lint`:** 14 zero-token trace invariant rules (`lintTraceEvents`, `lintTraceFile`, `clusterTraceLintResults`) plus a Tier A replay corpus for fast regression checks.
+- **Dated 8-family local-model empirical reliability matrix:** updated `guides/model-reliability-matrix` and `guides/local-models` with measured pass rates across 8 local model families and improved `@reactive-agents/docs-mcp` search ranking.
+
+Catalyst Harness reliability, KV-cache efficiency, and zero-token trace linting:
+
+- **KV-cache stability & Turn-0 efficiency:** keep the request prefix byte-stable across iterations, slim meta-tool schemas losslessly, cap Turn-0 skill catalogs with progressive skill disclosure, defer `todo` meta-tools until needed, and retire default LLM observation extraction (capping Ollama utility thinking).
+- **Single exit-gate & receipt honesty:** unify exit-gate and finalize-result terminal authority, emit honest `thinking_runaway` `terminatedBy` on 0-OK runaway retries with grammar-constrained recovery, propagate `policyRefused` checks, enforce uninspected-spill verifier honesty, and align 0-OK / action-required / prose-tool verdicts.
+- **Recall, spillover & subagent ergonomics:** unify `recall` and `RunLedger` spillover with repair-not-refuse ergonomics, escape-tolerant `recall(key, query)` with exact/AND ranking, JSON filter/aggregate support, spill preview hints, monotone tier observation caps (`3000/6000/12000/20000`), structured chat history seeding, exact child-history replay, and subagent spawn deduplication, background caps, tool validation, and teardown.
+- **Shell governance & MCP wire fidelity:** quote-aware shell blocklist, symlink confinement and git-ref path guards, validate-first approval gating, lossless MCP wire schemas, `load_mcp_server` enum hints, non-zero shell failure reporting, and bounded Docker availability probes.
+- **Zero-token trace linter:** add `lintTraceEvents`, `lintTraceFile`, and `clusterTraceLintResults` in `@reactive-agents/trace` and `rax diagnose lint` in `@reactive-agents/cli` (14 invariant rules).
+
+Cortex Workbench One Log durable history, Check receipts, and Inspector polish:
+
+- **One Log durable history:** append-only `session_entries` with derived `session_heads`, atomic dual-write backfill and cutover, rewind markers, and retirement of legacy `cortex_chat_turns` dual writes.
+- **Truthful receipts & live Inspector:** 3-state Check receipts, truthful live phase pills, meta-tool receipt chips, default turn selection in the Chat Inspector, trace skills telemetry, Ollama usage telemetry, and non-stream chat trace flush.
+- **Approvals, workspace trust & UX polish:** propagate policy-refusal metadata to suppress spurious failure toasts, keep `scope=session` workspace trusts in memory as ephemeral, show 1-line copyable `.rax/mcp.json` parse-error hints in the Workspace Trust modal, display accurate Autonomics bot counts, auto-close token popovers, and enforce headless layout-bounds checks for toast, composer, and Inspector.
+
+Harden kind-aware bare-term ranking in `@reactive-agents/docs-mcp`: cap per-entry heading bonus and suppress secondary boost for `mixed` non-explanation pages on strong explanation queries (`"what is ..."` / `"why ..."`), ensuring explanation pages reliably outrank how-to pages with a deterministic margin.
+
+Fix live-session MCP tool hydration, chat badge scoping, utility title generation, thinking-runaway recovery, and shell pipeline error detection:
+
+- **MCP tool surface & hydration**: Connected and loaded MCP server tools are now admitted into the active tool surface on Turn 0 and after `load_mcp_server` (within schema budget limits), and Cortex `load_mcp_server` re-hydrates when live `ToolService` attachments are missing instead of reporting stale `alreadyLoaded` state.
+- **MCP auto-activation & Cortex chat badges**: Removed fuzzy lexical MCP pre-activation so repository slugs (such as `owner/reactive-agents-ts`) no longer auto-connect unrelated MCP servers; Cortex chat badges now strictly reflect MCP servers pinned or hydrated for the active chat session.
+- **Lightweight chat title generation**: Cortex chat title generation now uses direct `LLMService.complete()` with `thinking: false` and `maxTokens: 64`, preventing reasoning-token blowups on local models.
+- **Thinking-runaway recovery**: Meta and discovery-only tool calls (`load_mcp_server`, `discover-tools`, `activate-skill`, `recall`, `brief`, `find`, `todo`) no longer suppress `toolChoice: "required"` on thinking-runaway recovery retries when no domain tool has succeeded yet.
+- **Shell pipeline error detection**: `shell-execute` now marks empty-stdout, stderr-only CLI flag/subcommand/usage failures in pipelines that exit `0` (such as `gh ... --limit 25 | jq ...`) as failed (`success: false`) while preserving benign exit-1 commands and non-empty stdout warnings.
+
+Security boundaries, System-1 approval judge, and durable `ChatSession` continuation:
+
+- **Fail-closed tool & approval boundaries:** wire `ToolPolicyGate` approval verdicts inside the kernel, add opt-in `answer-for-me` System-1 approval judge with deterministic red-line floor, fail closed on empty `allowedTools`, preserve sibling tool calls across approval pauses, and close P0 symlink confinement escapes.
+- **Durable `ChatSession` & workspace trust:** back `ChatSession` continuation with `RunStore` DAG + `SessionSnapshot` (replacing flattened history), add one-time workspace trust gating for `.rax/mcp.json`, and surface the Chat Inspector Tool Surface tab.
+- **Honesty guards:** reject unbacked tool claims, credited values from tools that never succeeded, and ungrounded identifiers (`groundedIds`) with one correction turn before returning a labelled partial result.
+
 ## [0.23.0] — 2026-12-22
 
 Canceling an A2A task now stops the agent run (#383).
