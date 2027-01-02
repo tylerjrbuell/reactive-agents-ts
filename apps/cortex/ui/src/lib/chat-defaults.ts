@@ -15,16 +15,14 @@ export interface FreshChatDeps {
 }
 
 /**
- * Chats start with memory off and the agent's own to-do list on: history carries context,
- * and cross-run memory can suppress tool use. The `recall` meta-tool is not memory: it
- * retrieves oversized tool results stored during this run, so it stays on (the framework
- * default) or big results get truncated with no way back.
+ * Chats start with memory and every optional meta-tool off: history carries context, and cross-run
+ * memory can suppress tool use. An oversized tool result is saved to a file that `file-read` reads
+ * back, so a chat needs no `recall`. Plan mode, `longHorizon` and the builder's toggle turn `todo` on.
  */
 export const chatDefaultConfig = (): AgentConfig => ({
   ...defaultConfig(),
   memory: { working: false, episodic: false, semantic: false },
-  // Short-horizon chats keep `todo` off by default (Plan mode, `longHorizon`, and the explicit toggle turn it on); `recall` stays on for large tool results.
-  metaTools: { enabled: true, brief: false, find: false, pulse: false, recall: true, harnessSkill: false, todo: false },
+  metaTools: { enabled: true, brief: false, find: false, pulse: false, recall: false, harnessSkill: false, todo: false },
 });
 
 /**

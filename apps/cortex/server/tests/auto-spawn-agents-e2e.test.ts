@@ -1,507 +1,299 @@
+/**
+ * The Turn-0 tool surface of a Cortex chat, read off the model request itself: the params come from
+ * `buildChatAgentParams`, the agent from `cortexAgentBuilder`, and a recording LLM keeps every
+ * `CompletionRequest` the kernel sends. Zero tokens, no live model.
+ */
 import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { Layer } from "effect";
+import { LLMService, TestLLMService, type CompletionRequest, type TestTurn } from "@reactive-agents/llm-provider";
 import { applySchema } from "../db/schema.js";
-import { createChatSession } from "../db/chat-queries.js";
+import type { AgentEvent } from "@reactive-agents/core";
+import { createChatSession, getChatSession, setChatMode } from "../db/chat-queries.js";
+import { ChatSessionService } from "../services/chat-session-service.js";
 import { insertMcpServer, replaceMcpCachedTools } from "../db/mcp-queries.js";
 import { buildChatAgentParams } from "../services/chat-agent-params.js";
-import { buildCortexAgent } from "../services/build-cortex-agent.js";
+import { cortexAgentBuilder } from "../services/build-cortex-agent.js";
+import { applyDefaultChatPosture } from "../services/chat-tool-params.js";
+import { normalizeCortexAgentConfig } from "../services/cortex-agent-config.js";
 import { CortexTurnPinState } from "../services/cortex-chat-extensions.js";
 import { McpLazyTurnState } from "../services/mcp-lazy-loader.js";
+import { CORTEX_SYSTEM_LINE } from "../ops/cortex-chat-tool.js";
+import { cortexRunsPostBody } from "../../ui/src/lib/cortex-runs-post-body.js";
+import { defaultConfig } from "../../ui/src/lib/types/agent-config.js";
 import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 
-function makeDb(): Database {
-  const db = new Database(":memory:");
-  applySchema(db);
-  return db;
-}
+const MCP_SERVERS = ["context7", "github", "linear", "notion", "playwright", "postgres", "sentry", "slack"];
 
-interface Turn0SurfaceReport {
-  readonly visible: readonly string[];
-  readonly callable: readonly string[];
-  readonly reasons: Readonly<Record<string, string>>;
-  readonly allocation: { readonly spent: number; readonly budget: number; readonly overrun: number } | undefined;
-  readonly toolsShipped: readonly string[];
-}
+/** What every default Auto / Answer-for-me chat shows, before the Cortex tool and `load_mcp_server`. */
+const CORE = [
+  "file-edit", "file-read", "file-write", "grep", "list-directory", "manage-agents",
+  "shell-execute", "spawn-agents", "web-search",
+];
 
-async function runTurn0Surface(opts: {
-  readonly agentConfig: Record<string, unknown>;
-  readonly attachCortexOps: boolean;
-  readonly prompt?: string;
-  readonly lazyMcpServer?: { readonly id: string; readonly name: string; readonly toolName: string };
-  readonly skillDirName?: string;
-}): Promise<Turn0SurfaceReport> {
-  const db = makeDb();
-  const traceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cortex-auto-spawn-e2e-"));
-  const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cortex-auto-spawn-ws-"));
-  const opFixture = opts.attachCortexOps ? makeTestCortexOpDeps({ db }) : undefined;
-  try {
-    if (opts.lazyMcpServer) {
-      insertMcpServer(db, opts.lazyMcpServer.id, {
-        name: opts.lazyMcpServer.name,
-        transport: "stdio",
-        command: "echo",
-        args: [],
-      });
-      replaceMcpCachedTools(db, opts.lazyMcpServer.id, [
-        { toolName: opts.lazyMcpServer.toolName, description: "Lazy MCP tool" },
-      ]);
-    }
-    if (opts.skillDirName) {
-      const skillDir = path.join(workspaceDir, ".agents", "skills", opts.skillDirName);
-      fs.mkdirSync(skillDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(skillDir, "SKILL.md"),
-        `---\nname: ${opts.skillDirName}\ndescription: Sample test skill.\n---\n# ${opts.skillDirName}\n`,
-        "utf8",
-      );
-    }
-    const mergedAgentConfig: Record<string, unknown> = {
-      workspace: workspaceDir,
-      ...opts.agentConfig,
-    };
-    const sessionId = createChatSession(db, {
-      name: "auto-spawn-e2e",
-      agentConfig: mergedAgentConfig,
-    });
-    const params = buildChatAgentParams({
-      db,
-      sessionId,
-      agentConfig: {
-        provider: "test",
-        model: "test-model",
-        testScenario: [{ text: "I can inspect tools and delegate work." }],
-        ...mergedAgentConfig,
-      },
-      stableAgentId: undefined,
-      cortexTurnPins: new CortexTurnPinState(),
-      mcpLazy: new McpLazyTurnState(),
-      sessionControl: undefined,
-      cortexOps: opFixture?.deps,
-      onLazyMcpLoaded: () => {},
-      ...(opts.prompt !== undefined ? { prompt: opts.prompt } : {}),
-    });
+type SessionInternals = {
+  getOrBuildSession: (id: string, cfg: Record<string, unknown>, stable?: string) => Promise<{
+    agent: { subscribe: (fn: (e: AgentEvent) => void) => Promise<() => void> };
+  }>;
+};
 
-    const agent = await buildCortexAgent({
-      ...params,
-      tracing: { dir: traceDir },
-      durableRuns: { enabled: false },
-    });
-
-    await agent.run(opts.prompt ?? "What tools do you have available?");
-
-    const traceFiles = fs.readdirSync(traceDir).filter((f) => f.endsWith(".jsonl"));
-    expect(traceFiles.length).toBeGreaterThanOrEqual(1);
-    const lines = fs
-      .readFileSync(path.join(traceDir, traceFiles[0]!), "utf8")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0)
-      .map((l) => JSON.parse(l) as Record<string, unknown>);
-
-    const surface = lines.find(
-      (e) => e.kind === "tool-surface-resolved" && e.iter === 0,
-    ) as
-      | {
-          visible?: string[];
-          callable?: string[];
-          reasons?: Record<string, string>;
-          allocation?: { spent: number; budget: number; overrun: number };
-        }
-      | undefined;
-    expect(surface).toBeDefined();
-
-    const wire = lines.find(
-      (e) => e.kind === "guard-fired" && e.guard === "wire-request",
-    ) as
-      | {
-          metadata?: {
-            toolsShipped?: Array<{ name: string; provenance?: string }>;
-          };
-          meta?: {
-            toolsShipped?: Array<{ name: string; provenance?: string }>;
-          };
-        }
-      | undefined;
-    expect(wire).toBeDefined();
-
-    const rawShipped = wire?.metadata?.toolsShipped ?? wire?.meta?.toolsShipped ?? [];
-    const toolsShipped = rawShipped.map((entry) =>
-      typeof entry === "string" ? entry : entry.name,
-    );
-
-    return {
-      visible: surface?.visible ?? [],
-      callable: surface?.callable ?? [],
-      reasons: surface?.reasons ?? {},
-      allocation: surface?.allocation,
-      toolsShipped,
-    };
-  } finally {
-    db.close();
-    fs.rmSync(traceDir, { recursive: true, force: true });
-    fs.rmSync(workspaceDir, { recursive: true, force: true });
+/** Register enabled, unloaded MCP servers with five cached tools each. */
+function addMcpServers(db: Database, names: readonly string[]): void {
+  for (const name of names) {
+    insertMcpServer(db, `srv-${name}`, { name, transport: "stdio", command: "echo", args: [] });
+    replaceMcpCachedTools(db, `srv-${name}`, [1, 2, 3, 4, 5].map((n) => ({
+      toolName: `${name}/tool-${n}`,
+      description: `Tool ${n} of the ${name} server`,
+      inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look up" } }, required: ["query"] },
+    })));
   }
 }
 
-describe("Cortex auto mode Turn-0 tool surface (short-horizon slimming & explicit opt-ins)", () => {
-  it("default short-horizon auto Turn 0 ships <= 10 tools (even with skills + lazy MCP) and defers secondary built-ins and heavy/orchestration tools", async () => {
-    const report = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: true,
-      lazyMcpServer: { id: "srv-lazy-docs", name: "gauntlet-lazy-docs", toolName: "gauntlet-lazy-docs/fetch-doc" },
-      skillDirName: "gauntlet-sample",
-    });
+interface Opts {
+  readonly cortexOps?: boolean;
+  readonly mcpServers?: readonly string[];
+  readonly skill?: string;
+  readonly mode?: "plan";
+  readonly scenario?: TestTurn[];
+  /** MCP servers an earlier turn of the session already loaded. */
+  readonly loaded?: readonly string[];
+  /** A workspace the caller owns; by default each run gets its own. */
+  readonly workspace?: string;
+}
 
-    // Minimal upfront Turn-0 core + meta + lazy MCP loader stay active
-    for (const core of [
-      "file-read",
-      "list-directory",
-      "file-write",
-      "shell-execute",
-      "recall",
-      "discover-tools",
-      "activate-skill",
-      "load_mcp_server",
-    ]) {
-      expect(report.visible).toContain(core);
-      expect(report.toolsShipped).toContain(core);
+/** Run one scripted turn and return every think request the model got. */
+async function requestsOf(agentConfig: Record<string, unknown>, opts: Opts = {}): Promise<CompletionRequest[]> {
+  const db = new Database(":memory:");
+  applySchema(db);
+  const workspace = opts.workspace ?? fs.mkdtempSync(path.join(os.tmpdir(), "cortex-turn0-ws-"));
+  const ops = opts.cortexOps === false ? undefined : makeTestCortexOpDeps({ db });
+  const sink: CompletionRequest[] = [];
+  try {
+    addMcpServers(db, opts.mcpServers ?? []);
+    if (opts.skill) {
+      const dir = path.join(workspace, ".agents", "skills", opts.skill);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "SKILL.md"), `---\nname: ${opts.skill}\ndescription: Sample test skill.\n---\n# ${opts.skill}\n`);
     }
-
-    // Secondary built-ins and heavy/orchestration tools are deferred off Turn 0
-    for (const deferred of [
-      "file-edit",
-      "grep",
-      "web-search",
-      "cortex",
-      "todo",
-      "manage-processes",
-      "spawn-agent",
-      "spawn-agents",
-      "manage-agents",
-      "request_user_input",
-    ]) {
-      expect(report.visible).not.toContain(deferred);
-      expect(report.toolsShipped).not.toContain(deferred);
-    }
-
-    expect(report.visible.length).toBeLessThanOrEqual(10);
-    expect(report.toolsShipped.length).toBeLessThanOrEqual(10);
-  }, 15000);
-
-  it("short-horizon auto Turn 0 omits activate-skill when 0 skills exist and omits load_mcp_server when 0 lazy MCP servers exist", async () => {
-    const report = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: false,
+    const config = normalizeCortexAgentConfig(applyDefaultChatPosture({
+      ...agentConfig, provider: "test", model: "test-model", workspace,
+    }));
+    const sessionId = createChatSession(db, { name: "turn0", agentConfig: config });
+    if (opts.mode) setChatMode(db, sessionId, opts.mode);
+    const mcpLazy = new McpLazyTurnState();
+    for (const name of opts.loaded ?? []) mcpLazy.load(sessionId, `srv-${name}`);
+    const params = buildChatAgentParams({
+      db,
+      sessionId,
+      agentConfig: config,
+      stableAgentId: undefined,
+      cortexTurnPins: new CortexTurnPinState(),
+      mcpLazy,
+      sessionControl: undefined,
+      cortexOps: ops?.deps,
+      onLazyMcpLoaded: () => {},
+      hydrateMcpServer: async () => ({ ok: true, serverName: "context7", tools: ["context7/tool-1"] }),
     });
-
-    expect(report.visible).not.toContain("activate-skill");
-    expect(report.toolsShipped).not.toContain("activate-skill");
-    expect(report.visible).not.toContain("load_mcp_server");
-    expect(report.toolsShipped).not.toContain("load_mcp_server");
-    expect(report.visible.length).toBeLessThanOrEqual(10);
-    expect(report.toolsShipped.length).toBeLessThanOrEqual(10);
-  }, 15000);
-
-  it("short-horizon auto Turn 0 with sub-agents stays <= 11 tools even with skills, lazy MCP, and cortexOps", async () => {
-    const explicitDsa = await runTurn0Surface({
-      agentConfig: {
-        toolPosture: "auto",
-        enableTools: true,
-        dynamicSubAgents: { enabled: true },
-      },
-      attachCortexOps: true,
-      lazyMcpServer: { id: "srv-lazy-docs", name: "gauntlet-lazy-docs", toolName: "gauntlet-lazy-docs/fetch-doc" },
-      skillDirName: "gauntlet-sample",
-    });
-
-    expect(explicitDsa.visible).toContain("spawn-agent");
-    expect(explicitDsa.visible).toContain("spawn-agents");
-    expect(explicitDsa.visible).toContain("manage-agents");
-    expect(explicitDsa.visible.length).toBeLessThanOrEqual(11);
-    expect(explicitDsa.toolsShipped.length).toBeLessThanOrEqual(11);
-
-    const taskNamedSubagents = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: true,
-      lazyMcpServer: { id: "srv-lazy-docs", name: "gauntlet-lazy-docs", toolName: "gauntlet-lazy-docs/fetch-doc" },
-      skillDirName: "gauntlet-sample",
-      prompt: "Use spawn-agents to run two workers and manage-agents to continue one if needed.",
-    });
-
-    expect(taskNamedSubagents.visible).toContain("spawn-agents");
-    expect(taskNamedSubagents.visible).toContain("manage-agents");
-    expect(taskNamedSubagents.visible.length).toBeLessThanOrEqual(11);
-    expect(taskNamedSubagents.toolsShipped.length).toBeLessThanOrEqual(11);
-  }, 15000);
-
-  it("longHorizon auto includes delegation, checklist, and user-interaction tools on Turn 0 with calibrated schemaBudget", async () => {
-    const cloudReport = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true, horizonProfile: "long" },
-      attachCortexOps: true,
-    });
-    expect(cloudReport.visible).toContain("spawn-agent");
-    expect(cloudReport.visible).toContain("spawn-agents");
-    expect(cloudReport.visible).toContain("manage-agents");
-    expect(cloudReport.visible).toContain("todo");
-    expect(cloudReport.visible).toContain("request_user_input");
-    expect(cloudReport.visible).toContain("cortex");
-    expect(cloudReport.allocation).toBeDefined();
-    expect(cloudReport.allocation!.budget).toBe(6000);
-    expect(cloudReport.allocation!.overrun).toBe(0);
-
-    const localReport = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true, horizonProfile: "long", tierProfile: "local" },
-      attachCortexOps: true,
-    });
-    expect(localReport.allocation).toBeDefined();
-    expect(localReport.allocation!.budget).toBe(5600);
-    expect(localReport.allocation!.overrun).toBe(0);
-
-    const explicitReport = await runTurn0Surface({
-      agentConfig: {
-        toolPosture: "auto",
-        enableTools: true,
-        horizonProfile: "long",
-        rawConfig: { tools: { schemaBudget: 8192 } },
-      },
-      attachCortexOps: true,
-    });
-    expect(explicitReport.allocation).toBeDefined();
-    expect(explicitReport.allocation!.budget).toBe(8192);
-    expect(explicitReport.allocation!.overrun).toBe(0);
-  }, 15000);
-
-  it("explicit delegation config (dynamicSubAgents.enabled or botRole orchestrator) includes spawn-agent, spawn-agents, manage-agents on Turn 0", async () => {
-    const explicitDsa = await runTurn0Surface({
-      agentConfig: {
-        toolPosture: "auto",
-        enableTools: true,
-        dynamicSubAgents: { enabled: true },
-      },
-      attachCortexOps: true,
-    });
-    expect(explicitDsa.visible).toContain("spawn-agent");
-    expect(explicitDsa.visible).toContain("spawn-agents");
-    expect(explicitDsa.visible).toContain("manage-agents");
-    expect(explicitDsa.toolsShipped).toContain("spawn-agent");
-    expect(explicitDsa.toolsShipped).toContain("spawn-agents");
-    expect(explicitDsa.toolsShipped).toContain("manage-agents");
-
-    const orchestrator = await runTurn0Surface({
-      agentConfig: {
-        toolPosture: "auto",
-        enableTools: true,
-        isBotHomeChat: true,
-        botRole: "orchestrator",
-      },
-      attachCortexOps: true,
-    });
-    expect(orchestrator.visible).toContain("spawn-agent");
-    expect(orchestrator.visible).toContain("spawn-agents");
-    expect(orchestrator.visible).toContain("manage-agents");
-  }, 15000);
-
-  it("explicit rawConfig.tools.focusedTools surfaces requested tools on Turn 0", async () => {
-    const report = await runTurn0Surface({
-      agentConfig: {
-        toolPosture: "auto",
-        enableTools: true,
-        rawConfig: { tools: { focusedTools: ["file-read", "spawn-agent", "request_user_input"] } },
-      },
-      attachCortexOps: false,
-    });
-    expect(report.visible).toContain("file-read");
-    expect(report.visible).toContain("spawn-agent");
-    expect(report.visible).toContain("manage-agents");
-    expect(report.visible).toContain("request_user_input");
-  }, 15000);
-
-  it("deferred sub-agent tools remain discoverable via discover-tools in default short-horizon auto mode", async () => {
-    const db = makeDb();
+    const model = TestLLMService([...(opts.scenario ?? [{ text: "FINAL ANSWER: done." }])]);
+    const record = (request: CompletionRequest): void => {
+      if (request.purpose === undefined || request.purpose === "think") sink.push(request);
+    };
+    const recording = Layer.succeed(LLMService, {
+      ...model,
+      complete: (request: CompletionRequest) => (record(request), model.complete(request)),
+      stream: (request: CompletionRequest) => (record(request), model.stream(request)),
+    } as typeof LLMService.Service);
+    // `mcpConfigs` of a server restored as loaded would start a real process.
+    const { mcpConfigs: _unstarted, ...rest } = params;
+    const agent = await (await cortexAgentBuilder({ ...rest, tracing: false, durableRuns: { enabled: false } }))
+      .withReplayLLM(recording)
+      .build();
     try {
-      const sessionId = createChatSession(db, {
-        name: "auto-discover-deferred",
-        agentConfig: { toolPosture: "auto", enableTools: true },
-      });
-      const params = buildChatAgentParams({
-        db,
-        sessionId,
-        agentConfig: {
-          provider: "test",
-          model: "test-model",
-          toolPosture: "auto",
-          enableTools: true,
-          testScenario: [
-            { toolCall: { name: "discover-tools", args: { query: "spawn subagent delegate" } } },
-            { text: "FINAL ANSWER: discovered." },
-          ],
-        },
-        stableAgentId: undefined,
-        cortexTurnPins: new CortexTurnPinState(),
-        mcpLazy: new McpLazyTurnState(),
-        sessionControl: undefined,
-        cortexOps: undefined,
-        onLazyMcpLoaded: () => {},
-      });
-      const agent = await buildCortexAgent({ ...params, durableRuns: { enabled: false } });
-      try {
-        const r = await agent.run("delegate work");
-        const obs = (r.metadata.reasoningSteps ?? [])
-          .filter((s: { type: string }) => s.type === "observation")
-          .map((s: { content: string }) => s.content)
-          .join("\n");
-        expect(obs).toContain("spawn-agent");
-      } finally {
-        await agent.dispose();
-      }
+      await agent.run("What can you do here?");
     } finally {
+      await agent.dispose();
+    }
+    expect(sink.length).toBeGreaterThan(0);
+    return sink;
+  } finally {
+    ops?.close();
+    db.close();
+    if (opts.workspace === undefined) fs.rmSync(workspace, { recursive: true, force: true });
+  }
+}
+
+const namesOf = (request: CompletionRequest): string[] => (request.tools ?? []).map((t) => t.name).sort();
+const turn0 = async (agentConfig: Record<string, unknown>, opts?: Opts): Promise<string[]> =>
+  namesOf((await requestsOf(agentConfig, opts))[0]!);
+
+/**
+ * What `freshChatPayload` (`ui/src/lib/chat-defaults.ts`, pinned by `chat-defaults.test.ts`) sends.
+ * Mirrored because that module pulls `$lib` aliases the server typecheck cannot resolve.
+ */
+const freshPayload = (): Record<string, unknown> => {
+  const { prompt: _prompt, ...typed } = cortexRunsPostBody("", {
+    ...defaultConfig(),
+    memory: { working: false, episodic: false, semantic: false },
+    metaTools: { enabled: true, brief: false, find: false, pulse: false, recall: false, harnessSkill: false, todo: false },
+  });
+  return { ...typed, toolPosture: "auto", enableTools: true, autoName: true, streamReasoningSteps: false };
+};
+
+describe("Turn-0 surface of a default Cortex chat", () => {
+  it("freshChatPayload with 8 lazy MCP servers: one flat surface, at or under 3,000 estimated tokens", async () => {
+    const [request] = await requestsOf(freshPayload(), { mcpServers: MCP_SERVERS });
+    expect(namesOf(request!)).toEqual([...CORE, "cortex", "load_mcp_server"].sort());
+
+    // The MCP directory is one system line; the loader names the same servers as an enum.
+    const system = request!.systemPrompt ?? "";
+    expect(system.split("MCP servers: ").length - 1).toBe(1);
+    expect(system).toContain(`MCP servers: ${MCP_SERVERS.join(", ")}.`);
+    expect(system).toContain(CORTEX_SYSTEM_LINE);
+    const wire = JSON.stringify({ system, messages: request!.messages, tools: request!.tools });
+    expect(JSON.stringify(request!.tools!.find((t) => t.name === "load_mcp_server"))).toContain(JSON.stringify(MCP_SERVERS));
+    for (const gone of ["discover-tools", "recall", "Pre-Act", "Orientation", "Activate the cortex skill", "aliases"]) {
+      expect(wire).not.toContain(gone);
+    }
+
+    // Decision rule (fixed before measuring): ceil(chars / 4) of each part, pass at a sum <= 3,000.
+    const est = (value: string): number => Math.ceil(value.length / 4);
+    const tokens = {
+      system: est(system),
+      messages: est(JSON.stringify(request!.messages)),
+      tools: est(JSON.stringify(request!.tools)),
+    };
+    if (process.env.TURN0_BREAKDOWN) {
+      console.log(JSON.stringify({ tokens, perTool: request!.tools!.map((t) => [t.name, est(JSON.stringify(t))]) }));
+    }
+    expect(tokens.system + tokens.messages + tokens.tools).toBeLessThanOrEqual(3_000);
+  }, 15_000);
+
+  it("a real turn through ChatSessionService ships the same surface: no MCP tool or index of its own", async () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+    addMcpServers(db, MCP_SERVERS);
+    const ops = makeTestCortexOpDeps({ db });
+    const svc = new ChatSessionService(db);
+    svc.attachCortexOps(ops.deps);
+    try {
+      const id = await svc.createSession({
+        name: "turn0-live",
+        agentConfig: { ...freshPayload(), provider: "test", model: "test-model", testScenario: [{ text: "FINAL ANSWER: done." }] },
+      });
+      const row = getChatSession(db, id)!;
+      const entry = await (svc as unknown as SessionInternals).getOrBuildSession(
+        id, normalizeCortexAgentConfig(row.agentConfig), row.stableAgentId,
+      );
+      const exchanges: Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>[] = [];
+      const stop = await entry.agent.subscribe((e) => {
+        if (e._tag === "LLMExchangeEmitted") exchanges.push(e);
+      });
+      for await (const _ of svc.chatStream(id, "What can you do here?")) void _;
+      stop();
+      const first = exchanges[0]!;
+      expect([...first.toolSchemaNames].sort()).toEqual([...CORE, "cortex", "load_mcp_server"].sort());
+      const text = JSON.stringify([first.systemPrompt, first.messages]);
+      expect(text.split("MCP servers: ").length - 1).toBe(1);
+      for (const leaked of ["context7/", "tool-1", "discover-tools", "Orientation"]) expect(text).not.toContain(leaked);
+      expect(Math.ceil((first.systemPrompt ?? "").length / 4)).toBeLessThanOrEqual(350);
+    } finally {
+      await svc.disposeAll();
+      ops.close();
       db.close();
     }
-  }, 15000);
+  }, 30_000);
 
-  it("short-horizon read-only Turn 0 ships <= 10 tools, defers secondary read built-ins, cortex, and load_mcp_server, and omits unused meta tools", async () => {
-    const withExtras = await runTurn0Surface({
-      agentConfig: { toolPosture: "read-only", enableTools: true },
-      attachCortexOps: true,
-      lazyMcpServer: { id: "srv-lazy-ro", name: "gauntlet-lazy-ro", toolName: "gauntlet-lazy-ro/read-doc" },
-      skillDirName: "gauntlet-ro-sample",
+  it("Answer for me ships the same surface; without MCP servers or the Cortex tool it is the core alone", async () => {
+    expect(await turn0({ toolPosture: "answer-for-me" }, { mcpServers: MCP_SERVERS })).toEqual(
+      [...CORE, "cortex", "load_mcp_server"].sort(),
+    );
+    const [bare] = await requestsOf({ toolPosture: "auto" }, { cortexOps: false });
+    expect(namesOf(bare!)).toEqual(CORE);
+    expect(bare!.systemPrompt ?? "").not.toContain("cortex tool");
+  }, 15_000);
+
+  it("activate-skill joins only when the workspace has a skill", async () => {
+    expect(await turn0({ toolPosture: "auto" }, { skill: "sample" })).toEqual([...CORE, "activate-skill", "cortex"].sort());
+  }, 15_000);
+
+  it("the system prompt is byte-identical before and after load_mcp_server, and in the rebuilt agent", async () => {
+    const requests = await requestsOf({ toolPosture: "auto" }, {
+      mcpServers: MCP_SERVERS,
+      scenario: [{ toolCall: { name: "load_mcp_server", args: { server: "context7" } } }, { text: "FINAL ANSWER: done." }],
     });
+    expect(requests.length).toBeGreaterThan(1);
+    expect(JSON.stringify(requests[1]!.messages)).toContain("is now connected and ready");
+    const rebuilt = await requestsOf({ toolPosture: "auto" }, { mcpServers: MCP_SERVERS, loaded: ["context7"] });
+    const allLoaded = await requestsOf({ toolPosture: "auto" }, { mcpServers: MCP_SERVERS, loaded: MCP_SERVERS });
+    expect(new Set([...requests, ...rebuilt, ...allLoaded].map((r) => r.systemPrompt))).toEqual(new Set([requests[0]!.systemPrompt]));
+  }, 15_000);
 
-    for (const core of [
-      "file-read",
-      "list-directory",
-      "grep",
-      "shell-execute",
-      "recall",
-      "discover-tools",
-      "activate-skill",
-    ]) {
-      expect(withExtras.visible).toContain(core);
-      expect(withExtras.toolsShipped).toContain(core);
+  it("without recall, a tool result too large to show is read back with file-read", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "cortex-turn0-big-"));
+    try {
+      const lines = Array.from({ length: 6_000 }, (_, i) => `row-${i} ${"x".repeat(40)}`);
+      fs.writeFileSync(path.join(workspace, "big.txt"), lines.join("\n"));
+      const call = async (name: string, args: Record<string, unknown>): Promise<string> => {
+        const requests = await requestsOf(freshPayload(), {
+          workspace, scenario: [{ toolCall: { name, args } }, { text: "FINAL ANSWER: done." }],
+        });
+        return requests[1]!.messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n");
+      };
+      const shown = await call("shell-execute", { command: "cat big.txt" });
+      expect(shown).not.toContain("recall(");
+      const saved = shown.split('file-read({"path":"')[1]?.split('"')[0];
+      expect(saved, shown.slice(0, 600)).toBeDefined();
+      expect(await call("file-read", { path: saved, offset: 3_000 })).toContain("row-3001 ");
+    } finally {
+      fs.rmSync(workspace, { recursive: true, force: true });
     }
+  }, 30_000);
+});
 
-    for (const excludedOrDeferred of [
-      "crypto-price",
-      "http-get",
-      "web-search",
-      "cortex",
-      "load_mcp_server",
-      "file-write",
-      "file-edit",
-      "spawn-agent",
-      "spawn-agents",
-    ]) {
-      expect(withExtras.visible).not.toContain(excludedOrDeferred);
-      expect(withExtras.toolsShipped).not.toContain(excludedOrDeferred);
-    }
+describe("what a session adds to the surface, and what it takes away", () => {
+  it("tools picks http-get, crypto-price, spawn-agent and request_user_input; nothing else joins with them", async () => {
+    const picked = ["http-get", "crypto-price", "spawn-agent", "request_user_input"];
+    expect(await turn0({ toolPosture: "auto", tools: [...picked, "code-execute"] })).toEqual([...CORE, "cortex", ...picked].sort());
+  }, 15_000);
 
-    expect(withExtras.visible.length).toBeLessThanOrEqual(10);
-    expect(withExtras.toolsShipped.length).toBeLessThanOrEqual(10);
+  it("Plan mode adds the checklist and questions; userInteraction adds questions alone", async () => {
+    expect(await turn0({ toolPosture: "auto" }, { mode: "plan" })).toEqual([...CORE, "cortex", "request_user_input", "todo"].sort());
+    expect(await turn0({ toolPosture: "auto", rawConfig: { userInteraction: true } })).toEqual(
+      [...CORE, "cortex", "request_user_input"].sort(),
+    );
+  }, 15_000);
 
-    // Without skills or lazy MCP servers, activate-skill and load_mcp_server are omitted.
-    const bare = await runTurn0Surface({
-      agentConfig: { toolPosture: "read-only", enableTools: true },
-      attachCortexOps: false,
+  it("explicit delegation and the orchestrator role add spawn-agent; an explicit off removes every sub-agent tool", async () => {
+    expect(await turn0({ toolPosture: "auto", dynamicSubAgents: { enabled: true } })).toEqual([...CORE, "cortex", "spawn-agent"].sort());
+    expect(await turn0({ toolPosture: "auto", isBotHomeChat: true, botRole: "orchestrator" })).toContain("spawn-agent");
+    expect(await turn0({ toolPosture: "auto", dynamicSubAgents: { enabled: false } })).toEqual(
+      [...CORE.filter((n) => !/^(spawn|manage)-agents$/.test(n)), "cortex"].sort(),
+    );
+  }, 15_000);
+
+  it("an explicit focusedTools list still narrows what the model sees, and the Cortex line goes with its tool", async () => {
+    const [request] = await requestsOf({
+      toolPosture: "auto",
+      rawConfig: { tools: { focusedTools: ["file-read", "http-get"] } },
     });
-    expect(bare.visible).not.toContain("activate-skill");
-    expect(bare.toolsShipped).not.toContain("activate-skill");
-    expect(bare.visible).not.toContain("load_mcp_server");
-    expect(bare.toolsShipped).not.toContain("load_mcp_server");
-    expect(bare.visible).not.toContain("cortex");
-    expect(bare.visible.length).toBeLessThanOrEqual(10);
-    expect(bare.toolsShipped.length).toBeLessThanOrEqual(10);
+    expect(namesOf(request!)).toEqual(expect.arrayContaining(["file-read", "http-get"]));
+    expect(namesOf(request!)).not.toContain("cortex");
+    expect(request!.systemPrompt ?? "").not.toContain(CORTEX_SYSTEM_LINE);
+  }, 15_000);
 
-    // Long-horizon read-only still pins cortex and secondary read built-ins while refusing writes/subagents.
-    const longRo = await runTurn0Surface({
-      agentConfig: { toolPosture: "read-only", enableTools: true, horizonProfile: "long" },
-      attachCortexOps: true,
-    });
-    expect(longRo.visible).toContain("cortex");
-    expect(longRo.toolsShipped).toContain("cortex");
-    expect(longRo.visible).toContain("web-search");
-    expect(longRo.visible).not.toContain("spawn-agent");
-    expect(longRo.visible).not.toContain("spawn-agents");
-    expect(longRo.visible).not.toContain("file-write");
-  }, 15000);
+  it("longHorizon adds the checklist", async () => {
+    expect(await turn0({ toolPosture: "auto", horizonProfile: "long" }, { cortexOps: false })).toEqual([...CORE, "todo"].sort());
+  }, 15_000);
 
-  it("omits spawn-agent and spawn-agents when dynamicSubAgents is explicitly disabled in auto mode", async () => {
-    const report = await runTurn0Surface({
-      agentConfig: {
-        toolPosture: "auto",
-        enableTools: true,
-        dynamicSubAgents: { enabled: false },
-      },
-      attachCortexOps: true,
-    });
-
-    expect(report.visible).not.toContain("spawn-agent");
-    expect(report.visible).not.toContain("spawn-agents");
-    expect(report.toolsShipped).not.toContain("spawn-agent");
-    expect(report.toolsShipped).not.toContain("spawn-agents");
-
-    // In short-horizon auto, cortex is deferred behind discover-tools (keeping Turn 0 <= 10)
-    expect(report.visible).not.toContain("cortex");
-    expect(report.toolsShipped).not.toContain("cortex");
-    expect(report.visible.length).toBeLessThanOrEqual(10);
-  }, 15000);
-
-  it("omits cortex when cortexOps is not attached and keeps Turn 0 <= 10 tools", async () => {
-    const report = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: false,
-    });
-
-    expect(report.visible).not.toContain("cortex");
-    expect(report.toolsShipped).not.toContain("cortex");
-    expect(report.visible).not.toContain("spawn-agent");
-    expect(report.visible.length).toBeLessThanOrEqual(10);
-  }, 15000);
-
-  it("promotes http-get onto Turn 0 for URL and HTTP/API fetch prompts (keeping Turn 0 <= 9 tools) and keeps it deferred for non-HTTP prompts", async () => {
-    const urlReport = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: true,
-      prompt: "Fetch http://127.0.0.1:1234/api/v1/deployments?limit=40 and report the count.",
-    });
-    expect(urlReport.visible).toContain("http-get");
-    expect(urlReport.toolsShipped).toContain("http-get");
-    expect(urlReport.visible).not.toContain("activate-skill");
-    expect(urlReport.toolsShipped).not.toContain("activate-skill");
-    expect(urlReport.visible.length).toBeLessThanOrEqual(9);
-    expect(urlReport.toolsShipped.length).toBeLessThanOrEqual(9);
-
-    const apiIntentReport = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: true,
-      prompt: "Call the REST API endpoint to retrieve recent deployments.",
-    });
-    expect(apiIntentReport.visible).toContain("http-get");
-    expect(apiIntentReport.toolsShipped).toContain("http-get");
-    expect(apiIntentReport.visible.length).toBeLessThanOrEqual(9);
-
-    const nonHttpReport = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: true,
-      prompt: "List the files in this workspace and summarize README.md.",
-    });
-    expect(nonHttpReport.visible).not.toContain("http-get");
-    expect(nonHttpReport.toolsShipped).not.toContain("http-get");
-    expect(nonHttpReport.visible).not.toContain("activate-skill");
-    expect(nonHttpReport.toolsShipped).not.toContain("activate-skill");
-    expect(nonHttpReport.visible.length).toBeLessThanOrEqual(9);
-  }, 15000);
-
-  it("omits activate-skill from Turn 0 in an empty workspace with 0 skills even when cortexOps is attached", async () => {
-    const emptyWs = await runTurn0Surface({
-      agentConfig: { toolPosture: "auto", enableTools: true },
-      attachCortexOps: true,
-      prompt: "Check the workspace files.",
-    });
-    expect(emptyWs.visible).not.toContain("activate-skill");
-    expect(emptyWs.toolsShipped).not.toContain("activate-skill");
-    expect(emptyWs.visible.length).toBeLessThanOrEqual(9);
-  }, 15000);
+  it("Read-only keeps every read tool, the read-only shell and the MCP loader, and no write or sub-agent tool", async () => {
+    const readOnly = ["cortex", "crypto-price", "file-read", "grep", "http-get", "list-directory", "load_mcp_server", "shell-execute", "web-search"];
+    const names = await turn0(
+      { toolPosture: "read-only", dynamicSubAgents: { enabled: true }, tools: ["spawn-agent"], rawConfig: { userInteraction: false } },
+      { mcpServers: MCP_SERVERS },
+    );
+    expect(names).toEqual(readOnly);
+  }, 15_000);
 });

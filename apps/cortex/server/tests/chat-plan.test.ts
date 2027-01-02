@@ -9,7 +9,7 @@ import { openDatabase } from "../db/schema.js";
 import { chatPlanRoute } from "../api/chat-plan-route.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { cleanPlanSteps, planOfStored } from "../services/chat-session-plan.js";
-import { chatMetaTools, planModeAddsTodo } from "../services/chat-meta-tools.js";
+import { chatMetaTools, planModeAddsTools } from "../services/chat-meta-tools.js";
 import { modeSwitchNeedsRebuild } from "../services/chat-session-mode.js";
 
 function setup() {
@@ -122,42 +122,23 @@ describe("plan pure rules", () => {
 
 describe("Plan mode opts the todo meta-tool in", () => {
   it("adds todo in plan mode and longHorizon, keeps an explicit choice, keeps default execute slim, leaves tools-off alone", () => {
-    expect(chatMetaTools(undefined, "plan", true)).toEqual({
-      enabled: true,
-      brief: false,
-      find: false,
-      pulse: false,
-      recall: true,
-      harnessSkill: false,
-      todo: true,
-    });
-    expect(chatMetaTools(undefined, "execute", true, true)).toEqual({
-      enabled: true,
-      brief: false,
-      find: false,
-      pulse: false,
-      recall: true,
-      harnessSkill: false,
-      todo: true,
-    });
+    const off = { enabled: true, brief: false, find: false, pulse: false, recall: false, harnessSkill: false, todo: false };
+    expect(chatMetaTools(undefined, "plan", true)).toEqual({ ...off, todo: true });
+    expect(chatMetaTools(undefined, "execute", true, true)).toEqual({ ...off, todo: true });
     expect(chatMetaTools({ enabled: true, brief: true }, "plan", true)).toEqual({ enabled: true, brief: true, todo: true });
     expect(chatMetaTools({ enabled: false }, "plan", true)).toEqual({ enabled: false });
     expect(chatMetaTools({ todo: true }, "plan", true)).toEqual({ todo: true });
-    expect(chatMetaTools(undefined, "execute", true)).toEqual({
-      enabled: true,
-      brief: false,
-      find: false,
-      pulse: false,
-      recall: true,
-      harnessSkill: false,
-      todo: false,
-    });
+    expect(chatMetaTools(undefined, "execute", true)).toEqual(off);
     expect(chatMetaTools(undefined, "plan", false)).toBeUndefined();
   });
 
-  it("planModeAddsTodo / modeSwitchNeedsRebuild: only Execute -> Plan on a cached agent without todo", () => {
-    expect(planModeAddsTodo(undefined, true)).toBe(true);
-    expect(planModeAddsTodo({ todo: true }, true)).toBe(false);
+  it("planModeAddsTools / modeSwitchNeedsRebuild: only Execute -> Plan on a cached agent without the checklist or questions", () => {
+    const todo = { metaTools: { todo: true } };
+    expect(planModeAddsTools({}, true)).toBe(true);
+    expect(planModeAddsTools({ ...todo, toolPosture: "explicit" }, true)).toBe(false);
+    expect(planModeAddsTools({ ...todo, toolPosture: "auto" }, true)).toBe(true); // Auto asks only in Plan mode
+    expect(planModeAddsTools({ ...todo, toolPosture: "auto", tools: ["request_user_input"] }, true)).toBe(false);
+    expect(planModeAddsTools({ ...todo, toolPosture: "auto", rawConfig: { userInteraction: false } }, true)).toBe(false);
     const before = { mode: "execute" as const, agentConfig: CFG };
     expect(modeSwitchNeedsRebuild(before, "plan", true)).toBe(true);
     expect(modeSwitchNeedsRebuild(before, "plan", false)).toBe(false);

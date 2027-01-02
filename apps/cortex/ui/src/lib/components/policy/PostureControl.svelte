@@ -2,7 +2,7 @@
   /**
    * Clean segmented Tool Posture switcher with zero duplicate prose descriptions.
    * Renders the 6 canonical/legacy postures (`Read-only`, `Ask`, `Edits`, `Auto`,
-   * `Judge`, `Explicit`), one truthful active/lazy count pill (`7 active · 148 lazy`),
+   * `Judge`, `Explicit`), one truthful active/lazy count pill (`11 active · 146 lazy`),
    * and one single canonical summary line from `resolveEffectivePolicyView`.
    */
   import Icon from "$lib/components/kit/Icon.svelte";

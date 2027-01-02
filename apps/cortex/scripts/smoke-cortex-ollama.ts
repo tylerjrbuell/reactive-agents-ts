@@ -169,7 +169,7 @@ async function main(): Promise<void> {
 
     const results: CheckResult[] = [];
 
-    // 1. General Chat `auto` tool posture: answers a factual/tool prompt cleanly without discover-tools deadlock.
+    // 1. General Chat `auto` tool posture: answers a factual/tool prompt cleanly.
     results.push(
       await runCheck(1, "General Chat auto tool posture", async () => {
         const created = await jsonFetch<{ sessionId?: string; error?: string }>(baseUrl, "/api/chat/sessions", {
@@ -201,9 +201,6 @@ async function main(): Promise<void> {
           throw new Error(`chat failed (${chatRes.status}): ${JSON.stringify(chatRes.body)}`);
         }
         const tools = chatRes.body.toolsUsed ?? [];
-        if (tools.length >= 4 && tools.every((t) => t === "discover-tools")) {
-          throw new Error(`discover-tools deadlock detected (${tools.join(", ")})`);
-        }
         return `reply=${chatRes.body.reply.trim().length}ch tools=[${tools.join(",") || "none"}]`;
       }),
     );

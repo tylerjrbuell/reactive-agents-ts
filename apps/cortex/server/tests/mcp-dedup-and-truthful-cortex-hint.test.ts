@@ -100,7 +100,7 @@ afterAll(() => {
 });
 
 describe("Tier A pin — MCP server deduplication on Cortex Turn-0 systemPrompt", () => {
-  it("composeChatControlExtensions omits duplicate plain-name MCP paragraph when availableLazyServers is provided", () => {
+  it("composeChatControlExtensions adds one plain-name MCP line beside load_mcp_server", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-notion", {
       name: "notion",
@@ -135,17 +135,13 @@ describe("Tier A pin — MCP server deduplication on Cortex Turn-0 systemPrompt"
 
     expect(ext.extraTools.some((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME)).toBe(true);
     expect(ext.availableLazyServers?.().map((s) => s.name)).toEqual(["context7", "notion"]);
-    expect(ext.systemLines.join("\n")).not.toContain("MCP servers:");
-
-    // Direct callers of formatMcpCatalogSystemLine continue to work unchanged.
-    const directLine = formatMcpCatalogSystemLine(db);
-    expect(directLine).toContain("MCP servers: context7, notion.");
-    const capLine = formatMcpCatalogSystemLine(db, { liveHydration: true, includeCapabilities: true });
-    expect(capLine).toContain("context7 (1 tool: query-docs)");
+    const line = formatMcpCatalogSystemLine(db)!;
+    expect(line).toStartWith("MCP servers: context7, notion.");
+    expect(ext.systemLines).toEqual([line]);
     db.close();
   });
 
-  it("Turn-0 keeps 'MCP servers' out of cacheable systemPrompt and delivers it once in trailing request messages", async () => {
+  it("Turn-0 names the MCP servers once in systemPrompt and never in the request messages", async () => {
     const db = makeDb();
     const runTraceDir = mkdtempSync(join(traceRoot, "mcp-dedup-"));
     insertMcpServer(db, "srv-notion", {
@@ -197,17 +193,9 @@ describe("Tier A pin — MCP server deduplication on Cortex Turn-0 systemPrompt"
 
     const { systemPrompt: turn0Prompt, messagesText: turn0Messages } =
       readTurn0ExchangeFromTraceDir(runTraceDir);
-    expect(params.systemPrompt ?? "").not.toContain("MCP servers");
-    expect(turn0Prompt.match(/MCP servers/g) ?? []).toHaveLength(0);
-    expect(turn0Messages).toContain("MCP servers (call load_mcp_server to connect):");
-    expect(turn0Messages).toContain("context7");
-    expect(turn0Messages).toContain("notion");
-    expect(turn0Messages).not.toContain("MCP servers:");
-    const mcpDirectoryHeadings = turn0Messages.match(/^MCP servers\b/gm) ?? [];
-    expect(mcpDirectoryHeadings).toHaveLength(1);
-    const mcpDirectoryMatches =
-      turn0Messages.match(/MCP servers \(call load_mcp_server to connect\):/g) ?? [];
-    expect(mcpDirectoryMatches).toHaveLength(1);
+    expect(turn0Prompt.split("MCP servers").length - 1).toBe(1);
+    expect(turn0Prompt).toContain("MCP servers: context7, notion.");
+    for (const name of ["MCP servers", "context7", "notion"]) expect(turn0Messages).not.toContain(name);
     db.close();
   }, 15000);
 });

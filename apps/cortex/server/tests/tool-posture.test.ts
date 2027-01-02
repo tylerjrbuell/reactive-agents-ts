@@ -492,7 +492,7 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(resolveEnableTools({})).toBe(false);
   });
 
-  it("auto does NOT add shell-execute and uses compact discover disclosure; read-only omits non-read tools", () => {
+  it("auto permits the lean core and lazy MCP servers with auto disclosure; read-only omits non-read tools", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-docs", {
       name: "docs",
@@ -508,24 +508,16 @@ describe("chat posture resolution & progressive disclosure", () => {
 
     const autoParams = chatPostureParams({ provider: "test", toolPosture: "auto" }, db);
     expect(autoParams.posture).toBe("auto");
-    // Short-horizon Auto posture defaults to `"discover"` disclosure with `focusedTools` so
-    // Turn 0 ships only the lean coding core (<= 11 tools), while representing enabled lazy MCP
-    // servers via `<server>/*`. `longHorizon` uses `"auto"` disclosure.
-    expect(autoParams.disclosure).toBe("discover");
-    expect(chatPostureParams({ provider: "test", toolPosture: "auto", horizonProfile: "long" }, db).disclosure).toBe("auto");
+    // Every permitted tool is on Turn 0; enabled lazy MCP servers are represented by `<server>/*`.
+    expect(autoParams.disclosure).toBe("auto");
     expect(autoParams.mergedTools).toContain("docs/*");
     expect(autoParams.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
     expect(autoParams.mergedTools).toContain("file-read");
-    expect(autoParams.mergedTools).toContain("discover-tools");
-    expect(autoParams.mergedTools).toContain("activate-skill");
     expect(autoParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
     expect(autoParams.mergedTools).toContain("shell-execute");
-    expect(autoParams.mergedTools).toContain("crypto-price");
-    expect(autoParams.mergedTools).toContain("http-get");
-    expect(autoParams.mergedTools).not.toContain("code-execute");
-    expect(autoParams.focusedTools).not.toContain("crypto-price");
-    expect(autoParams.focusedTools).not.toContain("http-get");
-    expect(autoParams.focusedTools).not.toContain("code-execute");
+    for (const off of ["crypto-price", "http-get", "code-execute", "discover-tools", "recall", "todo", "spawn-agent"]) {
+      expect(autoParams.mergedTools).not.toContain(off);
+    }
     // Lazy MCP: do NOT eagerly connect or dump cached MCP tool schemas at build time.
     expect(autoParams.mcpConfigs.length).toBe(0);
     expect(autoParams.mergedTools).not.toContain("docs/search");
@@ -536,18 +528,11 @@ describe("chat posture resolution & progressive disclosure", () => {
 
     const roParams = chatPostureParams({ provider: "test", toolPosture: "read-only" }, db);
     expect(roParams.posture).toBe("read-only");
-    expect(roParams.disclosure).toBe("discover");
+    expect(roParams.disclosure).toBe("auto");
     expect(roParams.mergedTools).not.toContain("docs/*");
     expect(roParams.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS["read-only"]);
     expect(roParams.mergedTools).toContain("file-read");
     expect(roParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
-    expect(roParams.focusedTools).toEqual(
-      expect.arrayContaining(["file-read", "list-directory", "grep", "shell-execute"]),
-    );
-    expect(roParams.focusedTools).not.toContain(LOAD_MCP_SERVER_TOOL_NAME);
-    expect(roParams.focusedTools).not.toContain("crypto-price");
-    expect(roParams.focusedTools).not.toContain("http-get");
-    expect(roParams.focusedTools).not.toContain("web-search");
     expect(roParams.mergedTools).not.toContain("file-write");
     expect(roParams.mergedTools).not.toContain("file-edit");
     // The shell is on, as the read-only preset (readOnlyShellConfig): mutations are refused before they run.
@@ -666,7 +651,7 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(expParams.mergedTools).toEqual(["file-read", "web-search"]);
   });
 
-  it("new ChatSessionService session defaults to auto posture and builds with the framework's default disclosure", async () => {
+  it("new ChatSessionService session defaults to auto posture and builds with auto disclosure and no focusedTools", async () => {
     const db = makeDb();
     const svc = new ChatSessionService(db);
     const sid = await svc.createSession({ agentConfig: { provider: "test", model: "test-model" } });
@@ -682,10 +667,10 @@ describe("chat posture resolution & progressive disclosure", () => {
     };
     const params = builderAccess.buildChatAgentParams(sid, normalizeCortexAgentConfig(cfg!), undefined);
     expect(params.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("auto");
     const agentConfig = cortexParamsToAgentConfig(params);
-    expect(agentConfig.tools?.disclosure).toBe("discover");
-    expect(agentConfig.tools?.focusedTools).toContain("shell-execute");
+    expect(agentConfig.tools?.disclosure).toBe("auto");
+    expect(agentConfig.tools?.focusedTools).toBeUndefined();
     expect(agentConfig.tools?.allowedTools).toContain("shell-execute");
 
     const builder = await cortexAgentBuilder(params);
@@ -729,7 +714,6 @@ describe("buildToolCatalogSummary", () => {
     expect(summary.reachableTools).toBe(summary.readOnlyTools + summary.mutatingTools);
     expect(summary.readOnlyTools).toBeGreaterThan(0);
     expect(summary.mutatingTools).toBeGreaterThan(0);
-    expect(summary.disclosure).toBe("discover");
 
     const activeSummary = buildToolCatalogSummary(db, 0, { servers: 1, tools: 2 });
     expect(activeSummary.mcpServersConnected).toBe(1);

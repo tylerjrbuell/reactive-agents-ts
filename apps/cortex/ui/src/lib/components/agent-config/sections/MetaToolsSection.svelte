@@ -32,7 +32,7 @@
               { key: "brief",       label: "Brief",        desc: "Situational overview" },
               { key: "find",        label: "Find",         desc: "RAG→memory→web routing" },
               { key: "pulse",       label: "Pulse",        desc: "Entropy introspection" },
-              { key: "recall",      label: "Recall",       desc: "Selective working memory" },
+              { key: "recall",      label: "Recall",       desc: "Reads back a tool result too large to show" },
               { key: "harnessSkill",label: "Harness Skill",desc: "Built-in conductor workflow" },
               { key: "todo",        label: "To-do list",   desc: "Agent keeps its own to-do list (shown in the plan card). On by default for chat" },
             ] as mt}

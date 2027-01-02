@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Persistent summary strip showing the true effective policy for any Cortex config surface:
-   * Posture · Tools (`7 active · 148 lazy`, never `155 reachable`) · Shell (`Active (Classified)`) ·
+   * Posture · Tools (`11 active · 146 lazy`, never `155 reachable`) · Shell (`Active (Classified)`) ·
    * Approvals / Judge state. Driven exclusively by `EffectivePolicyView`.
    */
   import Icon from "$lib/components/kit/Icon.svelte";

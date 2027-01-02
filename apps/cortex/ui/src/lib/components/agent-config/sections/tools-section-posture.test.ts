@@ -53,9 +53,9 @@ describe("ToolsSection posture truthfulness & coding chip overflow guard", () =>
     expect(html).toContain('data-testid="tools-section-posture"');
     expect(html).toContain('data-testid="shell-status-pill"');
     expect(html).toContain('data-testid="disclosure-bar"');
-    expect(plain).toContain("7 active · 2 lazy");
+    expect(plain).toContain("10 active");
     expect(plain).toContain("Active (Classified)");
-    expect(plain).toContain("Disclosure: discover (Auto posture)");
+    expect(plain).toContain("Disclosure: auto (Auto posture)");
     expect(plain).not.toContain("Custom full host shell override");
     expect(plain).not.toContain("1 tool picked");
   });
@@ -67,7 +67,7 @@ describe("ToolsSection posture truthfulness & coding chip overflow guard", () =>
     expect(html).toContain('data-testid="shell-status-pill"');
     expect(plain).toContain("Read-only (Scoped)");
     expect(plain).toContain("denied fail-closed");
-    expect(plain).toContain("Disclosure: discover (Read-only posture)");
+    expect(plain).toContain("Disclosure: auto (Read-only posture)");
     expect(plain).not.toContain("1 tool picked");
   });
 

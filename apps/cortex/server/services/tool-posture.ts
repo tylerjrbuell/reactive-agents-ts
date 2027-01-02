@@ -36,13 +36,12 @@ import { getEnabledMcpConfigsByIds, listMcpServers } from "../db/mcp-queries.js"
 import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
 import {
   SHELL_TOOL_NAME,
-  builtinFocusedUpFront,
   builtinOnSurface,
-  hasExplicitDelegationConfig,
-  isLongHorizonConfig,
+  configuredDelegation,
   offersShell,
+  pickedOptInTools,
   shellIsReadOnly,
-  surfacesToolsUpFront,
+  usesLeanCore,
 } from "./posture-tool-surface.js";
 
 /** Re-export canonical SDK ApprovalPosture union and ordered list. */
@@ -109,7 +108,6 @@ export interface ToolCatalogSummary {
   readonly mcpServersConnected?: number;
   readonly mcpToolsActive?: number;
   readonly skills: number;
-  readonly disclosure: "discover";
 }
 
 const READ_ONLY_DENY_REASON =
@@ -349,8 +347,6 @@ export interface ResolveToolPostureOptions {
   readonly includeLazyMcpLoader?: boolean | undefined;
   /** For `explicit` posture, override whether tools are enabled (defaults to `true`). */
   readonly enableTools?: boolean | undefined;
-  /** Optional turn prompt used for Turn-0 intent promotions (e.g. `http-get` on URL/HTTP fetch intent). */
-  readonly prompt?: string | undefined;
 }
 
 /** Resolved tool posture bundle reused across Cortex Chat and headless Autonomics/Gateway runs. */
@@ -358,9 +354,7 @@ export interface ToolPostureBundle {
   readonly posture: ToolPosture;
   readonly mergedTools: string[];
   readonly mcpConfigs: MCPServerConfig[];
-  readonly disclosure?: "auto" | "discover" | "all" | undefined;
-  /** Lean coding core (or read-only core) pinned on Iteration 0 under both `auto` and explicit `discover`. */
-  readonly focusedTools?: readonly string[] | undefined;
+  readonly disclosure?: "auto" | "all" | undefined;
   readonly toolPolicy?: PolicyOptions | undefined;
   readonly approvalPolicy?: CortexApprovalPolicy | undefined;
   /** True when the posture's shell is the read-only preset (`readOnlyShellConfig`). */
@@ -369,8 +363,7 @@ export interface ToolPostureBundle {
 
 /**
  * The tool disclosure mode a run gets: an explicit non-empty `rawConfig.tools.disclosure` wins over
- * the posture default. Single resolution shared by the builder wiring and by prompt wording that
- * must match it (`discover-tools` is registered only under `discover`).
+ * the posture default.
  */
 export function resolveEffectiveToolDisclosure(
   rawConfig: Readonly<Record<string, unknown>> | undefined,
@@ -405,8 +398,8 @@ export function postureGateOf(posture: ToolPosture): {
 /**
  * The gate a desk run applies for the posture it chose, or `undefined` when it chose none (or the
  * legacy `explicit` one): such a run builds exactly as before, with no `toolPolicy`. A desk run keeps
- * its own tool selection, so the bundle's tool surface (`mergedTools`, disclosure, focused tools,
- * lazy MCP loader) is not applied; only the gate is.
+ * its own tool selection, so the bundle's tool surface (`mergedTools`, disclosure, lazy MCP loader)
+ * is not applied; only the gate is.
  */
 export function deskPostureGate(posture: unknown): ReturnType<typeof postureGateOf> | undefined {
   // Parsed again: a stray value (a caller that skipped the body schema) must never reach a policy.
@@ -487,18 +480,11 @@ export function resolveToolPostureBundle(
       : rawMcpConfigs;
 
   const enabledMcpServers = listMcpServers(db).filter((s) => s.enabled !== 0);
-  const longHorizon = isLongHorizonConfig(agentConfig);
   const catalog = buildToolCatalog(db).filter((entry) => entry.kind !== "meta" && entry.disabled !== true);
-  const names = new Set<string>(["discover-tools", "activate-skill"]);
-  const focused = new Set<string>();
-  let hasEnabledMcp = enabledMcpServers.length > 0;
-  const hasUnloadedLazyMcp = enabledMcpServers.some((s) => !activeMcpSet.has(s.server_id));
+  const names = new Set<string>();
   for (const entry of catalog) {
-    if (entry.kind === "mcp") {
-      hasEnabledMcp = true;
-      if (!entry.serverId || !activeMcpSet.has(entry.serverId)) {
-        continue;
-      }
+    if (entry.kind === "mcp" && (!entry.serverId || !activeMcpSet.has(entry.serverId))) {
+      continue;
     }
     if (posture === "read-only" && entry.effect !== "read") {
       continue;
@@ -507,26 +493,27 @@ export function resolveToolPostureBundle(
       continue;
     }
     names.add(entry.name);
-    if (entry.kind === "built-in" && builtinFocusedUpFront(posture, entry.name, { longHorizon, prompt: options?.prompt })) {
-      focused.add(entry.name);
-    }
   }
   // The host shell is not a catalog entry (it registers only with `terminal`): name it here so the
   // build turns the shell on. Auto gets the classified shell, Read-only the read-only preset.
-  if (offersShell(posture)) {
-    names.add(SHELL_TOOL_NAME);
-    if (surfacesToolsUpFront(posture)) focused.add(SHELL_TOOL_NAME);
+  if (offersShell(posture)) names.add(SHELL_TOOL_NAME);
+  if (usesLeanCore(posture)) {
+    for (const name of pickedOptInTools(agentConfig)) names.add(name);
+    // A chat may always split work across workers unless its config turned delegation off; a bot
+    // delegates only when its config says so, and its delegation prompt also names `spawn-agent`.
+    const delegation = configuredDelegation(agentConfig);
+    if (delegation ?? !headless) {
+      names.add("spawn-agents").add("manage-agents");
+      if (delegation === true) names.add("spawn-agent");
+    }
   }
-  if (hasEnabledMcp && includeLazyMcpLoader) {
-    if (hasUnloadedLazyMcp) {
+  if (includeLazyMcpLoader) {
+    if (enabledMcpServers.some((s) => !activeMcpSet.has(s.server_id))) {
       names.add(LOAD_MCP_SERVER_TOOL_NAME);
-      if (surfacesToolsUpFront(posture) && (posture !== "read-only" || longHorizon)) {
-        focused.add(LOAD_MCP_SERVER_TOOL_NAME);
-      }
     }
     // Represent enabled lazy MCP servers via `<server>/*` in `allowedTools` under postures that
-    // allow MCP usage so tools from `load_mcp_server` / `discover-tools` are never blocked as
-    // "not in allowedTools". Read-only keeps strict per-effect filtering (never widened).
+    // allow MCP usage so tools from `load_mcp_server` are never blocked as "not in allowedTools".
+    // Read-only keeps strict per-effect filtering (never widened).
     if (posture !== "read-only") {
       for (const srv of enabledMcpServers) {
         const srvName = srv.name.trim();
@@ -537,22 +524,6 @@ export function resolveToolPostureBundle(
 
   const isOrchestrator =
     agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator";
-  const explicitDelegation = hasExplicitDelegationConfig(agentConfig);
-
-  // Interactive chats permit `request_user_input` in `allowedTools` so `discover-tools` (and
-  // Plan mode / explicit task intent) can surface it on demand without pinning it on default
-  // short-horizon Turn 0.
-  if (!headless && posture !== "read-only") {
-    names.add("request_user_input");
-  }
-  // Surface sub-agent delegation tools on Turn 0 only when explicitly requested (bot delegation
-  // config, explicit `dynamicSubAgents: { enabled: true }`, or `longHorizon`). In default
-  // short-horizon `auto`, they stay registered & discoverable via `discover-tools` with zero
-  // Turn-0 wire schema cost.
-  if (posture !== "read-only" && (longHorizon || explicitDelegation)) {
-    focused.add("spawn-agent");
-    focused.add("spawn-agents");
-  }
 
   const gate = postureGateOf(posture);
   const rawApprovalPolicy = gate.asksApproval ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined;
@@ -571,18 +542,9 @@ export function resolveToolPostureBundle(
     posture,
     mergedTools: [...names],
     mcpConfigs,
-    // Default short-horizon `auto` / `answer-for-me` / `read-only` use `"discover"` with
-    // `focusedTools` so Turn 0 ships ONLY the lean core (<= 11 tools) while non-essential
-    // heavy/orchestration tools (`manage-processes`, `spawn-agent`, `spawn-agents`,
-    // `manage-agents`, `request_user_input`, `crypto-price`, `http-get`) stay discoverable
-    // via `discover-tools`. `longHorizon` uses `"auto"` (allocator with calibrated budget);
-    // orchestrator bots use `"all"`.
-    ...(isOrchestrator
-      ? { disclosure: "all" as const }
-      : longHorizon && surfacesToolsUpFront(posture)
-        ? { disclosure: "auto" as const }
-        : { disclosure: "discover" as const }),
-    ...(focused.size > 0 ? { focusedTools: [...focused] } : {}),
+    // Every permitted tool is visible from iteration 0; `auto` budgets only MCP tool schemas.
+    // Orchestrator bots see those too.
+    disclosure: isOrchestrator ? "all" : "auto",
     ...(gate.shellReadOnly ? { shellReadOnly: true as const } : {}),
     toolPolicy: gate.toolPolicy,
     // Every posture but Read-only (which denies, never asks) runs with the approval gate, Auto and
@@ -630,6 +592,5 @@ export function buildToolCatalogSummary(
     mcpServersConnected,
     mcpToolsActive,
     skills: Math.max(0, skillCount),
-    disclosure: "discover",
   };
 }

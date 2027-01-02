@@ -172,11 +172,8 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
         loadToolParam: "server",
       },
     ]);
-    // Pre-Act Orientation renders the enriched MCP server directory from availableLazyServers;
-    // composeChatControlExtensions omits the redundant plain-name paragraph from systemLines.
-    expect(ext.systemLines).toEqual([]);
-    // Direct callers of formatMcpCatalogSystemLine still get every enabled server by name.
-    const catalogLine = formatMcpCatalogSystemLine(db);
+    const catalogLine = formatMcpCatalogSystemLine(db)!;
+    expect(ext.systemLines).toEqual([catalogLine]);
     expect(catalogLine).toContain("MCP servers: airbnb, notion, umami.");
     expect(catalogLine).toContain("next turn");
 

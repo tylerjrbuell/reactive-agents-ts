@@ -191,8 +191,6 @@ export function composeChatControlExtensions(params: {
     readonly db: CortexDb;
     readonly state: McpLazyTurnState;
     readonly agentConfig: Record<string, unknown>;
-    /** True when the run's effective tool disclosure is `discover` (`discover-tools` registered). Unset = unknown (assumes true). */
-    readonly toolDiscovery?: boolean | undefined;
     readonly onLoaded?: (() => void) | undefined;
     readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;
     readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
@@ -298,13 +296,10 @@ export function composeChatControlExtensions(params: {
       state: lazyMcp.state,
       posture,
       connectedServerIds: configuredMcpIds,
-      ...(lazyMcp.toolDiscovery !== undefined ? { toolDiscovery: lazyMcp.toolDiscovery } : {}),
       onLoaded: lazyMcp.onLoaded,
       ...(lazyMcp.hydrateServer ? { hydrateServer: lazyMcp.hydrateServer } : {}),
       ...(lazyMcp.onHydrationStatus ? { onHydrationStatus: lazyMcp.onHydrationStatus } : {}),
       ...(lazyMcp.liveStatus ? { liveHydration: true } : {}),
-      // Pre-Act Orientation renders the enriched MCP server directory from `availableLazyServers`.
-      includeSystemLine: false,
     });
     extraTools.push(...mcpExt.extraTools);
     systemLines.push(...mcpExt.systemLines);

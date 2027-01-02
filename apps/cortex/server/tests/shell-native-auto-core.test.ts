@@ -32,7 +32,6 @@ import { openShellLease, shellLeaseForBuild } from "../services/run-shell-lease.
 import { patchPreferences } from "../services/preferences.js";
 import { withSettingsVerifyCommand } from "../services/verify-command.js";
 import { SETTINGS_OPS } from "../ops/settings-ops.js";
-import { LEAN_CORE_BUILTINS, promptHasHttpFetchIntent } from "../services/posture-tool-surface.js";
 
 const idleGateway: AutonomicsGateway = {
   listProcesses: () => [],
@@ -91,35 +90,18 @@ const observationsOf = (r: Awaited<ReturnType<typeof runScript>>): string =>
 describe("posture tool surface", () => {
   const surfaceOf = (cfg: Record<string, unknown>) => chatPostureParams({ provider: "test", ...cfg }, db);
 
-  it("Auto and Answer-for-me pin the lean coding core on iteration 0 and keep crypto-price and http-get lazy-discoverable", () => {
+  it("Auto and Answer-for-me permit exactly the lean core; http-get and crypto-price join only when picked", () => {
+    const core = [
+      "file-edit", "file-read", "file-write", "grep", "list-directory", "manage-agents",
+      "shell-execute", "spawn-agents", "web-search",
+    ];
     for (const toolPosture of ["auto", "answer-for-me"]) {
       const p = surfaceOf({ toolPosture });
-      expect(p.mergedTools).toEqual(
-        expect.arrayContaining([
-          "shell-execute",
-          "file-read",
-          "file-edit",
-          "file-write",
-          "grep",
-          "list-directory",
-          "web-search",
-          "crypto-price",
-          "http-get",
-        ]),
+      expect([...p.mergedTools].sort()).toEqual(core);
+      expect([...surfaceOf({ toolPosture, tools: ["http-get", "crypto-price", "code-execute"] }).mergedTools].sort()).toEqual(
+        [...core, "crypto-price", "http-get"].sort(),
       );
-      expect(p.mergedTools).not.toContain("code-execute");
-      expect(p.disclosure).toBe("discover"); // short-horizon auto uses discover + focusedTools so Turn 0 stays <= 10 tools
-      expect(p.focusedTools).toEqual(
-        expect.arrayContaining(["shell-execute", "file-read", "file-write", "list-directory"]),
-      );
-      for (const deferred of ["file-edit", "grep", "web-search", "crypto-price", "http-get", "code-execute"]) {
-        expect(p.focusedTools).not.toContain(deferred);
-      }
-      // Long-horizon still pins the full lean coding core in focusedTools.
-      const longP = surfaceOf({ toolPosture, horizonProfile: "long" });
-      expect(longP.focusedTools).toEqual(
-        expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
-      );
+      expect(p.disclosure).toBe("auto");
       expect(p.shellReadOnly).toBeUndefined();
       // The approval gate is on: the ToolPolicyGate's explicit `allow` lifts the static
       // `requiresApproval` of workspace writes, and `destructive`/`unknown` calls pause for a person.
@@ -159,66 +141,25 @@ describe("posture tool surface", () => {
     expect(JSON.stringify(builder.toConfig())).toContain('"allowlistMode":"classifier"');
   });
 
-  it("a registered MCP server keeps discover disclosure, focusedTools, and adds <server>/* under auto (not read-only)", () => {
+  it("a registered MCP server adds <server>/* under auto (not read-only)", () => {
     insertMcpServer(db, "srv-x", { name: "x", transport: "stdio", command: "echo", args: [] });
     replaceMcpCachedTools(db, "srv-x", [{ toolName: "x/search", description: "Search" }]);
     const auto = surfaceOf({ toolPosture: "auto" });
     const ro = surfaceOf({ toolPosture: "read-only" });
-    expect(auto.disclosure).toBe("discover");
     expect(auto.mergedTools).toContain("x/*");
-    expect(ro.disclosure).toBe("discover");
+    expect(ro.mergedTools).toContain("load_mcp_server");
     expect(ro.mergedTools).not.toContain("x/*");
-    expect(surfaceOf({ toolPosture: "auto", horizonProfile: "long" }).disclosure).toBe("auto");
   });
 
-  it("http-get and crypto-price are not in the lean core", () => {
-    expect(LEAN_CORE_BUILTINS.has("http-get")).toBe(false);
-    expect(LEAN_CORE_BUILTINS.has("crypto-price")).toBe(false);
-  });
-
-  it("promotes http-get into focusedTools when the prompt has a URL or HTTP/API fetch intent and keeps it deferred otherwise", () => {
-    expect(promptHasHttpFetchIntent("Fetch http://127.0.0.1:1234/api/v1/deployments?limit=40")).toBe(true);
-    expect(promptHasHttpFetchIntent("Query the API endpoint for deployments")).toBe(true);
-    expect(promptHasHttpFetchIntent("Read a.txt and list files in the workspace")).toBe(false);
-
-    for (const toolPosture of ["auto", "answer-for-me", "read-only"]) {
-      const withUrl = chatPostureParams(
-        { provider: "test", toolPosture },
-        db,
-        { prompt: "Fetch http://127.0.0.1:1234/api/v1/deployments?limit=40" },
-      );
-      expect(withUrl.focusedTools).toContain("http-get");
-
-      const withoutUrl = chatPostureParams(
-        { provider: "test", toolPosture },
-        db,
-        { prompt: "Read a.txt and summarize its contents" },
-      );
-      expect(withoutUrl.focusedTools).not.toContain("http-get");
-    }
-  });
-
-  it("Read-only offers the shell as the read-only preset, focuses minimal read core on short-horizon Turn 0, and omits write tools", () => {
+  it("Read-only offers the shell as the read-only preset and the read tools, and omits write tools", () => {
     const p = surfaceOf({ toolPosture: "read-only" });
     expect(p.mergedTools).toContain("shell-execute");
     expect(p.mergedTools).toEqual(
       expect.arrayContaining(["file-read", "list-directory", "grep", "web-search", "http-get", "crypto-price"]),
     );
-    expect(p.focusedTools).toEqual(
-      expect.arrayContaining(["shell-execute", "file-read", "list-directory", "grep"]),
-    );
-    for (const deferred of ["crypto-price", "http-get", "web-search", "load_mcp_server"]) {
-      expect(p.focusedTools).not.toContain(deferred);
-    }
     expect(p.shellReadOnly).toBe(true);
     for (const w of ["file-write", "file-edit", "code-execute"]) expect(p.mergedTools).not.toContain(w);
     expect(p.approvalPolicy).toBeUndefined();
-
-    // Long-horizon read-only still focuses secondary read built-ins upfront.
-    const longP = surfaceOf({ toolPosture: "read-only", horizonProfile: "long" });
-    expect(longP.focusedTools).toEqual(
-      expect.arrayContaining(["shell-execute", "file-read", "list-directory", "grep", "web-search", "http-get", "crypto-price"]),
-    );
   });
 
   it("require-approval and edits-only keep the default approval policy and no shell", () => {
@@ -390,33 +331,6 @@ describe("built agent behavior (scripted, zero tokens)", () => {
     ]);
     expect(String(r.output)).toContain("awaiting human approval");
     expect(existsSync(join(ws, "held.txt"))).toBe(false);
-  });
-
-  it("Auto discovers crypto-price on demand via discover-tools while keeping it out of built focusedTools", async () => {
-    const sid = await svc.createSession({ agentConfig: baseCfg("auto") });
-    const builder = await cortexAgentBuilder({
-      ...paramsOf(sid),
-      testScenario: [
-        { toolCall: { name: "discover-tools", args: { query: "crypto price market data" } } },
-        { text: "FINAL ANSWER: discovered." },
-      ],
-    });
-    const builtTools = builder.toConfig().tools;
-    expect(builtTools?.allowedTools).toEqual(expect.arrayContaining(["crypto-price", "http-get"]));
-    expect(builtTools?.allowedTools).not.toContain("code-execute");
-    expect(builtTools?.focusedTools).not.toContain("crypto-price");
-    expect(builtTools?.focusedTools).not.toContain("http-get");
-    expect(builtTools?.focusedTools).not.toContain("code-execute");
-
-    const agent = await builder.build();
-    try {
-      const r = await agent.run("go");
-      const obs = observationsOf(r);
-      expect(obs).toContain("crypto-price");
-      expect(obs).not.toContain("code-execute");
-    } finally {
-      await agent.dispose();
-    }
   });
 });
 

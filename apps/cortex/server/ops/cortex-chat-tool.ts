@@ -30,7 +30,6 @@ export { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME };
 /** Plain-prose, brace-free system prompt line added when the `cortex` tool is attached. */
 export const CORTEX_SYSTEM_LINE =
   "You can inspect and control Cortex (bots/autonomics, triggers/reflexes, runs, inbox gates, fleet teams, workers, memory, MCP servers, skills, Lab agents, evals, and settings) with the cortex tool by passing op and optional input. " +
-  "Activate the cortex skill when you need op names or input field lists. " +
   "Destructive ops (delete/clear) require explicit user approval. " +
   "When a cortex tool result has applied: false or status pending_user_confirmation, the change has NOT been applied yet — tell the user you prepared an Offer card and ask them to click Apply.";
 

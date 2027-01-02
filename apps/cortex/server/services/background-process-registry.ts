@@ -265,6 +265,12 @@ export class BackgroundProcessRegistry {
     });
   }
 
+  /** Whether `owner` has a background process, running or recently finished. */
+  owns(owner: ProcessOwner): boolean {
+    const key = processOwnerKey(owner);
+    return key !== undefined && [...this.entries.values()].some((entry) => entry.taskId === key);
+  }
+
   /** Project a `BackgroundProcessStarted` core event and broadcast `processes` invalidation. */
   recordStarted(
     event: BackgroundProcessStartedEvent,

@@ -59,7 +59,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     title: "Chat & Tool Posture",
     body: "Instant New Chat with auto / read-only / explicit posture, lazy MCP loading, and fail-closed gates.",
     highlights: [
-      "Compact progressive disclosure with discover-tools",
+      "Every permitted tool ready from the first message",
       "Policy and approval gates before sensitive actions",
       "Adjust model, strategy, workspace, or tools anytime",
     ],

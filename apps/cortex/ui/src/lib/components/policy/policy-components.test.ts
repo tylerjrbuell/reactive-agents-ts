@@ -18,7 +18,6 @@ const SAMPLE_SUMMARY = {
   mcpServersConnected: 0,
   mcpToolsActive: 0,
   skills: 3,
-  disclosure: "discover" as const,
 };
 
 describe("Shared policy UI components (Wave B2)", () => {
@@ -32,7 +31,7 @@ describe("Shared policy UI components (Wave B2)", () => {
     const html = await renderComponent(join(DIR, "EffectivePolicyStrip.svelte"), { view });
     expect(html).toContain('data-testid="effective-policy-strip"');
     expect(html).toContain("Auto");
-    expect(html).toContain("7 active · 148 lazy");
+    expect(html).toContain("11 active · 146 lazy");
     expect(html).not.toContain("155 reachable");
     expect(html).toContain("Active (Classified)");
     expect(html).toContain("Ask on risky/unknown");
@@ -48,7 +47,7 @@ describe("Shared policy UI components (Wave B2)", () => {
       onchange: () => {},
     });
     expect(html).toContain('data-testid="posture-control"');
-    expect(html).toContain("7 active · 148 lazy");
+    expect(html).toContain("11 active · 146 lazy");
     expect(html).not.toContain("155 reachable");
     // Exactly one summary paragraph (zero duplicated posture prose)
     const summaryMatches = html.match(/data-testid="posture-control-summary"/g) ?? [];
@@ -90,12 +89,12 @@ describe("Shared policy UI components (Wave B2)", () => {
       ],
     });
     expect(html).toContain('data-testid="tools-counts-pill"');
-    expect(html).toContain("7 active · 4 lazy");
+    expect(html).toContain("11 active · 2 lazy");
     expect(html).toContain("No tools (chat only)");
     expect(html).toContain("Lazy (1-hop)");
     expect(html).toContain("Mount eagerly");
     expect(html).toContain('data-testid="disclosure-bar"');
-    expect(html).toContain("Disclosure: discover (Auto posture)");
+    expect(html).toContain("Disclosure: auto (Auto posture)");
   }, 15000);
 
   it("TrustAndApprovalsPanel unifies effective approval behavior, Detach/Block, Judge backend, and TrustRulesPanel", async () => {

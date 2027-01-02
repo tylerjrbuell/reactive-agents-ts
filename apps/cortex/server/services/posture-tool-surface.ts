@@ -1,14 +1,12 @@
 /**
- * The tool surface a Cortex tool posture offers: one lean coding core for Auto and
+ * The tool surface a Cortex tool posture permits: one lean coding core for Auto and
  * Answer-for-me, and the read tools plus the read-only shell for Read-only.
  *
- * The core pinned on iteration 0 is the classified host shell (`shell-execute`, whose `effectOf`
- * classifies each command as read, write, destructive or unknown), the workspace file tools, web
- * search and the Cortex tool. Safe read-only optional built-ins (`crypto-price`, `http-get`) stay
- * out of `focusedTools` (zero iteration-0 wire schema cost) while remaining permitted in
- * `mergedTools` so `discover-tools` can load them on demand. `code-execute` stays excluded unless
- * explicitly enabled. Sub-agent tools (`spawn-agent`, `manage-agents`) join through the
- * `dynamicSubAgents` config and the Cortex tool through `extraTools`, so neither is listed here.
+ * The kernel shows every permitted non-MCP tool from iteration 0, so permitted means visible:
+ * a tool belongs here only when it earns its schema on every call. The lean core is the classified
+ * host shell (`shell-execute`, whose `effectOf` classifies each command as read, write, destructive
+ * or unknown), the workspace file tools and web search. {@link OPT_IN_TOOLS} join when the session
+ * or bot picks them. The Cortex tool joins through `extraTools`, so it is not listed here.
  */
 import type { ModelTier } from "@reactive-agents/reasoning";
 import type { ToolPosture } from "./tool-posture.js";
@@ -16,7 +14,7 @@ import type { ToolPosture } from "./tool-posture.js";
 /** Name of the host shell tool. */
 export const SHELL_TOOL_NAME = "shell-execute";
 
-/** Built-in tools the lean core keeps visible on long-horizon runs (the shell is added by name, it is not a catalog entry). */
+/** Built-in tools of the lean core (the shell is added by name, it is not a catalog entry). */
 export const LEAN_CORE_BUILTINS: ReadonlySet<string> = new Set([
   "file-read",
   "file-edit",
@@ -26,157 +24,53 @@ export const LEAN_CORE_BUILTINS: ReadonlySet<string> = new Set([
   "web-search",
 ]);
 
-/**
- * Minimal Turn-0 upfront built-ins for short-horizon `auto` / `answer-for-me` posture.
- * Paired with `shell-execute` (4 upfront domain tools), this keeps Turn 0 strictly `<= 10`
- * tools on standard runs (even when `activate-skill` and `load_mcp_server` are present) and
- * `<= 11` tools when sub-agent delegation tools (`spawn-agent`/`spawn-agents`/`manage-agents`)
- * are enabled. Secondary built-ins (`file-edit`, `grep`, `web-search`) stay permitted in
- * `allowedTools` and discoverable via `discover-tools` (and listed in Pre-Act Orientation).
- */
-export const SHORT_HORIZON_FOCUSED_BUILTINS: ReadonlySet<string> = new Set([
-  "file-read",
-  "file-write",
-  "list-directory",
-]);
-
-/**
- * Minimal Turn-0 upfront built-ins for short-horizon `read-only` posture.
- * Paired with the read-only `shell-execute` (4 upfront domain tools), this keeps Turn 0
- * strictly `<= 10` tools while deferring secondary read-only built-ins (`crypto-price`,
- * `http-get`, `web-search`) behind `discover-tools` (still permitted in `mergedTools`).
- */
-export const SHORT_HORIZON_READ_ONLY_FOCUSED_BUILTINS: ReadonlySet<string> = new Set([
-  "file-read",
-  "list-directory",
-  "grep",
-]);
-
-/**
- * Safe read-only optional built-ins permitted in `mergedTools` under Auto and Answer-for-me so
- * `discover-tools` can load them on demand, without pinning them in `focusedTools` on iteration 0.
- */
-export const LAZY_DISCOVERABLE_BUILTINS: ReadonlySet<string> = new Set([
-  "crypto-price",
+/** Tools the lean core leaves out unless the config names them in `tools` or `focusedTools`. */
+export const OPT_IN_TOOLS: ReadonlySet<string> = new Set([
   "http-get",
-]);
-
-const URL_INTENT_RE = /https?:\/\/\S+/i;
-const HTTP_FETCH_INTENT_RE =
-  /\b(?:http-get|curl|fetch\s+(?:from\s+)?(?:the\s+)?(?:url|api|endpoint|webpage|web\s+page|json|http)|(?:call|query|hit|get)\s+(?:the\s+)?(?:api|endpoint|url|http\s+endpoint)|(?:rest|http)\s+(?:api|endpoint|request))\b/i;
-
-/**
- * True when a user prompt contains an HTTP(S) URL or clear HTTP/API fetch intent,
- * promoting `http-get` onto the Turn-0 active tool surface while keeping Turn 0 lean.
- */
-export function promptHasHttpFetchIntent(prompt: string | undefined): boolean {
-  if (!prompt) return false;
-  return URL_INTENT_RE.test(prompt) || HTTP_FETCH_INTENT_RE.test(prompt);
-}
-
-/**
- * Non-essential heavy/orchestration tools deferred off Turn 0 in default short-horizon
- * `auto` / `answer-for-me` posture so Turn 0 stays at <= 11 active tools. They remain
- * permitted in `allowedTools` and discoverable via `discover-tools`, and are included up
- * front when explicitly requested (`longHorizon`, explicit `withTools`/tool selection,
- * bot delegation config, or Plan mode).
- */
-export const DEFERRED_AUTO_TURN0_TOOLS: ReadonlySet<string> = new Set([
-  "todo",
-  "manage-processes",
+  "crypto-price",
   "spawn-agent",
-  "spawn-agents",
-  "manage-agents",
   "request_user_input",
 ]);
+
+/** A plain object's own fields, or `{}` for anything else (stored configs are untrusted JSON). */
+const fieldsOf = (value: unknown): Readonly<Record<string, unknown>> =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+/** The {@link OPT_IN_TOOLS} a config names in `tools` or in an explicit `rawConfig.tools.focusedTools`. */
+export function pickedOptInTools(agentConfig: Readonly<Record<string, unknown>>): string[] {
+  const focused = fieldsOf(fieldsOf(agentConfig.rawConfig).tools).focusedTools;
+  const picked = [agentConfig.tools, focused].flatMap((list): unknown[] => (Array.isArray(list) ? list : []));
+  return [...OPT_IN_TOOLS].filter((name) => picked.includes(name));
+}
 
 /** True when an agent/session config explicitly requests long-horizon execution. */
 export function isLongHorizonConfig(
   agentConfig: Readonly<Record<string, unknown>> | undefined,
 ): boolean {
   if (!agentConfig) return false;
-  if (agentConfig.horizonProfile === "long" || agentConfig.longHorizon === true) return true;
-  const raw = agentConfig.rawConfig;
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    const r = raw as Record<string, unknown>;
-    if (r.horizonProfile === "long" || r.longHorizon === true) return true;
-  }
-  return false;
+  return [agentConfig, fieldsOf(agentConfig.rawConfig)].some(
+    (c) => c.horizonProfile === "long" || c.longHorizon === true,
+  );
 }
 
-/**
- * True when an agent/session config explicitly requests sub-agent delegation
- * (orchestrator role, configured `agentTools`, explicit `dynamicSubAgents.enabled`,
- * or explicit delegation tool names in `tools`).
- */
-export function hasExplicitDelegationConfig(
-  agentConfig: Readonly<Record<string, unknown>> | undefined,
-): boolean {
-  if (!agentConfig) return false;
-  if (agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator") return true;
-  if (Array.isArray(agentConfig.agentTools) && agentConfig.agentTools.length > 0) return true;
+/** Sub-agent delegation as the config states it: `undefined` when it leaves the choice to the posture. */
+export function configuredDelegation(agentConfig: Readonly<Record<string, unknown>>): boolean | undefined {
   const dsa = agentConfig.dynamicSubAgents;
-  if (
-    dsa === true ||
-    (dsa && typeof dsa === "object" && !Array.isArray(dsa) && (dsa as { enabled?: unknown }).enabled === true)
-  ) {
-    return true;
-  }
-  if (
-    Array.isArray(agentConfig.tools) &&
-    agentConfig.tools.some((t) => t === "spawn-agent" || t === "spawn-agents" || t === "manage-agents")
-  ) {
-    return true;
-  }
-  return false;
+  const enabled = typeof dsa === "boolean" ? dsa : fieldsOf(dsa).enabled;
+  if (typeof enabled === "boolean") return enabled;
+  return agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator" ? true : undefined;
 }
 
 /** Whether the posture offers the lean coding core (Auto and Answer-for-me). */
 export const usesLeanCore = (posture: ToolPosture): boolean => posture === "auto" || posture === "answer-for-me";
 
 /**
- * Whether a posture surfaces its tools from iteration 0. The lean core and the Read-only set are
- * small, so all of them are shown instead of hiding the shell behind `discover-tools`.
- */
-export const surfacesToolsUpFront = (posture: ToolPosture): boolean => usesLeanCore(posture) || posture === "read-only";
-
-/**
- * Whether a built-in catalog entry is permitted on the posture's surface (`mergedTools`). The lean
- * core keeps its upfront built-ins plus safe read-only lazy-discoverable built-ins (dropping
- * `code-execute`); every other posture keeps the whole catalog (Read-only is then cut to read
- * effects).
+ * Whether a built-in catalog entry is permitted on the posture's surface. The lean core keeps
+ * {@link LEAN_CORE_BUILTINS}; every other posture keeps the whole catalog (Read-only is then cut to
+ * read effects).
  */
 export const builtinOnSurface = (posture: ToolPosture, name: string): boolean =>
-  !usesLeanCore(posture) || LEAN_CORE_BUILTINS.has(name) || LAZY_DISCOVERABLE_BUILTINS.has(name);
-
-/**
- * Whether a built-in catalog entry is pinned in `focusedTools` from iteration 0. Under the lean
- * core, short-horizon runs pin `SHORT_HORIZON_FOCUSED_BUILTINS` (4 domain tools with the shell)
- * so Turn 0 stays `<= 10` (standard) and `<= 11` (with sub-agents); long-horizon runs pin
- * `LEAN_CORE_BUILTINS`. Under `read-only`, short-horizon runs pin
- * `SHORT_HORIZON_READ_ONLY_FOCUSED_BUILTINS` (`file-read`, `list-directory`, `grep` + read-only
- * `shell-execute`), deferring secondary read built-ins (`crypto-price`, `http-get`, `web-search`)
- * behind `discover-tools`; long-horizon `read-only` pins all read built-ins.
- */
-export const builtinFocusedUpFront = (
-  posture: ToolPosture,
-  name: string,
-  opts?: { readonly longHorizon?: boolean; readonly prompt?: string | undefined },
-): boolean => {
-  if (!surfacesToolsUpFront(posture)) return false;
-  if (name === "http-get" && promptHasHttpFetchIntent(opts?.prompt)) {
-    return true;
-  }
-  if (usesLeanCore(posture)) {
-    return opts?.longHorizon === true
-      ? LEAN_CORE_BUILTINS.has(name)
-      : SHORT_HORIZON_FOCUSED_BUILTINS.has(name);
-  }
-  if (posture === "read-only") {
-    return opts?.longHorizon === true || SHORT_HORIZON_READ_ONLY_FOCUSED_BUILTINS.has(name);
-  }
-  return true;
-};
+  !usesLeanCore(posture) || LEAN_CORE_BUILTINS.has(name);
 
 /** Whether the posture registers the host shell on its surface. */
 export const offersShell = (posture: ToolPosture): boolean => usesLeanCore(posture) || posture === "read-only";
@@ -201,11 +95,8 @@ export const AUTO_POSTURE_SCHEMA_BUDGET_CLOUD = 6000;
 
 /**
  * Tier-calibrated default `tools.schemaBudget` for `auto` and `answer-for-me` postures
- * when the user has not set an explicit `rawConfig.tools.schemaBudget`.
- *
- * Covers the 16-tool lean coding core + `cortex` + sub-agent delegation (~4,734 tokens)
- * with headroom for `manage-processes`, `load_mcp_server`, and `todo` so Turn 0 runs with
- * zero schema budget overrun while keeping local-tier models tighter than cloud tiers.
+ * when the user has not set an explicit `rawConfig.tools.schemaBudget`. The lean core always fits;
+ * the headroom is for the schemas of loaded MCP servers.
  */
 export function defaultPostureSchemaBudget(
   posture: ToolPosture | undefined,

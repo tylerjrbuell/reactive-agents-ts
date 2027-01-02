@@ -40,7 +40,7 @@ export const ALL_POLICY_SURFACES: readonly PolicySurface[] = [
   "global",
 ] as const;
 
-/** Built-in tools pinned on Iteration 0 under the lean coding core (`posture-tool-surface.ts`). */
+/** Built-in tools of the lean coding core (`posture-tool-surface.ts`). */
 export const LEAN_CORE_BUILTINS: readonly string[] = [
   "file-read",
   "file-edit",
@@ -50,10 +50,12 @@ export const LEAN_CORE_BUILTINS: readonly string[] = [
   "web-search",
 ] as const;
 
-/** Safe read-only optional built-ins deferred to `discover-tools` under lean core (`posture-tool-surface.ts`). */
-export const LAZY_DISCOVERABLE_BUILTINS: readonly string[] = [
-  "crypto-price",
+/** Tools the lean core adds only when the config names them in `tools` (`posture-tool-surface.ts`). */
+export const OPT_IN_TOOLS: readonly string[] = [
   "http-get",
+  "crypto-price",
+  "spawn-agent",
+  "request_user_input",
 ] as const;
 
 /** Host shell tool name. */
@@ -341,6 +343,18 @@ function parseAdditionalToolCount(raw: unknown): number {
     .filter((s) => s.length > 0).length;
 }
 
+function delegatesToSubAgents(config: Readonly<Record<string, unknown>>): boolean {
+  const enabled = asRecord(config.dynamicSubAgents)?.enabled ?? config.dynamicSubAgents;
+  return enabled === true || (enabled !== false && (config.botRole === "orchestrator" || config.role === "orchestrator"));
+}
+
+/** How many tools a config adds to the lean core: its {@link OPT_IN_TOOLS} and additional tool names. */
+export function addedToolCount(config: Readonly<Record<string, unknown>>): number {
+  const picked = new Set(cleanStringList(config.tools).filter((t) => OPT_IN_TOOLS.includes(t)));
+  if (delegatesToSubAgents(config)) picked.add("spawn-agent");
+  return picked.size + parseAdditionalToolCount(config.additionalToolNames);
+}
+
 /** Format truthful `N active · M lazy` counts (never misleading `N reachable`). */
 export function formatActiveLazyCounts(
   activeCount: number,
@@ -401,7 +415,6 @@ export function resolveEffectivePolicyView(input: EffectivePolicyInput): Effecti
   const enableTools = resolveSurfaceEnableTools(surface, config);
   const headless = surface === "bot";
   const usesLeanCore = posture === "auto" || posture === "answer-for-me";
-  const surfacesUpFront = usesLeanCore || posture === "read-only";
   const isOrchestrator = config.botRole === "orchestrator" || config.role === "orchestrator";
   const rawConfig = asRecord(config.rawConfig);
   const rawTools = asRecord(rawConfig?.tools);
@@ -411,19 +424,8 @@ export function resolveEffectivePolicyView(input: EffectivePolicyInput): Effecti
       : undefined;
 
   // 1. Disclosure parity with `resolveEffectiveToolDisclosure` / `resolveToolPostureBundle`
-  const isLongHorizon =
-    config.horizonProfile === "long" ||
-    config.longHorizon === true ||
-    rawConfig?.horizonProfile === "long" ||
-    rawConfig?.longHorizon === true;
   const postureDisclosure: DisclosureChoice | undefined =
-    surface === "desk" || posture === "explicit"
-      ? undefined
-      : isOrchestrator
-        ? "all"
-        : isLongHorizon && surfacesUpFront
-          ? "auto"
-          : "discover";
+    surface === "desk" || posture === "explicit" ? undefined : isOrchestrator ? "all" : "auto";
   const effectiveDisclosure: DisclosureChoice | undefined = explicitDisclosureRaw ?? postureDisclosure;
   const displayDisclosure: DisclosureChoice =
     effectiveDisclosure ?? modelDisclosureDefault ?? "auto";
@@ -597,38 +599,40 @@ export function resolveEffectivePolicyView(input: EffectivePolicyInput): Effecti
   const additionalCount = parseAdditionalToolCount(config.additionalToolNames);
   const managedByPosture = surface !== "desk" && posture !== "explicit";
 
+  // Every permitted tool is shown from the first call; only the tools of an unloaded MCP server wait.
+  // A chat also has the Cortex tool, and the loader while a server is left to load.
+  const hostTools =
+    surface === "bot" ? [] : lazyMcpTools + lazyMcpServers.length > 0 ? ["cortex", "load_mcp_server"] : ["cortex"];
+  const mcpToolsCached = catalogSummary?.mcpToolsCached ?? catalogSummary?.mcpTools ?? 0;
+
   let activeCount = 0;
   let lazyCount = 0;
   let coreTools: readonly string[] = [];
 
-  if (!enableTools) {
-    activeCount = 0;
-    lazyCount = 0;
-  } else if (!managedByPosture) {
+  if (enableTools && !managedByPosture) {
     const names = new Set(selectedToolList);
     if (explicitShellOn) names.add(SHELL_TOOL_NAME);
     activeCount = names.size + eagerMcpTools + additionalCount;
-    lazyCount = 0;
     coreTools = [...names];
-  } else if (usesLeanCore) {
-    // 6 lean core built-ins + 1 classified shell = 7 active (+ eagerly mounted MCP + additional tools)
-    coreTools = [...LEAN_CORE_BUILTINS, SHELL_TOOL_NAME];
-    activeCount = coreTools.length + eagerMcpTools + additionalCount;
-    lazyCount = LAZY_DISCOVERABLE_BUILTINS.length + lazyMcpTools;
-  } else if (posture === "read-only") {
-    const readBuiltins = catalogSummary
-      ? Math.max(1, catalogSummary.readOnlyTools - (catalogSummary.mcpToolsCached ?? catalogSummary.mcpTools ?? 0))
-      : 4;
-    coreTools = ["file-read", "grep", "list-directory", "web-search", SHELL_TOOL_NAME];
-    activeCount = Math.max(coreTools.length, readBuiltins + 1) + eagerMcpTools;
+  } else if (enableTools && usesLeanCore) {
+    coreTools = [
+      ...LEAN_CORE_BUILTINS,
+      SHELL_TOOL_NAME,
+      // A chat payload leaves a disabled `dynamicSubAgents` out, so only a bot can switch these off.
+      ...(surface !== "bot" || delegatesToSubAgents(config) ? ["spawn-agents", "manage-agents"] : []),
+      ...hostTools,
+    ];
+    activeCount = coreTools.length + addedToolCount(config) + eagerMcpTools;
     lazyCount = lazyMcpTools;
-  } else {
-    // edits-only / require-approval (disclosure: discover by default)
-    const builtinCatalogCount = catalogSummary
-      ? Math.max(0, catalogSummary.reachableTools - (catalogSummary.mcpToolsCached ?? catalogSummary.mcpTools ?? 0))
-      : 8;
-    activeCount = eagerMcpTools + additionalCount;
-    lazyCount = builtinCatalogCount + lazyMcpTools;
+  } else if (enableTools && posture === "read-only") {
+    const readBuiltins = catalogSummary ? Math.max(1, catalogSummary.readOnlyTools - mcpToolsCached) : 6;
+    coreTools = ["file-read", "grep", "list-directory", "web-search", "http-get", "crypto-price", SHELL_TOOL_NAME, ...hostTools];
+    activeCount = readBuiltins + 1 + hostTools.length + eagerMcpTools;
+    lazyCount = lazyMcpTools;
+  } else if (enableTools) {
+    const builtins = catalogSummary ? Math.max(0, catalogSummary.reachableTools - mcpToolsCached) : 9;
+    activeCount = builtins + hostTools.length + eagerMcpTools + additionalCount;
+    lazyCount = lazyMcpTools;
   }
 
   const countsLabel = formatActiveLazyCounts(activeCount, lazyCount, enableTools);

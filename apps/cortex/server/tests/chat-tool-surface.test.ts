@@ -24,20 +24,38 @@ describe("Chat Inspector Tool Surface resolver (#653)", () => {
     expect(res.posture).toBe("auto");
     expect(res.mcpAutoDefaultNote).toBe("MCP read-only hints auto-run");
     expect(res.counts.active).toBeGreaterThan(0);
-    expect(res.counts.lazy).toBeGreaterThan(0);
-    expect(res.rows.some((r) => r.name === "file-read" && r.status === "active" && r.source === "built-in")).toBe(true);
-    expect(res.rows.some((r) => r.name === "http-get" && r.status === "lazy")).toBe(true);
+    for (const active of ["file-read", "web-search", "shell-execute", "spawn-agents", "manage-agents"]) {
+      expect(res.rows.some((r) => r.name === active && r.status === "active" && r.source === "built-in")).toBe(true);
+    }
+    expect(res.rows.find((r) => r.name === "http-get")).toMatchObject({ status: "excluded" });
+    const picked = resolveChatToolSurface(db, {
+      sessionId: "sess-prerun-picked",
+      agentConfig: { toolPosture: "auto", tools: ["http-get"] },
+    });
+    expect(picked.rows.find((r) => r.name === "http-get")).toMatchObject({ status: "active" });
+    // Meta-tools are on or off, never "lazy"; Plan mode adds the checklist and questions.
+    for (const off of ["discover-tools", "recall"]) {
+      expect(res.rows.find((r) => r.name === off)).toMatchObject({ status: "excluded" });
+    }
+    expect(res.counts.lazy).toBe(0);
+    const activeIn = (agentConfig: Record<string, unknown>, mode: "plan" | "execute" = "execute") =>
+      resolveChatToolSurface(db, { sessionId: "s", agentConfig, mode }).rows.filter((r) => r.status === "active").map((r) => r.name);
+    expect(activeIn({ toolPosture: "auto" }, "plan")).toEqual(expect.arrayContaining(["request_user_input", "todo"]));
+    expect(activeIn({ toolPosture: "auto", metaTools: { enabled: true, recall: true } })).toContain("recall");
+    // An explicit setting wins over the posture, the same as in the built agent.
+    expect(activeIn({ toolPosture: "auto", rawConfig: { userInteraction: true } })).toContain("request_user_input");
+    expect(activeIn({ toolPosture: "read-only" })).toContain("request_user_input");
+    expect(activeIn({ toolPosture: "read-only", rawConfig: { userInteraction: false } })).not.toContain("request_user_input");
+    expect(activeIn({ toolPosture: "explicit", enableTools: false, tools: ["file-read"] })).toEqual([]);
+    expect(activeIn({ toolPosture: "auto", rawConfig: { tools: { focusedTools: ["file-read"] } } }).sort()).toEqual(["file-read", "final-answer"]);
 
     const ro = resolveChatToolSurface(db, {
       sessionId: "sess-prerun-ro",
       agentConfig: { toolPosture: "read-only" },
     });
     expect(ro.posture).toBe("read-only");
-    for (const active of ["file-read", "list-directory", "grep"]) {
+    for (const active of ["file-read", "list-directory", "grep", "crypto-price", "http-get", "web-search"]) {
       expect(ro.rows.some((r) => r.name === active && r.status === "active")).toBe(true);
-    }
-    for (const lazy of ["crypto-price", "http-get", "web-search"]) {
-      expect(ro.rows.some((r) => r.name === lazy && r.status === "lazy")).toBe(true);
     }
     for (const excluded of ["file-write", "file-edit"]) {
       expect(ro.rows.some((r) => r.name === excluded && r.status === "excluded")).toBe(true);

@@ -25,31 +25,19 @@ function makeDb(): Database {
   return db;
 }
 
-describe("B2-cortex & B6-cortex: disclosure, focusedTools, and lazy MCP <server>/* allowlist", () => {
-  it("keeps disclosure='discover' (and 'auto' for longHorizon) and populates focusedTools even when lazy MCP servers are enabled", () => {
+describe("B2-cortex & B6-cortex: disclosure and lazy MCP <server>/* allowlist", () => {
+  it("keeps disclosure='auto' and permits <server>/* and the loader when lazy MCP servers are enabled", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-gh", { name: "github", transport: "stdio", command: "echo", args: [] });
     replaceMcpCachedTools(db, "srv-gh", [{ toolName: "github/list_prs", description: "List PRs" }]);
 
-    const auto = resolveToolPostureBundle({ provider: "test", toolPosture: "auto" }, db);
-    expect(auto.disclosure).toBe("discover");
-    expect(auto.focusedTools).toEqual(
-      expect.arrayContaining(["shell-execute", "file-read", "file-write", "list-directory"]),
-    );
-    expect(auto.focusedTools).not.toContain("web-search");
-    expect(auto.mergedTools).toEqual(
-      expect.arrayContaining(["file-edit", "grep", "web-search", "github/*", "load_mcp_server"]),
-    );
-
-    const autoLong = resolveToolPostureBundle({ provider: "test", toolPosture: "auto", horizonProfile: "long" }, db);
-    expect(autoLong.disclosure).toBe("auto");
-    expect(autoLong.focusedTools).toEqual(
-      expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
-    );
-
-    const afm = resolveToolPostureBundle({ provider: "test", toolPosture: "answer-for-me" }, db);
-    expect(afm.disclosure).toBe("discover");
-    expect(afm.mergedTools).toContain("github/*");
+    for (const cfg of [{ toolPosture: "auto" }, { toolPosture: "auto", horizonProfile: "long" }, { toolPosture: "answer-for-me" }]) {
+      const bundle = resolveToolPostureBundle({ provider: "test", ...cfg }, db);
+      expect(bundle.disclosure).toBe("auto");
+      expect(bundle.mergedTools).toEqual(
+        expect.arrayContaining(["file-edit", "grep", "web-search", "github/*", "load_mcp_server"]),
+      );
+    }
   });
 
   it("does NOT add <server>/* for disabled MCP servers or under read-only posture", () => {
@@ -63,15 +51,15 @@ describe("B2-cortex & B6-cortex: disclosure, focusedTools, and lazy MCP <server>
     expect(auto.mergedTools).not.toContain("linear/*");
 
     const ro = resolveToolPostureBundle({ provider: "test", toolPosture: "read-only" }, db);
-    expect(ro.disclosure).toBe("discover");
+    expect(ro.disclosure).toBe("auto");
     expect(ro.mergedTools).not.toContain("github/*");
     expect(ro.mergedTools).not.toContain("linear/*");
-    expect(ro.focusedTools).toContain("shell-execute");
-    expect(ro.focusedTools).toContain("file-read");
-    expect(ro.focusedTools).not.toContain("file-write");
+    expect(ro.mergedTools).toContain("shell-execute");
+    expect(ro.mergedTools).toContain("file-read");
+    expect(ro.mergedTools).not.toContain("file-write");
   });
 
-  it("honors explicit rawConfig.tools.disclosure override over posture.disclosure while keeping focusedTools", () => {
+  it("honors explicit rawConfig.tools.disclosure and focusedTools over the posture", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-gh", { name: "github", transport: "stdio", command: "echo", args: [] });
 
@@ -83,7 +71,7 @@ describe("B2-cortex & B6-cortex: disclosure, focusedTools, and lazy MCP <server>
         model: "test-model",
         toolPosture: "auto",
         rawConfig: {
-          tools: { disclosure: "discover" },
+          tools: { disclosure: "discover", focusedTools: ["file-read"] },
         },
       },
       stableAgentId: undefined,
@@ -96,7 +84,7 @@ describe("B2-cortex & B6-cortex: disclosure, focusedTools, and lazy MCP <server>
 
     const cfg = cortexParamsToAgentConfig(params);
     expect(cfg.tools?.disclosure).toBe("discover");
-    expect(cfg.tools?.focusedTools).toContain("shell-execute");
+    expect(cfg.tools?.focusedTools).toEqual(["file-read"]);
     expect(cfg.tools?.allowedTools).toContain("github/*");
   });
 });

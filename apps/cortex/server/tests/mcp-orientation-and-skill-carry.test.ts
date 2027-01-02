@@ -28,7 +28,7 @@ function makeDb(): Database {
 }
 
 describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 pre-hydration & activatedSkills persistence", () => {
-  it("populates summary and sampleTools on AvailableLazyServer and renders compact 1-line capability directory", () => {
+  it("populates summary and sampleTools on AvailableLazyServer and names the server on the one prompt line", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-context7", {
       name: "context7",
@@ -47,8 +47,7 @@ describe("Item 336 Cortex — MCP capability directory, 1-hop auto-disclose, C2 
     expect(lazy[0]?.sampleTools).toEqual(["query-docs", "resolve-library-id"]);
     expect(lazy[0]?.summary).toContain("library");
 
-    const line = formatMcpCatalogSystemLine(db, { liveHydration: true, includeCapabilities: true });
-    expect(line).toContain("context7 (2 tools: query-docs, resolve-library-id)");
+    expect(formatMcpCatalogSystemLine(db, { liveHydration: true })).toStartWith("MCP servers: context7. ");
     db.close();
   });
 

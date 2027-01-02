@@ -30,6 +30,7 @@
     type DisclosureChoice,
   } from "$lib/tool-disclosure.js";
   import {
+    OPT_IN_TOOLS,
     noToolsChatOnlyPatch,
     resolveEffectivePolicyView,
     selectPosturePatch,
@@ -119,10 +120,14 @@
     }
   }
 
+  /** Auto and Answer for me take an opt-in tool on top of their core; any other pick is an explicit list. */
+  const leanPosture = $derived(effectiveView.posture === "auto" || effectiveView.posture === "answer-for-me");
+  const addsToPosture = (id: string): boolean => leanPosture && OPT_IN_TOOLS.includes(id);
+
   function toggleBuiltIn(id: string): void {
     const exists = config.tools.includes(id);
     const nextTools = exists ? config.tools.filter((t) => t !== id) : [...config.tools, id];
-    const switchExplicit = effectiveView.tools.managedByPosture;
+    const switchExplicit = effectiveView.tools.managedByPosture && !addsToPosture(id);
     config = switchExplicit
       ? { ...config, tools: nextTools, toolPosture: "explicit" }
       : { ...config, tools: nextTools };
@@ -302,7 +307,11 @@
         {effectiveView.tools.managedByPosture ? "Active core & custom picks" : "Built-in tools"}
       </span>
       {#if effectiveView.tools.managedByPosture}
-        <span class="tcp-hint">Picking individual tools switches to Explicit posture.</span>
+        <span class="tcp-hint">
+          {leanPosture
+            ? "HTTP and price lookups add to this posture; any other pick switches to Explicit."
+            : "Picking individual tools switches to Explicit posture."}
+        </span>
       {/if}
     </div>
     {#if availableTools.length > 0}

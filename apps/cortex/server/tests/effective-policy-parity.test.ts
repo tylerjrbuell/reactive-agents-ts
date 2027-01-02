@@ -164,7 +164,23 @@ describe("resolveEffectivePolicyView — server parity across 6 postures x 4 sur
     expect(view.approval.policy).toBeUndefined();
   }, 15000);
 
-  it("reports truthful active vs lazy counts (e.g. 7 active · 148 lazy) instead of misleading reachable totals", () => {
+  it("lists the same core tools as the server bundle for every lean chat and bot config", () => {
+    for (const surface of ["chat", "bot"] as const) {
+      for (const toolPosture of ["auto", "answer-for-me"]) {
+        for (const extra of [{}, { botRole: "orchestrator" }]) {
+          const cfg = { toolPosture, ...extra };
+          const headless = surface === "bot";
+          const bundle = resolveToolPostureBundle(cfg, db, { headless, includeLazyMcpLoader: !headless });
+          const view = resolveEffectivePolicyView({ surface, config: cfg, catalogSummary: uiSummary, mcpServers });
+          const server = bundle.mergedTools.filter((t) => !t.endsWith("/*") && t !== "spawn-agent");
+          // The chat's Cortex tool joins through `extraTools`, not the bundle.
+          expect([...view.tools.coreTools].filter((t) => t !== "cortex").sort()).toEqual([...server].sort());
+        }
+      }
+    }
+  }, 15000);
+
+  it("reports truthful active vs lazy counts (e.g. 11 active · 146 lazy) instead of misleading reachable totals", () => {
     const largeSummary = {
       reachableTools: 155,
       readOnlyTools: 144,
@@ -176,16 +192,15 @@ describe("resolveEffectivePolicyView — server parity across 6 postures x 4 sur
       mcpServersConnected: 0,
       mcpToolsActive: 0,
       skills: 4,
-      disclosure: "discover" as const,
     };
     const view = resolveEffectivePolicyView({
       surface: "chat",
       config: { toolPosture: "auto", mcpServerIds: [] },
       catalogSummary: largeSummary,
     });
-    expect(view.tools.activeCount).toBe(7);
-    expect(view.tools.lazyCount).toBe(148);
-    expect(view.tools.countsLabel).toBe("7 active · 148 lazy");
+    expect(view.tools.activeCount).toBe(11);
+    expect(view.tools.lazyCount).toBe(146);
+    expect(view.tools.countsLabel).toBe("11 active · 146 lazy");
     expect(view.tools.countsLabel).not.toContain("reachable");
     expect(view.shell.label).toBe("Active (Classified)");
     expect(view.shell.mode).toBe("classified");

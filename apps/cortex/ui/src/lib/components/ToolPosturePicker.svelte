@@ -28,6 +28,8 @@
     value: ToolPosture;
     /** Number of explicitly checked tools (shown when `value === "explicit"`). */
     explicitCount?: number;
+    /** Tools the session adds to the lean core (`addedToolCount`). */
+    addedCount?: number;
     /** `"compact"` renders a quick-bar pill with popover; `"inline"` renders the segmented control directly. */
     variant?: "compact" | "inline";
     /** Optional preloaded catalog summary (skips fetch when passed). */
@@ -43,6 +45,7 @@
   let {
     value,
     explicitCount = 0,
+    addedCount = 0,
     variant = "inline",
     summary: externalSummary = undefined,
     onchange,
@@ -58,7 +61,7 @@
 
   const summary = $derived(externalSummary !== undefined ? externalSummary : loadedSummary);
   const meta = $derived(toolPostureMeta(value));
-  const badge = $derived(toolPostureBadgeText(value, summary, explicitCount));
+  const badge = $derived(toolPostureBadgeText(value, summary, explicitCount, addedCount));
 
   const iconFor = (p: ToolPosture) => {
     switch (p) {

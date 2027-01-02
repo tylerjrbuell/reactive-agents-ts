@@ -42,6 +42,7 @@ import { effectiveApprovalPolicy } from "./approval-policy.js";
 import { effectiveDurableRuns } from "./durable-default.js";
 import {
   buildToolPosturePolicy,
+  resolveEffectiveToolDisclosure,
   resolveToolPosture,
   resolveToolPostureBundle,
   toolPostureRunOption,
@@ -136,9 +137,6 @@ export function gatewayConfigToBuildParams(input: {
   const durableRuns = effectiveDurableRuns(config);
   const effectivePosture = input.posture?.posture ?? resolveToolPosture(config);
   const postureActive = effectivePosture !== "explicit";
-  // A resolved bundle's disclosure is final (Auto and Read-only leave it unset: the framework default
-  // shows their small core from iteration 0); without a bundle an active posture falls back to "discover".
-  const disclosure = input.posture ? input.posture.disclosure : postureActive ? "discover" : undefined;
   const toolPolicy = input.posture?.toolPolicy ?? buildToolPosturePolicy(effectivePosture);
   // Headless: nobody watches a gateway agent, so the default gate refuses instead of waiting.
   const approvalPolicy = input.posture
@@ -153,25 +151,13 @@ export function gatewayConfigToBuildParams(input: {
     rawConfigBase?.userInteraction !== undefined
       ? rawConfigBase
       : { ...(rawConfigBase ?? {}), userInteraction: false };
-  const rawToolsBase = obj(rawConfigWithInteraction.tools);
-  const explicitDisclosure =
-    typeof rawToolsBase?.disclosure === "string" && rawToolsBase.disclosure.trim().length > 0
-      ? rawToolsBase.disclosure
-      : undefined;
-  const effectiveDisclosure = explicitDisclosure ?? disclosure;
-  const effectiveFocusedTools =
-    rawToolsBase?.focusedTools !== undefined ? rawToolsBase.focusedTools : input.posture?.focusedTools;
-  const rawConfig: Record<string, unknown> =
-    effectiveDisclosure || effectiveFocusedTools
-      ? {
-          ...rawConfigWithInteraction,
-          tools: {
-            ...(rawToolsBase ?? {}),
-            ...(effectiveDisclosure ? { disclosure: effectiveDisclosure } : {}),
-            ...(effectiveFocusedTools ? { focusedTools: effectiveFocusedTools } : {}),
-          },
-        }
-      : rawConfigWithInteraction;
+  const disclosure = resolveEffectiveToolDisclosure(
+    rawConfigBase,
+    input.posture ? input.posture.disclosure : postureActive ? "auto" : undefined,
+  );
+  const rawConfig: Record<string, unknown> = disclosure
+    ? { ...rawConfigWithInteraction, tools: { ...obj(rawConfigBase?.tools), disclosure } }
+    : rawConfigWithInteraction;
   const explicitTools = Array.isArray(config.tools) ? (config.tools as string[]) : undefined;
   const autonomicManifestAllow = (() => {
     const allow = obj(obj(obj(obj(config.autonomic)?.manifest)?.autonomy)?.tools)?.allow;

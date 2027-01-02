@@ -140,8 +140,8 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       },
       {
         kind: "new",
-        title: "Lazy MCP loading & progressive discovery",
-        detail: "MCP tools load on demand via discover-tools instead of flooding every turn's context window.",
+        title: "Lazy MCP loading",
+        detail: "MCP tools load on demand instead of flooding every turn's context window.",
       },
       {
         kind: "new",

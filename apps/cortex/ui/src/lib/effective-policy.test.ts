@@ -3,12 +3,14 @@ import { describe, expect, it } from "bun:test";
 import {
   ALL_POLICY_POSTURES,
   ALL_POLICY_SURFACES,
+  addedToolCount,
   formatActiveLazyCounts,
   noToolsChatOnlyPatch,
   resolveChatDisplayPosture,
   resolveEffectivePolicyView,
   selectPosturePatch,
 } from "./effective-policy.js";
+import { toolPostureBadgeText } from "./tool-posture.js";
 
 describe("effective-policy pure UI resolver", () => {
   it("resolves calm Active (Classified) shell with runtime options accessible under Auto chat", () => {
@@ -26,7 +28,6 @@ describe("effective-policy pure UI resolver", () => {
         mcpServersConnected: 0,
         mcpToolsActive: 0,
         skills: 3,
-        disclosure: "discover",
       },
     });
     expect(view.shell.active).toBe(true);
@@ -34,9 +35,22 @@ describe("effective-policy pure UI resolver", () => {
     expect(view.shell.label).toBe("Active (Classified)");
     expect(view.shell.tone).toBe("ok");
     expect(view.shell.runtimeOptionsAvailable).toBe(true);
-    expect(view.tools.countsLabel).toBe("7 active · 148 lazy");
-    expect(view.disclosure.effective).toBe("discover");
+    expect(view.tools.countsLabel).toBe("11 active · 146 lazy");
+    expect(view.disclosure.effective).toBe("auto");
     expect(view.approval.mode).toBe("detach");
+  }, 15000);
+
+  it("the quick-bar badge and the policy view count picked tools the same", () => {
+    const count = (config: Record<string, unknown>) =>
+      resolveEffectivePolicyView({ surface: "chat", config: { toolPosture: "auto", ...config } }).tools.countsLabel;
+    for (const [config, label] of [
+      [{ tools: ["web-search"], dynamicSubAgents: { enabled: false } }, "10 active"],
+      [{ tools: ["web-search", "http-get"] }, "11 active"],
+      [{ dynamicSubAgents: { enabled: true }, additionalToolNames: "code-execute" }, "12 active"],
+    ] as const) {
+      expect(count(config)).toBe(label);
+      expect(toolPostureBadgeText("auto", null, 0, addedToolCount(config))).toBe(label);
+    }
   }, 15000);
 
   it("distinguishes Lab desk surface from chat lean-core surface (no inaccurate lean-core copy on desk)", () => {

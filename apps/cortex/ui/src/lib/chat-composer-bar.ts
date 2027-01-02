@@ -71,8 +71,9 @@ export function disclosureSummary(cfg: Cfg, defaultMode?: DisclosureChoice): { r
   const explain =
     "Disclosure is how the permitted tools are shown to the model. It never changes which tools are permitted. " +
     "The default depends on the model's size: auto on local and mid models, discover on large and frontier ones. " +
-    "Auto: the tools the run needs get their full schema and the rest fit a token budget, with a name index for any that do not. " +
-    "All: every tool's full schema, no budget. Discover: no schemas until the model calls discover-tools. " +
+    "Every permitted built-in tool is always shown; the choice is about MCP tools. " +
+    "Auto: MCP schemas fit a token budget, with a name index for any that do not. " +
+    "All: every tool's full schema, no budget. Discover: MCP tools stay out until the model looks for them. " +
     "The schema budget is the tokens the tools array may use per call; the tools a run needs ship even past it.";
   return { text: `Disclosure: ${mode}${modeNote}${tools}, ${disclosureLabel[mode]}${spend}`, explain };
 }

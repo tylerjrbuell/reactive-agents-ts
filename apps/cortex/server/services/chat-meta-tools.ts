@@ -1,9 +1,21 @@
 import type { CortexMetaToolsConfig } from "./cortex-agent-config.js";
+import { pickedOptInTools, usesLeanCore } from "./posture-tool-surface.js";
+import { resolveToolPosture } from "./tool-posture.js";
 
 /**
- * The meta-tools a chat session builds with. Default short-horizon Execute chats keep only
- * `recall` on (matching `chatDefaultConfig()`: `brief`, `find`, `pulse`, `harnessSkill`, and
- * `todo` stay off so Turn 0 stays <= 11 tools). Plan mode and `longHorizon` switch `todo` on
+ * Whether the agent of a chat may ask its user a question mid-turn (`request_user_input`). An
+ * explicit `rawConfig.userInteraction` wins. Otherwise a lean-core chat asks only in Plan mode or
+ * when it picked the tool, and every other posture asks.
+ */
+export function chatAsksQuestions(cfg: Readonly<Record<string, unknown>>, mode: "plan" | "execute"): boolean {
+  const explicit = (cfg.rawConfig as { userInteraction?: unknown } | undefined)?.userInteraction;
+  if (explicit !== undefined) return explicit !== false;
+  return mode === "plan" || !usesLeanCore(resolveToolPosture(cfg)) || pickedOptInTools(cfg).includes("request_user_input");
+}
+
+/**
+ * The meta-tools a chat session builds with. A default Execute chat has none (matching
+ * `chatDefaultConfig()`). Plan mode and `longHorizon` switch `todo` on
  * unless the user decided otherwise (`metaTools.enabled: false` or an explicit `todo: false`
  * in non-Plan mode both stand). Tools-off chats have no tool loop, so they are untouched.
  */
@@ -26,7 +38,7 @@ export function chatMetaTools(
       brief: false,
       find: false,
       pulse: false,
-      recall: true,
+      recall: false,
       harnessSkill: false,
       todo: wantTodo,
     };
@@ -36,8 +48,13 @@ export function chatMetaTools(
 }
 
 /**
- * True when switching a session to Plan mode needs a rebuilt agent: its `todo` meta-tool is added
- * by Plan mode ({@link chatMetaTools}) and an agent built in Execute mode has none.
+ * True when Plan mode adds a tool the session's Execute-mode agent lacks: the `todo` meta-tool
+ * ({@link chatMetaTools}) or `request_user_input` ({@link chatAsksQuestions}).
  */
-export const planModeAddsTodo = (raw: unknown, enableTools: boolean): boolean =>
-  chatMetaTools(raw, "plan", enableTools)?.todo === true && chatMetaTools(raw, "execute", enableTools)?.todo !== true;
+export function planModeAddsTools(cfg: Readonly<Record<string, unknown>>, enableTools: boolean): boolean {
+  const adds = (has: (mode: "plan" | "execute") => boolean): boolean => has("plan") && !has("execute");
+  return (
+    adds((mode) => chatMetaTools(cfg.metaTools, mode, enableTools)?.todo === true) ||
+    (enableTools && adds((mode) => chatAsksQuestions(cfg, mode)))
+  );
+}
