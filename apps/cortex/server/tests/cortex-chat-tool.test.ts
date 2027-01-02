@@ -22,6 +22,7 @@ import {
   resolveChatCortexSkills,
 } from "../services/cortex-chat-extensions.js";
 import { ensureBotHomeSession } from "../services/bot-home-chat.js";
+import { spawnBotWorker } from "../services/bot-workers.js";
 import { buildGatewayFleetTool } from "../services/gateway-fleet-tool.js";
 import {
   installResourceEventEmitter,
@@ -206,6 +207,32 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
       expect(deps.callerBotId).toBeUndefined();
     });
 
+    it("takes the parent Bot from the worker binding in a worker chat, and rejects another sender", async () => {
+      const { deps } = await twoBots();
+      const spawned = spawnBotWorker(deps.db, "alpha", { name: "Scout" });
+      if (!spawned.ok) throw new Error(spawned.error);
+      const ext = composeChatControlExtensions({
+        sessionId: spawned.worker.sessionId,
+        agentControl: false,
+        posture: "auto",
+        sessionControl: undefined,
+        cortexOps: deps,
+      });
+      const cortex = ext.extraTools.find((t) => t.definition.name === CORTEX_TOOL_NAME);
+      if (!cortex) throw new Error("no cortex tool");
+
+      const sent = (await Effect.runPromise(send(cortex, status))) as { fromBotId: string };
+      expect(sent.fromBotId).toBe("alpha");
+      const spoofedSend = await Effect.runPromise(
+        Effect.flip(send(cortex, { ...status, fromBotId: "beta", toBotId: "alpha" })),
+      );
+      expect(spoofedSend.message).toContain('cannot act as "beta"');
+      const spoofedReply = await Effect.runPromise(
+        Effect.flip(cortex.handler({ op: "peer.reply", input: { messageId: "peer_none", fromBotId: "beta", message: "x" } })),
+      );
+      expect(spoofedReply.message).toContain('cannot act as "beta"');
+    });
+
     it("takes the calling Bot from the gateway in an autonomous run", async () => {
       const { deps } = await twoBots();
       const fleet = buildGatewayFleetTool(deps, "alpha", { role: "orchestrator" }, "auto");
@@ -262,6 +289,40 @@ describe("Wave 2.4 — single registry-projected cortex tool", () => {
       const err = await Effect.runPromise(Effect.flip(tool.handler({ op, input })));
       expect(err._tag).toBe("ToolExecutionError");
       expect(err.message).toContain(expectedHint);
+    }
+  });
+
+  it("an unknown parentBotId on any worker.* op hints autonomic.list, never worker.list", async () => {
+    const { deps } = fixture();
+    const tool = makeCortexChatTool(deps, { posture: "auto" });
+
+    for (const [op, input] of [
+      ["worker.list", { parentBotId: "default" }],
+      ["worker.spawn", { parentBotId: "default", name: "Scout" }],
+      ["worker.message", { parentBotId: "default", workerId: "w", message: "go" }],
+      ["worker.stop", { parentBotId: "default", workerId: "w" }],
+      ["worker.clear", { parentBotId: "default" }],
+    ] as const) {
+      const err = await Effect.runPromise(Effect.flip(tool.handler({ op, input })));
+      expect(err.message).toBe(
+        'Autonomic "default" not found. Call cortex with op "autonomic.list" to list valid Autonomic IDs (or use spawn-agents / spawn-agent for Chat sub-agents).',
+      );
+    }
+  });
+
+  it("an unknown workerId under a valid parent hints worker.list", async () => {
+    const { deps } = fixture();
+    const tool = makeCortexChatTool(deps, { posture: "auto" });
+    await Effect.runPromise(
+      tool.handler({ op: "autonomic.create", input: { id: "lead", name: "Lead", prompt: "Work", provider: "test" } }),
+    );
+
+    for (const [op, input] of [
+      ["worker.message", { parentBotId: "lead", workerId: "ghost", message: "go" }],
+      ["worker.stop", { parentBotId: "lead", workerId: "ghost" }],
+    ] as const) {
+      const err = await Effect.runPromise(Effect.flip(tool.handler({ op, input })));
+      expect(err.message).toBe('Worker "ghost" not found under bot "lead". Call cortex with op "worker.list" to list valid IDs.');
     }
   });
 

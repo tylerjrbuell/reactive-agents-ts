@@ -38,7 +38,7 @@ export interface ShellLease {
 export function shellLeaseForBuild(
   credentials: RunShellCredentials | undefined,
   params: Parameters<typeof shellExecuteRequested>[0],
-  input: { readonly runKey: string; readonly posture: ToolPosture },
+  input: { readonly runKey: string; readonly posture: ToolPosture; readonly botId?: string | undefined },
 ): ShellLease | undefined {
   if (credentials === undefined || !shellExecuteRequested(params)) return undefined;
   return openShellLease(credentials, input);
@@ -50,11 +50,12 @@ const TOKEN_VAR = "CORTEX_RUN_TOKEN";
 /**
  * A lease for one run key. `runKey` names the run in the token's grant (a run id, or for chat the
  * session's `chat:<id>`); `posture` decides the scopes (`scopesForPosture`: Read-only holds `read`,
- * the others `read` and `write`, never `destructive`).
+ * the others `read` and `write`, never `destructive`). `botId` names the Bot whose run this is, from
+ * server records, so `/api/ops` can hold the shell to that sender; leave it unset for non-Bot runs.
  */
 export function openShellLease(
   credentials: RunShellCredentials,
-  input: { readonly runKey: string; readonly posture: ToolPosture },
+  input: { readonly runKey: string; readonly posture: ToolPosture; readonly botId?: string | undefined },
 ): ShellLease {
   const env: Record<string, string> = {};
   const end = (): void => {
@@ -65,7 +66,11 @@ export function openShellLease(
     env,
     begin: () => {
       end();
-      const { token } = credentials.tokens.mint({ runId: input.runKey, posture: input.posture });
+      const { token } = credentials.tokens.mint({
+        runId: input.runKey,
+        posture: input.posture,
+        ...(input.botId !== undefined ? { botId: input.botId } : {}),
+      });
       Object.assign(env, runTokenEnv(token, credentials.cortexUrl()));
     },
     end,

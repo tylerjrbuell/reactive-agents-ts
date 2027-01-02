@@ -13,6 +13,7 @@ import { resolveToolPostureBundle } from "../services/tool-posture.js";
 import { LOAD_MCP_SERVER_TOOL_NAME } from "../services/mcp-lazy-loader.js";
 import { CortexEventBridge, CortexEventBridgeLive } from "../services/event-bridge.js";
 import { CortexIngestServiceLive } from "../services/ingest-service.js";
+import { createRunTokenService } from "../services/run-tokens.js";
 
 function makeGateway(db: Database): GatewayProcessManager {
   const bridgeService = Effect.runSync(CortexEventBridge.pipe(Effect.provide(CortexEventBridgeLive)));
@@ -161,6 +162,26 @@ describe("GatewayProcessManager — hydrate", () => {
 });
 
 describe("GatewayProcessManager — triggerNow", () => {
+  it("binds the run token of a Bot's autonomous run to that Bot", async () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+    createGatewayAgent(
+      db,
+      "gw-bound",
+      "Bound Bot",
+      JSON.stringify({ prompt: "Report", provider: "test", maxIterations: 2, durableRuns: { enabled: false }, tools: ["shell-execute"], terminalTools: true }),
+      null,
+    );
+    const gpm = makeGateway(db);
+    const tokens = createRunTokenService({ onFact: () => undefined });
+    gpm.attachRunShellCredentials({ tokens, cortexUrl: () => "http://127.0.0.1:4321" });
+
+    const result = await gpm.triggerNow("gw-bound");
+    expect("error" in result).toBe(false);
+    expect(tokens.recent().flatMap((f) => (f.kind === "token_minted" ? [f.botId] : []))).toEqual(["gw-bound"]);
+    gpm.destroy();
+  });
+
   it("returns error when agentId is not in DB", async () => {
     const db = new Database(":memory:");
     applySchema(db);

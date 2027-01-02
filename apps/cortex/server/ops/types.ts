@@ -125,8 +125,10 @@ export interface CortexOpDeps {
   /** Optional ingest sink so delegated peer runs launched via `team.delegate` persist their events. */
   readonly ingest?: RunEventSink;
   /**
-   * The Bot whose Home Chat or autonomous run is calling. Set per call site from server state only,
-   * never from model or request input. Unset for a general chat, a Bot worker chat, the UI and the ops API.
+   * The Bot that is calling: its Home Chat, a chat of one of its workers (which speaks as the parent
+   * Bot), its autonomous run, or an ops API request with such a run's token. Set per call site from
+   * server state only, never from model or request input. Unset for a general chat, the UI, operator
+   * tokens and non-Bot runs.
    */
   readonly callerBotId?: string;
 }

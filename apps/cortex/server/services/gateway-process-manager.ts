@@ -668,7 +668,7 @@ export class GatewayProcessManager {
         ...(fleetTool ? { fleetTool } : {}),
       });
       // The run's shell token: minted now, revoked when the run ends (the `.finally` below) or fails to start (the `catch`).
-      shellLease = shellLeaseForBuild(this.shellCredentials, buildParams, { runKey: runId, posture: posture.posture });
+      shellLease = shellLeaseForBuild(this.shellCredentials, buildParams, { runKey: runId, posture: posture.posture, botId: agentId });
       shellLease?.begin();
       // Settings' verify command (exit gate) applies when the agent sets none of its own.
       const harness = withSettingsVerifyCommand(this.db, buildParams.harness);

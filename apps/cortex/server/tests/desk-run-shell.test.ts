@@ -14,6 +14,7 @@ import { listDurableRuns, RunStoreLive, RunStoreService } from "@reactive-agents
 import type { ReactiveAgent } from "@reactive-agents/runtime";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { applySchema } from "../db/schema.js";
+import { createGatewayAgent } from "../db/queries.js";
 import { CortexStoreServiceLive } from "../services/store-service.js";
 import { CortexIngestService } from "../services/ingest-service.js";
 import { CortexRunnerService, makeCortexRunnerServiceLive, type LaunchParams } from "../services/runner-service.js";
@@ -218,6 +219,33 @@ describe("desk run shell token", () => {
     expect(forkToken).toMatch(/^cortex_run_/);
     expect(forkUrl).toBe("http://127.0.0.1:4321");
     expect(tokens.authenticate(forkToken!)).toBeUndefined();
+
+    // 3. Bot binding: the desk run and its continuations above are unbound. Continuing a run
+    // stored under a Bot's agent id (a crashed gateway run) binds the token to that Bot.
+    const botIds = () => tokens.recent().flatMap((f) => (f.kind === "token_minted" ? [f.botId] : []));
+    expect(botIds().slice(-2)).toEqual([undefined, undefined]);
+    createGatewayAgent(db, parentRow.agent_id, "Resumed Bot", JSON.stringify({ prompt: "x" }), null);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* CortexRunnerService;
+        const cont = yield* svc.resumeCrashed(
+          {
+            runId: parentId,
+            agentId: parentRow.agent_id,
+            name: null,
+            startedAt: parentRow.started_at,
+            durableRunId: record!.runId,
+            checkpointIteration: 0,
+            updatedAt: 0,
+            launch: { ...parentLaunch, testScenario: [{ text: "FINAL ANSWER: bot cont." }] },
+          },
+          { note: "continue as bot" },
+        );
+        const end = Date.now() + 15_000;
+        while ((yield* svc.getActive()).has(cont.runId) && Date.now() < end) yield* Effect.sleep("25 millis");
+      }).pipe(Effect.provide(layer)),
+    );
+    expect(botIds().at(-1)).toBe(parentRow.agent_id);
   }, 30_000);
 
   it("makeDeskDerived revokes the shell lease if subscribe fails", async () => {

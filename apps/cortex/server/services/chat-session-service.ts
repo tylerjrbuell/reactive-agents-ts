@@ -38,6 +38,7 @@ import { CortexIngestService } from "./ingest-service.js";
 import { applyDefaultChatPosture, resolveToolPosture, templateChatParams } from "./chat-tool-params.js";
 import { savedRunDefaults } from "./run-defaults.js";
 import { shellLeaseForBuild,type RunShellCredentials } from "./run-shell-lease.js";
+import { findCallerBotIdForSession } from "./bot-worker-lookup.js";
 import { completedTurnCostOf } from "./chat-turn-cost.js";
 import { ChatTurnStops } from "./chat-turn-stop.js";
 import { CortexTurnPinState } from "./cortex-chat-extensions.js";
@@ -639,6 +640,7 @@ export class ChatSessionService {
     const shellLease = shellLeaseForBuild(this.shellCredentials, params, {
       runKey: `chat:${sessionId}`,
       posture: resolveToolPosture(agentConfig),
+      botId: findCallerBotIdForSession(this.db, sessionId) ?? undefined,
     });
     const agent = await buildCortexAgent({
       ...params,

@@ -24,12 +24,23 @@ import { ChatSessionService } from "../services/chat-session-service.js";
 import { cortexAgentBuilder, shellTerminalOption, type BuildCortexAgentParams } from "../services/build-cortex-agent.js";
 import { chatPostureParams } from "../services/chat-tool-params.js";
 import { createRunTokenService } from "../services/run-tokens.js";
+import { createAutonomic, type AutonomicsGateway } from "../services/autonomics.js";
+import { ensureBotHomeSession } from "../services/bot-home-chat.js";
+import { spawnBotWorker } from "../services/bot-workers.js";
 import { shellOverlayOption } from "../services/cortex-shell-overlay.js";
 import { openShellLease, shellLeaseForBuild } from "../services/run-shell-lease.js";
 import { patchPreferences } from "../services/preferences.js";
 import { withSettingsVerifyCommand } from "../services/verify-command.js";
 import { SETTINGS_OPS } from "../ops/settings-ops.js";
 import { LEAN_CORE_BUILTINS, promptHasHttpFetchIntent } from "../services/posture-tool-surface.js";
+
+const idleGateway: AutonomicsGateway = {
+  listProcesses: () => [],
+  startProcess: () => {},
+  stopProcess: () => {},
+  agentRemoved: () => {},
+  triggerNow: async (agentId) => ({ runId: `run-${agentId}`, agentId }),
+};
 
 let db: Database;
 let svc: ChatSessionService;
@@ -486,6 +497,40 @@ describe("run token for the shell", () => {
     expect(seen[0]).not.toBe(seen[1]); // a fresh token per turn on the one cached agent
     const minted = tokens.recent().filter((f) => f.kind === "token_minted");
     expect(minted.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a chat turn's token is bound from server records: Home Chat, worker chat, never session config", async () => {
+    const { tokens, credentials } = creds();
+    svc.attachRunShellCredentials(credentials);
+    const created = await createAutonomic(db, idleGateway, { id: "alpha", name: "Alpha", provider: "test", toolPosture: "explicit" });
+    expect("error" in created).toBe(false);
+    const home = ensureBotHomeSession(db, "alpha");
+    if (!home.ok) throw new Error("no home session");
+    const spawned = spawnBotWorker(db, "alpha", { name: "Scout" });
+    if (!spawned.ok) throw new Error(spawned.error);
+    const agentConfig = {
+      provider: "test",
+      model: "test-model",
+      enableTools: true,
+      workspace: ws,
+      toolPosture: "explicit",
+      askBeforeRiskyTools: false,
+      terminalTools: true,
+      testScenario: [{ text: "FINAL ANSWER: ok." }],
+    };
+    // A plain chat that claims to be a Bot in its own config stays unbound.
+    const plain = await svc.createSession({ agentConfig: { ...agentConfig, botId: "alpha", parentBotId: "alpha" } });
+    const boundBotIds = async (sessionId: string) => {
+      await svc.updateSessionConfig(sessionId, agentConfig);
+      const before = tokens.recent().length;
+      await svc.chat(sessionId, "go");
+      return tokens.recent().slice(before).flatMap((f) => (f.kind === "token_minted" ? [f.botId] : []));
+    };
+    expect(await boundBotIds(home.homeSessionId)).toEqual(["alpha"]);
+    expect(await boundBotIds(spawned.worker.sessionId)).toEqual(["alpha"]);
+    expect(await boundBotIds(plain)).toEqual([undefined]);
+    // The claim was really stored: the turn above ran with it and stayed unbound.
+    expect(getChatSession(db, plain)?.agentConfig).toMatchObject({ botId: "alpha", parentBotId: "alpha" });
   });
 
   it("the token never enters the AgentConfig the build records", async () => {
