@@ -136,8 +136,9 @@ Rules: importance 0.0-1.0; 1-3 lowercase tags; skip pleasantries and filler; nev
 /**
  * Extract the candidate memory array from a raw LLM extraction response.
  * Accepts a bare JSON array `[...]`, a wrapped object `{"memories":[...]}` or
- * `{"items":[...]}` (common under Ollama `format: "json"`), or either form
- * embedded in markdown fences / surrounding prose.
+ * `{"items":[...]}`, a single fact object `{"content":...}` (common under
+ * Ollama `format: "json"`), or any of those forms embedded in markdown fences
+ * / surrounding prose.
  */
 function parseExtractionPayload(raw: string): unknown[] | null {
   const unwrap = (val: unknown): unknown[] | null => {
@@ -146,37 +147,53 @@ function parseExtractionPayload(raw: string): unknown[] | null {
       const obj = val as Record<string, unknown>;
       if (Array.isArray(obj.memories)) return obj.memories;
       if (Array.isArray(obj.items)) return obj.items;
+      if (
+        typeof obj.content === "string" &&
+        (obj.importance === undefined || typeof obj.importance === "number") &&
+        (obj.tags === undefined || Array.isArray(obj.tags))
+      ) {
+        return [obj];
+      }
     }
     return null;
   };
 
-  const tryParse = (text: string): unknown[] | null => {
+  // Distinguish valid JSON that is not an extraction payload from non-JSON prose
+  // so regex fallbacks do not harvest an inner array from a rejected object.
+  const tryParse = (
+    text: string,
+  ): { parsed: boolean; result: unknown[] | null } => {
     try {
-      return unwrap(JSON.parse(text));
+      return { parsed: true, result: unwrap(JSON.parse(text)) };
     } catch {
-      return null;
+      return { parsed: false, result: null };
     }
   };
 
   const direct = tryParse(raw);
-  if (direct !== null) return direct;
+  if (direct.parsed) return direct.result;
 
   const fenceMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch?.[1]) {
     const fenced = tryParse(fenceMatch[1].trim());
-    if (fenced !== null) return fenced;
+    if (fenced.parsed) return fenced.result;
   }
 
-  const arrayMatch = raw.match(/\[[\s\S]*\]/);
-  if (arrayMatch) {
-    const arr = tryParse(arrayMatch[0]);
-    if (arr !== null) return arr;
-  }
-
+  // Try outer object before array when `{` appears first so an embedded single
+  // fact object with a `"tags": [...]` array is not stolen by the array regex.
   const objectMatch = raw.match(/\{[\s\S]*\}/);
-  if (objectMatch) {
-    const obj = tryParse(objectMatch[0]);
-    if (obj !== null) return obj;
+  const arrayMatch = raw.match(/\[[\s\S]*\]/);
+  const candidates =
+    objectMatch &&
+    arrayMatch &&
+    (objectMatch.index ?? 0) < (arrayMatch.index ?? 0)
+      ? [objectMatch[0], arrayMatch[0]]
+      : [arrayMatch?.[0], objectMatch?.[0]];
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const extracted = tryParse(candidate);
+    if (extracted.parsed && extracted.result !== null) return extracted.result;
   }
 
   return null;

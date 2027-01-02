@@ -27,11 +27,15 @@ import { receiptToolCallsFromLedger } from "../../src/kernel/state/terminal-rece
 import { GUARD_OBSERVATION_TAG } from "../../src/kernel/state/kernel-constants.js";
 import { artifactProduced, targetWritten, toolCalled } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import {
+  describeUnrecoveredFailure,
   hasAllDomainToolCallsFailedOrDenied,
+  isExplicitFailureOutput,
   isPolicyRefusalText,
   isPolicyRefusedLedger,
   isPolicyRefusedToolCall,
   isPolicyRefusedWrite,
+  isUnrecoveredFailureRun,
+  matchExplicitFailureOutput,
   summarizeLedgerToolOutcomes,
 } from "../../src/kernel/capabilities/verify/policy-refused.js";
 import { hasPolicyRefusedToolCall } from "../../src/kernel/loop/action-required-check.js";
@@ -582,5 +586,120 @@ describe("QA P0-1: all-attempted domain tool calls denied/failed vs root-chat po
     expect(hasAllDomainToolCallsFailedOrDenied(nonDomainLedger)).toBe(false);
     expect(isPolicyRefusedLedger(nonDomainLedger)).toBe(false);
     expect(hasPolicyRefusedToolCall([], nonDomainLedger)).toBe(false);
+  });
+});
+
+describe("Wave N-4c P1 Blocker 3: explicit unrecovered failure output & continuation truth", () => {
+  it("matches trace-lint masked/explicit-failure patterns and worker/sub-agent failed-to-retrieve prose", () => {
+    expect(matchExplicitFailureOutput("The worker failed to retrieve the record from the database.")).toBe(
+      "explicit fetch/retrieve failure",
+    );
+    expect(isExplicitFailureOutput("The worker failed to retrieve the record.")).toBe(true);
+    expect(matchExplicitFailureOutput("Result: [observation masked: 4200 chars]")).toBe("masked placeholder");
+    expect(matchExplicitFailureOutput("The attempt to fetch the user profile failed with HTTP 500.")).toBe(
+      "explicit failed attempt",
+    );
+    expect(matchExplicitFailureOutput("Status: data not yet retrieved.")).toBe("data not yet retrieved");
+    expect(matchExplicitFailureOutput("The records have not yet been retrieved from the store.")).toBe(
+      "unretrieved data abstention",
+    );
+    expect(matchExplicitFailureOutput("The worker failed to complete the lookup after retry.")).toBe(
+      "worker/sub-agent explicit failure",
+    );
+    expect(matchExplicitFailureOutput("The child agent could not obtain the report summary.")).toBe(
+      "worker/sub-agent explicit failure",
+    );
+  });
+
+  it("does not flag clean answers or successful worker summaries", () => {
+    expect(isExplicitFailureOutput("")).toBe(false);
+    expect(isExplicitFailureOutput(undefined)).toBe(false);
+    expect(isExplicitFailureOutput("The record ID is 42 and its status is active.")).toBe(false);
+    expect(isExplicitFailureOutput("The worker succeeded and retrieved the record: balance $120.")).toBe(false);
+    expect(isExplicitFailureOutput("The sub-agent answered 391.")).toBe(false);
+  });
+
+  it("classifies 0-ok-domain-tool explicit-failure runs as unrecovered, ignoring meta-tools and merged child entries", () => {
+    const metaAndChildOnly = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "final-answer", toolCallId: "m1" },
+      { kind: "tool-result", iteration: 1, toolName: "final-answer", toolCallId: "m1", success: true, preview: "done" },
+      { kind: "tool-invocation", iteration: 1, toolName: "file-read", toolCallId: "ch1", pass: "sub-agent:worker" },
+      { kind: "tool-result", iteration: 1, toolName: "file-read", toolCallId: "ch1", success: true, preview: "ok", pass: "sub-agent:worker" },
+    ]);
+
+    expect(
+      isUnrecoveredFailureRun({
+        output: "The worker failed to retrieve the record from the upstream service.",
+        ledger: metaAndChildOnly,
+      }),
+    ).toBe(true);
+    expect(
+      describeUnrecoveredFailure({
+        output: "The worker failed to retrieve the record from the upstream service.",
+        ledger: [],
+      }),
+    ).toContain("0 succeeded domain tool calls");
+  });
+
+  it("clears unrecovered-failure when at least one own domain tool succeeded (ledger or steps)", () => {
+    const succeededLedger = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "file-read", toolCallId: "r1" },
+      { kind: "tool-result", iteration: 1, toolName: "file-read", toolCallId: "r1", success: true, preview: "record=42" },
+    ]);
+    expect(
+      isUnrecoveredFailureRun({
+        output: "The worker failed to retrieve the record earlier, so I read it directly: record=42.",
+        ledger: succeededLedger,
+      }),
+    ).toBe(false);
+
+    const succeededStep = makeStep("observation", "record=42", {
+      toolUsed: "file-read",
+      observationResult: makeObservationResult("file-read", true, "record=42"),
+    });
+    expect(
+      isUnrecoveredFailureRun({
+        output: "The worker failed to retrieve the record earlier, so I read it directly: record=42.",
+        steps: [succeededStep],
+      }),
+    ).toBe(false);
+  });
+
+  it("handles priorRunFailed continuations: unrecovered on explicit failure, all-failed tools, or empty output; recovered on ok domain tool or clean direct answer", () => {
+    expect(
+      isUnrecoveredFailureRun({
+        output: "The worker failed to retrieve the record.",
+        ledger: [],
+        priorRunFailed: true,
+      }),
+    ).toBe(true);
+
+    const allFailedLedger = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "http-get", toolCallId: "h1" },
+      { kind: "tool-result", iteration: 1, toolName: "http-get", toolCallId: "h1", success: false, preview: "503" },
+    ]);
+    expect(
+      describeUnrecoveredFailure({
+        output: "Done checking.",
+        ledger: allFailedLedger,
+        priorRunFailed: true,
+      }),
+    ).toContain("Continuation from failed prior run did not recover");
+
+    expect(
+      describeUnrecoveredFailure({
+        output: "   ",
+        ledger: [],
+        priorRunFailed: true,
+      }),
+    ).toContain("produced no output");
+
+    expect(
+      isUnrecoveredFailureRun({
+        output: "Using the value you provided directly, the formatted total is $42.00.",
+        ledger: [],
+        priorRunFailed: true,
+      }),
+    ).toBe(false);
   });
 });

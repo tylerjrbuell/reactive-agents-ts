@@ -1,12 +1,12 @@
 // Run: bun run repo test packages/runtime/tests/manage-agents-handler.test.ts
 import { describe, expect, it } from "bun:test";
 import { Effect, Fiber } from "effect";
-import { rootContext, type AgentEvent } from "@reactive-agents/core";
+import { EventBus, EventBusLive, rootContext, type AgentEvent } from "@reactive-agents/core";
 import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import * as toolsMod from "@reactive-agents/tools";
 import type { ManageAgentsArgs, SubAgentResult, ToolDefinition } from "@reactive-agents/tools";
 import type { TestTurn } from "@reactive-agents/llm-provider";
-import { toTraceEvent, type ToolCallEvent } from "@reactive-agents/trace";
+import { lintTraceEvents, toTraceEvent, type ToolCallEvent, type TraceEvent } from "@reactive-agents/trace";
 import { ReactiveAgents } from "../src/builder.js";
 import { childAgentsSlot, makeChildAgents, type ChildAgents } from "../src/child-agents.js";
 import { manageAgentsHandler } from "../src/builder/build-effect/manage-agents-handler.js";
@@ -838,4 +838,158 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     expect(settledMixed.success).toBe(true);
     expect(settledMixed.completionStatus).toBe("completed");
   }, 15_000);
+
+  it("Wave N-4c P1: continuing a failed child that executes 0 ok new domain tools settles run-completed as status:'failure', lintTraceEvents 0 errors, and manage-agents continue as status:'failed'", async () => {
+    const registry = makeChildAgents();
+    const ctx = rootContext("parent-n4c-continue", "parent");
+    const pricingApiDef: ToolDefinition = {
+      name: "pricing-api",
+      source: "function",
+      description: "Query live pricing API",
+      parameters: [{ name: "product", type: "string", description: "Product", required: false }],
+      riskLevel: "low",
+      timeoutMs: 5_000,
+      requiresApproval: false,
+    };
+    const parentService: ParentToolService = {
+      listTools: () => Effect.succeed([pricingApiDef]),
+      execute: (p) =>
+        Effect.sync(() => ({
+          success: false,
+          result: "503 Service Unavailable",
+          error: "503 Service Unavailable",
+          toolName: p.toolName,
+          executionTimeMs: 1,
+        })),
+    };
+
+    const scenario: TestTurn[] = [
+      { match: "N4C_CONT_INIT", toolCall: { name: "pricing-api", args: { product: "widget" } } },
+      { match: "N4C_CONT_INIT", error: "Upstream pricing API failure" },
+    ];
+    const deps: SubAgentExecutorDeps = {
+      parentProvider: "test",
+      parentModel: "test-model",
+      defaultMaxIter: 4,
+      getParentToolService: () => parentService,
+      mcpServers: [],
+      parentToolSurface: { allowedTools: ["pricing-api"] },
+      parentReasoningOptions: undefined,
+      parentEnableGuardrails: undefined,
+      parentEnableObservability: undefined,
+      parentObservabilityOptions: undefined,
+      parentContextProfile: undefined,
+      parentEnableCostTracking: undefined,
+      parentTestScenario: scenario,
+      parentAgentId: "parent-n4c",
+      getParentContext: () => undefined,
+      toolsMod,
+    };
+
+    const publishedEvents: AgentEvent[] = [];
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const eb = yield* EventBus;
+        yield* eb.subscribe((ev) =>
+          Effect.sync(() => {
+            publishedEvents.push(ev);
+          }),
+        );
+        const shared = { sharedEventBus: eb };
+        const handlers = makeSpawnHandlers({
+          buildSubAgentTask: (t) => buildSubAgentTask(t, deps, shared),
+          startBackgroundSubAgent: (t) => startBackgroundSubAgent(t, deps, shared),
+        });
+
+        const first = (yield* handlers
+          .spawnHandler({
+            task: "N4C_CONT_INIT Look up widget pricing",
+            name: "pricing-worker",
+            tools: ["pricing-api"],
+          })
+          .pipe(withRunScope(ctx, bindRun(childAgentsSlot, registry)))) as SubAgentResult;
+        const id = first.childId!;
+        expect(first.success).toBe(false);
+        expect(registry.getFinished(id)?.status).toBe("failed");
+
+        // Clear events before the continuation attempt so we inspect only the continued child's trace.
+        publishedEvents.length = 0;
+
+        // Continuation attempt executes 0 ok new domain tools and outputs explicit unrecovered failure prose.
+        scenario.splice(0, scenario.length, {
+          text: "FINAL ANSWER: I was unable to retrieve the data because the pricing endpoint is unavailable.",
+        });
+
+        const cont = (yield* handlers
+          .manageAgentsHandler({
+            action: "continue",
+            id,
+            message: "Try again or summarize what happened.",
+          })
+          .pipe(withRunScope(ctx, bindRun(childAgentsSlot, registry)))) as {
+          ok: boolean;
+          id: string;
+          status: string;
+          childState: string;
+          continued: boolean;
+          result?: SubAgentResult;
+        };
+        return cont;
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.continued).toBe(true);
+    expect(result.status).toBe("failed");
+    expect(result.childState).toBe("failed");
+    expect(result.result?.success).toBe(false);
+
+    const traceEvents: TraceEvent[] = [];
+    let seq = 0;
+    for (const ev of publishedEvents) {
+      const mapped = toTraceEvent(ev, seq);
+      if (mapped !== null) {
+        traceEvents.push(mapped);
+        seq += 1;
+      }
+    }
+    const runCompleted = traceEvents.find((e) => e.kind === "run-completed");
+    expect(runCompleted).toBeDefined();
+    expect(runCompleted?.kind === "run-completed" ? runCompleted.status : undefined).toBe("failure");
+
+    const lintReport = lintTraceEvents(traceEvents);
+    const lintErrors = lintReport.violations.filter((v) => v.severity === "error");
+    expect(lintErrors).toEqual([]);
+
+    // Also verify generic non-empty prose with 0 ok new domain tools on a continued failed child still settles as failed.
+    publishedEvents.length = 0;
+    scenario.splice(0, scenario.length, {
+      text: "FINAL ANSWER: Here is a general note without running any new tools.",
+    });
+    const genericCont = (await Effect.runPromise(
+      Effect.gen(function* () {
+        const eb = yield* EventBus;
+        yield* eb.subscribe((ev) =>
+          Effect.sync(() => {
+            publishedEvents.push(ev);
+          }),
+        );
+        const shared = { sharedEventBus: eb };
+        const handlers = makeSpawnHandlers({
+          buildSubAgentTask: (t) => buildSubAgentTask(t, deps, shared),
+          startBackgroundSubAgent: (t) => startBackgroundSubAgent(t, deps, shared),
+        });
+        return yield* handlers
+          .manageAgentsHandler({
+            action: "continue",
+            id: result.id,
+            message: "Summarize any updates.",
+          })
+          .pipe(withRunScope(ctx, bindRun(childAgentsSlot, registry)));
+      }).pipe(Effect.provide(EventBusLive)),
+    )) as { status: string; childState: string; result?: SubAgentResult };
+    expect(genericCont.status).toBe("failed");
+    expect(genericCont.childState).toBe("failed");
+    expect(genericCont.result?.success).toBe(false);
+  }, 30_000);
 });

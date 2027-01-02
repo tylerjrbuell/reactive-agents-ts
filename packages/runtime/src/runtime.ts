@@ -2,7 +2,7 @@ import { Layer, Effect, Ref } from "effect";
 import { observabilityEngineFields } from "./observability-engine-fields.js";
 import { contextProfileEngineField } from "./context-profile-engine-field.js";
 import { applyRetryToLlmService } from "./llm-retry.js";
-import { buildToolsLayer } from "./runtime-tools-layer.js";
+import { buildToolsLayer, buildEmptyToolResultCacheLayer } from "./runtime-tools-layer.js";
 import { buildToolPolicyLayer } from "./runtime-policy-layer.js";
 import { buildEffectiveLlmLayer } from "./runtime-llm-fallback.js";
 import { buildMemoryLayer, buildDebriefStoreLayer, selfNamesOverride } from "./runtime-memory-layer.js";
@@ -980,12 +980,12 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
   // Layer.mergeAll below (WS-5c / §8.1 ceiling pinned by
   // composable-layer-ceiling.test.ts).
   const toolsLayer = buildToolsLayer(
-    { enableTools: options.enableTools, allowedTools: options.allowedTools },
+    { enableTools: options.enableTools, allowedTools: options.allowedTools, isolateWhenDisabled: true },
     eventBusLayer,
   );
   const lightToolResultCacheOptLayer = options.enableTools
     ? ToolResultCacheLive()
-    : Layer.empty;
+    : buildEmptyToolResultCacheLayer();
   const lightToolPolicyOptLayer = buildToolPolicyLayer(options.toolPolicy);
 
   // ── Optional reasoning layer ──

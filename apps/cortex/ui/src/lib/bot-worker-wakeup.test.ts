@@ -98,20 +98,48 @@ Should we add a unique index?
     });
     expect(summary.visible).toBe(true);
     expect(summary.label).toBe("Waiting on PR Reviewer");
+    expect(summary.tone).toBe("attention");
     expect(summary.rows[0]?.summary).toContain("Wakes parent");
   });
 
-  it("wires Waiting on <worker> indicator in BotWorkspaceHeader/BotWorkspace and clickable Worker reported badge in ChatUserTurn", () => {
+  it("synthesizes a waiting worker row and attention tone when activeWorkerWaits arrives before workers hydrate", () => {
+    const wait: ActiveWorkerWait = {
+      workerId: "wrk_unhydrated",
+      workerName: "Docs Scout",
+      workerSlug: "docs-scout",
+      waitId: "wait_9",
+      eventName: "worker.completed",
+      createdAt: 1000,
+      deadlineAt: 9000,
+    };
+    const summary = floatingRunningSummary({
+      autonomousRuns: [],
+      delegationBatches: [],
+      workers: [],
+      activeWorkerWaits: [wait],
+      now: 5000,
+    });
+    expect(summary.visible).toBe(true);
+    expect(summary.label).toBe("Waiting on Docs Scout");
+    expect(summary.tone).toBe("attention");
+    expect(summary.agentRows).toHaveLength(1);
+    expect(summary.agentRows[0]?.target).toEqual({ kind: "worker", workerId: "wrk_unhydrated" });
+  });
+
+  it("deduplicates Waiting on <worker> to FloatingRunningPill only (no duplicate BotWorkspaceHeader pill) and keeps clickable Worker reported badge in ChatUserTurn", () => {
     const headerSrc = readUi("lib/components/autonomics/BotWorkspaceHeader.svelte");
     const workspaceSrc = readUi("lib/components/autonomics/BotWorkspace.svelte");
     const userTurnSrc = readUi("lib/components/chat/ChatUserTurn.svelte");
     const cardSrc = readUi("lib/components/chat/AgentMessageCard.svelte");
     const pillSrc = readUi("lib/components/chat/FloatingRunningPill.svelte");
 
-    expect(headerSrc).toContain("bot-waiting-workers-indicator");
-    expect(headerSrc).toContain("formatWaitingWorkersLabel");
-    expect(workspaceSrc).toContain("activeWorkerWaits");
+    expect(headerSrc).not.toContain("bot-waiting-workers-indicator");
+    expect(headerSrc).not.toContain("ws-waiting-pill");
+    expect(headerSrc).not.toContain("formatWaitingWorkersLabel");
+    expect(workspaceSrc).not.toContain("onOpenWaitingWorker");
     expect(pillSrc).toContain("activeWorkerWaits");
+    expect(pillSrc).toContain("data-tone={summary.tone}");
+    expect(pillSrc).not.toContain("class:idle={summary.runningCount === 0}");
     expect(userTurnSrc).toContain("parseAgentMessageEnvelope");
     expect(userTurnSrc).toContain("AgentMessageCard");
     expect(userTurnSrc).not.toContain("<agent_message");

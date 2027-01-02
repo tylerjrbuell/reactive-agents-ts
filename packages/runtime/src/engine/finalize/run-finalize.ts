@@ -15,7 +15,7 @@ import type { DeliverableReceipt, Task, TaskResult } from "@reactive-agents/core
 import type { AgentOutcome } from "../../builder/agent-result.js";
 import { ObservableLogger } from "@reactive-agents/observability";
 import type { RunSummary } from "@reactive-agents/observability";
-import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
+import { META_TOOLS, emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import type { EbLike } from "../runtime-context.js";
 import {
   attachReconciledOutcome,
@@ -29,8 +29,16 @@ import {
   HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER,
   isDispatcherEarlyStopReason,
   isHarnessDeliverableReason,
+  STRATEGY_RESULT_FAILED_MARKER,
 } from "./status-authority.js";
-import type { KernelVerdict } from "@reactive-agents/reasoning";
+import {
+  describeUnrecoveredFailure,
+  summarizeLedgerToolOutcomes,
+  type KernelVerdict,
+  type LedgerToolOutcomeEntryLike,
+  type ReasoningStep,
+} from "@reactive-agents/reasoning";
+import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 import {
   kernelIterationArg,
   kernelVerdictArg,
@@ -165,7 +173,61 @@ export const finalizeRun = (
   // the answer after `executionSucceeded` was derived, so a blocked run used to
   // publish `AgentCompleted.success: true` / `run-completed.status: "success"`
   // next to `AgentResult.success: false`. Both bits must hold.
-  const executionSucceeded = deps.executionSucceeded && result.success;
+  let executionSucceeded = deps.executionSucceeded && result.success;
+
+  const continuedFromFailed = task.metadata?.context?.["continuedFromFailed"] === true;
+  let unrecoveredFailureReason: string | undefined;
+  if (executionSucceeded && !isPausedResult(result)) {
+    const md = result.metadata as Record<string, unknown> | undefined;
+    const rawLedger = Array.isArray(md?.runLedger)
+      ? (md.runLedger as ReadonlyArray<LedgerToolOutcomeEntryLike>)
+      : undefined;
+    const reasoningSteps = Array.isArray(md?.reasoningSteps)
+      ? (md.reasoningSteps as readonly ReasoningStep[])
+      : (ctx.metadata?.reasoningResult?.steps as readonly ReasoningStep[] | undefined);
+    const outputText = typeof result.output === "string" ? result.output : undefined;
+    unrecoveredFailureReason = describeUnrecoveredFailure({
+      output: outputText,
+      ledger: rawLedger,
+      steps: reasoningSteps,
+      priorRunFailed: continuedFromFailed,
+    });
+    if (unrecoveredFailureReason === undefined && continuedFromFailed) {
+      const ledgerSucceeded = summarizeLedgerToolOutcomes(rawLedger).succeeded > 0;
+      const stepSucceeded =
+        reasoningSteps?.some((s) => {
+          if (s.type !== "observation") return false;
+          const obs = s.metadata?.observationResult;
+          if (obs === undefined || obs.success !== true || obs.notExecuted === true) return false;
+          const toolName = obs.toolName;
+          return (
+            typeof toolName === "string" &&
+            toolName.length > 0 &&
+            !META_TOOLS.has(toolName) &&
+            !DELEGATION_TOOL_NAMES.has(toolName)
+          );
+        }) ?? false;
+      if (!ledgerSucceeded && !stepSucceeded) {
+        unrecoveredFailureReason =
+          "Continuation from failed prior run executed 0 succeeded domain tool calls";
+      }
+    }
+    if (unrecoveredFailureReason !== undefined) {
+      executionSucceeded = false;
+      const mutableResult = result as {
+        success: boolean;
+        error?: string;
+        outcome?: AgentOutcome;
+      };
+      mutableResult.success = false;
+      if (!mutableResult.error) {
+        mutableResult.error = unrecoveredFailureReason;
+      }
+      if (mutableResult.outcome !== undefined) {
+        mutableResult.outcome = "failed";
+      }
+    }
+  }
 
   const kernelOutcome = readTerminalOutcome(result.metadata);
   const boundaryVerdict = readBoundaryVerifierVerdict(result);
@@ -187,7 +249,9 @@ export const finalizeRun = (
           }
         : undefined;
   const authorityMetadata =
-    boundaryVerdict?.rejectedEarlyStop === true || boundaryVerdict?.rejectedHarnessDeliverable === true
+    boundaryVerdict?.rejectedEarlyStop === true ||
+    boundaryVerdict?.rejectedHarnessDeliverable === true ||
+    unrecoveredFailureReason !== undefined
       ? {
           ...(ctx.metadata ?? {}),
           ...(boundaryVerdict?.rejectedEarlyStop === true
@@ -195,6 +259,9 @@ export const finalizeRun = (
             : {}),
           ...(boundaryVerdict?.rejectedHarnessDeliverable === true
             ? { [HARNESS_DELIVERABLE_VERIFIER_REJECT_MARKER]: true }
+            : {}),
+          ...(unrecoveredFailureReason !== undefined
+            ? { [STRATEGY_RESULT_FAILED_MARKER]: true }
             : {}),
         }
       : ctx.metadata;

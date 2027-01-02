@@ -349,6 +349,91 @@ describe("MemoryExtractor — Tier 2 (LLM-Enhanced)", () => {
       expect(entries).toEqual([]);
     }
   });
+
+  it("unwraps a single bare JSON fact object returned by Ollama JSON mode", async () => {
+    const singleObjLLM: MemoryLLM = {
+      complete: () =>
+        Effect.succeed({
+          content: JSON.stringify({
+            content: "The capital of France is Paris",
+            importance: 0.85,
+            tags: ["geography", "france"],
+          }),
+        }),
+    };
+
+    const entries = await Effect.runPromise(
+      MemoryExtractor.pipe(
+        Effect.flatMap((svc) =>
+          svc.extractFromConversation("test-agent", testMessages),
+        ),
+        Effect.provide(MemoryExtractorTier2Live(singleObjLLM)),
+      ),
+    );
+
+    expect(entries.length).toBe(1);
+    expect(entries[0]!.content).toBe("The capital of France is Paris");
+    expect(entries[0]!.importance).toBe(0.85);
+    expect(entries[0]!.tags).toEqual(["geography", "france"]);
+  }, 15000);
+
+  it("unwraps a single fact object embedded in markdown fences or surrounding prose", async () => {
+    const payloads = [
+      `Here is the extracted fact:\n\`\`\`json\n{"content":"Berlin has been the capital of Germany since 1990","importance":0.9,"tags":["geography","germany"]}\n\`\`\``,
+      `Extracted memory: {"content":"Berlin has been the capital of Germany since 1990","importance":0.9,"tags":["geography","germany"]} — saved.`,
+    ];
+
+    for (const payload of payloads) {
+      const embeddedLLM: MemoryLLM = {
+        complete: () => Effect.succeed({ content: payload }),
+      };
+
+      const entries = await Effect.runPromise(
+        MemoryExtractor.pipe(
+          Effect.flatMap((svc) =>
+            svc.extractFromConversation("test-agent", testMessages),
+          ),
+          Effect.provide(MemoryExtractorTier2Live(embeddedLLM)),
+        ),
+      );
+
+      expect(entries.length).toBe(1);
+      expect(entries[0]!.content).toBe(
+        "Berlin has been the capital of Germany since 1990",
+      );
+      expect(entries[0]!.importance).toBe(0.9);
+      expect(entries[0]!.tags).toEqual(["geography", "germany"]);
+    }
+  }, 15000);
+
+  it("falls back to Tier 1 heuristics for non-fact JSON objects", async () => {
+    const nonFactPayloads = [
+      JSON.stringify({ status: "ok", count: 0 }),
+      JSON.stringify({ content: 12345, importance: 0.9, tags: ["bad"] }),
+      JSON.stringify({ foo: "bar", empty: [] }),
+    ];
+
+    for (const payload of nonFactPayloads) {
+      const nonFactLLM: MemoryLLM = {
+        complete: () => Effect.succeed({ content: payload }),
+      };
+
+      const entries = await Effect.runPromise(
+        MemoryExtractor.pipe(
+          Effect.flatMap((svc) =>
+            svc.extractFromConversation("test-agent", testMessages),
+          ),
+          Effect.provide(MemoryExtractorTier2Live(nonFactLLM)),
+        ),
+      );
+
+      expect(entries.length).toBeGreaterThan(0);
+      for (const e of entries) {
+        expect(e.importance).toBe(0.5);
+        expect(e.tags).toEqual([]);
+      }
+    }
+  }, 15000);
 });
 
 // ─── Date normalization regression tests ─────────────────────────────────────
