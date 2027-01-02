@@ -4,6 +4,16 @@
  */
 import { describe, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
+import { Effect, Stream } from "effect";
+import {
+  EventBus,
+  EventBusLive,
+  type AgentEvent,
+  type Task,
+  type TaskResult,
+} from "@reactive-agents/core";
+import { makeExecuteStream } from "../src/engine/execute-stream.js";
+import type { AgentStreamEvent, StreamDensity } from "../src/stream-types.js";
 import { toThinkingStreamEvent } from "../src/engine/thinking-stream.js";
 import { toThoughtStreamEvent, toExitGateStreamEvent } from "../src/engine/strategy-neutral-stream.js";
 
@@ -97,5 +107,78 @@ describe("toExitGateStreamEvent", () => {
     expect(
       toExitGateStreamEvent({ guard: "loop_detector", iteration: 5, metadata: { gateDecision: "deny-once", outstanding: ["x"] } }),
     ).toBeUndefined();
+  });
+});
+
+describe("executeStream — live incremental ThinkingEmitted forwarding", () => {
+  const TASK_ID = "t-live-thinking";
+
+  const runWithThinkingEvents = (
+    density: StreamDensity,
+    events: readonly AgentEvent[],
+  ): Promise<AgentStreamEvent[]> => {
+    const task = { id: TASK_ID, input: "x" } as never as Task;
+    const execute = (_t: Task) =>
+      Effect.gen(function* () {
+        const eb = yield* EventBus;
+        for (const ev of events) {
+          yield* eb.publish(ev);
+        }
+        return { output: "done", success: true, metadata: {}, taskId: TASK_ID } as never as TaskResult;
+      });
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        const stream = yield* makeExecuteStream({
+          config: { agentId: "a" } as never,
+          execute: execute as never,
+        })(task, { density });
+        return Array.from(yield* Stream.runCollect(stream));
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+  };
+
+  test("full density forwards multiple incremental ThinkingEmitted chunks per iteration in order without dropping or duplicating", async () => {
+    const busEvents: readonly AgentEvent[] = [
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 1, content: "Step 1: inspect ", timestamp: 100 },
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 1, content: "the inputs. ", timestamp: 350 },
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 1, content: "Final detail", truncated: true, timestamp: 600 },
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 2, content: "Step 2: verify", timestamp: 900 },
+    ];
+    const emitted = await runWithThinkingEvents("full", busEvents);
+    const thinking = emitted.filter(
+      (e): e is Extract<AgentStreamEvent, { _tag: "ThinkingEmitted" }> => e._tag === "ThinkingEmitted",
+    );
+    expect(thinking).toEqual([
+      { _tag: "ThinkingEmitted", iteration: 1, content: "Step 1: inspect " },
+      { _tag: "ThinkingEmitted", iteration: 1, content: "the inputs. " },
+      { _tag: "ThinkingEmitted", iteration: 1, content: "Final detail", truncated: true },
+      { _tag: "ThinkingEmitted", iteration: 2, content: "Step 2: verify" },
+    ]);
+    // All incremental thinking chunks precede StreamCompleted
+    const completedIdx = emitted.findIndex((e) => e._tag === "StreamCompleted");
+    expect(completedIdx).toBeGreaterThan(-1);
+    const lastThinkingIdx = emitted.map((e) => e._tag).lastIndexOf("ThinkingEmitted");
+    expect(lastThinkingIdx).toBeLessThan(completedIdx);
+  });
+
+  test("full density filters foreign taskId and empty content chunks", async () => {
+    const busEvents: readonly AgentEvent[] = [
+      { _tag: "ThinkingEmitted", taskId: "foreign-task", iteration: 1, content: "other run", timestamp: 100 },
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 1, content: "", timestamp: 110 },
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 1, content: "kept", timestamp: 120 },
+    ];
+    const emitted = await runWithThinkingEvents("full", busEvents);
+    const thinking = emitted.filter((e) => e._tag === "ThinkingEmitted");
+    expect(thinking).toEqual([{ _tag: "ThinkingEmitted", iteration: 1, content: "kept" }]);
+  });
+
+  test("tokens density suppresses ThinkingEmitted chunks while still emitting StreamCompleted", async () => {
+    const busEvents: readonly AgentEvent[] = [
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 1, content: "chunk-a", timestamp: 100 },
+      { _tag: "ThinkingEmitted", taskId: TASK_ID, iteration: 1, content: "chunk-b", timestamp: 350 },
+    ];
+    const emitted = await runWithThinkingEvents("tokens", busEvents);
+    expect(emitted.some((e) => e._tag === "ThinkingEmitted")).toBe(false);
+    expect(emitted.at(-1)?._tag).toBe("StreamCompleted");
   });
 });

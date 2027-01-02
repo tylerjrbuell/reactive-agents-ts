@@ -44,6 +44,7 @@ import {
   emitContextPressure,
   deriveRequestId,
 } from "./utils/diagnostics.js";
+import { makeThinkingStreamEmitter } from "./utils/emit-thinking.js";
 import { resolveContextWindowSize } from "./utils/context-window-fallback.js";
 import { exchangeAttribution, newLlmCallId } from "./utils/exchange-attribution.js";
 import { hashPromptPrefix,hashToolSurface } from "./utils/prefix-hash.js";
@@ -140,6 +141,8 @@ type PartialCompletion = {
    * to `emitLLMExchange`, which caps it to a preview before it hits the trace.
    */
   readonly thinking?: string;
+  /** True when live `thinking_delta` chunks were already streamed as `ThinkingEmitted` events. */
+  readonly thinkingAlreadyEmitted?: boolean;
   /** `completeStructured` only: thinking size when the text itself is not available. */
   readonly thinkingChars?: number;
   /** `completeStructured` only: one report per native attempt. */
@@ -340,6 +343,7 @@ function emitForRequestWith(
       ...(typeof fullResponse?.thinking === "string" && fullResponse.thinking.length > 0
         ? { thinking: fullResponse.thinking }
         : {}),
+      ...(fullResponse?.thinkingAlreadyEmitted === true ? { thinkingAlreadyEmitted: true } : {}),
       ...(typeof fullResponse?.thinkingChars === "number" ? { thinkingChars: fullResponse.thinkingChars } : {}),
       ...(fullResponse?.attempts !== undefined ? { attempts: fullResponse.attempts } : {}),
       ...(fullResponse?.timings !== undefined ? { timings: fullResponse.timings } : {}),
@@ -572,6 +576,12 @@ export const makeObservableLLM = (
             // captured reference is mutated in place at finalization.
             const ambientMeter = yield* FiberRef.get(CurrentRunBudget);
             yield* emitLLMRequestStartedWith(request, "stream", ambientTaskId, facts);
+            const streamTaskId = traced.traceContext?.taskId ?? ambientTaskId ?? PLACEHOLDER_TASK_ID;
+            const streamIteration = traced.traceContext?.iteration ?? PLACEHOLDER_ITERATION;
+            const thinkingStream = yield* makeThinkingStreamEmitter({
+              taskId: streamTaskId,
+              iteration: streamIteration,
+            });
             const accum = yield* Ref.make<{
               content: string;
               toolCalls: { name: string; id: string; argsJson: string }[];
@@ -592,7 +602,8 @@ export const makeObservableLLM = (
             );
             return innerStream.pipe(
               Stream.tap((event: StreamEvent) =>
-                Ref.update(accum, (prev) => {
+                Effect.gen(function* () {
+                  yield* Ref.update(accum, (prev) => {
                   const s =
                     prev.firstOutputAt === undefined && isOutputDelta(event)
                       ? { ...prev, firstOutputAt: Date.now() }
@@ -682,10 +693,22 @@ export const makeObservableLLM = (
                     default:
                       return s;
                   }
+                  });
+                  if (event.type === "thinking_delta") {
+                    yield* thinkingStream.push(event.thinking);
+                  } else if (
+                    event.type === "text_delta" ||
+                    event.type === "tool_use_start" ||
+                    event.type === "content_complete"
+                  ) {
+                    yield* thinkingStream.flush();
+                  }
                 }),
               ),
               Stream.ensuringWith((exit) =>
                 Effect.gen(function* () {
+                  yield* thinkingStream.flush();
+                  const thinkingAlreadyEmitted = yield* thinkingStream.hasEmitted();
                   const s = yield* Ref.get(accum);
                   // A stream that FAILED (not an early-stop interrupt) records
                   // its error class + message on the exchange.
@@ -764,6 +787,7 @@ export const makeObservableLLM = (
                       ...(s.thinking !== undefined && s.thinking.length > 0
                         ? { thinking: s.thinking }
                         : {}),
+                      ...(thinkingAlreadyEmitted ? { thinkingAlreadyEmitted: true } : {}),
                       // Time to first output: lets outputTokensPerSecond
                       // exclude queue + prefill. Absent when nothing streamed.
                       ...(s.firstOutputAt !== undefined

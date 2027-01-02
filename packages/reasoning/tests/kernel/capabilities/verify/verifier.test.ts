@@ -886,6 +886,61 @@ describe("defaultVerifier — uninspected spilled observation honesty", () => {
     });
     expect(strictR.verified).toBe(false);
     expect(strictR.severity).toBe("reject");
+
+    // Conversational/research MCP tool spills (airbnb/*, github/*, brave/*) downgrade to warn without a strict contract
+    for (const toolName of ["airbnb/airbnb_search", "github/list_pull_requests", "brave/brave_web_search"]) {
+      const mcpSpill = makeObs(
+        "o-mcp",
+        toolName,
+        `[${toolName} result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]`,
+        { storedKey: "_tool_result_1" },
+      );
+      const res = defaultVerifier.verify({
+        action: "final-answer",
+        content: "Here is a concise summary of the key findings from the search results.",
+        actionSuccess: true,
+        task: "What are the best options for next weekend?",
+        priorSteps: [mcpSpill],
+        terminal: true,
+        toolsUsed: new Set([toolName]),
+      });
+      expect(res.verified).toBe(false);
+      expect(res.softFail).toBe(true);
+      expect(res.severity).toBe("warn");
+
+      // Explicit contract (requiredTools) keeps the exact same MCP spill at reject
+      const strictContractRes = defaultVerifier.verify({
+        action: "final-answer",
+        content: "Here is a concise summary of the key findings from the search results.",
+        actionSuccess: true,
+        task: "What are the best options for next weekend?",
+        priorSteps: [mcpSpill],
+        terminal: true,
+        toolsUsed: new Set([toolName]),
+        requiredTools: [toolName],
+      });
+      expect(strictContractRes.verified).toBe(false);
+      expect(strictContractRes.severity).toBe("reject");
+    }
+
+    // Local file/shell tools stay reject even on a conversational prompt
+    const localFileSpill = makeObs(
+      "o-local",
+      "file-read",
+      '[file-read result — compressed preview]\n[TRUNCATED PREVIEW — full output stored under key "_tool_result_1"]',
+      { storedKey: "_tool_result_1" },
+    );
+    const localRes = defaultVerifier.verify({
+      action: "final-answer",
+      content: "Here is what the file talks about.",
+      actionSuccess: true,
+      task: "What is interesting about this file?",
+      priorSteps: [localFileSpill],
+      terminal: true,
+      toolsUsed: new Set(["file-read"]),
+    });
+    expect(localRes.verified).toBe(false);
+    expect(localRes.severity).toBe("reject");
   });
 
   it("preserves verified=true when a subsequent recall inspected the spilled key", () => {

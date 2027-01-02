@@ -208,4 +208,65 @@ describe("completion-gap guard (unit): plan posture skips, execute refuses", () 
     expect(gaps).toEqual([]);
     expect(guards).toEqual([]);
   });
+
+  it("emits warn (not redirect) with cause substantive-tools-executed when real domain tools already succeeded", () => {
+    const githubSearch: ToolSchema = { name: "github/search_repositories", description: "Search repos", parameters: [] };
+    const guards: Guard[] = [];
+    const input = makeKernelInput({
+      task: TASK,
+      allToolSchemas: [CREATE, githubSearch],
+      availableToolSchemas: [CREATE, githubSearch],
+    } as Partial<KernelInput>);
+    const gaps = Effect.runSync(
+      withGuards(
+        guards,
+        blockingCompletionGaps({
+          input,
+          toolsUsed: new Set(["github/search_repositories"]),
+          steps: [
+            makeStep("observation", "found 3 matching repos", {
+              observationResult: makeObservationResult("github/search_repositories", true, "found 3 matching repos"),
+            }),
+          ],
+          at: { taskId: "cg-substantive", iteration: 2, site: "answer-turn" },
+        }),
+      ).pipe(Effect.provide(EventBusLive)) as Effect.Effect<readonly string[]>,
+    );
+    expect(gaps).toEqual([]);
+    expect(guards).toHaveLength(1);
+    expect(guards[0]!.guard).toBe(COMPLETION_GAP_GUARD);
+    expect(guards[0]!.outcome).toBe("warn");
+    expect(guards[0]!.metadata?.cause).toBe("substantive-tools-executed");
+    expect(guards[0]!.metadata?.successfulToolCalls).toBe(1);
+  });
+
+  it("still redirects when only meta-tools or failed domain tool calls occurred (0 successful domain calls)", () => {
+    const githubSearch: ToolSchema = { name: "github/search_repositories", description: "Search repos", parameters: [] };
+    const guards: Guard[] = [];
+    const input = makeKernelInput({
+      task: TASK,
+      allToolSchemas: [CREATE, githubSearch, TODO],
+      availableToolSchemas: [CREATE, githubSearch, TODO],
+    } as Partial<KernelInput>);
+    const gaps = Effect.runSync(
+      withGuards(
+        guards,
+        blockingCompletionGaps({
+          input,
+          toolsUsed: new Set(["todo"]),
+          steps: [
+            makeStep("observation", "todo added", {
+              observationResult: makeObservationResult("todo", true, "todo added"),
+            }),
+            makeStep("observation", "500 server error", {
+              observationResult: makeObservationResult("github/search_repositories", false, "500 server error"),
+            }),
+          ],
+          at: { taskId: "cg-zero-ok", iteration: 2, site: "final-answer-tool" },
+        }),
+      ).pipe(Effect.provide(EventBusLive)) as Effect.Effect<readonly string[]>,
+    );
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(guards.map((g) => `${g.guard}:${g.outcome}`)).toEqual([`${COMPLETION_GAP_GUARD}:redirect`]);
+  });
 });

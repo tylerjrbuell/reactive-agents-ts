@@ -49,6 +49,7 @@ import { collectToolData } from "./finalize.js";
 import { buildSynthesisPrompt } from "./output-synthesis.js";
 import { extractOutputFormat } from "../capabilities/comprehend/task-intent.js";
 import { detectContinuationIntent } from "../capabilities/verify/quality-utils.js";
+import { looksLikeHarnessInternalText } from "../capabilities/verify/harness-internal-text.js";
 
 export type ExitProposer =
   | "stall_deliverable"
@@ -201,6 +202,21 @@ export function latestModelDraft(state: KernelState): string | undefined {
     if (step.type !== "thought" || shaped.has(step) || (step.metadata?.assistantTurn?.callIds.length ?? 0) > 0) continue;
     const text = deliverableTextOf(step).trim();
     if (text.length >= MIN_MODEL_SYNTHESIS_LENGTH) return text;
+  }
+  return undefined;
+}
+
+function substantiveModelDraft(state: KernelState): string | undefined {
+  const shaped = unresolvedThoughtSet(state.steps);
+  for (let i = state.steps.length - 1; i >= 0; i--) {
+    const step = state.steps[i]!;
+    if (step.type !== "thought" || shaped.has(step) || (step.metadata?.assistantTurn?.callIds.length ?? 0) > 0) continue;
+    if (step.metadata?.exitGate?.gateDecision === "deny") continue;
+    const text = deliverableTextOf(step).trim();
+    if (text.length < MIN_MODEL_SYNTHESIS_LENGTH) continue;
+    if (looksLikeHarnessInternalText(text)) continue;
+    if (detectContinuationIntent(text).isContinuation) continue;
+    return text;
   }
   return undefined;
 }
@@ -390,18 +406,51 @@ export function proposeExit(args: {
     if (autoJoined !== null) {
       return disposed(proposal.proposedBy === "model" ? "deny" : "deny-once", autoJoined);
     }
-    const judged =
+    const unavailable = unavailableRequiredTools(state, args.input);
+    const replaced = new Set(unavailable.map((b) => `call the \`${b.toolName}\` tool`));
+    const unavailableLines = unavailable.map(unavailableToolItem);
+    const initialJudged =
       proposal.deliverable.source === "model_synthesis" &&
       deliverableToContent(proposal.deliverable).trim().length === 0
         ? assembleDeliverable(state)
         : proposal.deliverable;
-    const unavailable = unavailableRequiredTools(state, args.input);
-    const replaced = new Set(unavailable.map((b) => `call the \`${b.toolName}\` tool`));
-    const unavailableLines = unavailable.map(unavailableToolItem);
+    // When stall_deliverable proposes raw tool observations (e.g. because an
+    // unconsumed spill bypassed assembleDeliverable's thought branch) yet the
+    // model already wrote a substantive (>100 char) tool-backed answer and zero
+    // explicit deterministic contract items failed, deliver that answer cleanly
+    // instead of rejecting with RAW_ONLY / looping into a partial handoff.
+    const promotedDraft =
+      proposal.proposedBy === "stall_deliverable" &&
+      initialJudged.source !== "model_synthesis" &&
+      unavailableLines.length === 0 &&
+      (proposal.outstanding ?? []).length === 0 &&
+      collectValidatedObservations(state).length > 0 &&
+      missingRequiredToolsForInput(state, args.input).length === 0
+        ? (() => {
+            const draft = substantiveModelDraft(state);
+            if (draft === undefined) return undefined;
+            return classifyContractOutstanding(state, args.input, draft).blocking.length === 0
+              ? draft
+              : undefined;
+          })()
+        : undefined;
+    const effectiveProposal: ExitProposal =
+      promotedDraft !== undefined
+        ? {
+            ...proposal,
+            reason: "harness_synthesis",
+            deliverable: modelSynthesisDeliverable({
+              type: "thought",
+              content: promotedDraft,
+              iteration: state.iteration,
+            }),
+          }
+        : proposal;
+    const judged = promotedDraft !== undefined ? effectiveProposal.deliverable : initialJudged;
     const outstanding = [
       ...outstandingItems(state, args.input, judged).filter((item) => !replaced.has(item)),
       ...unavailableLines,
-      ...(proposal.outstanding ?? []),
+      ...(effectiveProposal.outstanding ?? []),
     ];
     const classified = classifyContractOutstanding(state, args.input, deliverableToContent(judged));
     const outstandingBasis = basisOfOutstanding(outstanding, classified, unavailableLines);
@@ -497,7 +546,7 @@ export function proposeExit(args: {
     if (decision === "accept" && args.accept !== undefined) {
       return disposed(decision, yield* args.accept(state));
     }
-    if (decision === "accept") return disposed(decision, endOnProposal(state, proposal));
+    if (decision === "accept") return disposed(decision, endOnProposal(state, effectiveProposal));
     const draft = latestModelDraft(state);
     if (draft !== undefined && missingRequiredToolsForInput(state, args.input).length === 0) {
       const shipped = terminate(state, {
