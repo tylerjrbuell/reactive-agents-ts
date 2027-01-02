@@ -24,12 +24,12 @@ Strategy (policy: how many passes, in what shape, what config)
 ```
 
 :::note[Two meanings of `Phase`]
-In the code on this page, the `Phase` type is a **kernel step function**: one pluggable piece of a kernel step. It is not one of the 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase) that [lifecycle hooks](/guides/hooks/) attach to. The ten folders under `kernel/capabilities/` are [kernel capabilities](/concepts/how-it-fits/#kernel-capability), also not phases.
+In the code on this page, the `Phase` type is a **kernel step function**: one pluggable piece of a kernel step. It is not one of the 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase) that [lifecycle hooks](/guides/hooks/) attach to. The nine folders under `kernel/capabilities/` are [kernel capabilities](/concepts/how-it-fits/#kernel-capability), also not phases.
 :::
 
 **Before this architecture:** Each strategy owned its own execution loop. `reactive.ts` was 905 lines. Tool call handling, EventBus wiring, and observation formatting were duplicated across 5 files.
 
-**After:** All strategies call the internal `runKernel(reactKernel, ...)`. Tool handling lives once in `tool-execution.ts`. `reactive.ts` dropped to 266 lines at the refactor and is 384 today — it has grown since with strategy features, far from the 905-line duplicated-loop era.
+**After:** All strategies call the internal `runKernel(reactKernel, ...)`. Tool handling lives once in `tool-execution.ts`. `reactive.ts` dropped to 266 lines at the refactor. It has grown since with strategy features, but it no longer owns a loop.
 
 ## ThoughtKernel
 
@@ -82,8 +82,8 @@ type StateShape = Pick<
 >;
 ```
 
-- `steps` is the observability record (`ReasoningStep[]`); `messages` is the LLM conversation thread (assistant turns + tool results), compacted with a sliding window.
-- `ledger` is the append-only event store the [harness decision pipeline](/concepts/architecture/#how-the-harness-decides) reads from; `steps` stays authoritative for now, with the ledger as a queryable mirror.
+- `steps` is the observability record (`ReasoningStep[]`); `messages` is the LLM conversation thread (assistant turns + tool results); [context assembly](/guides/context-engineering/#context-assembly) projects and compacts it when a prompt is built.
+- `ledger` is the append-only event store the [harness decision pipeline](/concepts/architecture/#how-the-harness-decides) reads from. Readers treat the ledger as canonical; it grows from `steps` at one place, the state transition.
 - `status` is a closed union: `"thinking" | "acting" | "observing" | "done" | "failed" | "evaluating"` (plus harness-set values).
 
 `KernelState` also carries `scratchpad: ReadonlyMap<string, string>`, used internally to sync compressed tool-result storage with the **`recall`** meta-tool. Application docs treat **`recall`** as the user-facing working-memory API — not that map.
@@ -369,7 +369,7 @@ const setup = Effect.gen(function* () {
 
 | Before | After |
 |---|---|
-| `reactive.ts` — 905 lines | `reactive.ts` — 266 at refactor (384 today, feature growth) |
+| `reactive.ts` — 905 lines | `reactive.ts` — 266 at refactor |
 | Tool execution duplicated ×5 | `tool-execution.ts` — shared once |
 | EventBus wiring scattered across 5 strategy files | `kernel-hooks.ts` — single source |
 | Double `ToolCallCompleted` metrics in MetricsCollector | Fixed — `KernelHooks.onObservation` is the only publisher |

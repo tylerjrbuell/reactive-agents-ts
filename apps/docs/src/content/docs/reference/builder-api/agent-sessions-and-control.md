@@ -112,6 +112,24 @@ interface AgentSession {
 }
 ```
 
+## `chatSession(options?): ChatSession`
+
+A durable multi-turn session built on a structured log instead of a flat message list. Each turn appends typed `SessionEntry` records (turns, tool calls and results, compaction boundaries), and the history sent to the model is projected from them, with the system prompt and tool declarations kept first so a provider prompt cache can reuse them. Entries are stored in the agent's run database when one is available, otherwise in memory.
+
+<!-- docs-skip-typecheck -->
+```typescript
+const chat = agent.chatSession({ sessionId: "support-42" })
+
+const turn = await chat.send("Find the failing test")
+console.log(turn.reply)
+
+const branch = await chat.fork()   // independent session from the latest entry
+await chat.compact({ summary: "Found the failing test; fix pending." })
+const entries = await chat.entries()
+```
+
+`ChatSession` also has `resume()`, `snapshot()`, `updateSnapshot()`, `telemetry()` (prompt-cache totals) and `history()`. It owns its history: `send()` rejects a `history` option or pasted history blocks.
+
 ## `resumeRun(runId: string, opts?: { note?, extraIterations?, newRun? }): Promise<AgentResult>`
 
 Resume any durable run that did not complete from its last checkpoint: stopped or paused by the user, ended by an error, a spent budget or a timeout, a loop stop, or a crash (`result.resumable`, or a `listRuns()` row with `resumable: true` and a typed `stop` record). Requires `.withDurableRuns()`. Completed tool calls are served from the effect journal, never run again. A loop stop continues with corrective guidance and a fresh iteration budget (default 10); `note` is passed to the run as guidance, `extraIterations` bounds the continued run. Passing `opts` for a run that already completed fails `RunNotResumableError`. `newRun: true` continues as a NEW run: a fresh run id (`<runId>-cont-<8 hex>`, in `result.runId`) with `result.continuedFrom` naming the parent; the parent's record is unchanged. See [Durable Execution](/guides/durable-execution/).

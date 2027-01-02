@@ -71,6 +71,8 @@ One execution of a task, from start to its terminal outcome (`runId`, `RunHandle
 
 A chat session (`ChatEngine`) is a sequence of **turns**. A turn is one user message and the agent's reply; a turn may contain a run. See [Chat and sessions](/cookbook/chat-and-sessions/).
 
+Two records sit behind this. Each run has its own append-only [evidence ledger](/features/process-model/#the-evidence-ledger) (`RunLedger`). A [durable chat session](/reference/builder-api/agent-sessions-and-control/#chatsessionoptions-chatsession), from `agent.chatSession()`, keeps a separate log across turns: typed entries (`SessionEntry`) for turns, tool calls, results and compaction boundaries, plus a snapshot (`SessionSnapshot`) of state that survives compaction. The history sent to the model is projected from those entries.
+
 ### Pass
 
 One execution of the [kernel](#kernel) loop inside a run. A ReAct run has one pass; plan-execute runs one pass per plan step.
@@ -96,6 +98,14 @@ The think, act, observe and verify lifecycle phases are the hook points around t
 ### Harness
 
 Also called the **Catalyst Harness**, the harness is everything that governs the model's work inside a run: the [strategy](#strategy), the [kernel](#kernel), [context](#context-and-tools), the [tool surface](#tool-surface), [guards and gates](#guards-and-gates), [Reactive Intelligence](#reactive-intelligence) and [verification](#verification). You configure it with `.withHarness()` and the domain methods (`.withReasoning()`, `.withTools()`, `.withVerification()`, …). The Catalyst Harness is not the whole framework (npm packages remain `reactive-agents` and `@reactive-agents/*`), and it does not include the provider clients, which ship standalone. See the [harness control surface](/features/harness-control/).
+
+The Catalyst Harness is a small deterministic core (the kernel loop, its guards and the exit gate) with a layer that adapts to the model. That layer works in three ways:
+
+- **Prevent.** The [tool surface](#tool-surface) and [context](#context-assembly) are sized to the model's tier before the request goes out.
+- **Repair.** Every tool call is checked, and fixable mistakes in the tool name, parameter names, argument shape, types or file paths are corrected before the tool runs. This is deterministic code: it makes no model call.
+- **Escalate.** Opt-in: when a run shows concrete distress (a stall, repeated empty tool arguments or high entropy), the rest of it moves to a stronger model of the same provider. It moves once unless you raise `maxEscalations`, and it never moves back. The entropy signal needs Reactive Intelligence. See [`modelEscalation`](/reference/builder-api/reasoning-and-tools/).
+
+Prevent and repair are on by default. This layer is not the same thing as `.withAdaptiveHarness()`, a separate experimental opt-in.
 
 ### Harness hooks
 
@@ -219,7 +229,7 @@ The recorded event log of one run, as JSONL. Traces are replayable; see [Snapsho
 
 ### Receipt
 
-A signed summary of what a run did and why it ended (`TrustReceipt`). See [AgentResult and debrief](/reference/builder-api/agent-result/).
+A summary of what a run did and why it ended (`TrustReceipt`), signed when you configure a key. See [AgentResult and debrief](/reference/builder-api/agent-result/).
 
 ### rax diagnose
 
@@ -229,11 +239,11 @@ The command that explains and lints recorded runs: `rax diagnose cause <run>`, `
 
 ### Cortex
 
-The local studio app for building, chatting with and inspecting agents running on the Catalyst Harness, as well as managing Autonomics and Reflexes. See [Cortex Studio](/features/cortex/).
+The local-first visual studio and control plane for building, chatting with and inspecting agents running on the Catalyst Harness, and for managing Autonomics and Reflexes. See [Cortex Studio](/features/cortex/).
 
 ### Autonomics and Reflexes
 
-An **Autonomic** is a persistent agent with its own identity, `SOUL.md`, Home Chat, memory, tool posture, and budget. A **Reflex** is a stimulus-driven job bound to an Autonomic that passes a zero-token gate and combinator before running its action prompt. See [Autonomics and Reflexes](/features/cortex/autonomics-and-reflexes/).
+An **Autonomic** is a persistent agent with its own identity, `SOUL.md`, Home Chat, memory, tool posture, and budget. A **Reflex** is a stimulus-driven job bound to an Autonomic: a Source, a zero-token Gate (with a combinator such as dedupe or debounce), an Action prompt and a Delivery of the result. See [Autonomics and Reflexes](/features/cortex/autonomics-and-reflexes/).
 
 ### rax
 

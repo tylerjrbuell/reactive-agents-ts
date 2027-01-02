@@ -137,13 +137,7 @@ Register your own strategy with `StrategyRegistry`. The strategy interface, a wo
 
 ## Without Reasoning
 
-When reasoning is not enabled, the agent uses a direct LLM loop:
-- Send messages to the LLM
-- If the LLM requests tool calls, execute them and append results
-- Repeat until the LLM returns a final response (no tool calls)
-- Stop when done or max iterations reached
-
-This is faster and cheaper — suitable for simple Q&A, chat, or tasks where structured reasoning isn't needed.
+Every run goes through the [kernel](/concepts/how-it-fits/#kernel), with or without `.withReasoning()`. There is no separate direct loop. Without it, the agent runs the default `reactive` strategy: the model replies, tool calls run, and the loop ends when the [exit gate](/concepts/how-it-fits/#exit-gate) accepts an answer or `maxIterations` is reached. `.withReasoning()` is where you choose another strategy or set reasoning options.
 
 ## Tools + Reasoning Integration
 

@@ -15,6 +15,8 @@ related:
 
 Every run can leave a trace. This group shows how to read it, export it, replay it and check the answer the run produced. To watch runs in a UI instead, see [Cortex Studio](/features/cortex/).
 
+Three things back up a claim about a run: the [trust receipt](/features/process-model/#the-trust-receipt) on the result (with a `verified`, `unverified` or `failed` check verdict when there is something to check), [`rax diagnose`](/reference/cli/diagnose/) over the recorded trace (`cause`, `attribute` and `lint`), and the dated [model reliability matrix](/guides/model-reliability-matrix/) for how models did in our own tests.
+
 ## How-to guides
 
 - [Observability](/features/observability/): turn on tracing, metrics and structured logging.

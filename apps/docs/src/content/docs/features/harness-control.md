@@ -91,7 +91,7 @@ agent.withHarness({
 | `budgetAnswerTurn` | `boolean` | no-op since 0.22 (still accepted) | `RA_BUDGET_ANSWER_TURN` (ignored) |
 | `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`); final call: no tools, thinking off |
 | `resourceMeter` | `boolean` | `false` (opt-in, experimental) | `RA_RESOURCE_METER` (`=1`); see [Resource meter](#resource-meter) |
-| `observationMasking` | `boolean \| {enabled, keepRecentToolResults=4, minCharsToMask=400}` | `false` (opt-in, experimental) | none; older large tool results become a pointer, no model calls |
+| `observationMasking` | `{enabled, keepRecentToolResults=2, minCharsToMask=1500, cadence="batched", batchStride=2, minPromptTokensToMask, spillover}` | on; pass `{enabled: false}` to turn it off | none; older large tool results become a pointer, no model calls |
 | `finalTurnThinking` | `"adaptive" \| "off"` | no-op since 0.22 (still accepted) | `RA_FINAL_TURN_THINKING` (ignored) |
 | `inputPrefetch` | `boolean` | `true` (since 0.20) | `RA_INPUT_PREFETCH` (`=0` or `=off` to disable) |
 | `fullToolSchemaFill` | `false \| "adaptive"` | `false` (opt-in, 0.20.1) | `RA_FULL_TOOL_SCHEMA_FILL` (`=adaptive` or `=1` to enable) |

@@ -44,7 +44,7 @@ One line per term. The full definitions and the picture that ties them together 
 - **[Kernel](/concepts/how-it-fits/#kernel)**: the one reasoning loop every looping strategy runs on.
 - **[Kernel step](/concepts/how-it-fits/#kernel-step)**: the contract for one iteration, state in and state out (`ThoughtKernel`).
 - **[Kernel step function](/concepts/how-it-fits/#kernel-step-function)**: one pluggable piece of a kernel step.
-- **[Kernel capability](/concepts/how-it-fits/#kernel-capability)**: one of the ten things an iteration is built from (sense, comprehend, attend, recall, reason, decide, act, verify, reflect, learn).
+- **[Kernel capability](/concepts/how-it-fits/#kernel-capability)**: one of the nine things an iteration is built from (sense, comprehend, attend, reason, decide, act, verify, reflect, learn).
 
 ## Strategy
 
@@ -84,15 +84,15 @@ One line per term. The full definitions and the picture that ties them together 
 
 - **[Events](/concepts/how-it-fits/#events)**: the typed stream every layer publishes.
 - **[Trace](/concepts/how-it-fits/#trace)**: the recorded, replayable event log of one run.
-- **[Receipt](/concepts/how-it-fits/#receipt)**: a signed summary of what a run did and why it ended.
+- **[Receipt](/concepts/how-it-fits/#receipt)**: a summary of what a run did and why it ended, optionally signed.
 - **[rax diagnose](/concepts/how-it-fits/#rax-diagnose)**: the command that explains and lints recorded runs (`cause`, `attribute`, `lint`).
 
 ## Apps
 
-- **[Autonomic](/features/cortex/autonomics-and-reflexes/)** (alias: Bot): a persistent agent with its own identity, `SOUL.md`, Home Chat, four-tier memory, tool posture, budget and workers. Control-plane ops `autonomic.*`; CLI [`rax bot`](/reference/cli/#rax-bot) and `rax cortex autonomic`.
-- **[Reflex](/features/cortex/autonomics-and-reflexes/)** (aliases: Trigger, Automation): a stimulus-driven job bound to an Autonomic. A stimulus passes a zero-token gate and a combinator (dedupe, debounce), then an action prompt runs and its result is delivered or wakes the Autonomic. Control-plane ops `reflex.*`; CLI [`rax reflex`](/reference/cli/#rax-reflex) and `rax cortex reflex`. `rax autonomic` is a deprecated alias of `rax reflex`.
+- **[Autonomic](/features/cortex/autonomics-and-reflexes/)** (alias: Bot): a persistent agent with its own identity, `SOUL.md`, Home Chat, memory, tool posture, budget and workers. Control-plane ops `autonomic.*`; CLI [`rax bot`](/reference/cli/#rax-bot) and `rax cortex autonomic`.
+- **[Reflex](/features/cortex/autonomics-and-reflexes/)** (aliases: Trigger, Automation): a stimulus-driven job bound to an Autonomic: Source, zero-token Gate, Action, Delivery. A stimulus passes the gate and a combinator (dedupe, debounce), then an action prompt runs and its result is delivered or wakes the Autonomic. Control-plane ops `reflex.*`; CLI [`rax reflex`](/reference/cli/#rax-reflex) and `rax cortex reflex`. `rax autonomic` is a deprecated alias of `rax reflex`.
 - **Bot**: see **Autonomic**. Search word for a persistent agent: `autonomic.*` ops, `rax bot`, `rax cortex autonomic`.
 - **Trigger**: see **Reflex**. Search word for the WHEN of an automation: `reflex.*` ops, `rax reflex`, `rax cortex reflex`. Not the dry-run command [`rax trigger simulate`](/reference/cli/#rax-trigger).
 - **Automation**: see **Reflex**. Search word for a stimulus-driven job: `reflex.*` ops, `rax reflex`, `rax cortex reflex`.
-- **[Cortex](/concepts/how-it-fits/#cortex)**: the local studio app for building, chatting with and inspecting agents.
+- **[Cortex](/concepts/how-it-fits/#cortex)**: the local-first visual studio and control plane for building, chatting with and inspecting agents.
 - **[rax](/concepts/how-it-fits/#rax)**: the command-line tool.
