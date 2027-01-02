@@ -9,8 +9,6 @@ related:
   - reference/cheatsheet
 ---
 
-# Builder Method Defaults
-
 This page is the **lookup for builder defaults**: each fluent method, grouped by area, with what it does when you call it with no arguments or leave it out. For environment variables and the declarative `createAgent(config)` field list, see [Configuration Reference](/reference/configuration/). For method signatures, option types and per-method behavior, see the [ReactiveAgentBuilder reference](/reference/builder-api/). For ready-made chains, see [Common builder stacks](/cookbook/builder-stacks/).
 
 ## Builder Methods
@@ -20,7 +18,7 @@ This page is the **lookup for builder defaults**: each fluent method, grouped by
 | Method | Default | Description |
 |--------|---------|-------------|
 | `.withName(name)` | `"agent"` | Agent identifier used in logs and metrics |
-| `.withProvider(provider)` | `"test"` | LLM provider: `"anthropic"` \| `"openai"` \| `"gemini"` \| `"groq"` \| `"xai"` \| `"ollama"` \| `"litellm"` \| `"test"` |
+| `.withProvider(provider)` | `"test"` | LLM provider: `"anthropic"` \| `"openai"` \| `"gemini"` \| `"groq"` \| `"xai"` \| `"bedrock"` \| `"ollama"` \| `"litellm"` \| `"ai-sdk"` \| `"test"` |
 | `.withModel(model)` / `.withModel(model, params)` | Provider default | Model string, `ModelParams`, or a model string plus the other params; see below |
 | `.withSystemPrompt(prompt)` | none | Custom system prompt prepended to all LLM calls |
 | `.withPersona(persona)` | none | Structured persona: `{ name?, role?, background?, instructions?, tone?, traits?, responseStyle? }`; see below |
@@ -40,9 +38,9 @@ From 0.20.1 a `.withProvider()` name outside this list makes `build()` reject wi
 
 | Method | Default | Description |
 |--------|---------|-------------|
-| `.withReasoning(options?)` | disabled | Strategies, Intelligent Context Synthesis, strategy switching, `adaptive`, per-strategy bundles; see below |
+| `.withReasoning(options?)` | disabled | Strategies, `adaptive`, per-strategy bundles; see below |
 
-`.withReasoning()` options include `synthesis`, `synthesisModel`, strategy switching, `adaptive` and per-strategy bundles (a bundle may include e.g. `kernelMaxIterations` on `reflexion`). See [Reasoning](/guides/reasoning/) and [Builder API](/reference/builder-api/).
+`.withReasoning()` options include `adaptive` and per-strategy bundles (a bundle may include e.g. `kernelMaxIterations` on `reflexion`). The `synthesis*` and strategy switching options are accepted but have no effect in 0.24. See [Reasoning](/guides/reasoning/) and [Builder API](/reference/builder-api/).
 
 ### Tools & context
 

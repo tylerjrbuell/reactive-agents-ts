@@ -19,7 +19,7 @@ import CortexShot from "../../../../components/CortexShot.astro";
 
 > **"Build on a transparent harness that you can control and adapts to your use-case."**
 
-Black-box agent frameworks hide prompts, silently swallow tool failures, burn tokens on idle polling loops, and make you guess why a run drifted. **Cortex** is the local-first companion studio for Reactive Agents that turns every run, chat turn, autonomic agent, and background worker into an inspectable glass box — persisted to SQLite on your machine with zero SaaS dependency.
+Black-box agent frameworks hide prompts, silently swallow tool failures, burn tokens on idle polling loops, and make you guess why a run drifted. **Cortex** is the local-first visual studio and control plane for Reactive Agents that turns every run, chat turn, autonomic agent, and background worker into an inspectable glass box — persisted to SQLite on your machine with zero SaaS dependency.
 
 <CortexShot id="chat-inspector-studio" hero />
 
@@ -31,15 +31,15 @@ Every chat turn and agent run streams directly into a side-by-side Inspector bac
 
 - **Live Entropy Trajectory & Run Assessment:** Watch entropy `η`, token/cost vitals, C5 `RunAssessment`, and `RunReceipt` updates as each iteration completes.
 - **Context Pressure Breakdown:** See exactly where the context window went (system prompt, injected guidance, skills, memory recall, tool schemas, conversation history, tool results) with per-call schema diffs.
-- **Zero-Token Progressive Tool Disclosure with Live Mid-Run Lazy MCP Hydration:** Large tool catalogs stay compact until needed; when an agent discovers a lazy MCP tool mid-run, it hydrates and runs in the same turn without forcing an extra user turn.
+- **Zero-Token Progressive Tool Disclosure with Live Mid-Run Lazy MCP Hydration:** Large tool catalogs stay compact until needed; when an agent discovers a lazy MCP tool mid-run, it hydrates and runs in the same turn without forcing an extra user turn. In the `Auto` and `Read-only` postures the agent can also connect a saved server itself with `load_mcp_server`.
 - **One-Click Promote to Eval:** Turn any finished run or chat turn into a repeatable eval case with credentials stripped.
 
 ### 2. Autonomics & Reflexes
 
 Cortex separates **WHO** runs persistently from **WHEN + WHAT** wakes it up — a neuro-systems architecture built around zero-token idle discipline:
 
-- **Autonomic (WHO):** A persistent autonomous agent with Identity, SOUL instructions, a dedicated Home Chat, 4-tier SQLite Memory (Pinned Core + Zettelkasten graph + scheduled zero-token `Tidy memory`), `ToolPolicyGate` posture (`Auto` / `Read-only` / `Explicit`), `CostService` budget guardrails, and governed peer/subagent workers.
-- **Reflex (WHEN + WHAT):** A stimulus-driven arc (`Stimulus → 0-tok Gate → Autonomic → Delivery`) supporting Schedule, Connector watch (Notion, GitHub, Linear, Slack live discovery — **0 tokens when unchanged**), Event/Threshold, Webhook, File watch, and Manual triggers, authored in a 2-column Studio canvas with `Test stimulus (0 tok)` and `Edit in chat`.
+- **Autonomic (WHO):** A persistent autonomous agent with Identity, SOUL instructions, a dedicated Home Chat, its own memory (semantic, episodic and procedural entries in SQLite, pinned entries as Pinned Core, a Zettelkasten graph, and scheduled zero-token `Tidy memory`), `ToolPolicyGate` posture (`Auto` / `Read-only` / `Explicit`), `CostService` budget guardrails, and governed peer/subagent workers.
+- **Reflex (WHEN + WHAT):** A stimulus-driven arc (`Source → 0-tok Gate → Action → Delivery`) supporting Schedule, Connector watch (Notion, GitHub, Linear, Slack live discovery — **0 tokens when unchanged**), Event/Threshold, Webhook, File watch, and Manual triggers, authored in a 2-column Studio canvas with `Test stimulus (0 tok)` and `Edit in chat`.
 
 <CortexShot id="autonomics-workspace" />
 
@@ -58,7 +58,7 @@ Long-running work should never lock you out of your agent:
 ### 4. One-Instrument Evals, Lab & External MCP Facade
 
 - **Unified Evals:** Cortex `/api/evals` and `@reactive-agents/eval` share one `ExpectationSchema`, deterministic 0-token `gradeJsonSchema`, `evaluateGate`, and four `RunLedger` dimensions (Context Efficiency, Verification Cost, Trajectory Recovery, Memory Hygiene).
-- **Opt-In External Cortex MCP Server:** Start Cortex with `rax cortex --mcp` to expose `POST /mcp` to external coding agents (Claude Code, Cursor, Codex). Disabled by default (`404`); serves 11 read-only tools by default, gates 9 write tools behind explicit `--mcp-scopes read,write`, and scrubs secrets on every response.
+- **Opt-In External Cortex MCP Server:** Start Cortex with `rax cortex --mcp` to expose `POST /mcp` to external coding agents (Claude Code, Cursor, Codex). Disabled by default (`404`); serves read-only tools by default, gates write tools behind explicit `--mcp-scopes read,write`, and scrubs secrets on every response.
 - **Local-Model-First Reliability:** Honest `verification` error status, `CostService` cache-token accounting, Lift-Rule opt-in defaults, and repeatable local Ollama smoke QA — the same studio works identically on local Ollama models and frontier cloud APIs.
 
 <CortexShot id="evals-set" />
@@ -96,7 +96,7 @@ From a source checkout, `bun cortex` serves the API on `:4321` and the hot-reloa
   <Card title="Spend budgets and alerts" icon="document">USD limits per run, day, or month with cache-token accounting and pre-flight warnings. [Open](/features/cortex/budgets/)</Card>
   <Card title="Lab builder" icon="setting">Build, save, and export portable Open Agent Spec agents. [Open](/features/cortex/lab-builder/)</Card>
   <Card title="Gateway and channels" icon="external">Telegram, Signal, signed webhooks, and fail-closed sender policies. [Open](/features/cortex/gateway-and-channels/)</Card>
-  <Card title="Memory and skills" icon="open-book">4-tier SQLite memory, Pinned Core, Zettelkasten graph, and `SKILL.md` evolution. [Open](/features/cortex/memory-and-skills/)</Card>
+  <Card title="Memory and skills" icon="open-book">SQLite memory tiers, Pinned Core, Zettelkasten graph, and `SKILL.md` evolution. [Open](/features/cortex/memory-and-skills/)</Card>
   <Card title="Approvals and questions" icon="warning">Fail-closed tool approvals and structured `request_user_input` prompts. [Open](/features/cortex/approvals-and-questions/)</Card>
   <Card title="Voice" icon="seti:audio">Dictation, read aloud, and hands-free voice mode. [Open](/features/cortex/voice/)</Card>
   <Card title="Settings and keys" icon="seti:config">Shared encrypted key store (`~/.reactive-agents/keys`), budgets, and request guard. [Open](/features/cortex/settings-and-keys/)</Card>

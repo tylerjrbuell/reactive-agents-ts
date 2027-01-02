@@ -25,6 +25,8 @@ names, same nesting. Flip the tab to your preference; see
 [Your First Agent](/guides/your-first-agent/) for the full dual-syntax walkthrough.
 </Aside>
 
+Install the SDK for the provider you pick, next to `reactive-agents` ([which SDK](/guides/installation/#optional-provider-sdks--opentelemetry)).
+
 ## Start with a profile
 
 The fastest way to compose capabilities is a `HarnessProfile` preset — it sets the default-on capability bundle in one line, and you override individual pieces afterward (later calls win). The declarative equivalent is the `profile` config key. _(`HarnessProfile` ships in v0.12+; on earlier versions use the explicit `.with*()` chain below.)_
@@ -59,7 +61,7 @@ const agent = await ReactiveAgents.create()
 | Preset | Use when |
 |---|---|
 | `HarnessProfile.lean()` | Latency/cost-sensitive paths or baseline comparisons — model only, all default capabilities off. |
-| `HarnessProfile.balanced()` | Most production apps — the full stack (memory + reactive intelligence + verifier). Memory is off in a bare builder as of v0.12; `balanced()` enables it explicitly. Automatic strategy switching is a no-op since 0.22 (`enableStrategySwitching` is accepted, no effect). |
+| `HarnessProfile.balanced()` | Most production apps — the full stack (memory + reactive intelligence + verifier). Memory is off in a bare builder as of v0.12; `balanced()` enables it explicitly. Automatic strategy switching is a no-op since 0.24 (`enableStrategySwitching` is accepted, no effect). |
 | `HarnessProfile.intelligent()` | You want cross-session compounding learning — balanced + skill persistence. |
 
 Override after the preset: `.withProfile(HarnessProfile.lean()).withMemory()` re-enables just memory (declaratively, `profile: "lean"` alongside a `memory: {}` key does the same — explicit keys always win over the preset).
@@ -168,7 +170,7 @@ const agent = await ReactiveAgents.create()
 ## Team-Based Starting Points
 
 ### Internal copilots
-- Guardrails + identity + audit
+- Guardrails + audit logging (`.withAudit()`)
 - Tier 1 memory
 - Adaptive strategy
 - Normal observability

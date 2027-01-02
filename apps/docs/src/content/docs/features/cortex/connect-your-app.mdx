@@ -78,20 +78,21 @@ Cortex can expose its own studio services as a stateless Streamable HTTP MCP ser
 - **Enable read-only (default scope):**
   ```bash
   rax cortex --mcp
-  # Exposes POST http://127.0.0.1:4321/mcp with 11 read-only tools
+  # Exposes POST http://127.0.0.1:4321/mcp with the read-only tools
   ```
 - **Enable write tools explicitly:**
   ```bash
   rax cortex --mcp --mcp-scopes read,write
-  # Adds 9 write tools (create/update autonomics & reflexes, start/stop runs, answer inbox gates, update settings)
+  # Adds the write tools (create/update autonomics & reflexes, start/stop runs, answer inbox gates, update settings)
   ```
 - **Security & secret scrubbing:** `/mcp` sits behind the same `request-guard` (`Host`, `Origin`, `Sec-Fetch-Site`, `CORTEX_TOKEN`), enforces a 1 MiB body cap and at most one `tools/call` per JSON-RPC batch, rejects unauthorized write calls before reaching the transport with JSON-RPC error `code: -32003` (`data.code: "scope_denied"`), and wraps every response in secret sanitization so credentials never leak.
 
 | Scope | Category | Tools |
 | --- | --- | --- |
 | `read` (default) | Autonomics, Reflexes & Inbox (6) | `cortex_list_bots`, `cortex_get_bot`, `cortex_list_triggers`, `cortex_get_trigger`, `cortex_list_trigger_firings`, `cortex_list_inbox` |
-| `read` (default) | Runs, Assessments & Settings (5) | `cortex_get_inbox_work_item`, `cortex_list_runs`, `cortex_get_run`, `cortex_get_run_assessment`, `cortex_get_settings` |
-| `write` (opt-in) | Mutations (9) | `cortex_create_bot`, `cortex_update_bot`, `cortex_create_trigger`, `cortex_update_trigger`, `cortex_toggle_trigger`, `cortex_start_run`, `cortex_stop_run`, `cortex_answer_inbox_gate`, `cortex_update_settings` |
+| `read` (default) | Runs, Assessments, Settings & Readiness (6) | `cortex_get_inbox_work_item`, `cortex_list_runs`, `cortex_get_run`, `cortex_get_run_assessment`, `cortex_get_settings`, `cortex_validate_automation_readiness` |
+| `write` (opt-in) | Autonomics & Reflexes (6) | `cortex_create_bot`, `cortex_update_bot`, `cortex_scaffold_automation_bot`, `cortex_create_trigger`, `cortex_update_trigger`, `cortex_toggle_trigger` |
+| `write` (opt-in) | Runs, Inbox & Settings (4) | `cortex_start_run`, `cortex_stop_run`, `cortex_answer_inbox_gate`, `cortex_update_settings` |
 
 ## Listen address and session cache
 

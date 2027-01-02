@@ -5,6 +5,7 @@ description: How to install and configure Reactive Agents.
 sidebar:
   order: 2
 topic: getting-started
+updated: "0.24"
 related:
   - guides/quickstart
   - guides/choosing-a-stack
@@ -37,7 +38,7 @@ npm install reactive-agents @anthropic-ai/sdk
 npm pkg set type=module   # examples use top-level await
 ```
 
-Prefer a ready project? `npm create reactive-agent my-agent` scaffolds one, including an `AGENTS.md` and a `.mcp.json` (the [docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server)) that point coding agents (Claude Code, Cursor, Codex) at the current docs. See [create-reactive-agent](/features/create-reactive-agent/).
+Prefer a ready project? `npm create reactive-agent my-agent` scaffolds one (add your provider SDK afterwards), including an `AGENTS.md` and a `.mcp.json` (the [docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server)) that point coding agents (Claude Code, Cursor, Codex) at the current docs. See [create-reactive-agent](/features/create-reactive-agent/).
 
 </li>
 
@@ -52,7 +53,7 @@ touch .env
 # Scaffolded with `rax init`? Run `cp .env.example .env` and replace the
 # `your-key-here` placeholder instead (an unedited placeholder counts as a missing key).
 
-# No key? Run fully local with Ollama instead:
+# No key? Run fully local with Ollama instead (and install the `ollama` package):
 ollama pull qwen3:4b
 ```
 
@@ -142,7 +143,7 @@ Provider SDKs and OpenTelemetry are declared as **optional peer dependencies** s
 | `.withOpenInference()` / OTLP export | `@reactive-agents/observe` |
 
 :::note[Effect dependency]
-`reactive-agents` declares `effect` as a **peer dependency** (`"effect": "^3.10.0"`) and `@reactive-agents/core` additionally carries it as a regular dependency — so `effect` lands in your install tree via the framework; declare it yourself (`bun add effect`) if you import from it directly. When you write hooks, tools, or tests, import helpers explicitly — e.g. `import { Effect } from "effect"` — then use **`Effect.succeed`**, **`Effect.fail`**, **`Effect.gen`**, **`Effect.runPromise`**, etc. See the [Effect-TS primer](/concepts/effect-ts/) for a cheat sheet.
+`reactive-agents` declares `effect` as a **peer dependency** (`"effect": "^3.15.0"`) and `@reactive-agents/core` additionally carries it as a regular dependency — so `effect` lands in your install tree via the framework; declare it yourself (`bun add effect`) if you import from it directly. When you write hooks, tools, or tests, import helpers explicitly — e.g. `import { Effect } from "effect"` — then use **`Effect.succeed`**, **`Effect.fail`**, **`Effect.gen`**, **`Effect.runPromise`**, etc. See the [Effect-TS primer](/concepts/effect-ts/) for a cheat sheet.
 :::
 
 Then import from a single entry point (`ReactiveAgents` for the builder, `createAgent` for the declarative config):
@@ -198,7 +199,7 @@ The framework is modular — install only the packages you need:
 | -------------------------------- | ------------------------------------------------------------------------- |
 | `@reactive-agents/core`          | EventBus, AgentService, TaskService, canonical types                      |
 | `@reactive-agents/runtime`       | {metrics.phases}-phase ExecutionEngine, ReactiveAgentBuilder, `createRuntime()` |
-| `@reactive-agents/llm-provider`  | LLM adapters: Anthropic, OpenAI, Gemini, Groq, xAI, Ollama, LiteLLM, Test |
+| `@reactive-agents/llm-provider`  | LLM adapters: Anthropic, OpenAI, Gemini, Groq, xAI, Amazon Bedrock, Ollama, LiteLLM, Test |
 | `@reactive-agents/runtime-shim`  | Cross-runtime primitives (Bun or Node.js 22.5+): Database, spawn, serve   |
 
 **Cognition (recommended)**
@@ -238,6 +239,7 @@ The framework is modular — install only the packages you need:
 | Package                          | Description                                                               |
 | -------------------------------- | ------------------------------------------------------------------------- |
 | `@reactive-agents/a2a`           | Agent-to-Agent protocol: Agent Cards, JSON-RPC 2.0, SSE streaming         |
+| `@reactive-agents/mcp-server`    | Serve an agent as an MCP server                                            |
 | `@reactive-agents/gateway`       | Persistent autonomous harness: heartbeats, crons, webhooks, policy engine |
 | `@reactive-agents/channels`      | Channel routing for the gateway: route validation, per-sender access, SQLite route store |
 | `@reactive-agents/interaction`   | 5 autonomy modes, checkpoints, preference learning                        |

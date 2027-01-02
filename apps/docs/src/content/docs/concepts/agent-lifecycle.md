@@ -64,9 +64,9 @@ Every run goes through the kernel, with or without `.withReasoning()`. A strateg
 
 **Token tracking**: After each LLM call, `response.usage.totalTokens` is accumulated in the execution context.
 
-**Context window management**: Before each LLM call, messages are truncated via `ContextWindowManager.truncate()` to stay within token limits.
+**Context window management**: Before each LLM call, the kernel's [context assembly](/guides/context-engineering/#context-assembly) caps large tool results, masks older ones and compacts the thread when it is over budget.
 
-**Memory integration**: During the Observe phase, tool results are logged as episodic memories via `MemoryService.logEpisode()`.
+**Memory integration**: When the memory layer is on, the task and its answer are logged as an episodic memory via `MemoryService.logEpisode()` once the reasoning run ends.
 
 ### 6. Verify (optional)
 

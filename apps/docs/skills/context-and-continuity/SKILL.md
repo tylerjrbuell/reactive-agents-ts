@@ -104,11 +104,11 @@ Tool schemas often take most of an iteration's input (an iteration is one model 
 // Within-session only (default)
 .withTools({ allowedTools: ["checkpoint"] })
 
-// Cross-session persistence — findings survive agent restarts
+// Cross-session persistence — memory survives agent restarts (checkpoints and recall entries are per run)
 .withMemory({ tier: "enhanced", dbPath: "./research-memory.db" })
 .withTools({ allowedTools: ["checkpoint", "recall", "find"] })
-// recall — semantic search over past episodic memory
-// find — exact lookup by memory key
+// recall — this run's scratchpad (write, read, search)
+// find — search documents, memory and web
 ```
 
 ### Seeing what memory recalled
@@ -144,5 +144,5 @@ The debrief has its own switch, independent of memory. Unset, it follows `.withM
 - Auto-checkpoint captures tool observations only — it won't save the agent's reasoning or intermediate conclusions; use explicit `checkpoint(label, content)` for those
 - Checkpoint labels must be unique within a session — reusing a label overwrites the previous value
 - `.withMemory({ tier: "enhanced" })` without `dbPath` uses a default path; set explicitly in multi-agent environments to prevent collisions
-- `recall` and `find` tools require `.withMemory()` — enabling them without memory configured is a no-op
+- `recall` needs no `.withMemory()` (it is per run); `find` searches long-term memory only with `.withMemory()`
 - Context windowing is automatic; you cannot configure the window size directly — control pressure through iteration budget and explicit checkpointing instead

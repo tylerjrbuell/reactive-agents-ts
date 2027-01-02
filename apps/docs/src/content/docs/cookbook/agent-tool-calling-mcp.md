@@ -194,7 +194,7 @@ Swap `.withProvider("ollama")` for `.withProvider("anthropic")` and the tool, th
 
 - **Risk levels and approval.** Set `.riskLevel("high")` and `.requiresApproval(true)` on destructive tools (file writes, payments, deletes). When approval is required, the agent pauses for a human decision before the handler runs. The built-in `file-write` tool already requires approval by default.
 - **Prevent runaway loops.** Parallel tool calls are capped at 3 simultaneous executions and 3 chained steps per phase, and side-effect tools (`create_*`, `delete_*`, `send_*`, …) are forced to run one at a time — so a confused model can't fan out destructively.
-- **Force critical tools.** Use `.withRequiredTools({ tools: ["get_weather"], adaptive: true, maxRetries: 2 })` to guarantee a tool is called before the agent is allowed to answer.
+- **Force critical tools.** Use `.withRequiredTools({ tools: ["get_weather"], maxRetries: 2 })` to guarantee a tool is called before the agent is allowed to answer.
 - **Scope the surface.** `allowedTools` is a hard allowlist and `focusedTools` is soft guidance; a tight list also helps smaller models pick the right tool. See [Scoping the Tool Set](/guides/tools/scoping-and-policy/#scoping-the-tool-set).
 - **Tool timeouts and big results.** Every tool has a timeout (default 30s, set via `.timeout(ms)`), and large outputs are compressed into a stored preview. See [Tool Result Compression](/guides/tools/execution-and-results/#tool-result-compression).
 

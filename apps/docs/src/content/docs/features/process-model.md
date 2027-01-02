@@ -4,7 +4,7 @@ type: explanation
 mixed: true
 description: >-
   Agents are processes: inspect a live run, pause and fork it from any
-  checkpoint, and get a signed trust receipt grading how the answer was
+  checkpoint, and get a trust receipt, signed if you set a key, grading how the answer was
   produced.
 sidebar:
   order: 22
@@ -89,11 +89,11 @@ Every terminal result carries `result.receipt` — **graded evidence about HOW t
 const result = await agent.run("Compute 137*89 with the calculator.");
 result.receipt;
 // {
-//   verdict: "tool-grounded",
+//   verdict: "partially-grounded",   // a tool ran, but nothing checked the result
 //   method: "heuristic",
-//   confidence: 0.8,
+//   confidence: 0.6,
 //   toolsUsed: ["calculator"],
-//   toolCallStats: { ok: 3, failed: 0 },
+//   toolCallStats: { ok: 1, failed: 0 },
 //   terminatedBy: "final_answer",
 //   modelId: "qwen3:4b",
 //   computedAt: 1751712000000,
@@ -101,6 +101,16 @@ result.receipt;
 ```
 
 It is computed from in-memory run data at result assembly — present even with tracing disabled — and attached on both the promise path (`result.receipt`) and the streaming path (`StreamCompleted.receipt`, plus a `TrustEvent` before it; `AgentStream.collect()` carries it through). Paused runs (awaiting approval/interaction) get **no** receipt: receipts belong to terminal results only.
+
+### Check verdict (`receipt.checkVerdict`)
+
+When the run has something deterministic to check (a verify command or test command and its exit code, a file it had to write, a required tool, a task contract), the receipt also carries `checkVerdict` and `checkResult`:
+
+- `verified`: strong checks ran, all passed, and they cover every contract claim.
+- `failed`: a strong check failed.
+- `unverified`: no strong check applies, or some claim is not covered.
+
+`verdict` below grades where the answer's evidence came from, and it reaches `tool-grounded` only when this check is `verified`. Neither one certifies that the answer is correct.
 
 ### Deliverable truth (`receipt.deliverables[]`)
 
@@ -127,9 +137,9 @@ Deterministic rules, evaluated in order — first match wins:
 | `partially-grounded` | a declared deliverable was not produced, even if the run claimed completion | 0.6 |
 | `partially-grounded` | the terminal verifier's verdict on the answer is `reject` or `escalate` | 0.6 |
 | `partially-grounded` | a tool call failed, the same tool never succeeded on the same target, and the run did not explicitly claim completion (`goalAchieved` is not `true`) | 0.6 |
-| `tool-grounded` | ≥1 substantive tool call succeeded **and returned content**, and the goal wasn't marked unachieved (`goalAchieved` is not `false`) | 0.8 (0.9 when the verifier passed) |
-| `partially-grounded` | any other run with substantive tool calls: none succeeded, every successful call returned nothing, or the goal was marked unachieved (`goalAchieved: false`) | 0.6 |
-| `ungrounded` | zero substantive tool calls — the model answered from itself. Fine for pure-knowledge tasks, and now *visible* | 0.8 |
+| `tool-grounded` | `checkVerdict` is `verified`, a tool call returned content, and `goalAchieved` is not `false` | 0.9 |
+| `partially-grounded` | any other run with substantive tool calls | 0.6 |
+| `ungrounded` | zero substantive tool calls — the model answered from itself. Fine for pure-knowledge tasks, and now *visible* | 0.6 |
 
 `partially-grounded` has several rows because its causes are checked at different points in the order.
 
@@ -166,7 +176,7 @@ The signature certifies **provenance**: *this receipt, for this run, untampered*
 
 The receipt, the deliverable check, the [exit gate](/concepts/how-it-fits/#exit-gate), and the `rax diagnose replay` view are all **projections of one substrate**: the run's append-only evidence ledger. It is the second stage of the [harness decision pipeline](/concepts/architecture/#how-the-harness-decides) (`Contract → Ledger → Assessment → Control → Effects → Context assembly`) and the single source of run history — populated on every run (every run goes through the kernel, with or without `.withReasoning()`), no opt-in required.
 
-Each entry is a typed, plain-data **fact** with a dense, monotonic, append-assigned `seq` (its stable address) and the `iteration` it was recorded at. There are twelve fact families:
+Each entry is a typed, plain-data **fact** with a dense, monotonic, append-assigned `seq` (its stable address) and the `iteration` it was recorded at. The ledger belongs to one run. The main kinds:
 
 | Kind | Records |
 | --- | --- |
@@ -176,8 +186,12 @@ Each entry is a typed, plain-data **fact** with a dense, monotonic, append-assig
 | `claim` | an evidence claim the model asserted |
 | `verdict` | a verifier verdict (grounding, post-conditions, …) |
 | `harness-signal` | a control-plane signal, e.g. a mid-run harness recompile |
-| `handoff` | a strategy-switch / sub-agent handoff |
 | `compaction-marker` | a re-projection of history (see below) |
+| `checklist-item`, `plan-finding` | a todo row; a finding from a plan step |
+| `result-truncated`, `observation-spillover` | a tool result cut to fit; a result written to disk |
+| `skill-activated`, `user-steering` | a skill turned on; text the user sent mid-run |
+| `approval-judged`, `model-escalation` | an approval decision; a move to a stronger model |
+| `grant-created`, `grant-matched`, `grant-expired`, `grant-revoked` | the life of a [trust grant](/reference/cli/policy-and-trust/) |
 
 **Append-only, never mutated.** Appending returns a *new* ledger; prior entries keep their identity and their `seq`. This is what makes downstream reads pure functions of the ledger — and therefore replayable.
 
@@ -252,7 +266,7 @@ The 90-second arc, from the demo script:
 
 1. `runStream()` a multi-step tool task on a durable agent.
 2. Call `handle.inspect()` while it runs — watch `iteration`/`stepsCount` advance.
-3. On `StreamCompleted`, read `receipt` — `tool-grounded`, with the actual tool names as evidence.
+3. On `StreamCompleted`, read `receipt` — the evidence verdict, with the actual tool names.
 4. `agent.fork(runId, { at: 1 })` — a second, live run continues from iteration 1's state.
 5. `agent.listRuns()` / `rax ps --all` — the fork row carries `forkedFrom` lineage.
 

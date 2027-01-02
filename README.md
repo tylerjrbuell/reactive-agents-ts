@@ -6,7 +6,7 @@
 
 **Build on a transparent harness that you can control and adapts to your use-case.**
 
-An open-source TypeScript framework for building agents, powered by the **Catalyst Harness** alongside **Cortex**, **Autonomics**, and **Reflexes** (npm packages remain `reactive-agents` and `@reactive-agents/*`) — running reliably on local models and frontier APIs.
+An open-source TypeScript framework for building agents, powered by the **Catalyst Harness** alongside **Cortex**, **Autonomics**, and **Reflexes** (npm packages remain `reactive-agents` and `@reactive-agents/*`) — for local models and frontier APIs.
 
 [![CI](https://github.com/tylerjrbuell/reactive-agents-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/tylerjrbuell/reactive-agents-ts/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/reactive-agents?logo=npm&label=npm&color=CB3837)](https://www.npmjs.com/package/reactive-agents)
@@ -56,7 +56,7 @@ Install and run your first agent in 5 minutes. [Bun](https://bun.sh) (recommende
 ```bash
 mkdir my-agent && cd my-agent
 bun init -y
-bun add reactive-agents
+bun add reactive-agents @anthropic-ai/sdk
 ```
 
 Or with Node.js 22.5+:
@@ -65,11 +65,13 @@ Or with Node.js 22.5+:
 mkdir my-agent && cd my-agent
 npm init -y
 npm pkg set type=module    # the example uses top-level await
-npm install reactive-agents
+npm install reactive-agents @anthropic-ai/sdk
 npm install -D tsx typescript
 ```
 
-**2. Set a key.** No key? Run `ollama pull qwen3:4b` and use `provider: 'ollama'`, `model: 'qwen3:4b'` below instead.
+Provider SDKs are optional peer dependencies, so install the one you use ([which SDK](https://docs.reactiveagents.dev/guides/installation/#optional-provider-sdks--opentelemetry)).
+
+**2. Set a key.** No key? Run `ollama pull qwen3:4b`, add the `ollama` package (`bun add ollama` or `npm install ollama`), and use `provider: 'ollama'`, `model: 'qwen3:4b'` below instead.
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
@@ -98,7 +100,7 @@ No Effect knowledge needed for the basics. `effect` is a peer dependency; if you
 
 ### A tool-using agent on a local model
 
-Capabilities are opt-in, one `.with*()` call at a time. Swap `ollama` for `anthropic`, `openai` or `gemini` and nothing else changes:
+Capabilities are opt-in, one `.with*()` call at a time. This one needs the `ollama` package. To run it on `anthropic`, `openai` or `gemini`, change the provider and model lines and install that provider's SDK:
 
 ```typescript
 import { ReactiveAgents, defineTool } from 'reactive-agents'
@@ -131,7 +133,7 @@ Reactive Agents focuses on reliability across model tiers, evidence for every ru
 
 ## Cortex Studio
 
-Build on a transparent harness that you can control and adapts to your use-case. **Cortex** is the local-first glass-box studio for Reactive Agents and the **Catalyst Harness**: live Chat + Inspector (context breakdown, entropy trajectory, C5 `RunAssessment`, `Receipt`, and `rax diagnose` traces), persistent **Autonomics & Reflexes** with zero-token stimulus gating, live user and parent→subagent steering with history-preserving subagent continuity, first-class background processes, unified `@reactive-agents/eval` suites, and an opt-in External Cortex MCP Server (`rax cortex --mcp`). Start it with `.withCortex()` or `rax run --cortex`; standalone: `bun add @reactive-agents/cortex`, then `rax cortex`.
+**Cortex** is the local-first glass-box studio for Reactive Agents and the **Catalyst Harness**: live Chat + Inspector (context breakdown, entropy trajectory, `RunAssessment`, `Receipt`, and `rax diagnose` traces), persistent **Autonomics & Reflexes** with zero-token stimulus gating, live user and parent→subagent steering with history-preserving subagent continuity, first-class background processes, unified `@reactive-agents/eval` suites, and an opt-in External Cortex MCP Server (`rax cortex --mcp`). Start it with `.withCortex()` or `rax run --cortex`; standalone: `bun add @reactive-agents/cortex`, then `rax cortex`.
 
 <div align="center">
   <img src="apps/docs/public/screens/cortex/chat-inspector-studio--crop.webp" alt="Cortex Chat view with the right-hand Inspector open alongside a tool-calling conversation. Cropped to show: The Chat thread side by side with the live Inspector panel." width="800" />

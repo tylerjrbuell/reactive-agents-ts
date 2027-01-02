@@ -49,7 +49,7 @@ const agent = await ReactiveAgents.create()
   .withSystemPrompt(`
     You are a research agent. For every research task:
 
-    1. Use recall("topic keywords") to check for prior research on this topic.
+    1. Use find with scope "memory" to check for prior research on this topic.
     2. Use web-search to find 3-5 authoritative sources.
     3. Use http-get to retrieve full content from the most relevant pages.
     4. Checkpoint your raw findings before synthesizing.
@@ -94,7 +94,7 @@ await agent.dispose();
   allowedTools: ["find", "web-search", "http-get", "recall", "checkpoint"],
 })
 // find: searches over .withDocuments() content (rag-search was removed)
-// recall: searches over past agent interactions in memory
+// recall: this run's scratchpad, not long-term memory
 // web-search: searches the live web
 ```
 
@@ -127,6 +127,6 @@ const result = await agent.run("Research topic...");
 ## Pitfalls
 
 - `http-get` on large pages returns truncated content — set a generous `maxOutputChars` if deep content retrieval is needed
-- `recall` only searches memory that was previously checkpointed — instruct the agent to checkpoint findings after each session
+- `recall` and `checkpoint` entries last one run; earlier runs are found through memory (`find` with `.withMemory()`)
 - `hallucinationDetection: true` adds one extra LLM call per verification pass — budget accordingly
 - `plan-execute-reflect` with `maxIterations: 20` can do up to 20 tool calls — set a `perSession` budget in `.withCostTracking()` for cost control

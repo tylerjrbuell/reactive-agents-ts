@@ -86,7 +86,7 @@ Local models often have smaller context windows than frontier models. The kernel
 
 ### Strategy Switching
 
-Automatic strategy switching is a no-op since 0.22: `.withReasoning({ enableStrategySwitching: true })` is accepted but no switch happens, on any tier. Before 0.22 it was off by default. In a [2026-11-05 ablation](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Ablations/2026-11-05-strategy-switching-ablation.md) on cogito:8b (2 tasks, 8 runs per task per arm, 32 runs), switching showed no accuracy lift (-6.2pp, within noise) and cost 28.1% more billed tokens. A first pass on qwen3:4b and cogito:8b (5 tasks, 3 runs each) was too small to decide. Details: [Automatic Strategy Switching](/guides/choosing-strategies/#automatic-strategy-switching).
+Automatic strategy switching is a no-op since 0.24: `.withReasoning({ enableStrategySwitching: true })` is accepted but no switch happens, on any tier. Before 0.24 it was off by default. In a [2026-11-05 ablation](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Ablations/2026-11-05-strategy-switching-ablation.md) on cogito:8b (2 tasks, 8 runs per task per arm, 32 runs), switching showed no accuracy lift (-6.2pp, within noise) and cost 28.1% more billed tokens. A first pass on qwen3:4b and cogito:8b (5 tasks, 3 runs each) was too small to decide. Details: [Automatic Strategy Switching](/guides/choosing-strategies/#automatic-strategy-switching).
 
 ## Performance Tuning Tips
 

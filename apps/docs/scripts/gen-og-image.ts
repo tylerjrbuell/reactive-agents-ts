@@ -30,9 +30,10 @@ const svg = `
   <rect x="0" y="0" width="14" height="${H}" fill="#7c3aed"/>
   <text x="86" y="150" font-family="${FONT}" font-size="26" font-weight="bold" letter-spacing="3" fill="#a78bfa">OPEN SOURCE &#183; TYPESCRIPT &#183; MIT</text>
   <text x="84" y="246" font-family="${FONT}" font-size="88" font-weight="bold" fill="#ffffff">Reactive Agents</text>
-  <text x="86" y="330" font-family="${FONT}" font-size="46" font-weight="bold" fill="#e9e4ff">Agents you can control, audit and improve.</text>
-  <text x="86" y="404" font-family="${FONT}" font-size="30" fill="#9a8fc7">An open-source TypeScript framework for building agents,</text>
-  <text x="86" y="446" font-family="${FONT}" font-size="30" fill="#9a8fc7">built on a controllable, observable harness.</text>
+  <text x="86" y="322" font-family="${FONT}" font-size="36" font-weight="bold" fill="#e9e4ff">Build on a transparent harness that you can control</text>
+  <text x="86" y="368" font-family="${FONT}" font-size="36" font-weight="bold" fill="#e9e4ff">and adapts to your use-case.</text>
+  <text x="86" y="430" font-family="${FONT}" font-size="30" fill="#9a8fc7">An open-source TypeScript framework for building agents,</text>
+  <text x="86" y="472" font-family="${FONT}" font-size="30" fill="#9a8fc7">powered by the Catalyst Harness.</text>
   <rect x="86" y="516" width="400" height="60" rx="30" fill="#7c3aed"/>
   <text x="286" y="555" text-anchor="middle" font-family="${FONT}" font-size="26" font-weight="bold" fill="#ffffff">docs.reactiveagents.dev</text>
 </svg>`;

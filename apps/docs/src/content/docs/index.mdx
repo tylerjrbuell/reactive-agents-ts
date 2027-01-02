@@ -1,10 +1,10 @@
 ---
 title: Reactive Agents
 type: explanation
-description: Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.
+description: Build on a transparent harness that you can control and adapts to your use-case. An open-source TypeScript framework for building agents, powered by the Catalyst Harness, for local models and frontier APIs.
 template: splash
 hero:
-    tagline: 'Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.'
+    tagline: 'Build on a transparent harness that you can control and adapts to your use-case. An open-source TypeScript framework for building agents, powered by the Catalyst Harness, for local models and frontier APIs.'
     image:
         file: ../../assets/logo-dark.svg
     actions:
@@ -81,6 +81,8 @@ import demoGif from '../../assets/local-vs-frontier.gif'
   <div class="ra-panel-inner">
 
 ## What's different about Reactive Agents
+
+The goal is reliable agentic reasoning on open-source, local and low-cost models. The [harness](/concepts/how-it-fits/#harness) that does that work is the Catalyst Harness: a **Minimalist Deterministic Core + Adaptive Open-Model Leverage Layer**.
 
 - **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing, output verification and a single termination check do the adapting. [See the demo](/guides/examples/#demos).
 - **A receipt for every run.** Each run returns a record of what it used and did (tools called, deliverables, what the harness changed, how it ended) with a verdict on its evidence trail. Ed25519 signing is off by default: add `.withReceiptSigning({ privateKeyJwk })` or set `RA_RECEIPT_KEY`. [Builder reference](/reference/builder-api/safety-and-quality/).
@@ -238,7 +240,7 @@ That run above was local. Swap one line and the identical code runs on a frontie
 ## Start in 5 minutes
 
 ```bash
-bun add reactive-agents
+bun add reactive-agents @anthropic-ai/sdk   # provider SDKs are optional peers
 echo "ANTHROPIC_API_KEY=<your-anthropic-key>" > .env  # replace with your real key
 ```
 
@@ -259,7 +261,7 @@ console.log(result.output)
 
 One declarative config object — the front door you already know from the Vercel AI SDK. Enable exactly what you need as config keys; `createAgent` and the fluent `ReactiveAgents.create().withX()` builder are the [same API in two syntaxes](/reference/builder-api/).
 
-No API key? Use `provider: 'ollama'` with a pulled model (`ollama pull qwen3:4b`) and skip the `.env` line entirely — see [Local Models](/guides/local-models/).
+No API key? Install the `ollama` package (`bun add ollama`), use `provider: 'ollama'` with a pulled model (`ollama pull qwen3:4b`) and skip the `.env` line entirely — see [Local Models](/guides/local-models/).
 
 <p class="ra-demo-cta">
   Prefer to see it before you install: <code>bunx @reactive-agents/cli demo</code> · or try the <a href="/guides/playground/">in-browser playground</a> — no install.
@@ -285,7 +287,7 @@ Using Claude Code, Cursor, VS Code or Codex? Give it these docs, the skills and 
 
 ## What's new in 0.24
 
-v0.24.0 brings five approval postures, the Catalyst Harness efficiency pass, One Log durable history, `rax diagnose lint`, and an updated local-model reliability matrix. Read [the upgrade notes](/guides/whats-new/#upgrade-notes) first.
+v0.24.0 brings five approval postures, the Catalyst Harness efficiency pass, an append-only session history, `rax diagnose lint`, and an updated local-model reliability matrix. Read [the upgrade notes](/guides/whats-new/#upgrade-notes) first.
 
 <div class="ra-release-cards">
 <CardGrid>
@@ -299,7 +301,7 @@ v0.24.0 brings five approval postures, the Catalyst Harness efficiency pass, One
 
         [See the release highlights](/guides/whats-new/)
     </Card>
-    <Card title="One Log history & Cortex ops" icon="document">
+    <Card title="Session history & Cortex ops" icon="document">
         Append-only `session_entries` with derived `session_heads`, rewind markers, 3-state Check receipts, truthful live phase pills, and typed `/api/ops` with `rax cortex`.
 
         [Explore Cortex Studio](/features/cortex/)
@@ -442,7 +444,7 @@ Everything below backs the six points above: the same code on any model tier, a 
         there for frontier/niche work, not sold as a default
         win (heavy strategies trade real cost for parity, and we document them
         that way). Adaptive routes to reactive on local tiers automatically.
-        Automatic strategy switching is a no-op since 0.22 (it showed no
+        Automatic strategy switching is a no-op since 0.24 (it showed no
         measured lift at +28% tokens). Register your own.
     </Card>
     <Card title="Same Code on Local Models" icon="setting">
@@ -466,9 +468,8 @@ Everything below backs the six points above: the same code on any model tier, a 
     <Card title="Verified, Not Vibes" icon="approve-check">
         Every run produces an **evidence receipt**: tool invocations, artifact
         digests, verifier verdicts, and per-deliverable produced/missing
-        status. The verify phase checks output against tool observations, and
-        the fabrication guard rejects invented measurements — the framework
-        proves what it did instead of asserting it.
+        status. Verification checks output against tool observations; these
+        checks cover specific cases, not every made-up statement.
     </Card>
     <Card title="Developer Experience" icon="rocket">
         **First agent in 5 minutes.** Progressive disclosure — start with 3
@@ -570,7 +571,7 @@ Pick the path that matches where you are.
     />
     <LinkCard
         title="Browse 30+ examples"
-        description="Runnable across 11 categories: tools, memory, multi-agent, gateway, streaming, more"
+        description="Runnable examples: tools, multi-agent, gateway, streaming, observability and more"
         href="guides/examples/"
     />
     <LinkCard

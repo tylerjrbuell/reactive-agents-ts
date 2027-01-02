@@ -26,10 +26,10 @@ The defaults per tier, from `CONTEXT_PROFILES` in `@reactive-agents/reasoning`:
 
 | Tier | `toolResultMaxChars` | `toolResultPreviewItems` | `toolSchemaDetail` | `maxIterations` | `temperature` | `maxTokens` | `toolDisclosureMode` |
 |------|------|------|------|------|------|------|------|
-| `local` | 1,200 | 8 | `names-and-types` | 8 | 0.3 | 32,768 | `auto` |
-| `mid` | 1,200 | 5 | `full` | 10 | 0.5 | 32,768 | `auto` |
-| `large` | 800 | 5 | `full` | 10 | 0.5 | 32,768 | `discover` |
-| `frontier` | 600 | 3 | `full` | 12 | 0.6 | 128,000 | `discover` |
+| `local` | 3,000 | 20 | `names-and-types` | 10 | 0.3 | 32,768 | `auto` |
+| `mid` | 6,000 | 40 | `full` | 10 | 0.5 | 32,768 | `auto` |
+| `large` | 12,000 | 80 | `full` | 10 | 0.5 | 32,768 | `discover` |
+| `frontier` | 20,000 | 120 | `full` | 12 | 0.6 | 128,000 | `discover` |
 
 The tier comes from the model's capability entry; when the registry has no entry for the model, it is a guess from the model name. With no tier at all, the kernel uses `local` on Ollama and `mid` otherwise. Name a tier with `.withContextProfile({ tier })` to pick one yourself.
 
@@ -97,41 +97,54 @@ const agent2 = await ReactiveAgents.create()
 
 Tool schemas are often most of each request. Their size is set by `.withTools({ disclosure, schemaBudget })`; see [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown).
 
-## ContextEngine — Per-Iteration Scoring
+## Context assembly
 
-The ContextEngine replaces static context builders with a **per-iteration scoring pipeline**. Every step in the agent's history gets a score each iteration, and the context window is assembled from the highest-scoring items within the available budget.
+The kernel builds the prompt for every iteration through one pipeline
+([context assembly](/concepts/how-it-fits/#context-assembly)). The stages run in
+order, and each is a deterministic function of the run's state (no model call):
 
-### Scoring Algorithm
+1. **System prompt**: the static part of the request.
+2. **Tool selection**: the [tool surface](/concepts/how-it-fits/#tool-surface) for this iteration.
+3. **Result projection**: a tool result over the size cap becomes a preview with a reference to the stored full text.
+4. **Observation masking**: older large tool results become a one-line pointer.
+5. **History compaction**: runs only when the thread is over budget.
+6. **Volatile tail**: content that changes every iteration goes last.
 
-Each history item receives a combined score:
+The order is what keeps the request prefix stable: changing content sits at the
+tail, and masking moves in batches, so a provider prompt cache can reuse the
+earlier bytes.
 
-| Signal | Formula | Notes |
-|--------|---------|-------|
-| **Recency** | `e^{-0.3 × iterDiff}` | Exponential decay; items from 3 iterations ago score ~0.4 |
-| **Relevance** | keyword overlap with task | Stops words filtered; case-insensitive |
-| **Type weight** | obs 0.8 · action 0.6 · thought 0.4 | Observations carry the most signal |
-| **Urgency** | ×1.5 if step is a failure | Errors boosted so recovery context stays visible |
-| **Pin** | 1.0 | Tool schemas and system context always included |
+### Tool results: preview, reference, recall
 
-Pinned items (tool reference, rules block) always appear regardless of budget. Memory items with relevance below 0.3 are dropped.
+A tool result over the tier's `toolResultMaxChars` is compressed when it comes
+back: the model sees a preview and a reference, and reads more with the `recall`
+tool (by key, line range, character range, array range or search query). A
+`recall` read gets a larger cap, up to a quarter of the context window. Prompt
+assembly also applies a cap that scales with the window.
 
-### Profile-Adaptive Detail
+### Observation masking
 
-The number of steps kept at full detail scales with the model tier:
+On by default. At least the newest two executed tool results stay verbatim; older
+large ones become a line naming the tool, its size and its reference (the masked
+set grows in batches, so the prompt prefix stays stable between them). Failed
+results, media results and meta-tool results are never masked. While the prompt
+fills less than 55% of the window, results up to 4,000 characters are left alone
+too. With prompt caching, masking starts only once the prompt reaches 2,000
+estimated tokens. Turn it off, or tune
+it, with `observationMasking` in [Harness Controls](/features/harness-control/).
+Spillover of masked results to disk
+(`.rax/runs/<runId>/obs/`) is opt-in.
 
-| Tier | Full-detail steps |
-|------|------------------|
-| `local` | 3 |
-| `mid` | 5 |
-| `large` | 7 |
-| `frontier` | 10 |
+### Pre-Act Orientation
 
-Older steps are compacted to one-line summaries automatically.
+On the first iteration only, and only when the run has deferred tools or MCP
+servers that are not loaded yet, the harness may add a short block that tells the
+model what is available before it acts. It adds nothing otherwise. Local-tier
+models are not told to call `discover-tools`.
 
 ### Inspecting the tier profiles
 
-Prompt assembly ([context assembly](/concepts/how-it-fits/#context-assembly)) happens inside the kernel — there is no public
-`buildContext` entry point to call directly. What you *can* import are the
+There is no public entry point for context assembly. What you *can* import are the
 per-tier defaults the kernel uses, so you can inspect or extend them:
 
 ```typescript
@@ -145,40 +158,33 @@ To change how context is assembled for a run, override the profile on the
 builder with `.withContextProfile({ ... })` (shown above) rather than calling
 the internal assembler yourself.
 
-## Progressive Context Compaction
+## Compaction
 
-As agents work through multi-step tasks, context grows. Reactive Agents uses a four-level progressive compaction strategy:
-
-| Level | Applied To | Format |
-|-------|-----------|--------|
-| **Level 1 — Full Detail** | Last `fullDetailSteps` steps | Complete ReAct format |
-| **Level 2 — Summary** | Steps within `compactAfterSteps` window | One-line preview |
-| **Level 3 — Grouped** | Older steps | `"Steps 3-8: file-read ×2, file-write ×1"` |
-| **Level 4 — Dropped** | Ancient steps without `preserveOnCompaction` | Removed entirely |
-
-**Preservation rules**: Error observations and the first file-write per path are always preserved, regardless of their age.
-
-## Context Budget
-
-The kernel allocates the model's context window across sections — step history,
-tool schemas, memory, and the current task — and adapts the split as iterations
-progress. This budgeting runs automatically inside the loop; it is driven by the
-`maxTokens` and `toolResultMaxChars` fields of the active `ContextProfile`, so you
-tune it through `.withContextProfile({ ... })` rather than a standalone API.
+When the message thread no longer fits the room left beside the system prompt and
+tool schemas (the default trigger is 85% of it), the oldest unprotected
+exchanges are dropped and replaced by one stub. The stub lists a digest line for
+each dropped tool result, plus the references the model can `recall`. The goal,
+steering messages, failed tool results, unanswered tool calls and the latest
+evidence are never dropped. History is re-projected, not rewritten.
 
 ## Working Memory (recall)
 
-The `recall` meta-tool (part of the Conductor's Suite) lets agents persist and retrieve notes **outside the context window** via native function calling. Notes survive compaction and are available across tool calls.
+The `recall` meta-tool is a per-run scratchpad **outside the context window**.
+Notes survive compaction. It is pull-only: the model decides when to read.
 
-The model writes a note by calling `recall` with a `store` action, and reads it back with a `retrieve` action. Enable it via `.withMetaTools({ recall: true })`:
+The model writes with `key` and `content`, reads with `key`, and searches with
+`query`:
 
 ```typescript
-// Write: model emits tool_use { name: "recall", input: { action: "store", key: "plan", content: "Step 1: search, Step 2: write report" } }
-// Read:  model emits tool_use { name: "recall", input: { action: "retrieve", key: "plan" } }
-// Result returned as tool_result message: { key: "plan", content: "Step 1: search, Step 2: write report" }
+// Write:  recall({ key: "plan", content: "Step 1: search, Step 2: write report" })
+// Read:   recall({ key: "plan" })
+// Search: recall({ query: "report" })
 ```
 
-This implements Anthropic's recommended **structured note-taking** pattern for long-horizon tasks.
+`recall` is on by default when the agent has tools. If you call
+`.withMetaTools({ ... })` with an object, name `recall: true` to keep it. The
+scratchpad is not the [memory](/guides/memory/) database: it does not carry over to
+the next run.
 
 ## Structured Tool Observations
 
@@ -252,20 +258,6 @@ Prompt templates automatically select tier-specific variants when available:
 | `reasoning.react-thought` | base, `:local`, `:frontier` |
 
 The system resolves `reasoning.react-system:local` first, then falls back to `reasoning.react-system`.
-
-## Real-World Performance
-
-Verified with cogito:14b (Ollama) across 9 scenarios:
-
-| Category | Avg Steps | Avg Tokens | Avg Time |
-|----------|-----------|-----------|---------|
-| Tool use (S1-S5) | 6.3 | 1,899 | 4.1s |
-| Error recovery (S6) | 10.0 | 2,630 | 5.1s |
-| Compaction stress (S7) | 13.0 | 3,978 | 8.9s |
-| Pure reasoning (S8) | 1.0 | 1,017 | 2.5s |
-| **Overall (9 scenarios)** | **6.4** | **2,093** | **4.4s** |
-
-All well within targets: `<= 8` steps, `<= 5,000` tokens, `<= 15s`.
 
 ## What's Next
 

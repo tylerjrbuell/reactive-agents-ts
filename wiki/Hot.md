@@ -12,10 +12,11 @@ updated: 2027-01-01
 
 ---
 
-## 2027-01-01 — v0.24.0 QA gate & release readiness (origin/dev through PR #765, `c7d173962`)
+## 2027-01-01 — v0.24.0 released (tag `954251ff4`; `dev` sync `4bdb6d9f6`)
 
-- **Landed on `dev` since #688 (#689–#765):** Catalyst Harness naming & KV-cache prefix stability, progressive skill disclosure, lossless meta-tool schema slimming, retired default LLM observation extraction, single exit-gate terminal authority, escape-tolerant `recall` + JSON filter/aggregate (`#701`–`#756`); One Log durable history (`session_entries` + `session_heads` cutover, rewind markers, 3-state Check receipts, truthful live phase pills, `#724`–`#730`); `rax diagnose lint` (14 zero-token trace invariant rules, `#747`); shell governance & symlink confinement (`#717`, `#755`–`#760`); dated 8-family local-model empirical reliability matrix (`#761`); v0.24.0 release prep (`#764`); and live-trace P0 fixes (`#765`: MCP hydration/surface, chat badge scoping, lightweight title gen, thinking-runaway retry, shell pipeline error detection).
-- **Release readiness:** `origin/main` (`5c07ff00b`) is an ancestor of `origin/dev` (`c7d173962`); `VERSION=0.23.0`, 37 public packages (0 drift), 121 changesets (~83 KB, under GitHub's 125 KB limit); `whats-new.mdx`, `ROADMAP.md`, and offline smoke fixtures synced through `#765`.
+- **Public docs:** audited against v0.24.0 and reframed around the Catalyst Harness (branch `docs-catalyst-reframe-architecture`). Automatic strategy switching is a no-op since 0.24, not 0.22.
+- **In 0.24.0 since #688 (#689–#766):** Catalyst Harness naming & KV-cache prefix stability, progressive skill disclosure, lossless meta-tool schema slimming, retired default LLM observation extraction, single exit-gate terminal authority, escape-tolerant `recall` + JSON filter/aggregate (`#701`–`#756`); One Log durable history (`session_entries` + `session_heads` cutover, rewind markers, 3-state Check receipts, truthful live phase pills, `#724`–`#730`); `rax diagnose lint` (14 zero-token trace invariant rules, `#747`); shell governance & symlink confinement (`#717`, `#755`–`#760`); dated 8-family local-model empirical reliability matrix (`#761`); v0.24.0 release prep (`#764`); and live-trace P0 fixes (`#765`: MCP hydration/surface, chat badge scoping, lightweight title gen, thinking-runaway retry, shell pipeline error detection).
+- **Release state:** `VERSION=0.24.0`; changesets consumed by the release sync. Notes: `CHANGELOG.md`, `guides/whats-new.mdx`.
 - **Still open (`whats-new.mdx` / `DEBT-REGISTER`):** `#613`, `#614`, `#641`; no builder option for `markdownSync`, nothing sets `deferLoading` yet.
 
 ## 2026-12-28 — Weekly docs & debt audit (origin/dev through PR #688, `e46065df1`)
@@ -26,7 +27,7 @@ updated: 2027-01-01
 ## 2026-12-22 — v0.23.0 tagged (`225952981`, through PR #512)
 
 - **Released:** v0.20.0 (2026-12-03), v0.20.1 (2026-12-05), v0.21.0 (2026-12-11), v0.22.0 (2026-12-17, `d2b90b279`), v0.23.0 (2026-12-22, `225952981`). Notes: `CHANGELOG.md`, `guides/whats-new/v0-23.mdx`.
-- **Next after v0.24.0:** Arc 4 Validated Flywheel (Phase 7B behind P1 `#403` + P2 `#414`).
+- **Next:** Arc 4 Validated Flywheel (Phase 7B behind P1 `#403` + P2 `#414`).
 - **Debt ratchet:** wither census 89 (62 proven, 22 unobservable-deterministic [3 live + 19 silent], 5 infra); string-errors `234`, instanceof `82`, file-size `25` baselined files.
 
 ## Open (re-check before acting)

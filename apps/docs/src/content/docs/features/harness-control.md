@@ -87,28 +87,28 @@ agent.withHarness({
 | `writeCoverage` | `boolean` | `false` | `RA_WRITE_COVERAGE` (`=1`) |
 | `actionGrounding` | `boolean` | `false` | `RA_ACTION_GROUNDING` (`=1`); see [Action grounding and verify command](#action-grounding-and-verify-command) |
 | `verifyCommand` | `string` (unset = none) | unset | `RA_VERIFY_COMMAND` |
-| `parallelToolHint` | `boolean \| "always"` | no-op since 0.22 (still accepted) | `RA_PARALLEL_TOOL_HINT` (ignored) |
-| `budgetAnswerTurn` | `boolean` | no-op since 0.22 (still accepted) | `RA_BUDGET_ANSWER_TURN` (ignored) |
+| `parallelToolHint` | `boolean \| "always"` | no-op since 0.24 (still accepted) | `RA_PARALLEL_TOOL_HINT` (ignored) |
+| `budgetAnswerTurn` | `boolean` | no-op since 0.24 (still accepted) | `RA_BUDGET_ANSWER_TURN` (ignored) |
 | `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`); final call: no tools, thinking off |
 | `resourceMeter` | `boolean` | `false` (opt-in, experimental) | `RA_RESOURCE_METER` (`=1`); see [Resource meter](#resource-meter) |
-| `observationMasking` | `boolean \| {enabled, keepRecentToolResults=4, minCharsToMask=400}` | `false` (opt-in, experimental) | none; older large tool results become a pointer, no model calls |
-| `finalTurnThinking` | `"adaptive" \| "off"` | no-op since 0.22 (still accepted) | `RA_FINAL_TURN_THINKING` (ignored) |
+| `observationMasking` | `{enabled, keepRecentToolResults=2, minCharsToMask=1500, cadence="batched", batchStride=2, minPromptTokensToMask, spillover}` | on; pass `{enabled: false}` to turn it off | none; older large tool results become a pointer, no model calls |
+| `finalTurnThinking` | `"adaptive" \| "off"` | no-op since 0.24 (still accepted) | `RA_FINAL_TURN_THINKING` (ignored) |
 | `inputPrefetch` | `boolean` | `true` (since 0.20) | `RA_INPUT_PREFETCH` (`=0` or `=off` to disable) |
 | `fullToolSchemaFill` | `false \| "adaptive"` | `false` (opt-in, 0.20.1) | `RA_FULL_TOOL_SCHEMA_FILL` (`=adaptive` or `=1` to enable) |
 | `recallFromStart` | `boolean` | `false` | `RA_RECALL_FROM_START` (`=1`) |
 | `planBudget` | `boolean` | `false` | `RA_PLAN_BUDGET` (`=1`); see [Plan then execute](/guides/plan-then-execute/) |
-| `autoTick` | `boolean` | no-op since 0.22 (still accepted) | `RA_AUTO_TICK` (ignored) |
-| `bookkeepingRefund` | `boolean` | no-op since 0.22 (still accepted) | `RA_BOOKKEEPING_REFUND` (ignored) |
-| `repetitionBackstop` | `{ maxCalls?, iterationFraction? }` | `{ iterationFraction: 0.75 }` | none — config-only |
+| `autoTick` | `boolean` | no-op since 0.24 (still accepted) | `RA_AUTO_TICK` (ignored) |
+| `bookkeepingRefund` | `boolean` | no-op since 0.24 (still accepted) | `RA_BOOKKEEPING_REFUND` (ignored) |
+| `repetitionBackstop` | `{ maxCalls?, iterationFraction? }` | no-op since 0.24 (still accepted) | none — config-only |
 | `disabledGuards` | `string[]` (guard ids from `GUARD_IDS`) | `[]` (every guard on) | none — config-only; for measurement and ablation, see [Disabling a guard](#disabling-a-guard-for-measurement) |
 
-### No-ops since 0.22
+### No-ops since 0.24
 
 Five switches no longer change anything: `finalTurnThinking`
 (`RA_FINAL_TURN_THINKING`), `parallelToolHint` (`RA_PARALLEL_TOOL_HINT`),
 `budgetAnswerTurn` (`RA_BUDGET_ANSWER_TURN`), `autoTick` (`RA_AUTO_TICK`) and
 `bookkeepingRefund` (`RA_BOOKKEEPING_REFUND`). Their behavior was removed in
-0.22 after a lever proof found no measured lift or no activations. A config
+0.24 after a lever proof found no measured lift or no activations. A config
 that sets them still loads and the env flags are ignored. Strategy
 auto-switching (`enableStrategySwitching`, `maxStrategySwitches`,
 `fallbackStrategy`) is a no-op the same way: a loop-detect result ends the run
@@ -144,26 +144,16 @@ reuse its prompt cache.
 To-do rows the model does not close stay open and are listed as `unresolved` on
 `result.metadata.extensions.checklist`.
 
-`repetitionBackstop` caps how many times one tool may run with new arguments
-while its results still add information: `ceil(maxIterations * iterationFraction)`
-iterations' worth of calls, or a plain `maxCalls` count, which wins.
+Since 0.24 there is no per-tool count ceiling, so `repetitionBackstop` has
+nothing to tune. The repetition guard only acts on identical calls (the same
+tool with the same arguments). A call with different arguments still runs.
 
-What the repetition guard counts:
-
-- A call that failed does not count. Failed calls are left out of the
-  "already called N times" ceiling and out of the no-new-information streak, so a
-  model that is correcting its arguments after errors keeps going instead of
-  being pushed toward a final answer.
-- An identical call (the same tool with the same arguments) that has failed
-  twice is still refused. The refusal says the call failed, quotes the start of
-  its error and tells the model to change the arguments.
-- A refusal for a call with a target (a file path, URL, id or command) names
-  that target, how many of the tool's calls hit it and the step where these exact
-  arguments already ran, and says a call on a target the tool has not used yet
-  still runs. A call with no target keeps the shorter wording. The refusal's
-  `guard-fired` event carries the count rule's inputs in its metadata
-  (`priorCalls`, `threshold`, `backstop`, `noNewInformation`, and `target`,
-  `targetCalls`, `identicalStep` when they apply).
+- A failed identical call may be retried. Once it has failed twice it is
+  refused, and the refusal tells the model to change the arguments.
+- A repeat of a read that succeeded, with no write since, is answered with the
+  earlier result instead of running again.
+- A refusal's `guard-fired` event carries `priorCalls`, `identicalCalls` and
+  `identicalStep` in its metadata.
 
 ### Resource meter
 
@@ -180,7 +170,7 @@ The thin harness profile, `thinHarness()`, is an experimental frontier-class
 `HarnessConfig` preset. Its mechanism set is
 `{ inputPrefetch: false, planToolCatalog: false }`: it turns off those two
 default-on switches. (It used to switch off five more; those are no-ops since
-0.22.) It turns nothing on; `HarnessProfile.lean()` covers capability layers:
+0.24.) It turns nothing on; `HarnessProfile.lean()` covers capability layers:
 
 ```ts
 import { HarnessProfile, thinHarness } from "reactive-agents";
@@ -227,8 +217,8 @@ The other ids:
   skipped; claimed completed actions are still checked.
 - `act-or-answer`: the forced tool-call retry described below. Off, it acts as
   `actOrAnswer: false` whatever its mode.
-- `final_turn_thinking`: the id of final-turn thinking, a no-op since 0.22
-  (see [No-ops since 0.22](#no-ops-since-022)). Naming it changes nothing.
+- `final_turn_thinking`: the id of final-turn thinking, a no-op since 0.24
+  (see [No-ops since 0.24](#no-ops-since-024)). Naming it changes nothing.
 
 The tool policy gate (allowed and forbidden tools) is not a guard and stays on.
 An id that names no guard is ignored, not an error. `run-started.config` records

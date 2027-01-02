@@ -78,6 +78,8 @@ Lifts the workspace confinement for `cwd` (`allowUnsafeCwd`).
 
 <CortexShot id="lab-shell-workspace" />
 
+With no workspace and no shell directory set, Cortex gives a chat session or desk run its own scratch folder, `rax-scratch/<id>` under the operating system's temporary directory (`/tmp` on Linux), readable only by your user. File, code and shell tools work inside it. Set `RAX_SCRATCH_DIR` to move it.
+
 A chat with tools turned off gets none of these: no shell, no workspace, no shell options, whatever its saved config holds.
 
 **Web search providers** (in **Tools**, in the builder and the chat config panel) pick which search backends the `web-search` tool tries and in what order: click Tavily, Brave Search, Serper, Keenable or DuckDuckGo in the order you want; the number on a chip is its place, and a provider you leave out is never tried. With none picked the framework's default chain applies (every provider that has a key, then DuckDuckGo). It is saved as `tools.webSearch.providers`. The keys themselves come from Settings · Web search or the server's environment.

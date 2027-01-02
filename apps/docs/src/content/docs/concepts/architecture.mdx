@@ -31,7 +31,6 @@ The [kernel](/concepts/how-it-fits/#kernel) groups its code by [kernel capabilit
     - decide/ arbitrator (the exit gate's decision)
     - learn/
     - reason/ think · think-guards · stream parser
-    - recall/
     - reflect/ loop detector · reactive observer · strategy evaluator
     - sense/ step utils
     - verify/ evidence grounding · quality utils · verifier
@@ -66,7 +65,7 @@ The typed goal — "what does DONE mean for this run?" Compiled once at run star
 
 #### Ledger
 
-The append-only event store everything else projects from — tool invocations, artifacts (path + content digest), verifier verdicts, evidence claims (twelve fact families). It is the single source of run history and rides crash-resume. Full entry taxonomy + honest-compaction rules: [The evidence ledger](/features/process-model/#the-evidence-ledger).
+The append-only event store everything else projects from — tool invocations, artifacts (path + content digest), verifier verdicts, evidence claims and other typed facts. It is the single source of run history and rides crash-resume. Full entry taxonomy + honest-compaction rules: [The evidence ledger](/features/process-model/#the-evidence-ledger).
 
 #### Assessment
 

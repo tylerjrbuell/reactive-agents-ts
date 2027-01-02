@@ -80,7 +80,7 @@ The RI controller runs 3 decision evaluators in sequence. Each one examines entr
 | Evaluator | Decision | Trigger | Flag (default) |
 |-----------|----------|---------|----------------|
 | **Early Stop** | `early-stop` | Entropy converging for N iterations below convergence threshold | `earlyStop` (`true`) |
-| **Strategy Switch** | `switch-strategy` | No-op since 0.22: the kernel no longer offers a switch, so this decision cannot act | `strategySwitch` (`true`, no effect) |
+| **Strategy Switch** | `switch-strategy` | No-op since 0.24: the kernel no longer offers a switch, so this decision cannot act | `strategySwitch` (`true`, no effect) |
 | **Tool-Failure Redirect** | `tool-failure-redirect` | The same tool failed in 2+ consecutive batches; a nudge first, then an early stop if the model repeats the identical failing call | `toolFailureRedirect` (`true`) |
 
 The `controller` keys merge over their defaults one by one, so `{ earlyStop: false }` turns off only early stop. The other evaluators that earlier releases listed (compress, temperature adjust, skill activate, prompt switch, tool inject, memory boost, skill reinject, human escalate) were removed because they never changed a run.

@@ -20,7 +20,7 @@ import CortexShot from "../../../../components/CortexShot.astro";
 Most agent tools blur identity and triggers together into generic "bots" or polling loops that burn tokens even when nothing happened. Cortex models persistent agency as two clean, composable primitives:
 
 - **Autonomic (WHO):** A persistent autonomous agent with durable identity, SOUL instructions, memory, tool policy posture, budget guardrails, and its own Home Chat.
-- **Reflex (WHEN + WHAT):** A stimulus-driven arc (`Stimulus → 0-tok Gate → Autonomic → Delivery`) that watches for changes deterministically and wakes an Autonomic only when the gate passes.
+- **Reflex (WHEN + WHAT):** A stimulus-driven arc (`Source → 0-tok Gate → Action → Delivery`, run by an Autonomic) that watches for changes deterministically and wakes an Autonomic only when the gate passes.
 
 <CortexShot id="autonomics-workspace" />
 
@@ -30,7 +30,7 @@ Each Autonomic on `/autonomics` is backed by a validated `BotHome` manifest comp
 
 - **Identity & SOUL:** Name, role (`orchestrator` or `specialist`), model/provider assignment, and durable SOUL instructions that govern how the agent reasons, verifies claims, and escalates decisions.
 - **Dedicated Home Chat:** Every Autonomic has a persistent Home Chat thread where you can talk to it directly, inspect autonomous runs, and steer or continue its active subagents and background processes from the unified floating **Agents | Background processes** popover.
-- **4-Tier SQLite Memory:** Semantic facts, episodic logs, procedural workflows, and **Pinned Core** memory entries, linked in a Zettelkasten graph with scheduled zero-token `Tidy memory` maintenance so memory stays clean without LLM drift.
+- **SQLite Memory:** Semantic facts, episodic logs and procedural workflows, with **Pinned Core** semantic entries that tidying never prunes, linked in a Zettelkasten graph with scheduled zero-token `Tidy memory` maintenance so memory stays clean without LLM drift.
 - **ToolPolicyGate Posture:** Explicit, fail-closed execution posture per Autonomic:
   - **`Auto`** — runs permitted tools automatically within policy bounds.
   - **`Read-only`** — restricts the Autonomic to non-mutating tools and forces escalations through DecisionGate.
