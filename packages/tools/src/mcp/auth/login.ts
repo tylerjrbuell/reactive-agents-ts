@@ -20,14 +20,10 @@
  * (expiry, scopes, whether a refresh token exists), and every surfaced error
  * message goes through the provider's redactor.
  */
-import {
-  auth,
-  discoverOAuthServerInfo,
-  IssuerMismatchError,
-  type OAuthClientProvider,
-} from "@modelcontextprotocol/client";
+import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 import { Data, Effect } from "effect";
 import type { MCPServer } from "../../types.js";
+import { loadMcpClient } from "../load-mcp-client.js";
 import { validateAuthEndpointIsHttps } from "../mcp-client.js";
 import type { AuthorizationCodeProviderExtra } from "./authorization-code-provider.js";
 import { createAuthProvider } from "./create-provider.js";
@@ -305,6 +301,7 @@ export const mcpLogin = (
     const fetchFn = createGuardedAuthFetch(endpoint);
     yield* Effect.tryPromise({
       try: async () => {
+        const { auth, discoverOAuthServerInfo } = await loadMcpClient();
         let result = await auth(provider, { serverUrl: endpoint, scope, fetchFn });
         if (result === "REDIRECT") {
           const authorizationCode = await provider.waitForAuthorizationCode();
@@ -462,9 +459,14 @@ async function revokeRefreshToken(endpoint: string, stored: StoredMcpCredentials
 
   let serverInfo;
   try {
-    serverInfo = await discoverOAuthServerInfo(endpoint, { fetchFn });
+    const { discoverOAuthServerInfo, IssuerMismatchError } = await loadMcpClient();
+    try {
+      serverInfo = await discoverOAuthServerInfo(endpoint, { fetchFn });
+    } catch (cause) {
+      if (IssuerMismatchError.isInstance(cause)) return { revocation: "issuer-mismatch" };
+      return { revocation: "failed", detail: redact(`discovery failed: ${messageOf(cause)}`) };
+    }
   } catch (cause) {
-    if (IssuerMismatchError.isInstance(cause)) return { revocation: "issuer-mismatch" };
     return { revocation: "failed", detail: redact(`discovery failed: ${messageOf(cause)}`) };
   }
   const authorizationServerUrl = String(serverInfo.authorizationServerUrl);
