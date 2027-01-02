@@ -29,7 +29,7 @@ const DURATIONS = {
   prompt_eval_duration: 1_500_000,
   eval_duration: 6_250_000_000,
 };
-const EXPECTED_TIMINGS = { loadMs: 2000, prefillMs: 1.5, decodeMs: 6250, totalMs: 9500 };
+const EXPECTED_TIMINGS = { loadMs: 2000, prefillMs: 1.5, prefillMsPerToken: 0.15, decodeMs: 6250, totalMs: 9500 };
 
 let withDurations = true;
 let customCompleteResponse: (() => Record<string, unknown>) | undefined;
@@ -167,6 +167,31 @@ describe("Ollama provider: load / prefill / decode timings", () => {
     expect(ollamaTimings({ load_duration: Number.NaN })).toBeUndefined();
     expect(ollamaTimings({})).toBeUndefined();
   });
+
+  it("ollamaTimings computes prefillMsPerToken for cold vs warm KV prefills and omits on missing/zero/non-finite inputs", () => {
+    // Cold prefill: 1000 tokens in 500ms -> 0.5 ms/tok
+    const cold = ollamaTimings({
+      prompt_eval_duration: 500_000_000,
+      prompt_eval_count: 1000,
+    });
+    expect(cold).toEqual({ prefillMs: 500, prefillMsPerToken: 0.5 });
+
+    // Warm KV-cache hit: 1000 tokens in 25ms -> 0.025 ms/tok
+    const warm = ollamaTimings({
+      prompt_eval_duration: 25_000_000,
+      prompt_eval_count: 1000,
+    });
+    expect(warm).toEqual({ prefillMs: 25, prefillMsPerToken: 0.025 });
+    expect(warm!.prefillMsPerToken!).toBeLessThan(cold!.prefillMsPerToken!);
+
+    // Zero or missing denominators / durations -> omitted
+    expect(ollamaTimings({ prompt_eval_duration: 50_000_000, prompt_eval_count: 0 })).toEqual({ prefillMs: 50 });
+    expect(ollamaTimings({ prompt_eval_duration: 0, prompt_eval_count: 100 })).toEqual({ prefillMs: 0 });
+    expect(ollamaTimings({ prompt_eval_duration: 50_000_000 })).toEqual({ prefillMs: 50 });
+    expect(ollamaTimings({ prompt_eval_duration: 50_000_000, prompt_eval_count: Number.NaN })).toEqual({
+      prefillMs: 50,
+    });
+  });
 });
 
 describe("Ollama provider: configurable keep_alive", () => {
@@ -279,7 +304,7 @@ describe("Ollama provider: usage telemetry (prompt_eval_count / eval_count)", ()
       expect(usage.usage.inputTokens).toBe(140);
       expect(usage.usage.outputTokens).toBe(35);
       expect(usage.usage.totalTokens).toBe(175);
-      expect(usage.timings).toEqual(EXPECTED_TIMINGS);
+      expect(usage.timings).toEqual({ ...EXPECTED_TIMINGS, prefillMsPerToken: 0.011 });
     }
   });
 
@@ -344,7 +369,7 @@ describe("Ollama provider: usage telemetry (prompt_eval_count / eval_count)", ()
       expect(usage.usage.inputTokens).toBe(210);
       expect(usage.usage.outputTokens).toBe(24);
       expect(usage.usage.totalTokens).toBe(234);
-      expect(usage.timings).toEqual(EXPECTED_TIMINGS);
+      expect(usage.timings).toEqual({ ...EXPECTED_TIMINGS, prefillMsPerToken: 0.007 });
     }
   });
 });

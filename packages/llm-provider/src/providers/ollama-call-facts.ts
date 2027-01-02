@@ -124,9 +124,19 @@ export function ollamaTimings(response: OllamaCallFacts): ProviderTimings | unde
     if (loadMs === undefined && prefillMs === undefined && decodeMs === undefined && totalMs === undefined) {
         return undefined
     }
+    const promptEvalCount = parseTokenCount(response.prompt_eval_count)
+    const rawPrefillMsPerToken =
+        prefillMs !== undefined && prefillMs > 0 && promptEvalCount !== undefined && promptEvalCount > 0
+            ? Math.round((prefillMs / promptEvalCount) * 1000) / 1000
+            : undefined
+    const prefillMsPerToken =
+        rawPrefillMsPerToken !== undefined && Number.isFinite(rawPrefillMsPerToken)
+            ? rawPrefillMsPerToken
+            : undefined
     return {
         ...(loadMs !== undefined ? { loadMs } : {}),
         ...(prefillMs !== undefined ? { prefillMs } : {}),
+        ...(prefillMsPerToken !== undefined ? { prefillMsPerToken } : {}),
         ...(decodeMs !== undefined ? { decodeMs } : {}),
         ...(totalMs !== undefined ? { totalMs } : {}),
     }

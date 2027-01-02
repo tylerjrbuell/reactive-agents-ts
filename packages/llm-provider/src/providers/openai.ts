@@ -40,6 +40,7 @@ import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations, resolveContentPolicy } from "../content-parts.js";
 import { mapOpenAIMessages, OPENAI_INPUT_MODALITIES } from "./openai-messages.js";
+import { resolveOpenAIPromptCacheKeyField } from "./openai-prompt-cache-key.js";
 import { proxyFetch } from "./proxy-fetch.js";
 import { importProviderSdk, isTaggedLLMError } from "./load-sdk.js";
 
@@ -247,12 +248,8 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
     const config = yield* LLMConfig;
     const { providerName, resolveApiKey, resolveBaseUrl, fallbackModel, supportsEmbeddings, apiKeyEnvVar } = opts;
     const supportsLogprobs = opts.supportsLogprobs ?? true;
-    // Opt-in `prompt_cache_key` (LLMConfig.openaiPromptCacheKey): OpenAI proper only;
-    // compat siblings may reject the field. Unset = no key on the wire.
-    const promptCacheKeyField =
-      providerName === "openai" && config.openaiPromptCacheKey !== undefined
-        ? { prompt_cache_key: config.openaiPromptCacheKey }
-        : {};
+    const promptCacheKeyFor = (model: string, systemPrompt?: string, tools?: readonly ToolDefinition[]) =>
+      resolveOpenAIPromptCacheKeyField({ providerName, explicitKey: config.openaiPromptCacheKey, model, systemPrompt, tools });
     // `.withProvider(p, { apiKey })` wins over the provider's env-derived key.
     const key = resolveProviderApiKey(config.providerConfig, resolveApiKey(config));
     const toEffectError = (error: unknown, provider: LLMProvider, model?: string): LLMErrors =>
@@ -380,7 +377,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                   : undefined,
                 // Best-effort reproducible decoding (request-seed.ts); request seed, else LLMConfig.defaultSeed; neither = no key.
                 ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
-                ...promptCacheKeyField,
+                ...promptCacheKeyFor(model, request.systemPrompt, request.tools),
           };
 
           // Groq/xAI reject logprobs (unsupported) → only forward when the
@@ -514,7 +511,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                     : undefined,
                   ...openAIToolChoiceField(request),
                   ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
-                  ...promptCacheKeyField,
+                  ...promptCacheKeyFor(model, request.systemPrompt, request.tools),
                   stream: true,
                   stream_options: { include_usage: true },
                 }, { signal })) as AsyncIterable<unknown>;
@@ -676,7 +673,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
             // I1: omit temperature on the reasoning path (reserve set).
             ...buildTemperatureField(structuredCap, structuredReserve, request.temperature ?? config.defaultTemperature),
             ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
-            ...promptCacheKeyField,
+            ...promptCacheKeyFor(model, request.systemPrompt),
             response_format: {
               type: "json_schema",
               json_schema: {

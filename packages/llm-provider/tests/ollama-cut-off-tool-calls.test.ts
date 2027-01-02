@@ -13,6 +13,7 @@ afterAll(() => {
 });
 
 let doneReason = "length";
+let mockThinking: string | undefined = undefined;
 let mockToolCalls: Array<{ function: { name: string; arguments: Record<string, unknown> } }> | undefined = [
   { function: { name: "file-write", arguments: { path: "a.ts" } } },
 ];
@@ -21,7 +22,12 @@ const seenChatOpts: Array<Record<string, unknown>> = [];
 
 const completeResponse = () => ({
   model: "llama3.2",
-  message: { role: "assistant", content: "", tool_calls: mockToolCalls },
+  message: {
+    role: "assistant",
+    content: "",
+    ...(mockThinking !== undefined ? { thinking: mockThinking } : {}),
+    tool_calls: mockToolCalls,
+  },
   done: emitDoneFlag,
   done_reason: doneReason,
   prompt_eval_count: 10,
@@ -176,5 +182,52 @@ describe("Ollama: a cut-off reply reports max_tokens even with tool calls", () =
       expect(events.some((e) => e.type === "tool_use_start")).toBe(false);
     }
     emitDoneFlag = true;
+  }, 15000);
+
+  it("complete() & stream(): num_predict exhausted inside <think> (done_reason=length, empty content & tool_calls) -> stopReason max_tokens without hanging", async () => {
+    doneReason = "length";
+    emitDoneFlag = true;
+    mockToolCalls = [];
+    mockThinking = "Step 1: analyzing the problem deeply until output cap...";
+
+    const res = await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "hi" }],
+          model: "qwen3:4b",
+          tools: TOOLS,
+          thinking: true,
+        });
+      }).pipe(Effect.provide(providerLayer)),
+    );
+    expect(res.content).toBe("");
+    expect(res.toolCalls).toBeUndefined();
+    expect(res.thinking).toBe(mockThinking);
+    expect(res.stopReason).toBe("max_tokens");
+    expect(res.stopReason).not.toBe("end_turn");
+
+    const events = await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const s = yield* llm.stream({
+          messages: [{ role: "user", content: "hi" }],
+          model: "qwen3:4b",
+          tools: TOOLS,
+          thinking: true,
+        });
+        return Array.from(yield* Stream.runCollect(s)) as StreamEvent[];
+      }).pipe(Effect.provide(providerLayer)),
+    );
+    const done = events.find((e) => e.type === "content_complete");
+    expect(done?.type).toBe("content_complete");
+    if (done?.type === "content_complete") {
+      expect(done.content).toBe("");
+      expect(done.thinking).toBe(mockThinking);
+      expect(done.stopReason).toBe("max_tokens");
+      expect(done.stopReason).not.toBe("end_turn");
+    }
+    expect(events.some((e) => e.type === "usage")).toBe(true);
+    mockThinking = undefined;
   }, 15000);
 });

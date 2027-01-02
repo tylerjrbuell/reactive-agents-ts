@@ -290,4 +290,26 @@ describe("coarse demand-driven num_ctx buckets (ollama-context-window seam)", ()
     expect(medium).toBeGreaterThanOrEqual(OLLAMA_DEMAND_8K_THRESHOLD);
     expect(medium).toBeLessThan(OLLAMA_DEMAND_16K_THRESHOLD);
   });
+
+  it("coarse buckets are monotone non-decreasing across a growing multi-turn run (8192 -> 16384 -> 32768)", () => {
+    const cap = { recommendedNumCtx: 32_768 };
+    const cfg = { defaultMaxTokens: 1536 };
+    const turns = [
+      [{ role: "user" as const, content: "turn 1" }],
+      [
+        { role: "user" as const, content: "turn 1" },
+        { role: "assistant" as const, content: "a".repeat(20_000) },
+      ],
+      [
+        { role: "user" as const, content: "turn 1" },
+        { role: "assistant" as const, content: "a".repeat(20_000) },
+        { role: "user" as const, content: "b".repeat(40_000) },
+      ],
+    ];
+    const resolved = turns.map((messages) => resolveOllamaCallNumCtx({ messages }, cfg, cap)!);
+    expect(resolved).toEqual([8192, 16384, 32768]);
+    for (let i = 1; i < resolved.length; i++) {
+      expect(resolved[i]!).toBeGreaterThanOrEqual(resolved[i - 1]!);
+    }
+  });
 });

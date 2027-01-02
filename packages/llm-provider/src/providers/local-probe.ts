@@ -219,7 +219,7 @@ function showResponseToCapability(
     tier: tierFromParameterSize(show.details?.parameter_size),
     maxContextTokens: contextLength,
     recommendedNumCtx,
-    maxOutputTokens: Math.min(4096, Math.floor(contextLength / 4)),
+    maxOutputTokens: Math.min(caps.has("thinking") ? 8192 : 4096, Math.floor(contextLength / 4)),
     tokenizerFamily: tokenizerFamilyFromGgufFamily(show.details?.family),
     supportsPromptCaching: false,
     supportsVision: caps.has("vision"),

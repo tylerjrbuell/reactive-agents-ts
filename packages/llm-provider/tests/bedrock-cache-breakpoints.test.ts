@@ -386,4 +386,27 @@ describe("Bedrock opt-in cacheTtl ('1h')", () => {
       expect(usageEvent.usage.estimatedCost).toBeCloseTo(expectedCost, 10);
     }
   });
+
+  it("Bedrock isolation: never emits defer_loading even when tools set deferLoading: true alongside cache breakpoints", async () => {
+    respond = () => json(okMessage());
+    await run(
+      Effect.flatMap(LLMService, (llm) =>
+        llm.complete({
+          messages: thread,
+          systemPrompt: "sys",
+          stableMessageCount: 3,
+          tools: [
+            { name: "plain", description: "p", inputSchema: { type: "object", properties: {} } },
+            { name: "deferred", description: "d", inputSchema: { type: "object", properties: {} }, deferLoading: true },
+          ],
+        }),
+      ),
+      { cacheSystemPrompt: true },
+    );
+    const body = bodies[0]!;
+    expect(JSON.stringify(body.tools)).not.toContain("defer_loading");
+    expect(body.system).toEqual([{ type: "text", text: "sys", cache_control: CC }]);
+    expect(blocks(sentMessages()[2]!)[0]).toMatchObject({ type: "tool_result", cache_control: CC });
+    expect(body.cache_control).toEqual(CC);
+  });
 });
