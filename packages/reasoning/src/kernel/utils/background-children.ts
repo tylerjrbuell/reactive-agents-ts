@@ -29,6 +29,8 @@ export interface BackgroundChildrenJoinItem {
   readonly status: "completed" | "failed" | "stopped";
   readonly success: boolean;
   readonly summary: string;
+  /** Optional concise error reason when the child failed. */
+  readonly error?: string;
 }
 
 /** Result of waiting for all currently in-flight background children. */
@@ -71,7 +73,22 @@ export function formatJoinedBackgroundChildren(result: BackgroundChildrenJoinRes
       `Background sub-agents finished (${result.finished.length}):`,
       ...result.finished.map((item) => {
         const mark = item.success ? "✓" : "✗";
-        const body = item.summary.trim().length > 0 ? item.summary.trim() : `(no summary; status: ${item.status})`;
+        const trimmedSummary = item.summary.trim();
+        const trimmedError = item.error?.trim();
+        const conciseError =
+          trimmedError !== undefined && trimmedError.length > 0
+            ? trimmedError.length > 240
+              ? `${trimmedError.slice(0, 239)}…`
+              : trimmedError
+            : undefined;
+        const body =
+          !item.success && conciseError !== undefined
+            ? trimmedSummary.length > 0 && !trimmedSummary.includes(conciseError)
+              ? `${trimmedSummary}\nError: ${conciseError}`
+              : `Error: ${conciseError}`
+            : trimmedSummary.length > 0
+              ? trimmedSummary
+              : `(no summary; status: ${item.status})`;
         return `${mark} Sub-agent "${item.name}" (${item.id}, ${item.status}):\n${body}`;
       }),
     );

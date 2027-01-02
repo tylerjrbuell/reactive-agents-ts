@@ -9,6 +9,7 @@ import { makeStep } from "../../../src/kernel/capabilities/sense/step-utils.js";
 import { initialKernelState, type KernelInput, type KernelState } from "../../../src/kernel/state/kernel-state.js";
 import {
   backgroundChildrenSlot,
+  formatJoinedBackgroundChildren,
   tryAutoJoinBackgroundChildren,
   type BackgroundChildrenJoiner,
 } from "../../../src/kernel/utils/background-children.js";
@@ -128,5 +129,37 @@ describe("Item 221 Slice A — steering wakeup during auto-join & live status gu
     expect(
       duplicateGuard({ id: "p2", name: "manage-processes", arguments: { action: "list" } }, state, input),
     ).toEqual({ pass: true });
+  });
+
+  it("formats failed background children truthfully with concise error details and never prints Still running when none are running", () => {
+    const formatted = formatJoinedBackgroundChildren({
+      finished: [
+        {
+          id: "c-fail",
+          name: "docs-explorer",
+          status: "failed",
+          success: false,
+          summary: "",
+          error: "Verifier rejected: uninspected-spilled-observation",
+        },
+        {
+          id: "c-ok",
+          name: "code-scout",
+          status: "completed",
+          success: true,
+          summary: "Found 3 matching files.",
+        },
+      ],
+      stillRunning: [],
+      timedOut: false,
+      wokeBySteering: true,
+    });
+
+    expect(formatted).toContain('✗ Sub-agent "docs-explorer" (c-fail, failed):');
+    expect(formatted).toContain("Error: Verifier rejected: uninspected-spilled-observation");
+    expect(formatted).toContain('✓ Sub-agent "code-scout" (c-ok, completed):');
+    expect(formatted).toContain("Found 3 matching files.");
+    expect(formatted).not.toContain("Still running");
+    expect(formatted).not.toContain("(no summary; status: failed)");
   });
 });

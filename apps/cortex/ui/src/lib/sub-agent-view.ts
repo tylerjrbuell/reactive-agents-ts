@@ -21,6 +21,10 @@ import type { ChatTurn } from "./stores/chat-store.js";
 export interface ChatSubAgent {
   /** Stable key: the child's task id (`run.key`), the suffix of its live checklist group key. */
   readonly key: string;
+  /** Best-known child run id (`run.runId`), which may be hierarchical (`<parent>.<name>-<hex>`). */
+  readonly runId?: string;
+  /** Every known logical/runtime id seen across initial spawn and in-place continuations. */
+  readonly aliases?: readonly string[];
   readonly name: string;
   readonly depth: number;
   readonly status: "running" | "done" | "failed";
@@ -131,9 +135,20 @@ const childRunFailed = (status: ChatSubAgent["status"], o: TurnOutcome | undefin
   };
 };
 
+/** Normalize a sub-agent display name for fallback lineage matching within a parent turn/run. */
+export function normalizeSubAgentName(raw: string | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const cleaned = trimmed.replace(/-[0-9a-f]{6,8}$/i, "").trim();
+  return (cleaned || trimmed).toLowerCase();
+}
+
 function extractContinuedFrom(obj: unknown): string | undefined {
   if (!obj || typeof obj !== "object") return undefined;
-  const rec = obj as { continuedFrom?: unknown; run?: { continuedFrom?: unknown } };
+  const rec = obj as {
+    continuedFrom?: unknown;
+    run?: { continuedFrom?: unknown };
+  };
   if (typeof rec.continuedFrom === "string" && rec.continuedFrom.trim().length > 0) {
     return rec.continuedFrom.trim();
   }
@@ -143,34 +158,107 @@ function extractContinuedFrom(obj: unknown): string | undefined {
   return undefined;
 }
 
+function collectAliases(obj: unknown, extra: readonly (string | undefined)[] = []): string[] {
+  const out = new Set<string>();
+  const add = (v: unknown) => {
+    if (typeof v === "string" && v.trim().length > 0) out.add(v.trim());
+  };
+  for (const e of extra) add(e);
+  if (obj && typeof obj === "object") {
+    const rec = obj as {
+      runIds?: unknown;
+      childId?: unknown;
+      agentId?: unknown;
+      continuedFrom?: unknown;
+      run?: { key?: unknown; runId?: unknown; childId?: unknown; agentId?: unknown; continuedFrom?: unknown };
+    };
+    add(rec.childId);
+    add(rec.agentId);
+    add(rec.continuedFrom);
+    if (Array.isArray(rec.runIds)) {
+      for (const id of rec.runIds) add(id);
+    }
+    if (rec.run) {
+      add(rec.run.key);
+      add(rec.run.runId);
+      add(rec.run.childId);
+      add(rec.run.agentId);
+      add(rec.run.continuedFrom);
+    }
+  }
+  return [...out];
+}
+
+function refsOfSubAgent(agent: ChatSubAgent): string[] {
+  const out = new Set<string>();
+  const add = (v: string | undefined) => {
+    if (v && v.trim().length > 0) out.add(v.trim());
+  };
+  add(agent.key);
+  add(agent.runId);
+  add(agent.continuedFrom);
+  if (agent.aliases) {
+    for (const a of agent.aliases) add(a);
+  }
+  return [...out];
+}
+
 /**
- * Defensively collapse `ChatSubAgent` entries sharing the same logical `key` or
- * linked via `continuedFrom` into a single canonical `ChatSubAgent` with latest
- * status, cumulative tokens/cost, incremented attempt count, and merged transcript
- * history (reasoningSteps + deduplicated toolCalls).
+ * Defensively collapse `ChatSubAgent` entries sharing the same logical `key`,
+ * `runId`/aliases, or `continuedFrom` — falling back to normalized `name` at the
+ * same `depth` when a prior attempt already settled — into a single canonical
+ * `ChatSubAgent` with latest status, cumulative tokens/cost, incremented attempt
+ * count, and merged transcript history (reasoningSteps + deduplicated toolCalls).
  */
 export function collapseSubAgentLineage(agents: readonly ChatSubAgent[]): ChatSubAgent[] {
   if (agents.length <= 1) return [...agents];
   const order: string[] = [];
   const byKey = new Map<string, ChatSubAgent>();
   const refToCanonical = new Map<string, string>();
+  const byDepthName = new Map<string, string>();
+
+  const registerAll = (agent: ChatSubAgent, canonicalKey: string): void => {
+    for (const ref of refsOfSubAgent(agent)) {
+      refToCanonical.set(ref, canonicalKey);
+    }
+    const normName = normalizeSubAgentName(agent.name);
+    if (normName) {
+      byDepthName.set(`${agent.depth}::${normName}`, canonicalKey);
+    }
+  };
 
   for (const incoming of agents) {
     const parentRef = incoming.continuedFrom?.trim();
-    const canonicalKey =
+    const incomingRefs = refsOfSubAgent(incoming);
+    let canonicalKey =
       (parentRef ? refToCanonical.get(parentRef) : undefined) ??
-      refToCanonical.get(incoming.key);
+      incomingRefs.map((r) => refToCanonical.get(r)).find((k): k is string => k !== undefined);
+
+    if (!canonicalKey) {
+      const normName = normalizeSubAgentName(incoming.name);
+      if (normName) {
+        const candidateKey = byDepthName.get(`${incoming.depth}::${normName}`);
+        if (candidateKey) {
+          const candidate = byKey.get(candidateKey);
+          // Name fallback within the same parent turn/run: collapse when the prior
+          // attempt already settled (sequential continuation) or incoming carries continuedFrom.
+          if (candidate && (candidate.status !== "running" || parentRef !== undefined)) {
+            canonicalKey = candidateKey;
+          }
+        }
+      }
+    }
 
     if (!canonicalKey) {
       order.push(incoming.key);
       byKey.set(incoming.key, incoming);
-      refToCanonical.set(incoming.key, incoming.key);
+      registerAll(incoming, incoming.key);
       continue;
     }
 
     const prev = byKey.get(canonicalKey)!;
-    refToCanonical.set(incoming.key, canonicalKey);
-    if (parentRef) refToCanonical.set(parentRef, canonicalKey);
+    const mergedAliasSet = new Set<string>([...refsOfSubAgent(prev), ...incomingRefs]);
+    const mergedAliases = [...mergedAliasSet];
 
     const prevSteps = prev.turn.reasoningSteps ?? [];
     const nextSteps = incoming.turn.reasoningSteps ?? [];
@@ -201,6 +289,8 @@ export function collapseSubAgentLineage(agents: readonly ChatSubAgent[]): ChatSu
 
     const merged: ChatSubAgent = {
       key: prev.key,
+      ...(incoming.runId ?? prev.runId ? { runId: incoming.runId ?? prev.runId } : {}),
+      ...(mergedAliases.length > 0 ? { aliases: mergedAliases } : {}),
       name: incoming.name || prev.name,
       depth: prev.depth,
       status: incoming.status,
@@ -219,6 +309,7 @@ export function collapseSubAgentLineage(agents: readonly ChatSubAgent[]): ChatSu
       turn: mergedTurn,
     };
     byKey.set(canonicalKey, merged);
+    registerAll(merged, canonicalKey);
   }
 
   return order.map((k) => byKey.get(k)!);
@@ -232,8 +323,11 @@ export function projectSubAgents(blocks: Readonly<Record<string, SubAgentTrace>>
       const nested = projectSubAgents(b.trace.subAgents);
       const running = b.status === "running";
       const continuedFrom = extractContinuedFrom(b);
+      const aliases = collectAliases(b, [key, b.run.runId, continuedFrom]);
       return {
         key,
+        ...(b.run.runId ? { runId: b.run.runId } : {}),
+        ...(aliases.length > 0 ? { aliases } : {}),
         name: b.run.name,
         depth: b.run.depth,
         status: b.status,
@@ -271,9 +365,13 @@ export function restoreSubAgents(persisted: readonly PersistedSubAgent[] | undef
       const t: TurnTrace = p.trace;
       const nested = restoreSubAgents(t.subAgents);
       const continuedFrom = extractContinuedFrom(p);
+      const key = p.run.key ?? `${p.run.runId}#${i}`;
+      const aliases = collectAliases(p, [key, p.run.runId, continuedFrom]);
       return {
         // Older traces may lack `run.key`; the run id + position keeps keys unique.
-        key: p.run.key ?? `${p.run.runId}#${i}`,
+        key,
+        ...(p.run.runId ? { runId: p.run.runId } : {}),
+        ...(aliases.length > 0 ? { aliases } : {}),
         name: p.run.name,
         depth: p.run.depth,
         status: p.status,

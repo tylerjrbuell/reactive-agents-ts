@@ -4,7 +4,7 @@
  * of raw `{"childId":...}` JSON.
  */
 import type { ChatToolCall } from "./stores/chat-store.js";
-import type { ChatSubAgent } from "./sub-agent-view.js";
+import { normalizeSubAgentName, type ChatSubAgent } from "./sub-agent-view.js";
 
 /** Structured status pill rendered on a `spawn-agent` / `spawn-agents` turn row. */
 export interface SpawnAgentPillView {
@@ -553,6 +553,39 @@ export function spawnAgentPillsFromToolCalls(
     }
   }
   return out;
+}
+
+/**
+ * Filter `spawnPills` down to ONLY those not already represented by `subAgents`
+ * (e.g., pre-start failed `spawn-agent` / `spawn-agents` calls that never created a
+ * `ChatSubAgent`). Prevents rendering duplicate top + bottom subagent strips in the
+ * same chat turn.
+ */
+export function unrepresentedSpawnPills(
+  pills: readonly SpawnAgentPillView[],
+  subAgents: readonly ChatSubAgent[],
+): readonly SpawnAgentPillView[] {
+  if (pills.length === 0 || subAgents.length === 0) return pills;
+  const knownIds = new Set<string>();
+  const knownNames = new Set<string>();
+  for (const sa of subAgents) {
+    if (sa.key) knownIds.add(sa.key.trim());
+    if (sa.runId) knownIds.add(sa.runId.trim());
+    if (sa.continuedFrom) knownIds.add(sa.continuedFrom.trim());
+    if (sa.aliases) {
+      for (const a of sa.aliases) if (a.trim()) knownIds.add(a.trim());
+    }
+    const norm = normalizeSubAgentName(sa.name);
+    if (norm) knownNames.add(norm);
+  }
+  return pills.filter((pill) => {
+    if (pill.subAgentKey && knownIds.has(pill.subAgentKey.trim())) return false;
+    if (pill.childId && knownIds.has(pill.childId.trim())) return false;
+    if (knownIds.has(pill.id.trim())) return false;
+    const norm = normalizeSubAgentName(pill.name);
+    if (norm && knownNames.has(norm)) return false;
+    return true;
+  });
 }
 
 /**

@@ -7,7 +7,7 @@
  */
 import { META_TOOLS, type TaskResult } from "@reactive-agents/core";
 import type { LedgerEntry, LedgerEntryKind, RunLedger } from "@reactive-agents/reasoning";
-import { SPAWN_AGENT_TOOL_NAME, type SubAgentRawResult } from "@reactive-agents/tools";
+import { SPAWN_AGENT_TOOL_NAME, type SubAgentRawResult, type SubAgentResult } from "@reactive-agents/tools";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -157,4 +157,101 @@ export const childCompletionEnvelope = (
     ...(md.budgetTerminalPartial === true ? { budgetTerminalPartial: true as const } : {}),
     ...(typeof md.verificationWarning === "string" ? { verificationWarning: md.verificationWarning } : {}),
   };
+};
+
+const HARD_FAILURE_TERMINATIONS: ReadonlySet<string> = new Set([
+  "stall_deliverable",
+  "verifier_rejected",
+  "loop_detected",
+  "llm_error",
+  "error",
+  "guard_stop",
+  "guard_blocked",
+  "timeout",
+  "aborted",
+  "budget_exceeded",
+]);
+
+/**
+ * Extract a concise failure reason from a settled child `TaskResult`, or
+ * `undefined` when the child succeeded or settled as an honest budget-capped
+ * partial with non-empty output and no rejection/error markers.
+ */
+export const extractChildFailureReason = (result: TaskResult): string | undefined => {
+  if (result.success) return undefined;
+  const md: Record<string, unknown> = isRecord(result.metadata) ? result.metadata : {};
+  const terminatedBy =
+    "terminatedBy" in result && typeof result.terminatedBy === "string"
+      ? result.terminatedBy
+      : undefined;
+  const rawError =
+    "error" in result && typeof result.error === "string" && result.error.trim().length > 0
+      ? result.error.trim()
+      : typeof md.error === "string" && md.error.trim().length > 0
+        ? md.error.trim()
+        : undefined;
+  if (rawError !== undefined) return rawError;
+
+  const warning =
+    typeof md.verificationWarning === "string" && md.verificationWarning.trim().length > 0
+      ? md.verificationWarning.trim()
+      : undefined;
+  if (warning !== undefined) return warning;
+
+  const outstanding = Array.isArray(md.outstandingCriteria)
+    ? md.outstandingCriteria.filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+    : [];
+  const verifierRejected = md.verifierVerdict === "reject" || terminatedBy === "verifier_rejected";
+  if (verifierRejected) {
+    return outstanding.length > 0
+      ? `Verifier rejected output: ${outstanding.slice(0, 3).join("; ")}`
+      : "Verifier rejected output";
+  }
+
+  if (terminatedBy !== undefined && HARD_FAILURE_TERMINATIONS.has(terminatedBy)) {
+    return outstanding.length > 0
+      ? `Sub-agent failed (${terminatedBy}): ${outstanding.slice(0, 3).join("; ")}`
+      : `Sub-agent failed (${terminatedBy})`;
+  }
+
+  if (outstanding.length > 0) {
+    return `Unmet requirements: ${outstanding.slice(0, 3).join("; ")}`;
+  }
+
+  const output = String(result.output ?? "").trim();
+  if (md.budgetTerminalPartial === true && md.harnessAuthoredOutput !== true && output.length > 0) {
+    return undefined;
+  }
+  if (md.harnessAuthoredOutput === true) {
+    return terminatedBy !== undefined
+      ? `Sub-agent failed without final answer (${terminatedBy})`
+      : "Sub-agent failed without producing a valid final answer";
+  }
+  if (output.length > 0) return output;
+  return terminatedBy !== undefined ? `Sub-agent failed (${terminatedBy})` : "Sub-agent failed";
+};
+
+/**
+ * Resolve truthful `FinishedChild.status` from controller state, settled result,
+ * and failure reason. Never masks hard failures (verifier rejection,
+ * `stall_deliverable`, unmet requirements, harness-authored fallback, empty
+ * output, or explicit error) as `"partial"`.
+ */
+export const resolveFinishedChildStatus = (
+  ended: string | undefined,
+  result: SubAgentResult,
+  failureReason?: string,
+): "completed" | "partial" | "failed" | "stopped" => {
+  if (ended === "stopped" || ended === "terminated") return "stopped";
+  if (!result.success) {
+    const isHardFailure =
+      (failureReason !== undefined && failureReason.trim().length > 0) ||
+      result.harnessAuthoredOutput === true ||
+      (typeof result.verificationWarning === "string" && result.verificationWarning.trim().length > 0) ||
+      result.summary.trim().length === 0;
+    if (isHardFailure) return "failed";
+    if (result.completionStatus === "partial") return "partial";
+    return "failed";
+  }
+  return result.completionStatus === "partial" ? "partial" : "completed";
 };

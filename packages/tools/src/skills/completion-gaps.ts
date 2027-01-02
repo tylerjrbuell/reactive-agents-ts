@@ -1,3 +1,64 @@
+const MCP_LOOKUP_RE = /(?:^|[-_])(search|lookup|query|list|get|fetch)/i;
+const MCP_LOOKUP_CAMEL_RE = /(?:Search|Lookup|Query|List|Get|Fetch)/;
+const SPECIALIZED_LOOKUP_RE = /(?:^|[-_])(search|lookup|query|fetch)/i;
+const SPECIALIZED_LOOKUP_CAMEL_RE = /(?:Search|Lookup|Query|Fetch)/;
+
+/**
+ * Returns true when `toolName` is a specialized or MCP search, lookup, query,
+ * list, get, or fetch tool (including `http-get`) that can satisfy a generic
+ * "look up" / "search online" task verb in place of `web-search`.
+ */
+function isLookupOrSearchTool(toolName: string): boolean {
+  const lower = toolName.toLowerCase();
+  if (lower === "web-search" || lower === "http-get") return true;
+  const slashIdx = toolName.indexOf("/");
+  if (slashIdx !== -1) {
+    const localName = toolName.slice(slashIdx + 1);
+    return MCP_LOOKUP_RE.test(localName) || MCP_LOOKUP_CAMEL_RE.test(localName);
+  }
+  return SPECIALIZED_LOOKUP_RE.test(toolName) || SPECIALIZED_LOOKUP_CAMEL_RE.test(toolName);
+}
+
+/**
+ * Verifies via `steps` (when provided) that `toolName` had at least one
+ * successful observation (or no failed observation recorded).
+ */
+function toolSucceeded(
+  toolName: string,
+  steps?: readonly { type: string; content: string; metadata?: Record<string, unknown> }[],
+): boolean {
+  if (!steps || steps.length === 0) return true;
+  const target = toolName.toLowerCase();
+  let sawSuccess = false;
+  let sawFailure = false;
+  let lastActionTool: string | undefined;
+
+  for (const s of steps) {
+    if (s.type === "action") {
+      const tc = s.metadata?.toolCall as { name?: unknown } | undefined;
+      lastActionTool = typeof tc?.name === "string" ? tc.name.toLowerCase() : undefined;
+      continue;
+    }
+    if (s.type !== "observation") continue;
+    const obsResult = s.metadata?.observationResult as
+      | { toolName?: unknown; success?: unknown }
+      | undefined;
+    if (!obsResult || typeof obsResult !== "object") continue;
+    const obsTool =
+      typeof obsResult.toolName === "string"
+        ? obsResult.toolName.toLowerCase()
+        : lastActionTool;
+    if (obsTool !== target) continue;
+    if (obsResult.success === true) {
+      sawSuccess = true;
+    } else if (obsResult.success === false) {
+      sawFailure = true;
+    }
+  }
+
+  return sawSuccess || !sawFailure;
+}
+
 /**
  * Lightweight heuristic that checks whether the agent's tool usage covers the
  * key actions described in the task.  Works by:
@@ -90,8 +151,14 @@ export function detectCompletionGaps(
   // Patterns are intentionally specific to avoid false positives:
   // - "search" alone is NOT included — it matches "rag search", "database search", etc.
   //   Only explicit web-search indicators ("search online", "web search", "look up", "google") count.
+  // - A succeeded specialized/MCP search, lookup, query, list, get, or fetch tool
+  //   (or `http-get`) satisfies a look-up/search verb even when `web-search` is also available.
+  const hasWebSearchOrLookup = (used: ReadonlySet<string>): boolean =>
+    used.has("web-search") ||
+    [...used].some((tool) => isLookupOrSearchTool(tool) && toolSucceeded(tool, steps));
+
   const ACTION_TOOL_MAP: [RegExp, string, (used: ReadonlySet<string>) => boolean][] = [
-    [/\b(search online|web search|look up|find online|google)\b/i, "web-search", (u) => u.has("web-search")],
+    [/\b(search online|web search|look up|find online|google)\b/i, "web-search", hasWebSearchOrLookup],
     [/\b(write to|save to|create) (a )?file\b/i, "file-write", (u) => u.has("file-write")],
     [/\b(read|open|load) (a |the )?file\b/i, "file-read", (u) => u.has("file-read")],
   ];

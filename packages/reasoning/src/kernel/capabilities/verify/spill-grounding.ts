@@ -1,5 +1,12 @@
 import type { ReasoningStep } from "../../../types/index.js";
 
+declare module "../../state/kernel-state.js" {
+  interface KernelMeta {
+    /** Stored tool-result refs that the assembly curator projected in full inline. */
+    readonly inlineProjectedRefs?: readonly string[];
+  }
+}
+
 const SPILL_HANDLE_RE = /\b(_tool_result_\d+|res_[0-9a-f]{8,})\b/;
 const TRUNCATED_PREVIEW_MARKER_RE =
   /truncated preview|compressed preview|preview only|chars elided|\[STORED:/i;
@@ -17,6 +24,91 @@ const UNRETRIEVED_DATA_RE =
 interface SpilledObservation {
   readonly index: number;
   readonly refs: readonly string[];
+  readonly toolTargetKey?: string;
+}
+
+export interface UninspectedSpillOptions {
+  /** Stored keys / refs whose full payload was shipped inline to the model. */
+  readonly inlineRefs?: ReadonlySet<string>;
+  /** Whether `recall` is available on the run's tool surface (defaults to `true`). */
+  readonly recallAvailable?: boolean;
+}
+
+const TARGET_ARG_KEYS = [
+  "owner",
+  "repo",
+  "repository",
+  "path",
+  "file",
+  "filePath",
+  "url",
+  "uri",
+  "location",
+  "query",
+  "q",
+  "command",
+  "cmd",
+  "id",
+  "page_id",
+  "database_id",
+  "website_id",
+  "websiteId",
+  "page",
+  "cursor",
+  "offset",
+] as const;
+
+function stableTargetFingerprint(args: unknown): string {
+  if (typeof args !== "object" || args === null || Array.isArray(args)) {
+    return args === undefined ? "" : String(args);
+  }
+  const obj = args as Record<string, unknown>;
+  const targetPairs: [string, unknown][] = [];
+  for (const key of TARGET_ARG_KEYS) {
+    if (key in obj && obj[key] !== undefined) targetPairs.push([key, obj[key]]);
+  }
+  if (targetPairs.length > 0) return JSON.stringify(targetPairs);
+  const allPairs = Object.keys(obj)
+    .sort()
+    .map((k) => [k, obj[k]] as const);
+  return JSON.stringify(allPairs);
+}
+
+function findToolTargetKey(
+  priorSteps: readonly ReasoningStep[],
+  obsIndex: number,
+  toolName: string | undefined,
+  toolCallId: string | undefined,
+): string | undefined {
+  if (toolName === undefined) return undefined;
+  let actionArgs: unknown;
+  let foundAction = false;
+  if (toolCallId !== undefined) {
+    for (let k = obsIndex - 1; k >= 0; k--) {
+      const s = priorSteps[k]!;
+      if (s.type !== "action") continue;
+      const tc = s.metadata?.toolCall as { readonly id?: unknown; readonly arguments?: unknown } | undefined;
+      if (tc?.id === toolCallId) {
+        actionArgs = tc.arguments;
+        foundAction = true;
+        break;
+      }
+    }
+  }
+  if (!foundAction) {
+    for (let k = obsIndex - 1; k >= 0; k--) {
+      const s = priorSteps[k]!;
+      if (s.type !== "action") continue;
+      if (extractToolName(s) === toolName) {
+        const tc = s.metadata?.toolCall as { readonly arguments?: unknown } | undefined;
+        actionArgs = tc?.arguments;
+        foundAction = true;
+        break;
+      }
+    }
+  }
+  if (!foundAction) return undefined;
+  return `${toolName}::${stableTargetFingerprint(actionArgs)}`;
 }
 
 function extractToolName(step: ReasoningStep): string | undefined {
@@ -34,16 +126,21 @@ function extractToolName(step: ReasoningStep): string | undefined {
   return undefined;
 }
 
-function detectSpilledObservation(step: ReasoningStep, index: number): SpilledObservation | undefined {
+function detectSpilledObservation(
+  priorSteps: readonly ReasoningStep[],
+  step: ReasoningStep,
+  index: number,
+): SpilledObservation | undefined {
   if (step.type !== "observation") return undefined;
   const toolName = extractToolName(step);
   if (toolName === "recall") return undefined;
 
-  const meta = step.metadata;
+  const meta = step.metadata as Readonly<Record<string, unknown>> | undefined;
+  if (meta?.shippedInline === true) return undefined;
+
   const storedKey =
     typeof meta?.storedKey === "string" && meta.storedKey.length > 0 ? meta.storedKey : undefined;
-  const resultTruncated =
-    (meta as Readonly<Record<string, unknown>> | undefined)?.resultTruncated === true;
+  const resultTruncated = meta?.resultTruncated === true;
   const content = step.content ?? "";
 
   if (
@@ -59,8 +156,10 @@ function detectSpilledObservation(step: ReasoningStep, index: number): SpilledOb
   const obsPathMatch = RAX_OBS_PATH_RE.exec(content);
   const spilledPath = diskMatch?.[1]?.trim() || obsPathMatch?.[0];
 
-  const handleMatch =
+  const handleFromContent =
     TRUNCATED_PREVIEW_MARKER_RE.test(content) ? SPILL_HANDLE_RE.exec(content)?.[1] : undefined;
+  const handleFromPath = spilledPath !== undefined ? SPILL_HANDLE_RE.exec(spilledPath)?.[1] : undefined;
+  const handleMatch = handleFromContent ?? handleFromPath;
 
   if (storedKey === undefined && !resultTruncated && spilledPath === undefined && handleMatch === undefined) {
     return undefined;
@@ -70,7 +169,14 @@ function detectSpilledObservation(step: ReasoningStep, index: number): SpilledOb
   if (storedKey !== undefined) refs.push(storedKey);
   if (spilledPath !== undefined && !refs.includes(spilledPath)) refs.push(spilledPath);
   if (handleMatch !== undefined && !refs.includes(handleMatch)) refs.push(handleMatch);
-  return { index, refs };
+  const toolCallId = typeof meta?.toolCallId === "string" ? meta.toolCallId : undefined;
+  const toolTargetKey = findToolTargetKey(priorSteps, index, toolName, toolCallId);
+  return { index, refs, ...(toolTargetKey !== undefined ? { toolTargetKey } : {}) };
+}
+
+/** True when a tool_result message text does NOT look like a truncated/spilled preview. */
+export function isInlineUncompressedResult(content: string): boolean {
+  return !TRUNCATED_PREVIEW_MARKER_RE.test(content) && !SPILLED_TO_DISK_RE.test(content);
 }
 
 function stepInspectsSpill(step: ReasoningStep, spill: SpilledObservation): boolean {
@@ -109,6 +215,7 @@ export function uninspectedSpillCheck(
   priorSteps: readonly ReasoningStep[],
   terminatedBy: string | undefined,
   safetyRefusal: boolean,
+  opts?: UninspectedSpillOptions,
 ):
   | {
       readonly name: "spilled-observation-inspected";
@@ -117,27 +224,52 @@ export function uninspectedSpillCheck(
       readonly reason: "uninspected-spilled-observation";
     }
   | undefined {
-  if (terminatedBy === "abstained" || safetyRefusal) return undefined;
+  if (terminatedBy === "abstained" || safetyRefusal || opts?.recallAvailable === false) {
+    return undefined;
+  }
+
+  const inlineRefs = opts?.inlineRefs;
+  const evaluated: Array<{ readonly spill: SpilledObservation; readonly inspected: boolean }> = [];
 
   for (let i = 0; i < priorSteps.length; i++) {
-    const spill = detectSpilledObservation(priorSteps[i]!, i);
+    const spill = detectSpilledObservation(priorSteps, priorSteps[i]!, i);
     if (spill === undefined) continue;
 
-    let inspected = false;
-    for (let j = i + 1; j < priorSteps.length; j++) {
-      if (stepInspectsSpill(priorSteps[j]!, spill)) {
-        inspected = true;
-        break;
+    const shippedInline =
+      inlineRefs !== undefined && spill.refs.some((ref) => inlineRefs.has(ref));
+    let inspected = shippedInline;
+    if (!inspected) {
+      for (let j = i + 1; j < priorSteps.length; j++) {
+        if (stepInspectsSpill(priorSteps[j]!, spill)) {
+          inspected = true;
+          break;
+        }
       }
     }
-    if (!inspected) {
-      return {
-        name: "spilled-observation-inspected",
-        passed: false,
-        severity: "reject",
-        reason: "uninspected-spilled-observation",
-      };
-    }
+    evaluated.push({ spill, inspected });
+  }
+
+  for (let idx = 0; idx < evaluated.length; idx++) {
+    const entry = evaluated[idx]!;
+    if (entry.inspected) continue;
+
+    // Supersede an earlier duplicate spill from the same tool+target when a newer spill was inspected.
+    const superseded =
+      entry.spill.toolTargetKey !== undefined &&
+      evaluated
+        .slice(idx + 1)
+        .some(
+          (newer) =>
+            newer.inspected && newer.spill.toolTargetKey === entry.spill.toolTargetKey,
+        );
+    if (superseded) continue;
+
+    return {
+      name: "spilled-observation-inspected",
+      passed: false,
+      severity: "reject",
+      reason: "uninspected-spilled-observation",
+    };
   }
 
   return undefined;

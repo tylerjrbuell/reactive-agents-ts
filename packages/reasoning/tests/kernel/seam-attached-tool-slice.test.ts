@@ -425,3 +425,169 @@ describe("allocateToolSchemas: the slice rule", () => {
     expect(allocateToolSchemas({ ...alone, attached: { loaded: new Set(), attached: new Set() } })).toEqual(allocateToolSchemas(alone));
   });
 });
+
+describe("Turn-0 attached MCP ranking, balanced multi-server slice, and cross-turn stability", () => {
+  const mcpTool = (name: string, description: string, paramCount = 3): ToolSchema => ({
+    name,
+    description,
+    parameters: Array.from({ length: paramCount }, (_, i) => ({
+      name: `param_${i}`,
+      type: "string",
+      description: `Parameter ${i}`,
+      required: i === 0,
+    })),
+  });
+
+  const UMAMI_AND_NOTION: readonly ToolSchema[] = [
+    // Unrelated tiny schemas listed FIRST in catalog order (repro of live Turn-1/2 flapping).
+    mcpTool("notion/notion-restore-pages", "Restore archived Notion pages from trash", 1),
+    mcpTool("notion/notion-create-file-upload", "Create a file upload session", 1),
+    mcpTool("notion/notion-get-tool-access", "Check tool access permissions", 1),
+    // Discovery-entry & task-relevant Notion tools listed AFTER the tiny ones.
+    mcpTool("notion/notion-search", "Search Notion pages and databases", 2),
+    mcpTool("notion/notion-create-pages", "Create one or more Notion pages with rich blocks and properties", 14),
+    // Umami tools.
+    mcpTool("umami/delete_website", "Delete a tracked website", 1),
+    mcpTool("umami/get_website_stats", "Get website analytics stats for a website ID", 4),
+    mcpTool("umami/list_websites", "List all websites configured in Umami", 1),
+  ];
+
+  const runTurn = async (args: {
+    readonly state: KernelState;
+    readonly task: string;
+    readonly offered: readonly ToolSchema[];
+    readonly budget: number;
+  }) => {
+    const context: KernelContext = {
+      input: {
+        task: args.task,
+        availableToolSchemas: args.offered,
+        allToolSchemas: args.offered,
+        harness: {
+          lazyDisclosure: true,
+          toolDiscovery: false,
+          toolIndex: true,
+          disclosureMode: "auto",
+          toolSchemaBudget: args.budget,
+        },
+      },
+      profile: CONTEXT_PROFILES["frontier"],
+      compression: { enabled: false, maxResultChars: 4000, previewLines: 10, arrayPreviewItems: 5 },
+      toolService: { _tag: "None" },
+      hooks: noopHooks,
+      toolCallingDriver: new NativeFCDriver(),
+      memoryService: { _tag: "None" },
+    };
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        const ts = yield* ToolService;
+        return yield* resolveThinkToolSurface({ state: args.state, context }).pipe(
+          Effect.provideService(ToolService, {
+            ...ts,
+            listMCPServers: () =>
+              Effect.succeed([
+                { name: "notion", version: "1.0.0", transport: "stdio" as const, tools: [], status: "connected" as const },
+                { name: "umami", version: "1.0.0", transport: "stdio" as const, tools: [], status: "connected" as const },
+              ]),
+          }),
+        );
+      }).pipe(Effect.provide(createToolsLayer())),
+    );
+  };
+
+  it("ranks task-relevant and discovery-entry tools ahead of unrelated tiny schemas and admits a balanced Turn-0 slice across servers", async () => {
+    const turn0State: KernelState = withEvidence({
+      taskId: "t-turn0",
+      strategy: "reactive",
+      kernelType: "react",
+      evidence: NO_TOOL_EVIDENCE,
+      steps: [],
+      toolsUsed: new Set<string>(),
+      scratchpad: new Map<string, string>(),
+      iteration: 0,
+      tokens: 0,
+      cost: 0,
+      status: "thinking",
+      output: null,
+      error: null,
+      llmCalls: 0,
+      meta: { maxIterations: 10 },
+      controllerDecisionLog: [],
+      messages: [],
+    });
+
+    // Tight budget (LARGE builtins over 4,000 + small attached slice) so only a subset of MCP tools fit.
+    const r0 = await runTurn({
+      state: turn0State,
+      task: "Check my Umami website stats and create a Notion page with the summary",
+      offered: [...LARGE, ...UMAMI_AND_NOTION],
+      budget: 700,
+    });
+    const visibleMcp = r0.toolSurface.visible.map((t) => t.name).filter((n) => n.includes("/"));
+
+    // Never just 1 single MCP tool when budget allows multiple tools across attached servers.
+    expect(visibleMcp.length).toBeGreaterThanOrEqual(3);
+    // Balanced across both attached servers on Turn 0.
+    expect(visibleMcp.some((n) => n.startsWith("umami/"))).toBe(true);
+    expect(visibleMcp.some((n) => n.startsWith("notion/"))).toBe(true);
+    // Discovery-entry + task-relevant tools beat unrelated tiny schemas.
+    expect(visibleMcp).toContain("umami/get_website_stats");
+    expect(visibleMcp).toContain("umami/list_websites");
+    expect(visibleMcp).toContain("notion/notion-search");
+    expect(visibleMcp).not.toContain("notion/notion-restore-pages");
+    expect(visibleMcp).not.toContain("notion/notion-create-file-upload");
+    expect(visibleMcp).not.toContain("notion/notion-get-tool-access");
+  });
+
+  it("keeps the Turn-0 attached MCP slice stable across Turn 1 and Turn 2 without flapping", async () => {
+    const baseState: KernelState = withEvidence({
+      taskId: "t-stable",
+      strategy: "reactive",
+      kernelType: "react",
+      evidence: NO_TOOL_EVIDENCE,
+      steps: [],
+      toolsUsed: new Set<string>(),
+      scratchpad: new Map<string, string>(),
+      iteration: 0,
+      tokens: 0,
+      cost: 0,
+      status: "thinking",
+      output: null,
+      error: null,
+      llmCalls: 0,
+      meta: { maxIterations: 10 },
+      controllerDecisionLog: [],
+      messages: [],
+    });
+
+    const task = "Check my Umami website stats and create a Notion page with the summary";
+    const offered = [...LARGE, ...UMAMI_AND_NOTION];
+
+    const r0 = await runTurn({ state: baseState, task, offered, budget: 700 });
+    const mcp0 = r0.toolSurface.visible.map((t) => t.name).filter((n) => n.includes("/"));
+    expect(mcp0.length).toBeGreaterThanOrEqual(3);
+
+    // Turn 1: model calls umami/list_websites.
+    const state1: KernelState = withEvidence({
+      ...r0.state,
+      iteration: 1,
+      steps: [callStep("umami/list_websites")],
+      toolsUsed: new Set(["umami/list_websites"]),
+    });
+    const r1 = await runTurn({ state: state1, task, offered, budget: 700 });
+    const mcp1 = r1.toolSurface.visible.map((t) => t.name).filter((n) => n.includes("/"));
+
+    // Turn 2: model calls umami/get_website_stats.
+    const state2: KernelState = withEvidence({
+      ...r1.state,
+      iteration: 2,
+      steps: [callStep("umami/list_websites"), callStep("umami/get_website_stats")],
+      toolsUsed: new Set(["umami/list_websites", "umami/get_website_stats"]),
+    });
+    const r2 = await runTurn({ state: state2, task, offered, budget: 700 });
+    const mcp2 = r2.toolSurface.visible.map((t) => t.name).filter((n) => n.includes("/"));
+
+    expect(mcp1).toEqual(mcp0);
+    expect(mcp2).toEqual(mcp0);
+  });
+});

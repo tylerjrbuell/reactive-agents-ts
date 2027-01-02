@@ -7,6 +7,8 @@ import {
   steerDrilledAgent,
   steerAutonomousRun,
 } from "./floating-running-pill.js";
+import { isLiveNode, runningCount } from "./beacon-board.js";
+import { runStatusAfter } from "./run-live-status.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import type { BotWorkerRecord } from "./bot-workers.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
@@ -409,6 +411,22 @@ describe("floating-running-pill", () => {
       expect(out.agentRows).toHaveLength(1);
       expect(out.agentRows[0]?.tone).toBe("running");
       expect(out.agentRows[0]?.active).toBe(true);
+    });
+
+    test("header runningCount excludes settled runs even if cognitive state lagged, and runStatusAfter settles SubAgentCompleted/SubAgentFailed", () => {
+      expect(
+        isLiveNode({ state: "running", runStatus: "completed" } as Parameters<typeof isLiveNode>[0]),
+      ).toBe(false);
+      expect(
+        runningCount([
+          { runId: "parent-1", state: "completed", runStatus: "completed" } as Parameters<typeof runningCount>[0][number],
+          { runId: "child-1", state: "running", runStatus: "completed" } as Parameters<typeof runningCount>[0][number],
+          { runId: "child-2", state: "running", runStatus: "failed" } as Parameters<typeof runningCount>[0][number],
+        ]),
+      ).toBe(0);
+      expect(runStatusAfter("live", "SubAgentCompleted", { success: true })).toBe("completed");
+      expect(runStatusAfter("live", "SubAgentCompleted", { success: false })).toBe("failed");
+      expect(runStatusAfter("live", "SubAgentFailed", {})).toBe("failed");
     });
   });
 });

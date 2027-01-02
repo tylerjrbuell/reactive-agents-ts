@@ -16,7 +16,12 @@ import type { SubAgentRawResult, SubAgentResult } from "@reactive-agents/tools";
 import type { ChildSpendProbe } from "./child-spend-probe.js";
 import { failedChildSpend, spendOfChildResult } from "./child-spend-probe.js";
 import { withNote } from "./sub-agent-delegation-policy.js";
-import { childCompletionEnvelope, extractChildRunLedger, extractDelegatedToolsUsed } from "./sub-agent-result-extract.js";
+import {
+  childCompletionEnvelope,
+  extractChildFailureReason,
+  extractChildRunLedger,
+  extractDelegatedToolsUsed,
+} from "./sub-agent-result-extract.js";
 import { withSubAgentToolNote, type SubAgentToolResolution } from "./sub-agent-tool-names.js";
 
 /** A dashboard as the registry records it. */
@@ -43,6 +48,8 @@ export interface SettleChildInput {
   readonly finalizeSubAgentResult: typeof import("@reactive-agents/tools").finalizeSubAgentResult;
   /** `.withAgentTool` only: forwards the child's scratchpad entries into the parent's store. */
   readonly parentScratchpadWriter?: (key: string, value: string) => void;
+  /** Optional sink for a concise failure reason when the child settles unsuccessfully. */
+  readonly onFailureReason?: (reason: string) => void;
 }
 
 /** Await the child and map its exit to a `SubAgentResult`. Never fails. */
@@ -110,8 +117,16 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
         // straight into the LLM's context (and the tool cache) for free.
       };
 
+      const failureReason = extractChildFailureReason(result);
+      if (failureReason !== undefined) {
+        input.onFailureReason?.(failureReason);
+      }
       const finalized = input.finalizeSubAgentResult({ name }, raw, input.parentScratchpadWriter);
-      return withNote(withSubAgentToolNote(finalized, toolResolution), requestNote);
+      const withSummary =
+        !finalized.success && finalized.summary.trim().length === 0 && failureReason !== undefined
+          ? { ...finalized, summary: failureReason }
+          : finalized;
+      return withNote(withSubAgentToolNote(withSummary, toolResolution), requestNote);
     }
 
     // Failure or interruption — contained, never rethrown to the parent.
@@ -123,6 +138,7 @@ export const settleChild = (input: SettleChildInput): Effect.Effect<SubAgentResu
     const summary = Exit.isInterrupted(exit)
       ? "Sub-agent was interrupted before completion"
       : `Sub-agent failed: ${String(cause)}`;
+    input.onFailureReason?.(summary);
     // D-2026-10-29-CHILD-COST: fold the failed child's full meter (tokens,
     // cost, in/out, llmCalls) through the same fold as the success branch.
     const failedSpend = yield* spendProbe.fold(failedChildSpend(spendProbe.read()), input.releaseReservation);

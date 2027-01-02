@@ -8,7 +8,7 @@
 import { Effect } from "effect";
 import type { LogEvent } from "@reactive-agents/observability";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { harnessSynthesisDeliverable } from "@reactive-agents/core";
+import { contentText, harnessSynthesisDeliverable } from "@reactive-agents/core";
 import type { TaskIntent } from "../../kernel/capabilities/comprehend/task-intent.js";
 import { runTerminalSynthesis } from "./terminal-synthesis.js";
 import { buildSynthesisPrompt } from "./output-synthesis.js";
@@ -23,6 +23,7 @@ import {
   type Verifier,
 } from "../../kernel/capabilities/verify/verifier.js";
 import { hasVerifiedStallEvidence } from "../../kernel/capabilities/verify/honest-gap-report.js";
+import { isInlineUncompressedResult } from "../../kernel/capabilities/verify/spill-grounding.js";
 import { identifierGroundingOfRun } from "../../kernel/capabilities/verify/claimed-identifiers.js";
 import { stampKernelVerdict } from "../../kernel/capabilities/verify/terminal-verdict-stamp.js";
 import { VERIFIER_REJECTION_PREFIX, VERIFIER_ESCALATION_PREFIX } from "../verifier-message-prefixes.js";
@@ -115,6 +116,27 @@ export function runTerminalVerifierGate(args: {
       return state;
     }
 
+    const inlineRefs = new Set<string>(
+      (state.meta.inlineProjectedRefs as readonly string[] | undefined) ?? [],
+    );
+    for (const msg of state.messages) {
+      if (
+        msg.role === "tool_result" &&
+        typeof msg.storedKey === "string" &&
+        isInlineUncompressedResult(contentText(msg.content))
+      ) {
+        inlineRefs.add(msg.storedKey);
+      }
+    }
+    const surfaceTools = [
+      ...(effectiveInput.availableToolSchemas ?? []),
+      ...(args.currentInput?.allToolSchemas ?? effectiveInput.allToolSchemas ?? []),
+    ];
+    const recallAvailable =
+      surfaceTools.length === 0 ||
+      state.toolsUsed.has("recall") ||
+      surfaceTools.some((t) => t.name === "recall");
+
     const buildTerminalVerifyContext = (content: string) => ({
       action: "final-answer" as const,
       content,
@@ -138,6 +160,8 @@ export function runTerminalVerifierGate(args: {
       terminalSite: state.meta.terminalSite,
       deliverableEvidenceVerified: deliverableEvidenceVerified(state.ledger),
       runContract: state.meta.runContract,
+      inlineRefs,
+      recallAvailable,
     });
 
     let verifiedContent = state.output;

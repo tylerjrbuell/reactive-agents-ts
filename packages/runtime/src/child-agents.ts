@@ -155,6 +155,8 @@ export interface FinishedChild {
   readonly status: "completed" | "partial" | "failed" | "stopped";
   /** What a blocking spawn would have returned. */
   readonly result: SubAgentResult;
+  /** Concise error reason when the child failed or was stopped. */
+  readonly error?: string;
   readonly startedAt: number;
   readonly finishedAt: number;
   /** Bounded conversation/config snapshot retained for `continue`. */
@@ -182,6 +184,8 @@ export type ContinueChildResult =
       readonly continued: true;
       readonly continuedFrom: string;
       readonly result?: SubAgentResult;
+      /** Concise error reason when the continued child failed or was stopped. */
+      readonly error?: string;
       readonly next?: string;
     }
   | {
@@ -251,6 +255,8 @@ export interface ChildAgents {
    * the run's cost is a lower bound while this is above 0.
    */
   readonly runningBackground: () => number;
+  /** How many settled background children have not yet been delivered via auto-join or await. */
+  readonly undeliveredBackground?: () => number;
   /** Record a child's end (foreground or background, bounded store); wakes its waiters. Idempotent per id. */
   readonly finish: (child: FinishedChild) => void;
   /** Ended children (foreground and background), oldest first. */
@@ -297,6 +303,43 @@ const stoppedByRunEnd = (name: string): SubAgentResult => ({
 });
 
 const CLOSE_SCOPE_TIMEOUT_MS = 2_000;
+const MAX_CHILD_ERROR_CHARS = 240;
+
+const clipError = (raw: string): string => {
+  const oneLine = raw.replace(/\s+/g, " ").trim();
+  return oneLine.length > MAX_CHILD_ERROR_CHARS ? `${oneLine.slice(0, MAX_CHILD_ERROR_CHARS - 1)}…` : oneLine;
+};
+
+/** Extract a concise error string for a failed or stopped child, or `undefined` on success. */
+export const extractChildError = (child: {
+  readonly status: string;
+  readonly error?: string;
+  readonly result: SubAgentResult;
+}): string | undefined => {
+  if (child.status === "completed" && child.result.success) return undefined;
+  if (typeof child.error === "string" && child.error.trim().length > 0) {
+    return clipError(child.error);
+  }
+  if (typeof child.result.verificationWarning === "string" && child.result.verificationWarning.trim().length > 0) {
+    return clipError(child.result.verificationWarning);
+  }
+  if (child.status === "failed" || child.status === "stopped" || !child.result.success) {
+    if (child.result.summary.trim().length > 0) {
+      return clipError(child.result.summary);
+    }
+    if (child.result.budgetTerminalPartial) {
+      return "Sub-agent reached budget or iteration limit before completing";
+    }
+    if (child.result.harnessAuthoredOutput) {
+      return "Sub-agent failed without producing a valid final answer";
+    }
+    return child.status === "stopped" ? "Sub-agent was stopped" : "Sub-agent failed";
+  }
+  return undefined;
+};
+
+const isTerminalControllerStatus = (status: RunStatus): boolean =>
+  status === "completed" || status === "stopped" || status === "terminated";
 
 /** Make an empty registry. */
 export const makeChildAgents = (): ChildAgents => {
@@ -307,9 +350,25 @@ export const makeChildAgents = (): ChildAgents => {
   const snapshots = new Map<string, ChildHistorySnapshot>();
   const continuations = new Map<string, ChildContinuationRunner>();
   const waiting = new Map<string, Deferred.Deferred<FinishedChild>>();
+  const backgroundIds = new Set<string>();
+  const undeliveredBackground = new Set<string>();
   // What a background child was, kept so a run-end stop can still name it after its fiber left `live`.
   const meta = new Map<string, Pick<FinishedChild, "name" | "task" | "startedAt">>();
   let scope: Scope.CloseableScope | undefined;
+  const reconcileWaiting = (): void => {
+    for (const id of [...waiting.keys()]) {
+      if (store.has(id)) {
+        const d = waiting.get(id);
+        waiting.delete(id);
+        meta.delete(id);
+        undeliveredBackground.add(id);
+        const existing = store.get(id);
+        if (d !== undefined && existing !== undefined) {
+          Deferred.unsafeDone(d, Exit.succeed(existing));
+        }
+      }
+    }
+  };
   const evictOldest = <V>(map: Map<string, V>): void => {
     while (map.size > MAX_FINISHED_CHILDREN) {
       const oldest = map.keys().next();
@@ -359,6 +418,9 @@ export const makeChildAgents = (): ChildAgents => {
   const finish = (child: FinishedChild): void => {
     const existing = store.get(child.id);
     const waiter = waiting.get(child.id);
+    const wasBackground = waiter !== undefined || backgroundIds.has(child.id);
+    live.delete(child.id);
+    controllers.delete(child.id);
     if (waiter !== undefined) {
       waiting.delete(child.id);
       meta.delete(child.id);
@@ -399,10 +461,16 @@ export const makeChildAgents = (): ChildAgents => {
     };
     snapshots.set(child.id, mergedSnapshot);
     evictOldest(snapshots);
+    const resolvedError = extractChildError({
+      status: child.status,
+      ...(child.error !== undefined ? { error: child.error } : {}),
+      result: accumulatedResult,
+    });
     const recorded: FinishedChild = {
       ...child,
       task: rootTask,
       result: accumulatedResult,
+      ...(resolvedError !== undefined ? { error: resolvedError } : {}),
       startedAt: prior !== undefined ? prior.startedAt : child.startedAt,
       snapshot: mergedSnapshot,
       attempt,
@@ -411,6 +479,9 @@ export const makeChildAgents = (): ChildAgents => {
       ...(prior !== undefined && child.continuedFrom === undefined ? { continuedFrom: prior.id } : {}),
     };
     store.set(child.id, recorded);
+    if (wasBackground) {
+      undeliveredBackground.add(child.id);
+    }
     while (store.size > MAX_FINISHED_CHILDREN) {
       const oldest = store.keys().next();
       if (oldest.done === true) break;
@@ -418,6 +489,8 @@ export const makeChildAgents = (): ChildAgents => {
       priorAttempts.delete(oldest.value);
       snapshots.delete(oldest.value);
       continuations.delete(oldest.value);
+      backgroundIds.delete(oldest.value);
+      undeliveredBackground.delete(oldest.value);
     }
     if (waiter !== undefined) {
       Deferred.unsafeDone(waiter, Exit.succeed(recorded));
@@ -433,6 +506,7 @@ export const makeChildAgents = (): ChildAgents => {
             const m = meta.get(id) ?? { name: id, task: "", startedAt: now };
             finish({ id, ...m, status: "stopped", result: stoppedByRunEnd(m.name), finishedAt: now });
           }
+          undeliveredBackground.clear();
           live.clear();
           controllers.clear();
         }),
@@ -455,13 +529,26 @@ export const makeChildAgents = (): ChildAgents => {
       Effect.runFork(close);
     },
     expectBackground: (id) => {
+      backgroundIds.add(id);
+      if (store.has(id)) {
+        undeliveredBackground.add(id);
+        return;
+      }
       if (waiting.has(id)) return;
+      undeliveredBackground.delete(id);
       waiting.set(id, Deferred.unsafeMake<FinishedChild>(FiberId.none));
       const h = live.get(id);
       if (h !== undefined) meta.set(id, { name: h.name, task: h.task, startedAt: h.startedAt });
     },
     finish,
-    runningBackground: () => waiting.size,
+    runningBackground: () => {
+      reconcileWaiting();
+      return waiting.size;
+    },
+    undeliveredBackground: () => {
+      reconcileWaiting();
+      return undeliveredBackground.size;
+    },
     finished: () => [...store.values()],
     getFinished,
     recordSnapshot,
@@ -530,6 +617,7 @@ export const makeChildAgents = (): ChildAgents => {
       }),
     awaitBackground: (id, timeoutMs) =>
       Effect.gen(function* () {
+        reconcileWaiting();
         const ids =
           id !== undefined
             ? [id]
@@ -549,13 +637,17 @@ export const makeChildAgents = (): ChildAgents => {
             safeTimeoutMs,
           );
         }
+        reconcileWaiting();
         const finished = ids.flatMap((i) => {
           const f = store.get(i);
-          return f === undefined ? [] : [f];
+          if (f === undefined) return [];
+          undeliveredBackground.delete(i);
+          return [f];
         });
         const running = ids.flatMap((i) => {
-          if (!waiting.has(i)) return [];
+          if (!waiting.has(i) || store.has(i)) return [];
           const info = infoOfId(i);
+          if (info !== undefined && isTerminalControllerStatus(info.status)) return [];
           const m = meta.get(i);
           // Between its fiber ending and its result being recorded a child is only in `meta`.
           return info !== undefined ? [info] : m !== undefined ? [{ id: i, ...m, status: "running" as const }] : [];
@@ -564,46 +656,60 @@ export const makeChildAgents = (): ChildAgents => {
       }),
     joinAllBackground: (timeoutMs, wakeSignal) =>
       Effect.gen(function* () {
-        if (waiting.size === 0) return null;
+        reconcileWaiting();
+        if (waiting.size === 0 && undeliveredBackground.size === 0) return null;
         const pendingIds = [...waiting.keys()];
         const pending = pendingIds.flatMap((i) => {
           const d = waiting.get(i);
           return d === undefined ? [] : [d];
         });
-        if (pending.length === 0) return null;
-        const safeTimeoutMs =
-          timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0
-            ? Math.min(timeoutMs, 300_000)
-            : 300_000;
-        const waitAll = Effect.timeoutOption(
-          Effect.forEach(pending, (d) => Deferred.await(d), { discard: true }),
-          safeTimeoutMs,
-        );
-        const raced =
-          wakeSignal !== undefined
-            ? yield* Effect.raceFirst(
-                waitAll.pipe(Effect.map((waited) => ({ _tag: "waited" as const, waited }))),
-                wakeSignal.pipe(Effect.as({ _tag: "steering" as const })),
-              )
-            : { _tag: "waited" as const, waited: yield* waitAll };
-        const wokeBySteering = raced._tag === "steering";
-        const timedOut = raced._tag === "waited" && raced.waited._tag === "None";
-        const finished: BackgroundChildrenJoinItem[] = pendingIds.flatMap((i) => {
+        let wokeBySteering = false;
+        let timedOut = false;
+        if (pending.length > 0) {
+          const safeTimeoutMs =
+            timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0
+              ? Math.min(timeoutMs, 300_000)
+              : 300_000;
+          const waitAll = Effect.timeoutOption(
+            Effect.forEach(pending, (d) => Deferred.await(d), { discard: true }),
+            safeTimeoutMs,
+          );
+          const raced =
+            wakeSignal !== undefined
+              ? yield* Effect.raceFirst(
+                  waitAll.pipe(Effect.map((waited) => ({ _tag: "waited" as const, waited }))),
+                  wakeSignal.pipe(Effect.as({ _tag: "steering" as const })),
+                )
+              : { _tag: "waited" as const, waited: yield* waitAll };
+          wokeBySteering = raced._tag === "steering";
+          timedOut = raced._tag === "waited" && raced.waited._tag === "None";
+        }
+        reconcileWaiting();
+        const finishedIdsToDrain = [
+          ...new Set([...undeliveredBackground, ...pendingIds.filter((i) => store.has(i))]),
+        ];
+        const finished: BackgroundChildrenJoinItem[] = finishedIdsToDrain.flatMap((i) => {
           const f = store.get(i);
           if (f === undefined) return [];
-          return [
-            {
-              id: f.id,
-              name: f.name,
-              status: f.status === "partial" ? (f.result.success ? "completed" : "failed") : f.status,
-              success: f.result.success,
-              summary: f.result.summary,
-            },
-          ];
+          undeliveredBackground.delete(i);
+          const err = extractChildError(f);
+          const status = f.status === "partial" ? (f.result.success ? "completed" : "failed") : f.status;
+          const summary = f.result.summary.trim().length > 0 ? f.result.summary : (err ?? "");
+          const item: BackgroundChildrenJoinItem & { readonly error?: string } = {
+            id: f.id,
+            name: f.name,
+            status,
+            success: f.result.success,
+            summary,
+            ...(err !== undefined ? { error: err } : {}),
+          };
+          return [item];
         });
-        const stillRunning = pendingIds.flatMap((i) => {
-          if (!waiting.has(i)) return [];
+        const finishedIdSet = new Set(finished.map((f) => f.id));
+        const stillRunning = [...waiting.keys()].flatMap((i) => {
+          if (finishedIdSet.has(i) || store.has(i)) return [];
           const info = infoOfId(i);
+          if (info !== undefined && isTerminalControllerStatus(info.status)) return [];
           const m = meta.get(i);
           const name = info?.name ?? m?.name ?? i;
           return [{ id: i, name }];
@@ -616,6 +722,7 @@ export const makeChildAgents = (): ChildAgents => {
         priorAttempts.set(id, prevFinished);
         store.delete(id);
       }
+      undeliveredBackground.delete(id);
       const startedAt = Date.now();
       const handle: ChildAgentHandle = {
         id,
@@ -638,8 +745,8 @@ export const makeChildAgents = (): ChildAgents => {
         },
       };
     },
-    list: () => [...live.values()].map(infoOf),
-    get: (id) => live.get(id),
+    list: () => [...live.values()].filter((h) => !store.has(h.id)).map(infoOf),
+    get: (id) => (store.has(id) ? undefined : live.get(id)),
   };
 };
 
@@ -653,7 +760,7 @@ const infoOf = (h: ChildAgentHandle): ChildAgentInfo => ({
 
 /** Adapt a run's {@link ChildAgents} registry to the kernel's auto-join slot. */
 export const toBackgroundChildrenJoiner = (reg: ChildAgents): BackgroundChildrenJoiner => ({
-  pendingCount: () => reg.runningBackground(),
+  pendingCount: () => reg.runningBackground() + (reg.undeliveredBackground?.() ?? 0),
   joinAll: (wakeSignal) => reg.joinAllBackground(undefined, wakeSignal),
 });
 

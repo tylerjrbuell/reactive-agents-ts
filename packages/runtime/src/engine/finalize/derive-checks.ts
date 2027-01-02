@@ -24,6 +24,7 @@ import {
   type ToolCallFailureKind,
 } from "@reactive-agents/core";
 import type { RunLedgerEntryShape } from "../../types.js";
+import { hasUninspectedSpilledObservation } from "./derive-spill-check.js";
 
 /** Outcome of a builder-declared verify command, when executed. */
 export interface VerifyCommandEvidence {
@@ -85,6 +86,7 @@ export interface DeriveChecksInput {
   readonly posture?: RunPosture;
   readonly verifyCommand?: VerifyCommandEvidence;
   readonly extensions?: Readonly<Record<string, unknown>>;
+  readonly recallAvailable?: boolean;
   readonly isPausedRun?: boolean;
   readonly replayed?: boolean;
   readonly cwd?: string;
@@ -106,12 +108,6 @@ const VERIFICATION_SHELL_RE =
 
 const EXIT_TAG_RE = /\n\n\[exit code (-?\d+)\]$/;
 
-const SPILL_HANDLE_RE = /\b(_tool_result_\d+|res_[0-9a-f]{8,})\b/g;
-const TRUNCATED_PREVIEW_MARKER_RE =
-  /truncated preview|compressed preview|preview only|chars elided|\[STORED:|full output stored|full result stored/i;
-const RAX_OBS_PATH_RE = /\.rax\/runs\/[^\s\])"';,]+\/obs\/[^\s\])"';,]+/g;
-const SPILLED_TO_DISK_RE = /\[SPILLED_TO_DISK:([^\]]+)\]/g;
-
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -121,14 +117,8 @@ const isShellTool = (name: string): boolean =>
 const isFileWriteTool = (name: string): boolean =>
   name === "file-write" || name.endsWith("/file-write");
 
-const isRecallTool = (name: string): boolean =>
-  name === "recall" || name.endsWith("/recall");
-
 const isFileReadTool = (name: string): boolean =>
   name === "file-read" || name.endsWith("/file-read");
-
-const isSpillInspectionTool = (name: string): boolean =>
-  isRecallTool(name) || isFileReadTool(name) || isShellTool(name);
 
 /** Default disk verifier using `node:fs`. */
 export function verifyFileOnDisk(
@@ -465,165 +455,6 @@ function hasUnresolvedToolFailure(
   return false;
 }
 
-interface SpillRecord {
-  readonly idx: number;
-  readonly ref: string;
-}
-
-function extractPreviewSpillRefs(preview: string): readonly string[] {
-  const refs: string[] = [];
-  const add = (value: string): void => {
-    const trimmed = value.trim();
-    if (trimmed.length > 0 && !refs.includes(trimmed)) refs.push(trimmed);
-  };
-
-  for (const m of preview.matchAll(SPILLED_TO_DISK_RE)) {
-    if (m[1] !== undefined) add(m[1]);
-  }
-  for (const m of preview.matchAll(RAX_OBS_PATH_RE)) {
-    if (m[0] !== undefined) add(m[0]);
-  }
-  if (TRUNCATED_PREVIEW_MARKER_RE.test(preview)) {
-    for (const m of preview.matchAll(SPILL_HANDLE_RE)) {
-      if (m[1] !== undefined) add(m[1]);
-    }
-  }
-
-  return refs;
-}
-
-function ledgerEntryInspectsRef(
-  entry: RunLedgerEntryShape,
-  ref: string,
-  invocationsById: ReadonlyMap<string, { readonly toolName: string; readonly args?: Readonly<Record<string, unknown>> }>,
-): boolean {
-  if (typeof entry.pass === "string" && entry.pass.startsWith("sub-agent:")) return false;
-  if (entry.kind !== "tool-invocation" && entry.kind !== "tool-result") return false;
-
-  const inv = typeof entry.toolCallId === "string" ? invocationsById.get(entry.toolCallId) : undefined;
-  const toolName = typeof entry.toolName === "string" ? entry.toolName : inv?.toolName;
-  if (toolName === undefined || !isSpillInspectionTool(toolName)) return false;
-
-  if (entry.kind === "tool-result") {
-    const refused = Reflect.get(entry, "refused") === true || Reflect.get(entry, "failureKind") === "refused";
-    if (entry.success === false || refused) return false;
-  }
-
-  const args = entry.args ?? inv?.args;
-  const rawPreview: unknown = entry.kind === "tool-result" ? Reflect.get(entry, "preview") : undefined;
-  const preview = typeof rawPreview === "string" ? rawPreview : "";
-  const argsText = args !== undefined ? JSON.stringify(args) : "";
-
-  if (argsText.includes(ref) || preview.includes(ref)) return true;
-
-  if (isRecallTool(toolName)) {
-    const explicitKey = typeof args?.key === "string" && args.key.length > 0 ? args.key : undefined;
-    if (explicitKey !== undefined) return explicitKey === ref;
-    return true;
-  }
-
-  return false;
-}
-
-function toolCallInspectsRef(
-  tc: DeriveChecksInput["toolCalls"][number],
-  ref: string,
-): boolean {
-  if (!tc.ok || tc.empty === true || !isSpillInspectionTool(tc.name)) return false;
-  if (typeof tc.target === "string" && tc.target.includes(ref)) return true;
-
-  if (isRecallTool(tc.name)) {
-    const parsed = parseTargetEntries(tc.target);
-    const explicitKey = typeof parsed?.key === "string" && parsed.key.length > 0 ? parsed.key : undefined;
-    if (explicitKey !== undefined) return explicitKey === ref;
-    return true;
-  }
-
-  return false;
-}
-
-function hasUninspectedSpilledObservation(
-  ledger: ReadonlyArray<RunLedgerEntryShape> | undefined,
-  toolCalls: DeriveChecksInput["toolCalls"],
-): boolean {
-  if (ledger === undefined || ledger.length === 0) return false;
-
-  const invocationsById = new Map<string, { readonly toolName: string; readonly args?: Readonly<Record<string, unknown>> }>();
-  const spills: SpillRecord[] = [];
-
-  for (let idx = 0; idx < ledger.length; idx++) {
-    const e = ledger[idx]!;
-    if (typeof e.pass === "string" && e.pass.startsWith("sub-agent:")) continue;
-
-    if (e.kind === "tool-invocation" && typeof e.toolName === "string") {
-      if (typeof e.toolCallId === "string") {
-        invocationsById.set(e.toolCallId, { toolName: e.toolName, ...(e.args !== undefined ? { args: e.args } : {}) });
-      }
-      continue;
-    }
-
-    if (e.kind === "result-truncated") {
-      const rawRefs: unknown = Reflect.get(e, "truncatedRefs");
-      if (Array.isArray(rawRefs)) {
-        for (const r of rawRefs) {
-          if (typeof r === "string" && r.trim().length > 0) {
-            spills.push({ idx, ref: r.trim() });
-          }
-        }
-      }
-      continue;
-    }
-
-    if (e.kind === "observation-spillover") {
-      if (typeof e.path === "string" && e.path.trim().length > 0) {
-        spills.push({ idx, ref: e.path.trim() });
-      }
-      continue;
-    }
-
-    if (e.kind === "tool-result") {
-      const inv = typeof e.toolCallId === "string" ? invocationsById.get(e.toolCallId) : undefined;
-      const toolName = typeof e.toolName === "string" ? e.toolName : inv?.toolName;
-      if (toolName !== undefined && isRecallTool(toolName)) continue;
-
-      const rawPreview: unknown = Reflect.get(e, "preview");
-      if (typeof rawPreview === "string" && rawPreview.length > 0) {
-        for (const ref of extractPreviewSpillRefs(rawPreview)) {
-          spills.push({ idx, ref });
-        }
-      }
-    }
-  }
-
-  if (spills.length === 0) return false;
-
-  for (const spill of spills) {
-    let inspected = false;
-    let hasSubsequentLedgerInspection = false;
-    for (let j = spill.idx + 1; j < ledger.length; j++) {
-      const candidate = ledger[j]!;
-      if (typeof candidate.pass === "string" && candidate.pass.startsWith("sub-agent:")) continue;
-      if (candidate.kind === "tool-invocation" || candidate.kind === "tool-result") {
-        const inv = typeof candidate.toolCallId === "string" ? invocationsById.get(candidate.toolCallId) : undefined;
-        const toolName = typeof candidate.toolName === "string" ? candidate.toolName : inv?.toolName;
-        if (toolName !== undefined && isSpillInspectionTool(toolName)) {
-          hasSubsequentLedgerInspection = true;
-        }
-      }
-      if (ledgerEntryInspectsRef(candidate, spill.ref, invocationsById)) {
-        inspected = true;
-        break;
-      }
-    }
-    if (!inspected && !hasSubsequentLedgerInspection) {
-      inspected = toolCalls.some((tc) => toolCallInspectsRef(tc, spill.ref));
-    }
-    if (!inspected) return true;
-  }
-
-  return false;
-}
-
 /**
  * Deterministically derive and evaluate {@link DeclaredCheck} records from a
  * completed run's concrete evidence. Returns `undefined` when no check applies
@@ -837,7 +668,10 @@ export function deriveRunCheckResult(input: DeriveChecksInput): CheckEvaluationR
 
   if (
     (checks.length > 0 || hasSubstantiveToolCall || evidence.writtenFiles.size > 0) &&
-    hasUninspectedSpilledObservation(input.runLedger, input.toolCalls)
+    hasUninspectedSpilledObservation(input.runLedger, input.toolCalls, {
+      ...(input.recallAvailable !== undefined ? { recallAvailable: input.recallAvailable } : {}),
+      ...(input.extensions !== undefined ? { extensions: input.extensions } : {}),
+    })
   ) {
     checks.push({
       id: "spilled-observation-inspected",

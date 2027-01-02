@@ -17,6 +17,11 @@ import {
   type ParentToolService,
   type SubAgentExecutorDeps,
 } from "../src/builder/build-effect/sub-agent-executor.js";
+import {
+  extractChildFailureReason,
+  resolveFinishedChildStatus,
+} from "../src/builder/build-effect/sub-agent-result-extract.js";
+import { makeTaskResult } from "../src/testing/index.js";
 import { RunController } from "../src/run-controller.js";
 
 function makeController(ended = false): RunController {
@@ -507,4 +512,164 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     expect(parentCalls).toContain("pricing-api");
     expect(parentCalls).toContain("pricing-docs-fallback");
   }, 30_000);
+
+  it("Fix 5b: list, steer, await, and continue surface truthful failed status + concise error instead of masking failures", async () => {
+    const reg = makeChildAgents();
+    const failedCtl = makeController();
+    reg.register({ id: "p.docs-1", name: "docs-explorer", task: "Inspect docs", controller: failedCtl });
+    reg.expectBackground("p.docs-1");
+    reg.finish({
+      id: "p.docs-1",
+      name: "docs-explorer",
+      task: "Inspect docs",
+      status: "failed",
+      error: "Verifier rejected output: missing citations",
+      result: {
+        subAgentName: "docs-explorer",
+        success: false,
+        summary: "Verifier rejected output: missing citations",
+        tokensUsed: 80,
+        stepsCompleted: 2,
+        completionStatus: "failed",
+      },
+      startedAt: Date.now() - 2_000,
+      finishedAt: Date.now(),
+    });
+
+    // list reports truthful failed status + concise error
+    const rows = (await runWithRegistry(reg, { action: "list" })) as Array<{
+      id: string;
+      status: string;
+      childState: string;
+      error?: string;
+    }>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: "p.docs-1",
+      status: "failed",
+      childState: "failed",
+      error: "Verifier rejected output: missing citations",
+    });
+
+    // steer on already-failed child includes concise error
+    const steerMsg = String(await runWithRegistry(reg, { action: "steer", id: "p.docs-1", message: "try again" }));
+    expect(steerMsg).toContain("failed");
+    expect(steerMsg).toContain("Verifier rejected output: missing citations");
+
+    // await on failed child includes error
+    const awaited = (await runWithRegistry(reg, { action: "await", id: "p.docs-1", timeoutMs: 20 })) as SubAgentResult & {
+      error?: string;
+    };
+    expect(awaited.success).toBe(false);
+    expect(awaited.error).toBe("Verifier rejected output: missing citations");
+
+    // continue returning a failed attempt includes truthful status:'failed', childState:'failed', and error
+    reg.registerContinuation("p.docs-1", () =>
+      Effect.succeed({
+        ok: true as const,
+        id: "p.docs-1",
+        name: "docs-explorer",
+        status: "failed" as const,
+        childState: "failed" as const,
+        continued: true as const,
+        continuedFrom: "p.docs-1",
+        error: "Sub-agent stalled before producing deliverable (stall_deliverable)",
+        result: failedResult("docs-explorer", "Sub-agent stalled before producing deliverable (stall_deliverable)"),
+      }),
+    );
+    const cont = (await runWithRegistry(reg, {
+      action: "continue",
+      id: "p.docs-1",
+      message: "retry with broader search",
+    })) as { ok: boolean; status: string; childState: string; error?: string };
+    expect(cont).toMatchObject({
+      ok: true,
+      status: "failed",
+      childState: "failed",
+      error: "Sub-agent stalled before producing deliverable (stall_deliverable)",
+    });
+  }, 15_000);
+
+  it("Fix 5b: resolveFinishedChildStatus and extractChildFailureReason never mask verifier rejection, stall_deliverable, unmet requirements, or harness-authored failures as partial", () => {
+    const verifierRejected = makeTaskResult({
+      taskId: "t1",
+      agentId: "docs-explorer",
+      success: false,
+      terminatedBy: "end_turn",
+      output: "",
+      metadata: {
+        tokensUsed: 50,
+        verifierVerdict: "reject",
+        outstandingCriteria: ["cite source URLs"],
+        harnessAuthoredOutput: true,
+      },
+    });
+    const verifierErr = extractChildFailureReason(verifierRejected);
+    expect(verifierErr).toContain("Verifier rejected output");
+    expect(verifierErr).toContain("cite source URLs");
+    expect(
+      resolveFinishedChildStatus(
+        "completed",
+        {
+          subAgentName: "docs-explorer",
+          success: false,
+          summary: "",
+          tokensUsed: 50,
+          completionStatus: "partial",
+          harnessAuthoredOutput: true,
+        },
+        verifierErr,
+      ),
+    ).toBe("failed");
+
+    const stalled = makeTaskResult({
+      taskId: "t2",
+      agentId: "airbnb-kalamazoo",
+      success: false,
+      terminatedBy: "stall_deliverable",
+      output: "Partial notes",
+      metadata: { tokensUsed: 40, outstandingCriteria: ["return listing prices"] },
+    });
+    const stallErr = extractChildFailureReason(stalled);
+    expect(stallErr).toContain("stall_deliverable");
+    expect(
+      resolveFinishedChildStatus(
+        "completed",
+        {
+          subAgentName: "airbnb-kalamazoo",
+          success: false,
+          summary: "Partial notes",
+          tokensUsed: 40,
+          completionStatus: "partial",
+        },
+        stallErr,
+      ),
+    ).toBe("failed");
+
+    // Honest budget-capped partial with non-empty output and no rejection/error markers remains "partial".
+    const budgetPartial = makeTaskResult({
+      taskId: "t3",
+      agentId: "researcher",
+      success: false,
+      terminatedBy: "max_iterations",
+      output: "Collected 3 of 5 sections.",
+      metadata: { tokensUsed: 90, budgetTerminalPartial: true },
+    });
+    const budgetErr = extractChildFailureReason(budgetPartial);
+    expect(budgetErr).toBeUndefined();
+    expect(
+      resolveFinishedChildStatus(
+        "completed",
+        {
+          subAgentName: "researcher",
+          success: false,
+          summary: "Collected 3 of 5 sections.",
+          tokensUsed: 90,
+          completionStatus: "partial",
+          budgetTerminalPartial: true,
+        },
+        budgetErr,
+      ),
+    ).toBe("partial");
+  }, 15_000);
 });
